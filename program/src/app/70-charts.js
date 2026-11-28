@@ -426,7 +426,7 @@ function drawTrade() {
     ctx.beginPath(); ctx.moveTo(x, y - 3.4); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 3.4); ctx.lineTo(x - 3.4, y); ctx.closePath(); ctx.fill();
   });
   // RMA-25 (ART-C7): the no-result marks, plain ink, on top of the dots
-  if (nrShown.length) { ctx.strokeStyle = cssv('--ink'); ctx.globalAlpha = 0.9 * fade; nrShown.forEach(q => { nrMark(ctx, q.x, q.y, 6); tradePts.push(q); }); }
+  if (nrShown.length) { ctx.strokeStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { nrMark(ctx, q.x, q.y, 6); tradePts.push(q); }); }
   ctx.globalAlpha = 1;
   if (classic) sv.forEach(s => { const col = gcolor(s.i + 3); line(ctx, s.trade.map(q => [A.X(q.wood), A.Y(q.capKg)]), col, 1.6, [6, 4]); leg.push({ color: col, label: `saved: ${s.name}`, dash: true }); });
   if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); ctx.fillStyle = cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); }
@@ -668,7 +668,7 @@ function draw3() {
   const P = rows.filter(r => colOf.has(r) && !(r.noResult && nrHidden())).map(r => { const q = proj(norm(fx(r), R[0]), norm(fy(r), R[1]), norm(fz(r), R[2])); return { p: r, x: q[0], y: q[1], d: q[2] }; }).sort((a1, b1) => b1.d - a1.d);
   cv.dataset.dots = String(P.length);
   P.forEach(q => {
-    if (q.p.noResult) { ctx.globalAlpha = 0.9 * fade; ctx.strokeStyle = cssv('--ink'); nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
+    if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = cssv('--ink'); nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
     ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : cssv('--zero'); ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
   ctx.globalAlpha = 1;
   nrCount(cv, P.filter(q => q.p.noResult).length, nrLeft);
