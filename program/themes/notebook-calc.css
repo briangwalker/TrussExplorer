@@ -341,3 +341,15 @@
 #stage[data-theme^="notebook-calc"] section[aria-label^="Sweep"].s-pan button:focus-visible{ outline-color:#1d2a1e !important; }
 #stage[data-theme^="notebook-calc"] section[aria-label^="Sweep"].s-pan .s-ic:focus-visible{ outline-offset:1px !important; }
 #stage[data-theme="notebook-calc-calc"] .s-pan:not(.res) > * button:focus-visible{ outline-color:#1d2a1e !important; }
+/* ---------- 1.0.11 (UI Designer TE-B-866 SHOULD 1, QA TE-B-867 (1); ART-S5, WCAG 1.4.11; alpha.9 gate item 16) ----------
+   (4) the lit place pill (.vp.on: Truss or Analysis and its 2D / 3D switch). The pill is only 2 px taller than its keys, so the
+       theme's offset-4 stain ring landed half on the stain and half on the page at about 2:1 (1.95 measured). Each key's ring now
+       sits on one ground, inside the key: the word (Truss, Analysis) on the stain: on-strong cream, 1 px in; the switch half that
+       is ON, on its stained knob: cream, 8 px in (inside the knob's own edge); the switch half that is OFF, on the light track:
+       the dark stain #5e3d14, 6 px in. Same 3 px dashed ring; nothing moves (UI-T2);
+   (5) Calculator screen only: a window's small keys (Hide, Grow) sit a few px under the bezel, so their screen-ink ring takes it 1 px
+       out, as the strip keys (1.0.9) and the sweep keys (1.0.10) do, and stays on the screen. */
+#stage[data-theme^="notebook-calc"] .nav .vp.on button.lab:focus-visible{ outline-color:#fff8ec !important; outline-offset:-1px !important; }
+#stage[data-theme^="notebook-calc"] .nav .vp.on .swb button[aria-pressed="true"]:focus-visible{ outline-color:#fff8ec !important; outline-offset:-8px !important; border-radius:14px; }
+#stage[data-theme^="notebook-calc"] .nav .vp.on .swb button[aria-pressed="false"]:focus-visible{ outline-color:#5e3d14 !important; outline-offset:-6px !important; }
+#stage[data-theme="notebook-calc-calc"] :is(#win-inputs, #win-view, #win-drawing, #win-results) .s-ic.sm:focus-visible{ outline-offset:1px !important; }
