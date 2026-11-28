@@ -16,6 +16,16 @@ const covers = p => p.evaluate(() => {
   }
   return hit.length ? hit.slice(0, 4).join(',') : '';
 });
+// FVL MUST on #579: a placed toast keeps its one-line height when its gap is wide enough for its one-line width
+// (only step 2 of placeToast, the deliberate wrap to a narrow gap, may make it taller)
+const oneLine = p => p.evaluate(() => {
+  const t = document.querySelector('.te-toast'); if (!t || t.hidden) return { err: 'no toast' };
+  const h = t.getBoundingClientRect().height, s0 = t.getAttribute('style') || '';
+  t.style.left = '0px'; t.style.width = 'max-content'; t.style.maxWidth = 'none'; t.style.whiteSpace = 'nowrap';
+  const h1 = t.getBoundingClientRect().height, w1 = t.getBoundingClientRect().width; t.setAttribute('style', s0);
+  const cap = Math.min(560, innerWidth - 32);
+  return { h: Math.round(h), h1: Math.round(h1), w1: Math.round(w1), cap, placed: t.dataset.placed || '', wide: w1 <= cap && t.dataset.placed === 'free' && parseFloat(t.style.maxWidth) >= cap };
+});
 // a synthetic change (dispatchEvent) counts as the person's only right after their own key or click, as a screen piece's
 // write does; so each one here follows a real key press
 const person = p => p.keyboard.press('Shift');
@@ -48,6 +58,8 @@ async function run(p, tag) {
   check(`${tag}: the value really changed`, await p.evaluate(() => __dbg.S.height) === h0 + 10);
   const cov = await covers(p);
   check(`${tag}: the toast covers no control (UI-W10)`, cov === '', cov);
+  const ol = await oneLine(p);
+  check(`${tag}: the placed toast is one line tall when its gap is wide enough (FVL MUST #579)`, !ol.err && (!ol.wide || Math.abs(ol.h - ol.h1) <= 1), JSON.stringify(ol));
   await p.click('.te-toast [data-undo]'); await p.waitForTimeout(150);
   check(`${tag}: Undo puts the value back, in the box and the state`, await p.evaluate(h => __dbg.S.height === h && +document.getElementById('height').value === h, h0));
   check(`${tag}: Undo's own change shows no new toast`, (await toast(p)) === null);
@@ -72,6 +84,8 @@ async function ringCheck(p, theme) {
   await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(150);
   await person(p);
   await p.evaluate(() => { const e = document.getElementById('height'); e.value = +e.value + 1; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
+  const ol = await oneLine(p);
+  check(`${theme}: the placed toast is one line tall at 1366x900, its gap is wide enough (FVL MUST #579)`, !ol.err && ol.wide && Math.abs(ol.h - ol.h1) <= 1, JSON.stringify(ol));
   // reach Undo by keyboard, so :focus-visible applies as it does for a keyboard user
   for (let i = 0; i < 60 && !(await p.evaluate(() => document.activeElement && document.activeElement.matches('.te-toast [data-undo]'))); i++) await p.keyboard.press('Tab');
   const r = await p.evaluate(() => {

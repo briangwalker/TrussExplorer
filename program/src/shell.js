@@ -475,7 +475,9 @@ if (!SH_CLASSIC) {
   }
   function placeToast(t, obs) {
     const vw = innerWidth, vh = innerHeight, cap = Math.min(560, vw - 32);
-    Object.assign(t.style, { left: '', bottom: '', maxWidth: cap + 'px' });
+    // width: max-content keeps the toast at its own width (capped by maxWidth) wherever `left` puts it: a shrink-to-fit box
+    // placed near the right edge would otherwise be squeezed to the room left of the viewport edge and wrap (FVL MUST on #579)
+    Object.assign(t.style, { left: '', bottom: '', width: 'max-content', maxWidth: cap + 'px' });
     const at = (g, b, w) => { const cx = Math.round(Math.max(g[0] + w / 2, Math.min(g[1] - w / 2, (g[0] + g[1]) / 2))); Object.assign(t.style, { left: cx + 'px', bottom: b + 'px' }); t.dataset.placed = 'free'; };
     const w0 = Math.ceil(t.offsetWidth), h0 = Math.ceil(t.offsetHeight); if (!w0 || !h0) return;
     const top = 44, step = 4;
