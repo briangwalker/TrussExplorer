@@ -11,6 +11,11 @@ if (!SH_CLASSIC) {
   // ---------- built-in themes (build.py fills THEME_PACK from themes/index.json) ----------
   const THEME_PACK = /*THEMES*/{ files: {}, list: [] };
   const THEME_LIST = [{ id: 'wireframe', name: 'Wireframe' }, { id: 'og', name: 'OG (v61)' }].concat(THEME_PACK.list.filter(t => t.css && THEME_PACK.files[t.css]));
+  // The default theme (Brian 75a, TE-B-757): a new visitor opens in Notebook + Calculator, the balsaPixel look (photo wood; generated wood
+  // and the Calculator screen stay choices in the list). A saved choice still wins; OG stays locked until earned (UI-T6). Every fall-back
+  // (a saved 'file' pick with no file, a locked 'og', an unknown id) lands here too. Wireframe is the base built into shell.css, so it is
+  // the default only if the pack somehow lacks the Notebook theme.
+  const DEFAULT_THEME = THEME_LIST.some(t => t.id === 'notebook-calc') ? 'notebook-calc' : 'wireframe';
   // ---------- THE TABLE (TE-B-364): what this tool puts in the shell, as data ----------
   // Places, windows, their default states, the icons and the edge-tab arrows. A new window, icon or tab icon is a row
   // here, not a new literal further down (the code below only reads it). Later this is the tool's half of the
@@ -39,7 +44,7 @@ if (!SH_CLASSIC) {
     sweepIcons: [{ ic: 'run', g: '▶', label: 'Run the sweep' }, { ic: 'grow', g: '⋯', label: 'Show the sweep' }],
   };
   const PLACES = TABLE.places, STATES = ['W', 'I', 'T'];
-  const DEF = { place: PLACES[0], bar: 'W', hist: [], theme: 'wireframe', w: TABLE.states };
+  const DEF = { place: PLACES[0], bar: 'W', hist: [], theme: DEFAULT_THEME, w: TABLE.states };
   const sh0 = S.shell && typeof S.shell === 'object' ? S.shell : {};
   if (!sh0.w && innerWidth < 700) { DEF.w = TABLE.phoneStates; DEF.bar = 'I'; }   // a phone starts with the picture
   // UI-W15 (#470): on a stage under 1100 px the side windows' default home is icons, so Inputs starts as icons there too
@@ -175,7 +180,7 @@ if (!SH_CLASSIC) {
   wins.drawing.querySelector('.s-bd').style.gridTemplateColumns = 'minmax(0, 1fr)';
   const pieceWin = {};
   Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); paintWins(); } }); });
-  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') sweepAsked = sweepPeek = false; S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
+  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
   function step(id, dir) {
     const cur = S.shell.w[place()][id];
     if (id === 'results') { setState(id, dir > 0 ? 'W' : 'T'); return; }
@@ -220,7 +225,7 @@ if (!SH_CLASSIC) {
     const st = S.shell.w[place()], I = wins.inputs;
     if (wins.sweep.dataset.fit === 'I' && st.inputs === 'W' && I.dataset.empty !== '1' && !I.classList.contains('peek')) setState('inputs', 'I');
     layout();
-    if (wins.sweep.dataset.fit === 'I') { sweepPeek = true; layout(); }
+    if (wins.sweep.dataset.fit === 'I') { sweepPeek = innerWidth; layout(); }
     const f = $('sweepMore'); if (f) f.focus({ preventScroll: true });
   }
   function iconAct(id, ic) {
@@ -317,11 +322,12 @@ if (!SH_CLASSIC) {
   const M = 10;
   let lastFree = '', sweepAsked = false;   // sweepAsked: the person grew the bar themselves (in memory only, like a peek)
   // ⋯ found no room even with Inputs as icons: the words open as a peek over the picture (UI-W15 1.5.14) until Esc, a click outside the bar
-  // or a stage with room for them (growSweep). In memory only, like sweepAsked: nothing is saved.
-  let sweepPeek = false;
+  // or a stage with room for them (growSweep). In memory only, like sweepAsked: nothing is saved. Holds the stage width the peek opened at
+  // (0 = no peek), so a narrower stage closes it and gives the icons back (#532, BPD-21).
+  let sweepPeek = 0;
   function endSweepPeek(focusMore) {
     if (!sweepPeek) return;
-    sweepPeek = false; wins.sweep.classList.remove('peek'); layout();
+    sweepPeek = 0; wins.sweep.classList.remove('peek'); layout();
     if (focusMore) { const g = wins.sweep.querySelector('.s-icons [data-ic="grow"]'); if (g) g.focus({ preventScroll: true }); }
   }
   // Esc from inside the peek, or a press anywhere outside the bar, gives back the fitted icons; Esc puts focus on ⋯ (UI-W15 1.5.14)
@@ -406,11 +412,14 @@ if (!SH_CLASSIC) {
     if (st.sweep === 'W' && (sweepPeek || !W.classList.contains('peek'))) {
       W.dataset.state = 'W'; need = sweepNeed();
       const room = sweepAsked ? Math.floor(vw - sl - M - rightUsed) : sCap;
-      if (sweepPeek && room >= need) { sweepPeek = false; W.classList.remove('peek'); need = sweepNeed(); }   // a wider stage: the words, no peek
+      if (sweepPeek && room >= need) { sweepPeek = 0; W.classList.remove('peek'); need = sweepNeed(); }   // a wider stage: the words, no peek
+      // #532 (UI-A2, UI-W15): after the stage narrows, a peek whose words no longer fit between the bar's left edge and the stage's right
+      // edge closes and the icons come back, the same rule a fresh load applies at that width; the saved state stays 'W'
+      if (sweepPeek && vw < sweepPeek && need > vw - sl - M) { sweepPeek = 0; W.classList.remove('peek'); }
       if (room < need && !sweepPeek) fit = 'I';
     }
-    if (sweepPeek && (fit || st.sweep !== 'W')) sweepPeek = false;
-    W.classList.toggle('peek', sweepPeek || (st.sweep === 'T' && W.classList.contains('peek')));
+    if (sweepPeek && (fit || st.sweep !== 'W')) sweepPeek = 0;
+    W.classList.toggle('peek', !!sweepPeek || (st.sweep === 'T' && W.classList.contains('peek')));
     const fitWas = W.dataset.fit || '', foc = fit !== fitWas && W.contains(document.activeElement) ? document.activeElement : null;
     W.dataset.fit = fit; if (fit) W.dataset.state = 'I';
     if (fit && !fitWas) paintIcons('sweep');
@@ -444,6 +453,73 @@ if (!SH_CLASSIC) {
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;
     if (sig !== lastFree) { lastFree = sig; redrawSoon(); }
+    placeToasts();
+  }
+  // UI-W10 (#558, UIE-13): a toast never covers a control. Both toast boxes (the app's #toast and TrussSheets' .te-toast, which the Undo
+  // toasts use) go to the bottom centre of the free part of the stage: the lowest band clear of every shown window, the results card,
+  // the top bar, the edge tabs and every loose control (the 2D pad, How to use the drawing, a chart's note), centred in the widest gap
+  // there (between the sweep bar and the right-edge stack, or above the bar when there is no gap). A long toast that fits nowhere at its
+  // own width wraps to the widest gap. Placement only: nothing is saved, and the boxes keep their own look (sheets.js, ui.html).
+  const TOAST_CTL = 'button, input, select, textarea, summary, a[href], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"]), .chartstate';
+  function toastObstacles(skip) {
+    const out = [], vw = innerWidth, vh = innerHeight;
+    const vis = e => { if (!e || !e.isConnected || e.closest('[hidden]')) return null; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;
+      const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return null;
+      return r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh ? r : null; };
+    const boxes = Object.values(wins).concat(Object.values(tabs), [card, S.shell.bar === 'T' ? barTabBox : nav]).filter(Boolean);
+    const shownBoxes = [];
+    for (const e of boxes) { const r = vis(e); if (r) { out.push(r); shownBoxes.push([e, r]); } }
+    for (const e of stage.querySelectorAll(TOAST_CTL)) {
+      if (skip.some(t => t.contains(e))) continue;
+      let r = vis(e); if (!r) continue;
+      // a control inside a window counts only where the window shows it (a scrolled-away row is not on screen)
+      const host = shownBoxes.find(([w]) => w.contains(e));
+      if (host) { const h = host[1]; if (r.left >= h.left && r.right <= h.right && r.top >= h.top && r.bottom <= h.bottom) continue;
+        const l = Math.max(r.left, h.left), t = Math.max(r.top, h.top), rr = Math.min(r.right, h.right), b = Math.min(r.bottom, h.bottom); if (rr <= l || b <= t) continue; r = { left: l, top: t, right: rr, bottom: b }; }
+      else if (Object.values(wins).some(w => w.contains(e))) continue;   // inside a folded or empty window
+      out.push(r);
+    }
+    return out;
+  }
+  // the gaps along one band [top, bottom) of the stage, left to right, each at least min px wide
+  function toastGaps(obs, top, bottom, min) {
+    const PAD = 6, vw = innerWidth, cut = obs.filter(r => r.top < bottom + PAD && r.bottom > top - PAD).map(r => [r.left - PAD, r.right + PAD]).sort((a, b) => a[0] - b[0]);
+    const gaps = []; let x = M;
+    for (const [l, r] of cut) { if (l - x >= min) gaps.push([x, l]); x = Math.max(x, r); }
+    if (vw - M - x >= min) gaps.push([x, vw - M]);
+    return gaps;
+  }
+  function placeToast(t, obs) {
+    const vw = innerWidth, vh = innerHeight, cap = Math.min(560, vw - 32);
+    // width: max-content keeps the toast at its own width (capped by maxWidth) wherever `left` puts it: a shrink-to-fit box
+    // placed near the right edge would otherwise be squeezed to the room left of the viewport edge and wrap (FVL MUST on #579)
+    Object.assign(t.style, { left: '', bottom: '', width: 'max-content', maxWidth: cap + 'px' });
+    const at = (g, b, w) => { const cx = Math.round(Math.max(g[0] + w / 2, Math.min(g[1] - w / 2, (g[0] + g[1]) / 2))); Object.assign(t.style, { left: cx + 'px', bottom: b + 'px' }); t.dataset.placed = 'free'; };
+    const w0 = Math.ceil(t.offsetWidth), h0 = Math.ceil(t.offsetHeight); if (!w0 || !h0) return;
+    const top = 44, step = 4;
+    // 1. its own size, in the lowest band that has a gap for it
+    for (let b = M; vh - b - h0 >= top; b += step) {
+      const g = toastGaps(obs, vh - b - h0, vh - b, w0).sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0];
+      if (g) { at(g, b, w0); return; }
+    }
+    // 2. wrapped to the widest gap that leaves at least 160 px, re-measured at that width
+    for (let b = M; vh - b - h0 >= top; b += step) {
+      const g = toastGaps(obs, vh - b - h0, vh - b, 160).sort((p, q) => (q[1] - q[0]) - (p[1] - p[0]))[0];
+      if (!g) continue;
+      t.style.maxWidth = Math.floor(g[1] - g[0]) + 'px';
+      const w = Math.ceil(t.offsetWidth), h = Math.ceil(t.offsetHeight);
+      if (vh - b - h >= top && toastGaps(obs, vh - b - h, vh - b, w).some(q => q[0] <= g[0] + 1 && q[1] >= g[1] - 1)) { at(g, b, w); return; }
+      t.style.maxWidth = cap + 'px';
+    }
+    // 3. no gap anywhere: just above the sweep bar, centred on the stage (the bar's controls stay clear)
+    const sb = wins.sweep && wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
+    Object.assign(t.style, { left: Math.round(vw / 2) + 'px', bottom: Math.round(sb ? vh - sb.top + 8 : M) + 'px' }); t.dataset.placed = 'above-bar';
+  }
+  function placeToasts() {
+    const ts = [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].filter(t => t && !t.hidden && t.textContent.trim() !== '');
+    if (!ts.length) return;
+    const all = [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].filter(Boolean), obs = toastObstacles(all);
+    ts.forEach(t => placeToast(t, obs));
   }
   let layT = 0, redT = 0;
   function layoutSoon() { cancelAnimationFrame(layT); layT = requestAnimationFrame(layout); }
@@ -491,9 +567,9 @@ if (!SH_CLASSIC) {
   function applyTheme(id, opts) {
     const keep = !(opts && opts.save === false);
     let css = '';
-    if (id === FILE_ID && !fileTheme) id = 'wireframe';   // a saved 'file' pick with no file loaded (a reload) falls back
-    if (id === 'og' && keep && !ogUnlocked()) id = 'wireframe';   // UI-T6: OG only once it's unlocked (a saved 'og' falls back; a gallery preview may still show it, UI-G3)
-    if (id !== 'wireframe' && id !== 'og' && id !== FILE_ID) { const t = THEME_LIST.find(x => x.id === id); if (t) css = THEME_PACK.files[t.css] || ''; else id = 'wireframe'; }
+    if (id === FILE_ID && !fileTheme) id = DEFAULT_THEME;   // a saved 'file' pick with no file loaded (a reload) falls back
+    if (id === 'og' && keep && !ogUnlocked()) id = DEFAULT_THEME;   // UI-T6: OG only once it's unlocked (a saved 'og' falls back; a gallery preview may still show it, UI-G3)
+    if (id !== 'wireframe' && id !== 'og' && id !== FILE_ID) { const t = THEME_LIST.find(x => x.id === id); if (t) css = THEME_PACK.files[t.css] || ''; else { id = DEFAULT_THEME; const d = THEME_LIST.find(x => x.id === id); css = d && d.css ? THEME_PACK.files[d.css] || '' : ''; } }
     themeStyle.textContent = css; stage.dataset.theme = id;
     // a file theme sits on the Wireframe base: its tokens go on as inline variables (values only, set one by one, never a style string)
     for (const k of Array.from(stage.style)) if (k.startsWith('--te-')) stage.style.removeProperty(k);
@@ -529,6 +605,9 @@ if (!SH_CLASSIC) {
   // ---------- toasts (UI-W10): one TrussSheets toast box for the shell and the app (step 2b's Undo toasts read it too) ----------
   const SH = window.TrussSheets || null; if (SH) SH.install(document);
   const toasts = SH ? SH.toasts(document) : { show() { return { close() {} }; }, hide() {} };
+  // UI-W10 (#558): every toast is placed clear of the controls when it shows (placeToasts, above), and again on each layout()
+  { const show0 = toasts.show; toasts.show = function (m) { const h = show0.call(this, m); placeToasts(); return h; }; }
+  if (typeof MutationObserver !== 'undefined' && $('toast')) new MutationObserver(() => placeToasts()).observe($('toast'), { childList: true, characterData: true, subtree: true });
   // the app tells the shell about use ('tick') and finished sweeps ('sweep-finished'); the first unlock says so once
   // A tick changes S.shell.unlocks in memory only: it rides along with the next save() (every input change saves) and with
   // pagehide, so a quiet page writes nothing to storage on its own (the gallery's UI-G4 guard). A sweep or the unlock saves at once.

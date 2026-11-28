@@ -16,6 +16,16 @@ const covers = p => p.evaluate(() => {
   }
   return hit.length ? hit.slice(0, 4).join(',') : '';
 });
+// FVL MUST on #579: a placed toast keeps its one-line height when its gap is wide enough for its one-line width
+// (only step 2 of placeToast, the deliberate wrap to a narrow gap, may make it taller)
+const oneLine = p => p.evaluate(() => {
+  const t = document.querySelector('.te-toast'); if (!t || t.hidden) return { err: 'no toast' };
+  const h = t.getBoundingClientRect().height, s0 = t.getAttribute('style') || '';
+  t.style.left = '0px'; t.style.width = 'max-content'; t.style.maxWidth = 'none'; t.style.whiteSpace = 'nowrap';
+  const h1 = t.getBoundingClientRect().height, w1 = t.getBoundingClientRect().width; t.setAttribute('style', s0);
+  const cap = Math.min(560, innerWidth - 32);
+  return { h: Math.round(h), h1: Math.round(h1), w1: Math.round(w1), cap, placed: t.dataset.placed || '', wide: w1 <= cap && t.dataset.placed === 'free' && parseFloat(t.style.maxWidth) >= cap };
+});
 // a synthetic change (dispatchEvent) counts as the person's only right after their own key or click, as a screen piece's
 // write does; so each one here follows a real key press
 const person = p => p.keyboard.press('Shift');
@@ -48,6 +58,8 @@ async function run(p, tag) {
   check(`${tag}: the value really changed`, await p.evaluate(() => __dbg.S.height) === h0 + 10);
   const cov = await covers(p);
   check(`${tag}: the toast covers no control (UI-W10)`, cov === '', cov);
+  const ol = await oneLine(p);
+  check(`${tag}: the placed toast is one line tall when its gap is wide enough (FVL MUST #579)`, !ol.err && (!ol.wide || Math.abs(ol.h - ol.h1) <= 1), JSON.stringify(ol));
   await p.click('.te-toast [data-undo]'); await p.waitForTimeout(150);
   check(`${tag}: Undo puts the value back, in the box and the state`, await p.evaluate(h => __dbg.S.height === h && +document.getElementById('height').value === h, h0));
   check(`${tag}: Undo's own change shows no new toast`, (await toast(p)) === null);
@@ -72,6 +84,8 @@ async function ringCheck(p, theme) {
   await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(150);
   await person(p);
   await p.evaluate(() => { const e = document.getElementById('height'); e.value = +e.value + 1; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
+  const ol = await oneLine(p);
+  check(`${theme}: the placed toast is one line tall at 1366x900, its gap is wide enough (FVL MUST #579)`, !ol.err && ol.wide && Math.abs(ol.h - ol.h1) <= 1, JSON.stringify(ol));
   // reach Undo by keyboard, so :focus-visible applies as it does for a keyboard user
   for (let i = 0; i < 60 && !(await p.evaluate(() => document.activeElement && document.activeElement.matches('.te-toast [data-undo]'))); i++) await p.keyboard.press('Tab');
   const r = await p.evaluate(() => {
@@ -84,11 +98,52 @@ async function ringCheck(p, theme) {
   check(`${theme}: a focused Undo has a visible ring, 3:1 or better on the toast`, r.style && r.style !== 'none' && r.width >= 2 && r.ratio >= 3, JSON.stringify(r));
   await p.click('.te-toast [data-undo]'); await p.waitForTimeout(100);
 }
+// #558 (UIE-13, UI-W10): on a first visit the starter-sweep toast ('Building a starter sweep of 51,100 designs…', app/95-keep-safe.js)
+// sits clear of the sweep bar: at the centre of Run sweep (or the bar's ▶) and of Sweep settings (or its ⋯) the page hit is the control,
+// not the toast (the app's toast lets clicks through, so the test makes it catch them while it looks), it covers no control at all, and
+// it is fully on screen. Five sizes, Wireframe and Notebook + Calculator (the default for a new visitor).
+async function starterToast(size, theme) {
+  const p = await openPage(b, srv.url, size), tag = `starter toast ${size.width}x${size.height} ${theme}`;
+  await p.waitForFunction(() => window.__shell && window.__shell.applyTheme, null, { timeout: 15000 });
+  await p.evaluate(t => __shell.applyTheme(t), theme);
+  const up = await p.waitForFunction(() => { const t = document.getElementById('toast'); return t && /starter sweep/.test(t.textContent); }, null, { timeout: 15000 }).then(() => true, () => false);
+  check(`${tag}: the starter-sweep toast shows`, up);
+  if (!up) { await p.close(); return; }
+  await p.waitForTimeout(250);
+  const r = await p.evaluate(() => {
+    const t = document.getElementById('toast'), tr = t.getBoundingClientRect(), was = t.style.pointerEvents; t.style.pointerEvents = 'auto';
+    const vis = e => !!e && e.getClientRects().length > 0 && !e.closest('[hidden]') && e.getBoundingClientRect().width > 0;
+    const pick = sel => [...document.querySelectorAll(sel)].find(vis) || null;
+    const hit = e => { if (!e) return 'missing'; const q = e.getBoundingClientRect(), h = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return h && (h === e || e.contains(h)) ? 'ok' : (h ? (h.id || h.className || h.tagName) : 'nothing'); };
+    const run = pick('#runSweep, #win-sweep [data-ic="run"]'), more = pick('#sweepMore, #win-sweep [data-ic="grow"]');
+    const out = { run: hit(run), more: hit(more), runId: run && (run.id || run.dataset.ic), moreId: more && (more.id || more.dataset.ic),
+      on: tr.left >= 0 && tr.top >= 0 && tr.right <= innerWidth && tr.bottom <= innerHeight, box: [tr.left, tr.top, tr.right, tr.bottom].map(Math.round), placed: t.dataset.placed || '' };
+    const cov = [];
+    for (const e of document.querySelectorAll('#stage button, #stage input, #stage select, #stage summary, #stage [role="tab"], #stage [role="switch"]')) {
+      if (t.contains(e) || !vis(e)) continue; const q = e.getBoundingClientRect(), cs = getComputedStyle(e); if (cs.visibility === 'hidden') continue;
+      if (!(q.left < tr.right && q.right > tr.left && q.top < tr.bottom && q.bottom > tr.top)) continue;
+      // only a control the person can see there counts (one scrolled out of its window is not on screen)
+      const c = document.elementFromPoint(Math.max(q.left, tr.left) + 1, Math.max(q.top, tr.top) + 1); t.style.pointerEvents = 'none';
+      const under = document.elementFromPoint(Math.max(q.left, tr.left) + 1, Math.max(q.top, tr.top) + 1); t.style.pointerEvents = 'auto';
+      if (c === t || t.contains(c)) { if (under && (under === e || e.contains(under))) cov.push(e.id || e.dataset.ic || e.className || e.tagName); }
+    }
+    t.style.pointerEvents = was; out.covers = cov.slice(0, 4).join(','); return out;
+  });
+  check(`${tag}: the bar's Run sweep is the control at its centre, not the toast (UI-W10)`, r.run === 'ok', JSON.stringify(r));
+  check(`${tag}: Sweep settings is the control at its centre, not the toast (UI-W10)`, r.more === 'ok', JSON.stringify(r));
+  check(`${tag}: the toast covers no control (UI-W10)`, r.covers === '', JSON.stringify(r));
+  check(`${tag}: the toast is fully on screen`, r.on, JSON.stringify(r));
+  check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
 try {
+  for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
+    for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
   const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await freshLoad(p); await run(p, '1366');
   for (const t of ['wireframe', 'notebook-calc', 'notebook-calc-calc', 'blueprint']) await ringCheck(p, t);
   await p.close();
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await run(q, '390'); await q.close();
+  const q2 = await openPage(b, srv.url, { width: 512, height: 384 }); await run(q2, '512'); await q2.close();
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);

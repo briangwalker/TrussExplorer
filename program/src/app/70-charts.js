@@ -53,6 +53,11 @@ const GLABEL = { ...Object.fromEntries(CHOICES.map(ch => ['c_' + ch.key, k => k 
 const okRow = r => r.envOK && r.edgeOK !== false && r.slipOK !== false;
 // frontier candidates also pass the deflection check (capacity itself is strength only)
 const frontOK = r => okRow(r) && (!(r.D > 0) || !SweepState.ctx() || r.D <= SweepState.ctx().defl);
+// RMA-21 (TE-B-705, UI-I10): a design the limits refuse (?limits=1: the sweep gives it noResult, its first rule) has no
+// result, so it is never on a best-trade line, never a 'Least wood' or 'Strongest' pick and never shows a kg. Without the
+// flag no row has noResult, so every chart, table and text is as before.
+const hasResult = r => !r.noResult;
+const noResText = r => r.noResult === 'error' ? 'no result (the limits check failed)' : `no result (breaks the limits: ${r.noResult})`;
 function gcolor(i) { return cssv('--g' + ((i % 8) + 1)); }
 function groupsOf(rows) {
   const g = S.groupBy || 'none';
@@ -64,7 +69,8 @@ function groupsOf(rows) {
 }
 function frontier(rows, yOf) {
   yOf = yOf || (r => r.capKg);
-  const s = rows.filter(r => isFinite(yOf(r)) && frontOK(r)).slice().sort((a, b) => a.wood - b.wood || yOf(b) - yOf(a));
+  // !r.noResult is hasResult(r), written out: tests/sampler.test.js loads frontier() on its own
+  const s = rows.filter(r => !r.noResult && isFinite(yOf(r)) && frontOK(r)).slice().sort((a, b) => a.wood - b.wood || yOf(b) - yOf(a));
   const f = []; let best = -Infinity;
   s.forEach(r => { if (yOf(r) > best + 1e-9) { f.push(r); best = yOf(r); } });
   return f;
@@ -151,10 +157,16 @@ function chartStaleWhat() {
   const list = out.length > 3 ? out.slice(0, 3).concat([csT('chart.state.whatMore')]) : out;
   return list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + csT('chart.state.and') + list[list.length - 1];
 }
+// UIE-12 (TE-B-737): 'quick-look' after a pilot, the bar's own pilot-done fact (facts().mode 'pilot', not out of date, nothing running):
+// the chart shows only the pilot's random designs and offers the full search
 function chartStateOf(cv) {
   if (!SweepState.rows().length && !(cv.id === 'tradeCanvas' && shownSaved().length)) return 'no-sweep';
-  const f = SweepState.facts(); return f.stale === true && !f.busy && !f.running ? 'stale' : 'fresh';
+  const f = SweepState.facts(), idle = !f.busy && !f.running;
+  if (f.stale === true && idle) return 'stale';
+  return f.mode === 'pilot' && idle && SweepState.rows().length ? 'quick-look' : 'fresh';
 }
+// the quick-look banner's button: the full-search handler the pilot box's own 'Looks right: run the full search…' calls (app/60-sweep.js), not a copy
+function chartRunFull() { if (typeof openBigModal === 'function') openBigModal(); }
 // the bar's Run sweep as it shows now (words or its ▶ icon, UI-W15)
 function focusRunSweep() {
   const vis = e => e && e.getClientRects().length && !e.closest('[hidden]');
@@ -169,8 +181,39 @@ function csArrow(ctx, x0, y0, x1, y1) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - L * Math.cos(a - 0.45), y1 - L * Math.sin(a - 0.45)); ctx.lineTo(x1 - L * Math.cos(a + 0.45), y1 - L * Math.sin(a + 0.45)); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
+// UIE-13 (UI Designer's SHOULD 1 and QA's SHOULD 2 on #551): the arrow stays visible end to end. When the straight line from (x0, y0) to
+// Run sweep's corner would pass under the chart's note, it starts just outside the note's corner that faces the target instead, so no part
+// of it is hidden. Canvas px. The ends are kept on the canvas (data-arrow) for the tests.
+function csArrowAround(cv, ctx, x0, y0, x1, y1) {
+  const el = cv.parentElement && cv.parentElement.querySelector(':scope > .chartstate'), c = cv.getBoundingClientRect();
+  const n = el && el.getClientRects().length ? el.getBoundingClientRect() : null, G = 8;
+  if (n && n.width > 0) {
+    const L = n.left - c.left - G, R = n.right - c.left + G, T = n.top - c.top - G, B = n.bottom - c.top + G;
+    const hits = (ax, ay, bx, by) => { for (let i = 0; i <= 40; i++) { const x = ax + (bx - ax) * i / 40, y = ay + (by - ay) * i / 40; if (x > L && x < R && y > T && y < B) return true; } return false; };
+    if (hits(x0, y0, x1, y1)) {
+      // the target is below-left of the note (the usual case): from the note's bottom-left corner; left only: from its left side;
+      // below only: from under its bottom edge. Each start is outside the note and the line moves away from it.
+      if (x1 < L && y1 > B) { x0 = L; y0 = B; } else if (x1 < L) { x0 = L; y0 = Math.max(T, Math.min(B, y1)); } else if (y1 > B) { x0 = Math.max(L, Math.min(R, x1)); y0 = B; }
+    }
+  }
+  csArrow(ctx, x0, y0, x1, y1); cv.dataset.arrow = [x0, y0, x1, y1].map(v => Math.round(v)).join(',');
+}
+// QA's SHOULD 1 on #551 (UIE-13): one polite live region per chart, in the page from load and empty; a banner (out of date, quick look)
+// only sets its words, so a screen reader hears each episode once and no region is made or dropped per episode. Visually hidden: the
+// banner shows the same words.
+function csLive(cv) {
+  const box = cv && cv.parentElement; if (!box) return null;
+  let lv = box.querySelector(':scope > .cs-live');
+  if (!lv) {
+    lv = document.createElement('p'); lv.className = 'cs-live'; lv.setAttribute('role', 'status'); lv.setAttribute('aria-live', 'polite');
+    lv.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0';
+    box.appendChild(lv);
+  }
+  return lv;
+}
+['tradeCanvas', 'c3Canvas'].forEach(id => csLive($(id)));
 // the state painter: the note (no sweep yet) or the banner (out of date) over the chart, built once per state and changed only when its words change,
-// so a screen reader hears the banner once (role=status, polite), not on every redraw
+// so a screen reader hears the banner once (through the chart's one live region, csLive), not on every redraw
 function paintChartState(cv, kind) {
   cv.dataset.chartState = kind;
   const box = cv.parentElement; let el = box.querySelector(':scope > .chartstate');
@@ -184,19 +227,23 @@ function paintChartState(cv, kind) {
       setTimeout(() => { if (document.activeElement === cv || document.activeElement === document.body) focusRunSweep(); }, 0);
     }
   }
-  if (kind === 'fresh') return;
-  const msg = kind === 'stale' ? csT('chart.state.stale', { what: chartStaleWhat() }) : csT(cv.id === 'c3Canvas' ? 'chart.state.noSweep3d' : 'chart.state.noSweep');
+  const lv = csLive(cv);
+  if (kind === 'fresh') { if (lv && lv.textContent) lv.textContent = ''; return; }
+  const quick = kind === 'quick-look';
+  const msg = kind === 'stale' ? csT('chart.state.stale', { what: chartStaleWhat() }) : quick ? csT('chart.state.quickLook', { n: SweepState.rows().length.toLocaleString('en-US') })
+    : csT(cv.id === 'c3Canvas' ? 'chart.state.noSweep3d' : 'chart.state.noSweep');
   if (!el) {
-    el = document.createElement('div'); el.className = 'chartstate ' + (kind === 'stale' ? 'cs-stale' : 'cs-nosweep'); el.dataset.kind = kind;
-    if (kind === 'stale') { el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); }
+    el = document.createElement('div'); el.className = 'chartstate ' + (kind === 'stale' ? 'cs-stale' : quick ? 'cs-quick' : 'cs-nosweep'); el.dataset.kind = kind;
     const p = document.createElement('p'); p.className = 'cs-msg';
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cs-run'; btn.dataset.part = 'note-button'; btn.dataset.slot = 'ctl'; btn.textContent = csT('chart.state.goRun');
-    btn.addEventListener('click', focusRunSweep);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cs-run'; btn.dataset.part = 'note-button'; btn.dataset.slot = 'ctl'; btn.textContent = csT(quick ? 'chart.state.goFull' : 'chart.state.goRun');
+    btn.addEventListener('click', quick ? chartRunFull : focusRunSweep);
     el.append(p, btn); box.appendChild(el);
-    // the live region is in the page before its words arrive, so they are read (once)
-    setTimeout(() => { if (el.isConnected) p.textContent = el.dataset.msg; }, 40);
-  } else if (el.dataset.msg !== msg) el.querySelector('.cs-msg').textContent = msg;
+  }
+  if (el.dataset.msg !== msg) el.querySelector('.cs-msg').textContent = msg;
   el.dataset.msg = msg;
+  // the chart's one live region (csLive) reads the banner's words; the no-sweep note is not a status and leaves it empty
+  const say = kind === 'stale' || quick ? msg : '';
+  if (lv && lv.textContent !== say) lv.textContent = say;
 }
 // out of date follows the sweep's own banner (.staleMsg, toggled by checkStale): redraw the chart on screen when it flips, as the bar does (shell.js)
 (function () {
@@ -205,7 +252,7 @@ function paintChartState(cv, kind) {
     .observe(st, { attributes: true, attributeFilter: ['hidden'] });
 })();
 function groupTip(g) {
-  const rows = g.rows || [], pass = rows.filter(r => r.passes);
+  const rows = g.rows || [], pass = rows.filter(r => r.passes && hasResult(r));
   if (!rows.length) return '';
   const lw = pass.length ? pass.reduce((p, q) => q.wood < p.wood ? q : p) : null, sc = pass.length ? pass.reduce((p, q) => q.capKg > p.capKg ? q : p) : null;
   return `${g.label}: ${rows.length.toLocaleString()} designs in this sweep, ${pass.length.toLocaleString()} pass (${Math.round(100 * pass.length / rows.length)}%)` +
@@ -242,6 +289,9 @@ const AXES = {
   tilt3: ['3D tilt (°)', r => r.tilt3 == null ? +S.d3.tilt : +r.tilt3], width3: ['3D bridge width (mm)', r => r.width3 == null ? +S.opts.width : +r.width3],
   loadX: ['load position (mm)', r => r.loadX == null ? SPAN_MID : +r.loadX], bookKg: ['book mass (kg)', r => r.bookKg == null ? (SweepState.ctx() ? SweepState.ctx().bookKg : S.load.mBook1 + S.load.mBook2) : +r.bookKg],
 };
+// RMA-24 (TE-B-825): the AXES keys whose value comes from the analysis. A design the limits refuse has no result, so its
+// tooltip shows '—' on each of them; the geometry axes, wood and mass stay as they are. Flag off, no row has noResult.
+const RESULT_AXES = ['capKg', 'D', 'util', 'comb'];
 S.axX = AXES[S.axX] ? S.axX : 'wood'; S.axY = AXES[S.axY] ? S.axY : 'capKg';
 S.colorFails = !!S.colorFails; S.clickMode = S.clickMode || 'load'; S.refStep = +S.refStep || 0.5;
 let tradeView = null, dragBox = null;
@@ -294,7 +344,7 @@ function drawTrade() {
       ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.stroke();
       ctx.fillStyle = cssv('--ink'); ctx.font = '600 13px Barlow, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(csT('chart.state.yourBridge'), x + 14, y + 4);
     }
-    csArrow(ctx, x - 12, y + 12, A.P.l + 10, h - A.P.b - 10);
+    csArrowAround(cv, ctx, x - 12, y + 12, A.P.l + 10, h - A.P.b - 10);
     cv.dataset.dots = ok ? '1' : '0';
     $('frontTbl').innerHTML = ''; $('tradeLegend').innerHTML = ''; tradePts = null; renderBest(); return;
   }
@@ -365,7 +415,7 @@ function drawTrade() {
   let t = `<thead><tr><th class="l">${S.groupBy === 'none' ? 'Sweep' : 'Group'}</th><th class="l">Lightest passing design</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>Wood per +1% load (next ≥10% step)</th><th></th></tr></thead><tbody>`;
   const best = [];
   groups.forEach((g, gi) => {
-    const pass = g.rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood)[0];
+    const pass = g.rows.filter(r => r.passes && hasResult(r)).sort((x, y) => x.wood - y.wood)[0];
     const f = frontier(g.rows);
     let slope = '—';
     if (pass) {
@@ -404,7 +454,7 @@ function renderBest() {
   const el = $('bestOut'); if (!el) return;
   if (!SweepState.rows().length) { el.innerHTML = ''; return; }
   const budget = +$('woodBudget').value, target = +$('loadTarget').value, FS = SweepState.ctx() ? SweepState.ctx().FS : S.mat.FS, bk = SweepState.ctx() ? SweepState.ctx().bookKg : S.load.mBook1 + S.load.mBook2;
-  const ok = r => okRow(r) && Number.isFinite(r.capKg);
+  const ok = r => okRow(r) && hasResult(r) && Number.isFinite(r.capKg);
   let strong = null, light = null;
   if (budget > 0) SweepState.rows().forEach(r => { if (ok(r) && r.passes && r.wood <= budget && (!strong || r.capKg > strong.capKg)) strong = r; });
   if (target > 0) SweepState.rows().forEach(r => {
@@ -495,7 +545,7 @@ $('tradeCanvas').addEventListener('mousemove', ev => {
   if (dragBox) { const r = $('tradeCanvas').getBoundingClientRect(); dragBox.x1 = ev.clientX - r.left; dragBox.y1 = ev.clientY - r.top; if (Math.abs(dragBox.x1 - dragBox.x0) + Math.abs(dragBox.y1 - dragBox.y0) > 6) { dragBox.moved = true; $('tradeTip').hidden = true; drawTrade(); return; } }
   const n = nearest(tradePts, ev, $('tradeCanvas'));
   const act = n ? (S.clickMode === 'refine' && !n.q.p.refined ? 'click to add designs around it' : 'click to load it') : '';
-  showTip($('tradeTip'), $('tradeCanvas'), n, n ? `${summaryOf(n.q.p)}<br>wood ${n.q.p.wood.toFixed(0)} mm · capacity ${n.q.p.capKg.toFixed(1)} kg · ${n.q.p.passes ? 'passes' : 'fails a check'}${n.q.p.refined ? ' · refined' : ''}<br><i>${act}</i>` : '');
+  showTip($('tradeTip'), $('tradeCanvas'), n, n ? `${summaryOf(n.q.p)}<br>wood ${n.q.p.wood.toFixed(0)} mm · ${hasResult(n.q.p) ? `capacity ${n.q.p.capKg.toFixed(1)} kg · ${n.q.p.passes ? 'passes' : 'fails a check'}` : noResText(n.q.p)}${n.q.p.refined ? ' · refined' : ''}<br><i>${act}</i>` : '');
 });
 window.addEventListener('mouseup', ev => {
   if (panT) { const moved = panT.moved; panT = null; paintChartDrag(); if (moved || ev.target !== $('tradeCanvas')) return; const n = nearest(tradePts, ev, $('tradeCanvas')); if (n) { if (S.clickMode === 'refine' && !n.q.p.refined) refineAround(n.q.p); else loadParams(n.q.p); } return; }
@@ -543,7 +593,7 @@ function draw3() {
   paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
   if (kind === 'no-sweep') {
     // UI-A14 in 3D: no axes to place your bridge on yet, so the words (the note over the chart) and the arrow toward Run sweep
-    const { ctx, w, h } = emptyCanvas(cv); csArrow(ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
+    const { ctx, w, h } = emptyCanvas(cv); csArrowAround(cv, ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
     cv.dataset.dots = '0'; c3v.pts = null; $('c3Legend').innerHTML = ''; return;
   }
   const fx = AXES[S.c3.x][1], fy = AXES[S.c3.y][1], fz = AXES[S.c3.z][1];
@@ -592,8 +642,8 @@ attachOrbit($('c3Canvas'), c3v, () => { $('c3Tip').hidden = true; draw3(); }, { 
 $('c3Canvas').addEventListener('mousemove', ev => {
   if (c3v.drag) return;
   const n = nearest(c3v.pts, ev, $('c3Canvas'));
-  const f = k => { const v = AXES[S.c3[k]][1](n.q.p); return Number.isFinite(v) ? (+v.toFixed(2)).toString() : '—'; };
-  showTip($('c3Tip'), $('c3Canvas'), n, n ? `${summaryOf(n.q.p)}<br>${AXES[S.c3.x][0]}: ${f('x')}<br>${AXES[S.c3.y][0]}: ${f('y')}<br>${AXES[S.c3.z][0]}: ${f('z')}<br>${n.q.p.passes ? 'passes' : 'fails a check'} · click to load` : '');
+  const f = k => { const v = AXES[S.c3[k]][1](n.q.p); return Number.isFinite(v) && (!RESULT_AXES.includes(S.c3[k]) || hasResult(n.q.p)) ? (+v.toFixed(2)).toString() : '—'; };
+  showTip($('c3Tip'), $('c3Canvas'), n, n ? `${summaryOf(n.q.p)}<br>${AXES[S.c3.x][0]}: ${f('x')}<br>${AXES[S.c3.y][0]}: ${f('y')}<br>${AXES[S.c3.z][0]}: ${f('z')}<br>${hasResult(n.q.p) ? (n.q.p.passes ? 'passes' : 'fails a check') : noResText(n.q.p)} · click to load` : '');
 });
 $('c3Canvas').addEventListener('mouseleave', () => { $('c3Tip').hidden = true; });
 

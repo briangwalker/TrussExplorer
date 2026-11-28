@@ -79,10 +79,11 @@ try {
   // FVL MUST on #538: the same checks in a Notebook theme, whose thick bezel and 2 px button borders the fit must count (948: the words
   // used to be kept at a 379 px bar that was 5-10 px too narrow).
   const setTheme = (p, t) => p.evaluate(t => { const s = document.getElementById('themeSel'); s.value = t; s.dispatchEvent(new Event('change', { bubbles: true })); }, t);
+  // since 75a the default theme is Notebook + Calculator, so Wireframe is picked like any other theme below
   for (const th of ['wireframe', 'notebook-calc']) for (const [w, h] of [[700, 800], [740, 800], [948, 800], [1100, 800]]) {
     const tag = `${th} ${w}x${h}`;
     const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(300);
-    if (th !== 'wireframe') { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+    { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
     await p.waitForTimeout(500);
     check(`${tag}: the theme is ${th}`, await p.evaluate(() => document.getElementById('stage').dataset.theme) === th);
     const r = await allIn(p);
@@ -103,7 +104,7 @@ try {
       check(`${tag}: resized to 1366 the bar is words again, every button inside`, k.state === 'W' && k.fit === '' && k.out.length === 0, JSON.stringify(k));
       // on a fresh page at 1366 (the ⋯ choice above is kept in memory on this one)
       const q = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(q); await q.waitForTimeout(300);
-      if (th !== 'wireframe') { await setTheme(q, th); await q.waitForTimeout(300); await q.reload(); await waitRows(q); await q.waitForTimeout(300); }
+      { await setTheme(q, th); await q.waitForTimeout(300); await q.reload(); await waitRows(q); await q.waitForTimeout(300); }
       // focus follows a resize switch (UI-W15 1.5.13, QA note 1): Sweep settings -> ⋯ -> Sweep settings, Run sweep -> ▶ -> Run sweep
       for (const [from, to] of [['#sweepMore', 'grow'], ['#runSweep', 'run']]) {
         await q.focus(from); await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500);
@@ -126,7 +127,7 @@ try {
   for (const th of ['wireframe', 'notebook-calc']) for (const w of [740, 800]) {
     const tag = `${th} 1366->${w}`;
     const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(p); await p.waitForTimeout(300);
-    if (th !== 'wireframe') { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+    { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
     await p.waitForTimeout(400);
     check(`${tag}: the theme is ${th}`, await p.evaluate(() => document.getElementById('stage').dataset.theme) === th);
     check(`${tag}: at 1366 Inputs opens in words`, await p.evaluate(() => document.getElementById('win-inputs').dataset.state === 'W'));
@@ -202,6 +203,44 @@ try {
     check(`${tag}: resized to 1366 the bar shows its words with no peek, focus still on Sweep settings`, !k.peek && k.state === 'W' && k.fit === '' && g.out.length === 0 && k.foc === 'sweepMore', JSON.stringify([k, g]));
     check(`${tag}: nothing about the peek is saved`, await p.evaluate(() => !/peek/i.test(JSON.stringify(Object.fromEntries(Object.entries(localStorage))))));
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
+  // #532 (UI-A2, UI-W15, TE-B-774): load at 1366 with the bar in words, then narrow the window to 600, 480, 390, 360 and 320 px: the bar
+  // never runs past the stage's right edge and 'Sweep settings' stays reachable (on screen, or the bar is icons / its tab, as a fresh load
+  // at that width gives); back at 1366 the words come back. Then the same after ⋯ forced the words at 480 (no room even with Inputs as
+  // icons, growSweep step 3): a narrower stage gives the icons back instead of pushing Sweep settings off the right edge.
+  const edge = p => p.evaluate(() => { const W = document.getElementById('win-sweep'), r = W.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); const bs = [...W.querySelectorAll('button')].filter(e => { const q = e.getBoundingClientRect(); return q.width > 0 && !e.closest('[hidden]'); }).map(e => e.getBoundingClientRect().right); const m = document.getElementById('sweepMore'), mr = m && m.getBoundingClientRect(); return { r: r.right, stR: st.right, btnR: Math.max(0, ...bs), state: W.dataset.state, fit: W.dataset.fit || '', more: !!mr && mr.width > 0 && mr.left >= st.left - 1 && mr.right <= st.right + 1 && !m.closest('[hidden]') }; });
+  const narrowOk = r => r.r <= r.stR + 0.5 && r.btnR <= r.stR + 0.5 && (r.more || r.state === 'I' || r.state === 'T');
+  for (const th of ['wireframe', 'notebook-calc']) for (const mode of ['load', 'forced']) {
+    const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(p); await p.waitForTimeout(300);
+    if (th !== 'wireframe') { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+    await p.waitForTimeout(400);
+    let tag = `${th} 1366 (${mode})`;
+    check(`${tag}: the bar starts in words`, (await edge(p)).state === 'W');
+    let widths = [600, 480, 390, 360, 320];
+    if (mode === 'load') await p.focus('#sweepMore');   // focus starts inside the bar, so 'focus stays in the bar' below means something (UI Designer SHOULD on #571)
+    if (mode === 'forced') {
+      await p.setViewportSize({ width: 480, height: 900 }); await p.waitForTimeout(500);
+      await p.focus('#win-sweep [data-ic="grow"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+      const f = await edge(p);
+      check(`${th} 480: ⋯ shows the words, Sweep settings on screen and focused`, f.state === 'W' && f.more && await p.evaluate(() => document.activeElement.id === 'sweepMore'), JSON.stringify(f));
+      check(`${th} 480: with no room even with Inputs as icons the words open as the peek (BPD-20)`, await p.evaluate(() => document.getElementById('win-sweep').classList.contains('peek')));
+      widths = [390, 360, 320];
+    }
+    for (const w of widths) {
+      await p.setViewportSize({ width: w, height: 900 }); await p.waitForTimeout(500);
+      const r = await edge(p); tag = `${th} ${mode} -> ${w}`;
+      check(`${tag}: the bar and its buttons stay inside the stage's right edge; Sweep settings on screen or the bar is icons (#532)`, narrowOk(r), JSON.stringify(r));
+      // UI Designer SHOULD on #571: the old form could never fail (the bar can't contain <body>); focus must still be inside the bar
+      check(`${tag}: focus stays inside the bar, not dropped to <body>`, await p.evaluate(() => { const a = document.activeElement; return !!a && a !== document.body && document.getElementById('win-sweep').contains(a); }), await p.evaluate(() => { const a = document.activeElement; return a ? (a.id || a.dataset.ic || a.tagName) : ''; }));
+      if (mode === 'forced') check(`${tag}: a narrower stage closes the peek and gives the icons back (#532)`, await p.evaluate(() => { const W = document.getElementById('win-sweep'); return !W.classList.contains('peek') && (W.dataset.fit === 'I' || W.dataset.state !== 'W'); }));
+    }
+    if (mode === 'forced') check(`${th} forced -> 320: focus followed Sweep settings to ⋯`, await p.evaluate(() => document.activeElement.dataset.ic === 'grow'));
+    await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(500);
+    const z = await edge(p);
+    check(`${th} ${mode} -> 1366: the words come back, Sweep settings on screen`, z.state === 'W' && z.fit === '' && z.more && narrowOk(z), JSON.stringify(z));
+    check(`${th} ${mode}: the saved Sweep state is still words`, await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('se310-truss-v5') || '{}'); const w = s.shell && s.shell.w; return !w || Object.values(w).every(x => !x.sweep || x.sweep === 'W' || x.sweep === 'I'); }));
+    check(`${th} ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
 } finally { await b.close(); srv.close(); }
