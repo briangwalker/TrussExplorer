@@ -14,7 +14,8 @@ concurrency:
 jobs:
   run-all:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 60, not 45 (TE-B-899): the suite takes 25-38 min, and a runner at half speed needs about 2x that
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: program
