@@ -3,6 +3,29 @@ import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 const srv = await serve();
 const b = await browser();
 const check = checker();
+// A focus ring measured on the pixels (QA's method, TE-B-887 (2); the same helper as tests/ui/shell.mjs, UIE-14): shoot the control and 8 px around it
+// unfocused, then focused from the keyboard (:focus-visible); the ring band is every pixel that changed, and its median contrast is each changed pixel
+// against the same pixel unfocused (WCAG 1.4.11). A missing ring changes 0 pixels; a thin or faint one gives a low median.
+async function ringPx(p, sel) {
+  await p.mouse.move(2, 450);
+  const box = await p.evaluate(s => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, sel);
+  if (!box || !box.w) return { n: 0, med: 0, missing: true };
+  const M = 8, x = Math.max(0, Math.floor(box.x - M)), y = Math.max(0, Math.floor(box.y - M)), clip = { x, y, width: Math.ceil(box.x + box.w + M) - x, height: Math.ceil(box.y + box.h + M) - y };
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(120);
+  const off = await p.screenshot({ clip });
+  await p.keyboard.press('Shift'); await p.evaluate(s => document.querySelector(s).focus({ preventScroll: true }), sel); await p.waitForTimeout(120);
+  const fv = await p.evaluate(s => document.querySelector(s).matches(':focus-visible'), sel);
+  const on = await p.screenshot({ clip });
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+  const r = await p.evaluate(async ([a, b]) => {
+    const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; };
+    const A = await px(a), B = await px(b), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]), cs = [];
+    for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { const l1 = L(A, i), l2 = L(B, i); cs.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)); }
+    cs.sort((m, n) => m - n); return { n: cs.length, med: cs.length ? +cs[cs.length >> 1].toFixed(2) : 0 };
+  }, [off.toString('base64'), on.toString('base64')]);
+  return { fv, ...r };
+}
 try {
   const p = await openPage(b, srv.url);
   await waitRows(p);
@@ -32,16 +55,29 @@ try {
   check('the rows so far are readable before the end, never more than done', mid.length > 0 && mid.some(x => x.rows > 0) && mid.every(x => x.rows <= x.done), JSON.stringify(mid.slice(0, 3)));
   check('the last step is the whole run; then live() is kind none again and rows() holds the results', last.done === last.total && after.live.kind === 'none' && after.live.rows.length === 0 && after.rows > 0, JSON.stringify({ last, after }));
 
+  // Run sweep from the keyboard (QA TE-B-895 (2), UI-K2 / WCAG 2.4.3): the button is switched off while it runs, so focus is held on the
+  // bar's count line (sweepCount, tabindex -1) and never falls to <body>; when the run ends it is back on Run sweep
+  await p.evaluate(() => { document.getElementById('runSweep').focus(); window.__focLog = []; window.__focIn = []; document.addEventListener('focusin', e => window.__focIn.push(e.target === document.body ? 'body' : (e.target.id || e.target.tagName)));
+    const t = setInterval(() => { const a = document.activeElement; window.__focLog.push(!a || a === document.body ? 'body' : (a.id || a.tagName)); if (!document.getElementById('runSweep').disabled && window.__focLog.length > 5) clearInterval(t); }, 10); });
+  const vK = await p.evaluate(() => __dbg.sweepVersion);
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(v => __dbg.sweepVersion > v && !document.getElementById('runSweep').disabled, vK, { timeout: 120000 });
+  await p.waitForTimeout(250);
+  const fk = await p.evaluate(() => ({ seen: [...new Set(window.__focLog)], moves: window.__focIn, now: document.activeElement && document.activeElement.id, tab: document.getElementById('sweepCount').getAttribute('tabindex') }));
+  check('Enter on Run sweep runs the sweep and focus never falls to <body> while it runs', fk.moves.length > 0 && !fk.seen.includes('body') && !fk.moves.includes('body'), JSON.stringify(fk));
+  check('while it runs focus is held on the bar\'s count line (tabindex -1, not a Tab stop)', fk.moves[0] === 'sweepCount' && fk.tab === '-1', JSON.stringify(fk));
+  check('when the sweep ends focus is back on Run sweep', fk.now === 'runSweep' && fk.moves[fk.moves.length - 1] === 'runSweep', JSON.stringify(fk));
   // the full-search dialog gives focus back to the control that opened it (QA TE-B-850; UI-K2 / UI-W13): a pilot, then Esc and Cancel from 'Looks right'
   await p.evaluate(() => document.getElementById('bigSearch').click());
   await p.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden && document.getElementById('bigFull'), null, { timeout: 240000 });
   await p.waitForTimeout(300);
   const pilotLive = await p.evaluate(() => (window.__liveLog || []).filter(x => x.kind === 'pilot').length);
   check('a pilot reports as kind pilot while it runs', pilotLive > 0, String(pilotLive));
-  const focusNow = () => p.evaluate(() => ({ open: !document.getElementById('bigModal').hidden, focus: document.activeElement && document.activeElement.id }));
+  const focusNow = () => p.evaluate(() => ({ open: !document.getElementById('bigModal').hidden, focus: document.activeElement && document.activeElement.id, go: document.getElementById('bigGo').textContent }));
   await p.evaluate(() => document.getElementById('bigFull').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
   const opened = await focusNow();
   check("'Looks right' opens the full-search dialog with focus on Go", opened.open && opened.focus === 'bigGo', JSON.stringify(opened));
+  check("UI-W13: the dialog's main button names the action and its size ('Run n designs', or 'Run for n h' with a time limit), never 'OK'", /^Run [\d,]+ designs$|^Run for [\d.]+ h$/.test(opened.go), opened.go);
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   const esc = await focusNow();
   check('Esc closes it and focus is back on the button that opened it', !esc.open && esc.focus === 'bigFull', JSON.stringify(esc));
@@ -72,8 +108,48 @@ try {
   await p.waitForTimeout(200);
   const afterCancel = await p.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }));
   check('after Cancel search hides itself, focus is on Large search, not <body>', !afterCancel.body && afterCancel.focus === 'bigSearch', JSON.stringify(afterCancel));
+  // the UI Designer's nit on #584: when Large search isn't shown, Cancel search hands focus to Run sweep instead (a new pilot first: the box went with the run)
+  const pilot = async () => { await p.evaluate(() => document.getElementById('bigSearch').click()); await p.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden && document.getElementById('bigFull') && !document.getElementById('bigBox').hidden, null, { timeout: 240000 }); await p.waitForTimeout(300); };
+  await pilot();
+  await p.evaluate(() => { const b = document.getElementById('bigFull'); b.focus(); b.click(); }); await p.waitForTimeout(200);
+  await p.evaluate(() => document.getElementById('bigGo').click());
+  await p.waitForFunction(() => !document.getElementById('bigCancel').hidden, null, { timeout: 20000 }); await p.waitForTimeout(150);
+  await p.evaluate(() => { document.getElementById('bigSearch').hidden = true; const c = document.getElementById('bigCancel'); c.focus(); c.click(); });
+  await p.waitForFunction(() => document.getElementById('bigCancel').hidden && !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+  await p.waitForTimeout(200);
+  const fallback = await p.evaluate(() => { const r = { focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }; document.getElementById('bigSearch').hidden = false; return r; });
+  check('with Large search not shown, Cancel search hands focus to Run sweep, not <body>', !fallback.body && fallback.focus === 'runSweep', JSON.stringify(fallback));
+  // the pilot box goes with 'Discard pilot' (and when a full search ends): focus on a control of it moves to Run sweep, never <body>
+  await pilot();
+  await p.evaluate(() => document.getElementById('bigDiscard').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+  const disc = await p.evaluate(() => ({ boxHidden: document.getElementById('bigBox').hidden, focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }));
+  check("Enter on 'Discard pilot' closes the pilot box and focus lands on Run sweep, not <body>", disc.boxHidden && !disc.body && disc.focus === 'runSweep', JSON.stringify(disc));
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
+
+  // UI-K4 (the UI Designer's and QA's MUST on #590 at e856959): in the window layout the held count line wears the page's 3 px ring the whole
+  // run, never the browser's 1 px 'auto' ring, and on the pixels (QA's method) its ring band is more than 0 pixels with a median of at least 3:1.
+  // Blueprint is where the 'auto' ring read 1.71:1; Notebook + Calculator draws the theme's dashed ring.
+  const srv2 = await serve(undefined, { shell: true });
+  const setTheme = (q, t) => q.evaluate(t => { const s = document.getElementById('themeSel'); s.value = t; s.dispatchEvent(new Event('change', { bubbles: true })); }, t);
+  try {
+    for (const th of ['blueprint', 'notebook-calc']) {
+      const q = await openPage(b, srv2.url, { width: 1366, height: 900 }); await waitRows(q); await q.waitForTimeout(300);
+      await setTheme(q, th); await q.waitForTimeout(300); await q.reload(); await waitRows(q); await q.waitForTimeout(300);
+      await q.evaluate(() => { document.getElementById('runSweep').focus(); window.__out = []; window.__held = 0;
+        const t = setInterval(() => { const e = document.getElementById('sweepCount'); if (document.activeElement === e) { window.__held++; const cs = getComputedStyle(e); window.__out.push(`${cs.outlineStyle} ${cs.outlineWidth} ${cs.outlineOffset} fv=${e.matches(':focus-visible')}`); } if (!document.getElementById('runSweep').disabled && window.__held) clearInterval(t); }, 10); });
+      const vS = await q.evaluate(() => __dbg.sweepVersion);
+      await q.keyboard.press('Enter');
+      await q.waitForFunction(v => __dbg.sweepVersion > v && !document.getElementById('runSweep').disabled, vS, { timeout: 120000 });
+      await q.waitForTimeout(250);
+      const out = await q.evaluate(() => ({ held: window.__held, seen: [...new Set(window.__out)], now: document.activeElement && document.activeElement.id }));
+      check(`${th}: while the keyboard-started sweep runs the held count line wears the page's 3 px ring, never the browser's 'auto' ring`, out.held > 0 && out.seen.length > 0 && out.seen.every(s => /^(solid|dashed) 3px (3|4)px fv=true$/.test(s)) && out.now === 'runSweep', JSON.stringify(out));
+      const r = await ringPx(q, '#sweepCount');
+      check(`${th}: the held line's ring on the pixels: more than 0 ring pixels and a median of at least 3:1`, r.fv && r.n > 0 && r.med >= 3, JSON.stringify(r));
+      check(`${th}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
+      await q.close();
+    }
+  } finally { srv2.close(); }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} sweep-state checks passed`);
