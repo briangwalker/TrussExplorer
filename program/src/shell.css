@@ -119,6 +119,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .s-pan[data-win="inputs"].page .stp [data-step]{display:none}
 #stage .s-pan[data-win="inputs"].page #inputsPane{column-width:280px;column-gap:18px}
 #stage .s-pan[data-win="inputs"].page #inputsPane>details.grp{break-inside:avoid}
+/* FVL MUST on #586: a column never runs past its card in any theme (Notebook + Calculator's calc keys set the chips in a wider type): the
+   group's grid column and its items may shrink, a long chip name wraps inside its chip, and the Tilt / Bridge width pair goes one per line */
+#stage .s-pan[data-win="inputs"].page #inputsPane .grp>.in{grid-template-columns:minmax(0,1fr)}
+#stage .s-pan[data-win="inputs"].page #inputsPane .grp>.in>*{min-width:0}
+#stage .s-pan[data-win="inputs"].page #inputsPane .chips>.chip{white-space:normal;max-width:100%;min-width:0;overflow-wrap:anywhere}
+#stage .s-pan[data-win="inputs"].page #inputsPane .two>.row{min-width:0;max-width:100%}
 /* UI-S3 1.5.19: what the Inputs page covers is hidden while it is open (shell.js coverUnder also makes it inert); the full results stay over the page, as the card does */
 #stage .under-page{visibility:hidden!important}
 #stage .s-pan[data-win="results"].over-page{z-index:79}

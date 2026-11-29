@@ -481,6 +481,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
     await u.close();
   }
+  // FVL MUST on #586 (c0660b8): on the Inputs page nothing runs past its group's inner edge in any built-in theme; Notebook + Calculator's
+  // calc keys set the 3D bracing chips in a wider type, which used to push that whole column 12-17 px past its card at 1366.
+  // A pressed calc key is drawn 2 px down and right (the theme's key style, kept): that nudge is allowed, inside the group's padding.
+  for (const theme of ['notebook-calc-calc', 'notebook-calc', 'blueprint', 'wireframe']) for (const [w, h] of [[1366, 900], [1600, 900]]) {
+    const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(400);
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const ov = await u.evaluate(() => { const out = [];
+      for (const g of document.querySelectorAll('#inputsPane > details.grp')) { const inn = g.querySelector(':scope > .in'); if (!inn) continue;
+        const r0 = inn.getBoundingClientRect(), edge = r0.right - parseFloat(getComputedStyle(inn).paddingRight);
+        for (const e of inn.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width && getComputedStyle(e).visibility !== 'hidden' && r.right > edge + 2.5) out.push(`${g.id} ${e.tagName}${e.id ? '#' + e.id : ''} +${Math.round(r.right - edge)}px`); } }
+      return { page: __shell.inputsPage, theme: document.getElementById('stage').dataset.theme, out }; });
+    check(`BPD-23: ${theme} ${w}x${h}: on the Inputs page nothing runs past its group's inner edge (FVL MUST on #586)`, ov.page && ov.theme === theme && ov.out.length === 0, JSON.stringify({ theme: ov.theme, n: ov.out.length, first: ov.out.slice(0, 4) }));
+    check(`BPD-23: ${theme} ${w}x${h}: no script errors (page columns)`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
 
   // ---------- phone width: nothing runs off the screen ----------
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await q.waitForTimeout(800);
