@@ -65,9 +65,18 @@ try {
         await p.keyboard.press('Shift');          // keyboard modality, so a script focus() matches :focus-visible
         const frames = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         const shot = async c => (await p.screenshot({ clip: c, animations: 'disabled', caret: 'hide' })).toString('base64');
-        // a stable picture (TE-B-899 (1)): shoot again, 100 ms apart, until two shots in a row are the same, at most 5 shots;
+        // a stable picture (TE-B-899 (1)): shoot again, 100 ms apart, until two shots in a row match, at most 5 shots;
         // null when they never match, so the line reads 'ring unstable'. This waits for the page to settle; it never retries the assert.
-        const steady = async c => { let a = await shot(c); for (let t = 1; t < 5; t++) { await p.waitForTimeout(100); const b = await shot(c); if (b === a) return a; a = b; } return null; };
+        // 'Match' uses the same 24-level threshold as a changed ring pixel below: raster noise of 2-5 levels (Notebook paper,
+        // anti-aliasing) is not movement, so two shots match when no pixel differs by 24 or more over R+G+B.
+        const same = (a, b) => a === b || p.evaluate(async ([a, b]) => {
+          const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
+            const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data; };
+          const A = await dec(a), B = await dec(b); if (A.length !== B.length) return false;
+          for (let k = 0; k < A.length; k += 4) if (Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]) >= 24) return false;
+          return true;
+        }, [a, b]);
+        const steady = async c => { let a = await shot(c); for (let t = 1; t < 5; t++) { await p.waitForTimeout(100); const b = await shot(c); if (await same(a, b)) return b; a = b; } return null; };
         const bad = new Map();
         for (let i = 0; i < n; i++) {
           const g = await p.evaluate(([S, i]) => {
