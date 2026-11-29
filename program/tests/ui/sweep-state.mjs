@@ -32,16 +32,29 @@ try {
   check('the rows so far are readable before the end, never more than done', mid.length > 0 && mid.some(x => x.rows > 0) && mid.every(x => x.rows <= x.done), JSON.stringify(mid.slice(0, 3)));
   check('the last step is the whole run; then live() is kind none again and rows() holds the results', last.done === last.total && after.live.kind === 'none' && after.live.rows.length === 0 && after.rows > 0, JSON.stringify({ last, after }));
 
+  // Run sweep from the keyboard (QA TE-B-895 (2), UI-K2 / WCAG 2.4.3): the button is switched off while it runs, so focus is held on the
+  // bar's count line (sweepCount, tabindex -1) and never falls to <body>; when the run ends it is back on Run sweep
+  await p.evaluate(() => { document.getElementById('runSweep').focus(); window.__focLog = []; window.__focIn = []; document.addEventListener('focusin', e => window.__focIn.push(e.target === document.body ? 'body' : (e.target.id || e.target.tagName)));
+    const t = setInterval(() => { const a = document.activeElement; window.__focLog.push(!a || a === document.body ? 'body' : (a.id || a.tagName)); if (!document.getElementById('runSweep').disabled && window.__focLog.length > 5) clearInterval(t); }, 10); });
+  const vK = await p.evaluate(() => __dbg.sweepVersion);
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(v => __dbg.sweepVersion > v && !document.getElementById('runSweep').disabled, vK, { timeout: 120000 });
+  await p.waitForTimeout(250);
+  const fk = await p.evaluate(() => ({ seen: [...new Set(window.__focLog)], moves: window.__focIn, now: document.activeElement && document.activeElement.id, tab: document.getElementById('sweepCount').getAttribute('tabindex') }));
+  check('Enter on Run sweep runs the sweep and focus never falls to <body> while it runs', fk.moves.length > 0 && !fk.seen.includes('body') && !fk.moves.includes('body'), JSON.stringify(fk));
+  check('while it runs focus is held on the bar\'s count line (tabindex -1, not a Tab stop)', fk.moves[0] === 'sweepCount' && fk.tab === '-1', JSON.stringify(fk));
+  check('when the sweep ends focus is back on Run sweep', fk.now === 'runSweep' && fk.moves[fk.moves.length - 1] === 'runSweep', JSON.stringify(fk));
   // the full-search dialog gives focus back to the control that opened it (QA TE-B-850; UI-K2 / UI-W13): a pilot, then Esc and Cancel from 'Looks right'
   await p.evaluate(() => document.getElementById('bigSearch').click());
   await p.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden && document.getElementById('bigFull'), null, { timeout: 240000 });
   await p.waitForTimeout(300);
   const pilotLive = await p.evaluate(() => (window.__liveLog || []).filter(x => x.kind === 'pilot').length);
   check('a pilot reports as kind pilot while it runs', pilotLive > 0, String(pilotLive));
-  const focusNow = () => p.evaluate(() => ({ open: !document.getElementById('bigModal').hidden, focus: document.activeElement && document.activeElement.id }));
+  const focusNow = () => p.evaluate(() => ({ open: !document.getElementById('bigModal').hidden, focus: document.activeElement && document.activeElement.id, go: document.getElementById('bigGo').textContent }));
   await p.evaluate(() => document.getElementById('bigFull').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
   const opened = await focusNow();
   check("'Looks right' opens the full-search dialog with focus on Go", opened.open && opened.focus === 'bigGo', JSON.stringify(opened));
+  check("UI-W13: the dialog's main button names the action and its size ('Run n designs', or 'Run for n h' with a time limit), never 'OK'", /^Run [\d,]+ designs$|^Run for [\d.]+ h$/.test(opened.go), opened.go);
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   const esc = await focusNow();
   check('Esc closes it and focus is back on the button that opened it', !esc.open && esc.focus === 'bigFull', JSON.stringify(esc));
@@ -72,6 +85,22 @@ try {
   await p.waitForTimeout(200);
   const afterCancel = await p.evaluate(() => ({ focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }));
   check('after Cancel search hides itself, focus is on Large search, not <body>', !afterCancel.body && afterCancel.focus === 'bigSearch', JSON.stringify(afterCancel));
+  // the UI Designer's nit on #584: when Large search isn't shown, Cancel search hands focus to Run sweep instead (a new pilot first: the box went with the run)
+  const pilot = async () => { await p.evaluate(() => document.getElementById('bigSearch').click()); await p.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden && document.getElementById('bigFull') && !document.getElementById('bigBox').hidden, null, { timeout: 240000 }); await p.waitForTimeout(300); };
+  await pilot();
+  await p.evaluate(() => { const b = document.getElementById('bigFull'); b.focus(); b.click(); }); await p.waitForTimeout(200);
+  await p.evaluate(() => document.getElementById('bigGo').click());
+  await p.waitForFunction(() => !document.getElementById('bigCancel').hidden, null, { timeout: 20000 }); await p.waitForTimeout(150);
+  await p.evaluate(() => { document.getElementById('bigSearch').hidden = true; const c = document.getElementById('bigCancel'); c.focus(); c.click(); });
+  await p.waitForFunction(() => document.getElementById('bigCancel').hidden && !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+  await p.waitForTimeout(200);
+  const fallback = await p.evaluate(() => { const r = { focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }; document.getElementById('bigSearch').hidden = false; return r; });
+  check('with Large search not shown, Cancel search hands focus to Run sweep, not <body>', !fallback.body && fallback.focus === 'runSweep', JSON.stringify(fallback));
+  // the pilot box goes with 'Discard pilot' (and when a full search ends): focus on a control of it moves to Run sweep, never <body>
+  await pilot();
+  await p.evaluate(() => document.getElementById('bigDiscard').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+  const disc = await p.evaluate(() => ({ boxHidden: document.getElementById('bigBox').hidden, focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }));
+  check("Enter on 'Discard pilot' closes the pilot box and focus lands on Run sweep, not <body>", disc.boxHidden && !disc.body && disc.focus === 'runSweep', JSON.stringify(disc));
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 } finally { await b.close(); srv.close(); }

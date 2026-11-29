@@ -368,7 +368,11 @@ $('runSweep').addEventListener('click', () => {
   const list = sweepList();
   if (!list.length) { $('sweepMsg').textContent = 'Pick at least one panel count and pattern.'; return; }
   if (list.length > 60000) { $('sweepMsg').textContent = `${list.length.toLocaleString()} designs is too many for a normal sweep (limit 60,000). Use "Large search" below, or narrow the ranges.`; return; }
+  // UI-K2 / WCAG 2.4.3 (QA TE-B-895 (2)): Run sweep is switched off while it runs, and a focused button that goes disabled drops focus to
+  // <body>; a run started from the keyboard holds focus on the bar's count line until the run ends, then Run sweep gets it back
+  const had = document.activeElement === $('runSweep');
   sweepBusy = true; $('runSweep').disabled = true;
+  if (had) holdFocus($('sweepCount'));
   const sigAtStart = sweepSig();
   const all = []; let i = 0, unstable = 0;
   liveRun = { kind: 'sweep', rows: () => all, done: 0, total: list.length };
@@ -397,7 +401,7 @@ $('runSweep').addEventListener('click', () => {
     const noResN = lims ? all.filter(r => r.noResult).length : 0;   // UI-I10: no result is its own count, never a fail (flag off: 0, and the line is as before)
     $('sweepMsg').textContent = `${passing.length.toLocaleString()} of ${list.length.toLocaleString()} pass · ${(all.length - passing.length - noResN).toLocaleString()} fail a check · ${lims ? `${noResN.toLocaleString()} no result (break the limits) · ` : ''}${unstable.toLocaleString()} unstable. ${passing.length ? `Showing the ${sweepRows.length} that use the least wood. The Wood vs load charts below now use these designs.` : 'No design passes every check.'}${whyText(why, all.length)}`;
     lastSig = sigAtStart; sweepMode = 'sweep'; paintBigMode();
-    renderSweep(); drawTrackers(); sweepBusy = false; $('runSweep').disabled = false; checkStale();
+    renderSweep(); drawTrackers(); sweepBusy = false; $('runSweep').disabled = false; if (had) focusBack($('sweepCount'), $('runSweep')); checkStale();
   };
   $('sweepMsg').textContent = 'Running…'; $('sweepBar').style.width = '0';
   setTimeout(step, 0);
@@ -412,9 +416,15 @@ function plannedN(P, msPer) { return S.bigHours > 0 ? Math.min(P.total, RUN_MAX_
 $('bigCap').value = S.bigCap;
 $('bigCap').addEventListener('change', () => { const v = Math.round(+$('bigCap').value); if (v >= 1000) { S.bigCap = v; save(); } else $('bigCap').value = S.bigCap; });
 function fmtTime(ms) { const s = ms / 1000; return s < 90 ? `about ${Math.max(1, Math.round(s))} s` : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${(s / 3600).toFixed(1)} h`; }
-// Cancel search hides itself when the run stops; if it had focus, focus goes to Large search, never to <body> (QA SHOULD on #578, UI-K2)
-function setBigButtons() { $('bigSearch').disabled = big.running; $('runSweep').disabled = big.running || sweepBusy; const c = $('bigCancel'), had = document.activeElement === c; c.hidden = !big.running; if (had && c.hidden) $('bigSearch').focus({ preventScroll: true }); }
-function paintBigMode() { $('pilotBanner').hidden = sweepMode !== 'pilot'; $('bigBox').hidden = !(sweepMode === 'pilot' && big.pilot); }
+// A control that is switched off or hidden while it has focus drops focus to <body> (UI-K2, WCAG 2.4.3). holdFocus parks it on a plain
+// element of the bar (tabindex -1, so Tab never stops there); focusBack gives it to the first control of the list that is shown and on.
+function holdFocus(el) { if (!el || !el.getClientRects().length) return; if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus({ preventScroll: true }); }
+function focusBack(held, ...to) { const a = document.activeElement; if (a && a !== held && a !== document.body) return; const t = to.find(e => e && !e.disabled && !e.hidden && e.getClientRects().length); if (t) t.focus({ preventScroll: true }); }
+// Cancel search hides itself when the run stops; if it had focus, focus goes to Large search, never to <body> (QA SHOULD on #578, UI-K2);
+// when Large search isn't shown (UI Designer's nit on #584) it goes to Run sweep, else to the bar's summary
+function setBigButtons() { $('bigSearch').disabled = big.running; $('runSweep').disabled = big.running || sweepBusy; const c = $('bigCancel'), had = document.activeElement === c; c.hidden = !big.running; if (had && c.hidden) focusBack(c, $('bigSearch'), $('runSweep'), $('sweepSum')); }
+// the pilot box goes when the full search ends or the pilot is discarded; a control of it that had focus hands it on (UI-K2), never to <body>
+function paintBigMode() { $('pilotBanner').hidden = sweepMode !== 'pilot'; const bx = $('bigBox'), hide = !(sweepMode === 'pilot' && big.pilot), had = hide && bx.contains(document.activeElement) ? document.activeElement : null; bx.hidden = hide; if (had) focusBack(had, $('runSweep'), $('bigSearch'), $('sweepSum')); }
 // run body(0..n-1) in slices of about 30 ms so the page stays usable
 function searchFailed(e, where) {
   console.error(e);
@@ -619,6 +629,8 @@ function openBigModal() {
     ${S.bigHours > 0 ? `Runs for <b>${S.bigHours} h</b>, about ${Math.min(n, Math.round(S.bigHours * 3.6e6 / Math.max(1e-3, P.msPer))).toLocaleString()} designs (${(100 * Math.min(n, S.bigHours * 3.6e6 / Math.max(1e-3, P.msPer)) / P.total).toPrecision(2)}% of the ${P.total.toLocaleString()}).` : ''}
     Estimated time: <b>${S.bigHours > 0 ? S.bigHours + ' h (time limit)' : fmtTime(n * P.msPer)}</b> on this computer, based on the pilot. The page stays usable while it runs, there is a progress bar, and Cancel keeps the results so far.<br><br>
     The results are saved in this browser, so you can reload them later with "Load last large search".`;
+  // UI-W13: the main button names the action and its size ("Run 3,518,580 designs"), or the time limit when one is set
+  $('bigGo').textContent = S.bigHours > 0 ? `Run for ${S.bigHours} h` : `Run ${n.toLocaleString()} designs`;
   if ($('bigModal').hidden) bigOpener = document.activeElement;   // not on the re-draw a time-limit change makes while it is open
   $('bigModal').hidden = false; $('bigGo').focus();
   $('bigHrs').addEventListener('change', () => { const v = +$('bigHrs').value; S.bigHours = v >= 0 && v <= 72 ? v : 0; save(); openBigModal(); });
@@ -744,7 +756,7 @@ function runFull(ck) {
       $('sweepMsg').textContent = msg; $('bigMsg').textContent = '';
       big.running = false; sweepBusy = false; sweepMode = 'full'; lastSig = sig;
       if (!big.cancel) sweepFinished();
-      renderSweep(); drawTrackers(); paintBigMode(); setBigButtons(); checkStale();
+      renderSweep(); drawTrackers(); setBigButtons(); paintBigMode(); checkStale();   // buttons back on before the box goes, so focus can land on Run sweep
       idbPut('last', { when: new Date().toISOString(), msg, rows: sweepAll, top, ctx: sweepCtx, sig }).catch(() => { $('bigMsg').textContent = 'Could not save the results in this browser.'; });
       idbPut('ckpt', null).catch(() => {});
     } catch (e) { searchFailed(e, 'while finding the best-trade lines'); } }, 0);
