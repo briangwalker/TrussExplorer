@@ -282,16 +282,29 @@ function paintSweeping(cv, box, el, lv) {
   const say = csT('chart.state.sweepingSay');
   if (lv && lv.textContent !== say) lv.textContent = say;
 }
-// redraw the chart on screen as designs finish: on each SweepState.onLive step, at most once every 100 ms (a 51,100-design sweep steps
-// every 250 designs), and once more when the run is over. A run that stops without new results (a cancel, an error) gets the same
-// last redraw from the check that runs every half second while the chart shows 'sweeping'. Nothing kept: the rows are read on each draw.
+// redraw the chart on screen as designs finish. The sweep runs on this same thread and a draw repaints every finished design, so the live
+// draws are held to a budget (#585 MUST, TE-B-933): at most one a second, and never closer than nine times the last draw's own cost apart,
+// so they take at most a tenth of the run's time; none at all while the chart is off screen (section folded, another tab, scrolled away,
+// page hidden). A check every 250 ms while a run is on does the drawing (onLive steps only start it), and it gives the last redraw when a
+// run stops without new results (a cancel, an error). Nothing kept: the rows are read on each draw. cv.dataset.liveDraws counts them (tests).
 const chartLive = (() => {
-  let last = 0, timer = 0, watch = 0;
-  const shown = () => $('s-track').open && (S.tab === 'trade' || S.tab === 'c3');
-  const draw = () => { timer = 0; last = performance.now(); if (!shown()) return; if (S.tab === 'trade') drawTrade(); else draw3(); arm(); };
-  const arm = () => { if (watch) return; watch = setTimeout(() => { watch = 0; const cv = $(S.tab === 'c3' ? 'c3Canvas' : 'tradeCanvas'); if (!shown() || !cv || cv.dataset.chartState !== 'sweeping') return; if (SweepState.live().kind === 'none') draw(); else arm(); }, 500); };
-  const step = () => { if (timer) return; const wait = 100 - (performance.now() - last); if (wait <= 0) draw(); else timer = setTimeout(draw, wait); };
-  return { step };
+  let last = -1e9, cost = 0, watch = 0;
+  const cvOf = () => $(S.tab === 'c3' ? 'c3Canvas' : 'tradeCanvas');
+  const shown = () => {
+    if (!$('s-track').open || (S.tab !== 'trade' && S.tab !== 'c3') || document.hidden) return false;
+    const cv = cvOf(); if (!cv) return false; const r = cv.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  };
+  const draw = cv => { const t0 = performance.now(); if (S.tab === 'trade') drawTrade(); else draw3(); last = performance.now(); cost = last - t0; cv.dataset.liveDraws = String((+cv.dataset.liveDraws || 0) + 1); };
+  const tick = () => {
+    watch = 0; const on = SweepState.live().kind !== 'none', cv = cvOf(), vis = shown();
+    // the run is over: one last redraw if the chart on screen still shows 'sweeping' (the normal SweepState.on redraw covers the rest)
+    if (!on) { if (vis && cv && cv.dataset.chartState === 'sweeping') draw(cv); return; }
+    if (vis && performance.now() - last >= Math.max(1000, 9 * cost)) draw(cv);
+    arm();
+  };
+  const arm = () => { if (!watch) watch = setTimeout(tick, 250); };
+  return { step: arm };
 })();
 SweepState.onLive(chartLive.step);
 // out of date follows the sweep's own banner (.staleMsg, toggled by checkStale): redraw the chart on screen when it flips, as the bar does (shell.js)

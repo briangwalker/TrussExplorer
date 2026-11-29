@@ -172,6 +172,30 @@ try {
   check('after the sweep: fresh, no banner, and the dots are the results (rows(), less the designs with no result on a result axis, UI-I10)', s.kind === 'fresh' && !s.note && s.dots === nRows && nRows > 0, JSON.stringify({ s, nRows }));
   check('after the sweep: the table of lightest designs is back', await p.evaluate(() => document.querySelectorAll('#frontTbl tbody tr').length > 0));
 
+  // 4c. the live draws' cost (#585 MUST, TE-B-933): the sweep runs on the page's thread and each live draw repaints every finished design, so they
+  // are held to at most one a second and none while the chart is off screen; a sweep with the chart on screen takes at most 1.25x the time it takes
+  // with the chart hidden (before the fix: 2.5x, 13 s -> 32 s for the starter sweep). Same sweep, same page, one after the other.
+  const timed = async () => {
+    const d0 = await p.evaluate(() => +document.getElementById('tradeCanvas').dataset.liveDraws || 0);
+    const t0 = await p.evaluate(() => { document.getElementById('runSweep').click(); return performance.now(); });
+    await p.waitForFunction(() => __dbg.live.kind !== 'none', null, { timeout: 10000 }).catch(() => {});
+    await p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.live.kind === 'none' && __dbg.rows.length > 0, null, { timeout: 120000 });
+    const t1 = await p.evaluate(() => performance.now()), d1 = await p.evaluate(() => +document.getElementById('tradeCanvas').dataset.liveDraws || 0);
+    await p.waitForTimeout(300); return { ms: Math.round(t1 - t0), draws: d1 - d0 };
+  };
+  const goView = async where => { await p.evaluate(w => { const e = document.querySelector(`#shellNav [data-go="${w}"]`); if (e) e.click(); }, where); await p.waitForTimeout(500);
+    if (where === 'analysis') { await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300); } };
+  const tShown = await timed();
+  check('live draws: at most one a second while the chart is on screen, and some (the dots do fill in)', tShown.draws >= 1 && tShown.draws <= Math.ceil(tShown.ms / 1000) + 1, JSON.stringify(tShown));
+  await goView('truss');
+  const tHidden = await timed();
+  check('live draws: none while the chart is off screen (the Truss view)', tHidden.draws === 0, JSON.stringify(tHidden));
+  await goView('analysis');
+  const tShown2 = await timed(), best = Math.min(tShown.ms, tShown2.ms);
+  check('live draws: a sweep with the chart on screen takes at most 1.25x the time with it hidden', best <= 1.25 * tHidden.ms, JSON.stringify({ shown: [tShown.ms, tShown2.ms], hidden: tHidden.ms, ratio: +(best / tHidden.ms).toFixed(2) }));
+  s = await st(p, 'tradeCanvas');
+  check('live draws: back on the chart after those runs, it is fresh', s.kind === 'fresh' && !s.note, JSON.stringify(s));
+
   // 5. the 3D chart the same, after the switch
   await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="c3"]'); if (e) e.click(); }); await p.waitForTimeout(500);
   s = await st(p, 'c3Canvas');
