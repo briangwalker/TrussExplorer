@@ -194,14 +194,25 @@ if (!SH_CLASSIC) {
     pageBtn.setAttribute('aria-label', inPage ? 'Close the Inputs page' : 'Open the Inputs page (full screen)'); pageBtn.title = pageBtn.getAttribute('aria-label');
     pageX.hidden = !inPage;
   }
+  // UI-S3 1.5.19 (QA's MUST TE-B-895, the FVL's TE-B-896, option (b)): while the page is open, what it covers is out of the way: the
+  // other windows, every edge tab and the drawing with its 2D pad and How to use the drawing are hidden (visibility, so nothing reads
+  // through the page's ground in Wireframe or Blueprint) and inert (so Tab and the pointer never land under the page, WCAG 2.4.11). The
+  // top bar, ☰, the results card and the Inputs window stay; the full results (the card's own window) are lifted over the page so they
+  // stay on top, as the card does. A class and the inert flag only, both taken off on close, so each comes back exactly as it was.
+  function coverUnder(on) {
+    const under = Object.keys(wins).filter(id => id !== 'inputs' && id !== 'results').map(id => wins[id])
+      .concat(Object.values(tabs), [document.getElementById('drawWrap')]).filter(Boolean);
+    under.forEach(e => { e.inert = on; e.classList.toggle('under-page', on); });
+    if (wins.results) wins.results.classList.toggle('over-page', on);
+  }
   function openPage() {
     if (inPage) return;
-    inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); paintPageBtn(); paintWins();
+    inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true); paintPageBtn(); paintWins();
     pageBtn.focus({ preventScroll: true });
   }
   function closePage(focus) {
     if (!inPage) return;
-    inPage = false; wins.inputs.classList.remove('page'); paintPageBtn(); paintWins();
+    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins();
     if (!focus) return;
     const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
     const t = [pageBtn, tabs.inputs, menuBtn].find(vis); if (t) t.focus({ preventScroll: true });
@@ -568,11 +579,39 @@ if (!SH_CLASSIC) {
     const sb = wins.sweep && wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
     Object.assign(t.style, { left: Math.round(vw / 2) + 'px', bottom: Math.round(sb ? vh - sb.top + 8 : M) + 'px' }); t.dataset.placed = 'above-bar';
   }
+  // UI-W10 1.5.19 (UI Designer's MUST on #586): while the Inputs page is open the free part of the stage is the page itself, so a toast
+  // sits in the page's title row, in the band between the word Inputs and ⤢, centred on the row; it is never over a box, card or switch of
+  // the page. Words that don't fit the band end in an ellipsis (shell.css .in-page; only the words are cut, never the type, ART-T2), and
+  // the full words stay in the box, so they stay its accessible name. Closing the page puts it back in its usual place.
+  function placeToastsInPage(ts) {
+    const row = wins.inputs.querySelector('.s-ph'), wt = row && row.querySelector('.wt');
+    if (!row || !wt) return false;
+    const tr = document.createRange(); tr.selectNodeContents(wt);   // the word itself: the title span stretches across the row
+    const R = row.getBoundingClientRect(), l = tr.getBoundingClientRect().right + 8, r = pageBtn.getBoundingClientRect().left - 8, GAP = 8;
+    // two toasts at once (the starter-sweep note and a change toast) share the band side by side, each shortened to its part
+    const part = Math.floor((r - l - GAP * (ts.length - 1)) / ts.length);
+    if (!(part >= 80)) return false;
+    let x = l;
+    ts.forEach(t => {
+      t.classList.add('in-page');
+      Object.assign(t.style, { width: 'max-content', maxWidth: part + 'px' });
+      const w = Math.ceil(t.offsetWidth), h = Math.ceil(t.offsetHeight);
+      // inside the row when it fits there (shell.css .in-page trims the padding so it does), else centred on it
+      const top = h <= R.height ? Math.max(R.top, Math.min(R.bottom - h, R.top + (R.height - h) / 2)) : R.top + (R.height - h) / 2;
+      const cx = Math.round(ts.length === 1 ? l + w / 2 + Math.max(0, (r - l - w) / 2) : x + w / 2);
+      Object.assign(t.style, { left: cx + 'px', bottom: Math.round(innerHeight - top - h) + 'px' }); t.dataset.placed = 'page';
+      x += w + GAP;
+    });
+    return true;
+  }
   function placeToasts() {
     const ts = [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].filter(t => t && !t.hidden && t.textContent.trim() !== '');
+    [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].forEach(t => { if (t) t.classList.remove('in-page'); });
     if (!ts.length) return;
+    if (inPage && placeToastsInPage(ts)) return;
+    const todo = ts;
     const all = [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].filter(Boolean), obs = toastObstacles(all);
-    ts.forEach(t => placeToast(t, obs));
+    todo.forEach(t => placeToast(t, obs));
   }
   let layT = 0, redT = 0;
   function layoutSoon() { cancelAnimationFrame(layT); layT = requestAnimationFrame(layout); }

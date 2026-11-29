@@ -438,6 +438,45 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`${tag}: UI-S3: ⤡ (Enter again) and ✕ close the page too, focus back on ⤢`, !e2.page && e2.foc === 'inputsPageBtn' && !e3.page && e3.foc === 'inputsPageBtn', JSON.stringify({ e2, e3 }));
     const keys1 = await u.evaluate(() => { try { return Object.keys(localStorage).sort().join(); } catch (e) { return ''; } });
     check(`${tag}: nothing new is saved: no new storage key (TE-B-447)`, keys1 === keys0, JSON.stringify({ keys0, keys1 }));
+    // UI-S3 1.5.19 (QA TE-B-895, FVL TE-B-896): while the page is open, the other windows, every edge tab and the drawing with its 2D pad
+    // are hidden and inert, so no Tab stop lands under the page and nothing reads through its ground; the results card stays reachable
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const cov = await u.evaluate(() => {
+      const I = document.getElementById('win-inputs'), st = document.getElementById('stage');
+      const under = [...st.querySelectorAll(':scope > section.s-pan:not(#win-inputs):not(#win-results), :scope > .tabE[data-tab]')].concat([document.getElementById('drawWrap')]);
+      const bad = under.filter(e => !(e.inert && getComputedStyle(e).visibility === 'hidden')).map(e => e.id || e.className);
+      const r = I.getBoundingClientRect(), seen = new Set();
+      for (let x = r.left + 6; x < r.right; x += 37) for (let y = r.top + 6; y < r.bottom; y += 37) {
+        const s = document.elementsFromPoint(x, y), k = s.indexOf(I); if (k < 0) continue;
+        s.slice(k + 1).forEach(e => { if (e === st || e === document.body || e === document.documentElement || e.id === 'fsLayer' || e.id === 'fsFill' || e.classList.contains('wrap')) return; if (getComputedStyle(e).visibility !== 'hidden') seen.add(e.id || e.className || e.tagName); });
+      }
+      const card = document.getElementById('resCard');
+      return { bad, seen: [...seen], card: !card.inert && getComputedStyle(card).visibility !== 'hidden' };
+    });
+    check(`${tag}: UI-S3 1.5.19: with the page open the other windows, edge tabs and the drawing (2D pad, How to use) are hidden and inert; the results card is not`, cov.bad.length === 0 && cov.card, JSON.stringify(cov));
+    check(`${tag}: UI-S3 1.5.19: nothing shows through under the page (FVL TE-B-896)`, cov.seen.length === 0, JSON.stringify(cov.seen));
+    const lap = [];
+    for (const k of ['Shift+Tab', 'Tab']) { await u.focus('#inputsPageBtn'); for (let i = 0; i < 24; i++) { await u.keyboard.press(k); lap.push(await u.evaluate(() => { const a = document.activeElement, I = document.getElementById('win-inputs'); if (!a || a === document.body || I.contains(a)) return ''; const q = a.getBoundingClientRect(), t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return t && I.contains(t) ? (a.id || a.getAttribute('aria-label') || a.tagName) : ''; })); } }
+    const hid = lap.filter(Boolean);
+    check(`${tag}: UI-K2 / WCAG 2.4.11 (QA TE-B-895): Tab and Shift+Tab from ⤡ never land on a control under the page`, hid.length === 0, JSON.stringify([...new Set(hid)]));
+    // UI-W10 1.5.19 (UI Designer's MUST on #586): a change toast sits in the page's title row between Inputs and ⤢, on no control of the page
+    await u.fill('#height', '80'); await u.keyboard.press('Enter'); await u.waitForTimeout(500);
+    const tq = await u.evaluate(() => {
+      const I = document.getElementById('win-inputs'), row = I.querySelector('.s-ph').getBoundingClientRect(), wt = document.createRange(); wt.selectNodeContents(I.querySelector('.s-ph .wt'));
+      const wl = wt.getBoundingClientRect().right, bl = document.getElementById('inputsPageBtn').getBoundingClientRect().left;
+      return [document.getElementById('toast'), ...document.querySelectorAll('#stage .te-toast')].filter(t => t && !t.hidden && t.textContent.trim()).map(t => {
+        const q = t.getBoundingClientRect(), on = new Set();
+        for (let x = q.left + 1; x < q.right; x += 5) for (let y = q.top + 1; y < q.bottom; y += 3) { const e = document.elementsFromPoint(x, y).find(e => !t.contains(e)); const c = e && e.closest('button, input, select, textarea, summary, label, [role="switch"], [tabindex]'); if (c && I.contains(c)) on.add(c.id || c.textContent.trim().slice(0, 16)); }
+        return { text: t.textContent, placed: t.dataset.placed, l: Math.round(q.left), r: Math.round(q.right), t: Math.round(q.top), b: Math.round(q.bottom), inRow: q.left >= wl && q.right <= bl && q.top >= row.top - 2 && q.bottom <= row.bottom + 2, on: [...on] };
+      });
+    });
+    const chg = tq.find(x => /Changed/.test(x.text));
+    check(`${tag}: UI-W10 1.5.19: with the page open a change toast shows, in the page's title row between Inputs and ⤢, with its full words`, !!chg && chg.placed === 'page' && chg.inRow && /Changed h 70 → 80/.test(chg.text), JSON.stringify(tq));
+    check(`${tag}: UI-W10 1.5.19: no toast covers a control of the page`, tq.length > 0 && tq.every(x => x.on.length === 0), JSON.stringify(tq));
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Escape'); await u.waitForTimeout(400);
+    const back = await u.evaluate(() => ({ page: __shell.inputsPage, inert: [...document.querySelectorAll('#stage [inert]')].map(e => e.id || e.className), under: document.querySelectorAll('#stage .under-page, #stage .over-page').length, foc: document.activeElement && document.activeElement.id,
+      pad: getComputedStyle(document.querySelector('#drawWrap .navpad')).visibility, inPg: document.querySelectorAll('#stage .in-page').length }));
+    check(`${tag}: UI-S3 1.5.19: closing the page brings everything back as it was (nothing inert or hidden by the page, the 2D pad shown, the toast back in its usual place), focus on ⤢`, !back.page && back.inert.length === 0 && back.under === 0 && back.pad === 'visible' && back.inPg === 0 && back.foc === 'inputsPageBtn', JSON.stringify(back));
     if (w === 1366) await u.screenshot({ path: path.join(SHOTS, `shell-inputs-page-${theme}.png`) }).catch(() => {});
     check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
     await u.close();
