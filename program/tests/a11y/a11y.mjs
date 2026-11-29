@@ -65,6 +65,9 @@ try {
         await p.keyboard.press('Shift');          // keyboard modality, so a script focus() matches :focus-visible
         const frames = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         const shot = async c => (await p.screenshot({ clip: c, animations: 'disabled', caret: 'hide' })).toString('base64');
+        // a stable picture (TE-B-899 (1)): shoot again, 100 ms apart, until two shots in a row are the same, at most 5 shots;
+        // null when they never match, so the line reads 'ring unstable'. This waits for the page to settle; it never retries the assert.
+        const steady = async c => { let a = await shot(c); for (let t = 1; t < 5; t++) { await p.waitForTimeout(100); const b = await shot(c); if (b === a) return a; a = b; } return null; };
         const bad = new Map();
         for (let i = 0; i < n; i++) {
           const g = await p.evaluate(([S, i]) => {
@@ -84,16 +87,18 @@ try {
           const clip = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
           // off, on, off again: a pixel that differs between the two 'off' shots is moving (a chart, a toast) and is left out;
           // the 'on' shot counts only if the control still has keyboard focus once it is taken.
+          // Each shot is a steady one (two matching shots in a row); focus is checked again after the 'on' shot settles.
           let off, on, off2, held = false;
           for (let t = 0; t < 3 && !held; t++) {
-            await frames(); off = await shot(clip);
+            await frames(); off = await steady(clip);
             await p.evaluate(([S, i]) => document.querySelectorAll(S)[i].focus(), [SEL, i]); await frames();
-            on = await shot(clip);
+            on = await steady(clip);
             held = await p.evaluate(([S, i]) => { const e = document.querySelectorAll(S)[i]; return document.activeElement === e && e.matches(':focus-visible'); }, [SEL, i]);
             await p.evaluate(() => document.activeElement && document.activeElement.blur()); await frames();
-            off2 = await shot(clip);
+            off2 = await steady(clip);
           }
           if (!held) { bad.set(g.name, `${g.name} loses focus before it can be measured`); continue; }
+          if (!off || !on || !off2) { bad.set(g.name, `${g.name} ring unstable (${!on ? 'on' : 'off'} never settled)`); continue; }
           const v = await p.evaluate(async ([a, b, a2, g, x0, y0]) => {
             const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
               const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return { w: bm.width, d: x.getImageData(0, 0, bm.width, bm.height).data }; };
