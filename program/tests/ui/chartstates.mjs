@@ -135,6 +135,43 @@ try {
   check('run again: the bar is not striped', s.barStale === false);
   check('run again: the chart\'s live region is empty again, the same element', !!s.lv && s.lv.same && s.lv.text === '' && s.lv.n === 1, JSON.stringify(s.lv));
 
+  // 4b. sweeping (UIE-12b, TE-B-856; UI-S5 'Sweeping: dots appear as designs finish'): while the sweep runs the chart draws the designs
+  // finished so far (SweepState.live(), #578), the banner's count moves at most once a second, the chart's one live region is set once per run
+  const sampler = id => p.evaluate(id => {
+    const cv = document.getElementById(id), box = cv.parentElement; window.__cs = [];
+    const take = () => { const el = box.querySelector(':scope > .chartstate'), lv = box.querySelector(':scope > .cs-live'), L = __dbg.live;
+      window.__cs.push({ t: performance.now(), kind: cv.dataset.chartState, dots: +cv.dataset.dots, live: L.kind, done: L.done, total: L.total, n: L.rows.length,
+        msg: el ? el.querySelector('.cs-msg').textContent : null, mt: el ? +el.dataset.t : null, cls: el ? el.className : null, btn: el ? el.querySelectorAll('button').length : null,
+        role: el ? el.getAttribute('role') : null, pe: el ? getComputedStyle(el).pointerEvents : null, lv: lv ? lv.textContent : null, lvSame: !!lv && lv.__mark === 1,
+        nLive: box.querySelectorAll(':scope > .cs-live').length }); };
+    window.__csT = setInterval(take, 40); take();
+  }, id);
+  const sampled = () => p.evaluate(() => { clearInterval(window.__csT); return window.__cs; });
+  // the default sweep runs for some seconds, so the count has time to move
+  await sampler('tradeCanvas');
+  await p.evaluate(() => document.getElementById('runSweep').click());
+  await p.waitForFunction(() => document.getElementById('tradeCanvas').dataset.chartState === 'sweeping', null, { timeout: 20000 }).catch(() => {});
+  await axeStage(p, 'sweeping 2D');
+  await p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.live.kind === 'none', null, { timeout: 120000 }); await p.waitForTimeout(700);
+  let smp = await sampled();
+  const sw = smp.filter(x => x.kind === 'sweeping');
+  check('sweeping: while the sweep runs the 2D chart is in its sweeping state', sw.length > 3 && sw.every(x => x.live === 'sweep'), JSON.stringify({ n: smp.length, sw: sw.length, first: smp[0], last: smp[smp.length - 1] }));
+  check('sweeping: the dots grow as designs finish, never more than the designs done', sw.length > 1 && sw[sw.length - 1].dots > sw[0].dots && sw.every((x, i) => (i === 0 || x.dots >= sw[i - 1].dots) && x.dots <= x.done), JSON.stringify(sw.map(x => [x.dots, x.done]).slice(0, 12)));
+  const msgs = sw.map(x => x.msg), changes = sw.filter((x, i) => i > 0 && x.msg !== sw[i - 1].msg);
+  const re = new RegExp('^' + T.t('chart.state.sweeping').replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace('{done}', '([0-9,]+)').replace('{total}', '([0-9,]+)') + '$');
+  check('sweeping: the banner reads chart.state.sweeping with done of total', msgs.every(m => re.test(m || '')), JSON.stringify(msgs.slice(0, 3)) + ' ' + re);
+  check('sweeping: the banner\'s count moves during the run', changes.length >= 1, JSON.stringify([...new Set(msgs)]));
+  // the times the banner's words were set (its data-t, performance.now()), so the sampler's own lag doesn't count
+  const ts = [...new Set(sw.map(x => x.mt))].sort((a1, b1) => a1 - b1), gaps = ts.slice(1).map((t, i) => t - ts[i]);
+  check('sweeping: the count changes no more than once a second (UI-K4)', gaps.every(g => g >= 900), JSON.stringify(gaps.map(Math.round)));
+  check('sweeping: the banner has no button and is no live region; it lets clicks through to the chart (covers no control)', sw.every(x => x.btn === 0 && x.role === null && x.pe === 'none' && /cs-sweeping/.test(x.cls)), JSON.stringify(sw[0]));
+  const lvSeq = smp.map(x => x.lv).filter((v, i, a) => i === 0 || v !== a[i - 1]);
+  check('sweeping: the chart\'s one live region (from page load) gets chart.state.sweepingSay once in the run, then is emptied when it ends', sw.every(x => x.lv === T.t('chart.state.sweepingSay') && x.lvSame && x.nLive === 1) && lvSeq.filter(v => v === T.t('chart.state.sweepingSay')).length === 1 && smp[smp.length - 1].lv === '', JSON.stringify(lvSeq));
+  s = await st(p, 'tradeCanvas');
+  const nRows = await p.evaluate(() => __dbg.rows.filter(r => Number.isFinite(r.wood) && Number.isFinite(r.capKg) && !r.noResult).length);
+  check('after the sweep: fresh, no banner, and the dots are the results (rows(), less the designs with no result on a result axis, UI-I10)', s.kind === 'fresh' && !s.note && s.dots === nRows && nRows > 0, JSON.stringify({ s, nRows }));
+  check('after the sweep: the table of lightest designs is back', await p.evaluate(() => document.querySelectorAll('#frontTbl tbody tr').length > 0));
+
   // 5. the 3D chart the same, after the switch
   await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="c3"]'); if (e) e.click(); }); await p.waitForTimeout(500);
   s = await st(p, 'c3Canvas');
@@ -143,7 +180,11 @@ try {
   s = await st(p, 'c3Canvas');
   check('3D out of date: faded dots and the banner naming the book length', s.kind === 'stale' && s.alpha < 0.8 && !!s.note && s.note.text.includes(T.t('chart.state.whatBookLen')) && !!s.lv && s.lv.same && s.lv.text === s.note.text, JSON.stringify(s));
   await axeStage(p, 'out of date 3D');
+  await sampler('c3Canvas');
   await runSweep(p);
+  smp = await sampled();
+  const sw3 = smp.filter(x => x.kind === 'sweeping');
+  check('3D sweeping: the 3D chart shows the sweeping banner and growing dots while it runs', sw3.length > 1 && sw3[sw3.length - 1].dots >= sw3[0].dots && sw3.some(x => x.dots > 0) && sw3.every(x => re.test(x.msg || '')), JSON.stringify(sw3.map(x => x.dots).slice(0, 10)));
   s = await st(p, 'c3Canvas');
   check('3D run again: cleared', s.kind === 'fresh' && !s.note, JSON.stringify(s));
 
@@ -178,6 +219,34 @@ try {
   await idle(); await p.waitForTimeout(800);
   s = await st(p, 'tradeCanvas');
   check('after the full search: no banner, the chart is fresh', s.kind === 'fresh' && !s.note, JSON.stringify(s));
+
+  // 6b. what else clears quick look (UI Designer's SHOULD 1 on #573): an input change makes it out of date, a normal Run sweep makes it fresh
+  const pilot = async () => { await p.evaluate(() => document.getElementById('bigSearch').click()); await idle(); await p.waitForTimeout(500); return st(p, 'tradeCanvas'); };
+  s = await pilot();
+  check('quick look again after a second pilot', s.kind === 'quick-look', JSON.stringify(s));
+  await bumpBook(p);
+  s = await st(p, 'tradeCanvas');
+  check('quick look: an input change clears it; the chart is out of date', s.kind === 'stale' && !!s.note && /cs-stale/.test(s.note.cls), JSON.stringify(s));
+  s = await pilot();
+  check('quick look once more (third pilot)', s.kind === 'quick-look', JSON.stringify(s));
+  await runSweep(p);
+  s = await st(p, 'tradeCanvas');
+  check('quick look: a normal Run sweep clears it; the chart is fresh', s.kind === 'fresh' && !s.note, JSON.stringify(s));
+
+  // 6c. focus (UIE-12b (4), #578): Go in the full-search dialog opened from the quick-look banner: the run starts, the banner gives way to
+  // 'sweeping', and focus goes to the bar's Cancel search while it runs (Run sweep is off), never to the page; after the run it is not on the page either
+  s = await pilot();
+  check('quick look for the focus check', s.kind === 'quick-look', JSON.stringify(s));
+  await p.evaluate(() => document.querySelector('#tradeCanvas ~ .chartstate .cs-run').focus());
+  await p.keyboard.press('Enter'); await p.waitForTimeout(250);
+  await p.evaluate(() => document.getElementById('bigGo').focus()); await p.keyboard.press('Enter');
+  await p.waitForFunction(() => document.getElementById('tradeCanvas').dataset.chartState === 'sweeping', null, { timeout: 20000 }).catch(() => {});
+  await p.waitForTimeout(400);
+  const fRun = await p.evaluate(() => { const a = document.activeElement; return { state: document.getElementById('tradeCanvas').dataset.chartState, id: a ? (a.id || a.tagName) : null, body: a === document.body }; });
+  check('Go from the quick-look banner: while the full search runs, focus is on Cancel search, not the page', fRun.state === 'sweeping' && fRun.id === 'bigCancel', JSON.stringify(fRun));
+  await idle(); await p.waitForTimeout(800);
+  const fEnd = await p.evaluate(() => { const a = document.activeElement; return { state: document.getElementById('tradeCanvas').dataset.chartState, id: a ? (a.id || a.tagName) : null, body: !a || a === document.body, run: !!a && (a.id === 'runSweep' || a.dataset.ic === 'run') }; });
+  check('after that full search: the chart is fresh and focus moved on to Run sweep, not the page', fEnd.state === 'fresh' && !fEnd.body && fEnd.run, JSON.stringify(fEnd));
 
   // 7. nothing saved: no new storage key (TE-B-447)
   check('no chart-state storage key', await p.evaluate(() => !Object.keys(localStorage).some(k => /chartstate|chart\.state/i.test(k))));

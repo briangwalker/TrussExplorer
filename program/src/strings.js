@@ -44,6 +44,8 @@ const TEXT = Object.freeze({
   'chart.state.yourBridge': 'your bridge',
   'chart.state.quickLook': 'Quick look: this chart shows only {n} random designs from the low-fidelity pilot, not your whole ranges. Check them, then run the full search.',
   'chart.state.goFull': 'Run the full search…',
+  'chart.state.sweeping': 'Sweeping: {done} of {total} designs so far…',
+  'chart.state.sweepingSay': 'Sweeping: the chart fills in as designs finish.',
   'chart.state.goRun': 'Go to Run sweep',
   'chart.state.stale': 'Out of date: {what} changed since the last sweep, so these faded dots show the old results.',
   'chart.state.and': ' and ',
