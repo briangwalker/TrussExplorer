@@ -5,6 +5,11 @@
 // RMA-19 (TE-B-675, TE-B-717): 'Most common' and the Breakdown are the fails only; no result has its own by-rule sentence; a limits
 // check that throws gives noResult 'error' (never a kg); the large search (pilot, 3D pilot stage, full run, the saved result) does the same.
 // RMA-21 (TE-B-705): the Analysis charts and 'Best for' leave refused designs out, and their tooltips never show a kg.
+// RMA-24 (TE-B-825): the 3D chart tooltip of a refused design shows '—' on every result axis (capacity, deflection, member use,
+// load multiple) on x, y and z, not only on capacity; flag off, every tooltip reads a number on each axis, as before.
+// RMA-25 (TE-B-836, UI-I10 1.5.16, ART-C7): a chart with a result axis doesn't draw a refused design (its count line says how many
+// were left out); an inputs-only chart draws it as the no-result mark, with one '⟂ no result (n)' key entry that hides and shows
+// them. So a refused design's tooltip now only shows on an inputs-only chart; RMA-21's and RMA-24's tooltip checks read it there.
 //   node tests/ui/sweeplimits.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -183,6 +188,9 @@ try {
   // RMA-21 (TE-B-705): the Analysis charts and 'Best for' on the default sweep. With ?limits=1 a refused design is never on the
   // best-trade line, never a 'Best for' pick or a table row, and its tooltip has no kg (UI-I10). Flag off: the same as before.
   const BUDGET = 3000, TARGET = 3;
+  // RMA-24: the result axes (RESULT_AXES in 70-charts.js) with their AXES labels, and four 3D layouts that put each of them on x, y and z
+  const RES_LABEL = { capKg: 'capacity (kg of books)', D: 'mid-span deflection (mm)', util: 'highest member use at the design load', comb: 'load multiple (strength and deflection)' };
+  const C3RES = [['capKg', 'D', 'util'], ['D', 'util', 'comb'], ['util', 'comb', 'capKg'], ['comb', 'capKg', 'D']];
   async function charts(url) {
     const p = await openPage(b, url, { width: 1400, height: 900 });
     p.on('pageerror', e => errors.push(String(e))); await p.addInitScript(ROWS_FN); await p.evaluate(ROWS_FN);
@@ -206,10 +214,36 @@ try {
         best: [...document.querySelectorAll('#bestOut > div')].map(d => d.textContent), tbl: [...document.querySelectorAll('#frontTbl tbody tr')].map(tr => [...tr.cells].map(c => c.textContent)) };
     });
     out.tips = await tips('tradeCanvas');
+    // RMA-25: what a chart drew (data-dots, data-no-res, data-no-res-left) and its key (the no-result entry and the count line)
+    const st = id => p.evaluate(id => { const c = document.getElementById(id), lg = document.getElementById(id === 'tradeCanvas' ? 'tradeLegend' : 'c3Legend'), e = lg.querySelector('[data-nr]');
+      return { dots: +c.dataset.dots, noRes: c.dataset.noRes == null ? null : +c.dataset.noRes, left: c.dataset.noResLeft == null ? null : +c.dataset.noResLeft, legend: lg.textContent, html: lg.innerHTML,
+        entry: e ? { text: e.textContent, off: e.classList.contains('off'), mark: !!e.querySelector('svg[aria-label="⟂"] path'), n: lg.querySelectorAll('[data-nr]').length } : null,
+        count: lg.querySelector('.nrcount') ? lg.querySelector('.nrcount').textContent : null }; }, id);
+    const axes2 = (x, y) => p.evaluate(([x, y]) => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('axX', x); set('axY', y); }, [x, y]).then(() => p.waitForTimeout(300));
+    const clickNr = id => p.evaluate(id => { const e = document.querySelector('#' + id + ' [data-nr]'); if (e) e.click(); return !!e; }, id).then(async r => { await p.waitForTimeout(300); return r; });
+    out.t2 = { def: await st('tradeCanvas') };
+    await axes2('capKg', 'wood'); out.t2.resX = await st('tradeCanvas'); out.t2.resXtips = await tips('tradeCanvas');
+    await axes2('wood', 'height'); out.t2.inp = await st('tradeCanvas'); out.t2.inpTips = await tips('tradeCanvas');
+    if (await clickNr('tradeLegend')) { out.t2.inpOff = await st('tradeCanvas'); out.t2.inpOffTips = await tips('tradeCanvas'); await clickNr('tradeLegend'); out.t2.inpBack = await st('tradeCanvas'); }
+    out.t2.hideG = await p.evaluate(() => JSON.stringify(__dbg.S.hideG));
+    await axes2('wood', 'capKg');
     await p.click('#shellNav [data-sw="a:3"]'); await p.waitForTimeout(800);
     await p.evaluate(() => { __dbg.S.c3.fails = true; document.getElementById('c3Fails').checked = true; __dbg.drawTrackers(); });
     await p.waitForTimeout(300);
     out.c3tips = await tips('c3Canvas');
+    // RMA-24: each result axis on x, on y and on z (four layouts, each with three result axes), the same sweep
+    out.c3res = [];
+    for (const [x, y, z] of C3RES) {
+      await p.evaluate(([x, y, z]) => { Object.assign(__dbg.S.c3, { x, y, z }); __dbg.drawTrackers(); }, [x, y, z]);
+      await p.waitForTimeout(300);
+      out.c3res.push({ axes: { x, y, z }, tips: await tips('c3Canvas'), st: await st('c3Canvas') });
+    }
+    // RMA-25: an inputs-only 3D layout, with failing designs shown and then without (no result is never a fail)
+    await p.evaluate(() => { Object.assign(__dbg.S.c3, { x: 'wood', y: 'height', z: 'panels' }); __dbg.drawTrackers(); }); await p.waitForTimeout(300);
+    out.c3inp = { st: await st('c3Canvas'), tips: await tips('c3Canvas') };
+    if (await clickNr('c3Legend')) { out.c3inp.off = await st('c3Canvas'); out.c3inp.offTips = await tips('c3Canvas'); await clickNr('c3Legend'); out.c3inp.back = await st('c3Canvas'); }
+    await p.evaluate(() => { __dbg.S.c3.fails = false; document.getElementById('c3Fails').checked = false; __dbg.drawTrackers(); }); await p.waitForTimeout(300);
+    out.c3inp.passOnly = await st('c3Canvas');
     out.same = (await p.evaluate(() => __dbg.sweepVersion)) === out.version;   // no new sweep while the tooltips were read
     await p.close();
     return out;
@@ -242,11 +276,52 @@ try {
   check("RMA-21 flag on: neither 'Best for' pick is a refused design, and both match the recount", TC.best.length === 2 && TC.best[0].includes(pickText(t1.strong)) && TC.best[1].includes(pickText(t1.light)) && !(t1.strong && t1.strong.noResult) && !(t1.light && t1.light.noResult), TC.best.join(' | '));
   check("RMA-21 flag on: 'Least wood that carries' would have picked a refused design without the change", !!(t0.light && t0.light.noResult), t0.light ? String(t0.light.noResult) : 'none');
   check('RMA-21 flag on: the table\'s lightest passing design has a result', TC.tbl.length > 0 && TC.tbl[0][2] === (t1.lw ? t1.lw.wood.toFixed(0) : '—'), JSON.stringify(TC.tbl[0]));
-  const nrT = TC.tips.filter(t => /no result/.test(t));
-  check("RMA-21 flag on: a refused design's Trade-off tooltip reads 'no result (breaks the limits: <rule>)' with no kg", nrT.length > 0 && nrT.every(t => /no result \(breaks the limits: (G([1-9]|10)|M2)\)/.test(t) && !/kg/.test(t)), `${nrT.length}: ${nrT[0] || ''}`);
+  const nrT = TC.t2.inpTips.filter(t => /no result/.test(t));
+  check("RMA-21 flag on: a refused design's Trade-off tooltip (wood vs height, inputs only) reads 'no result (breaks the limits: <rule>)' with no kg", nrT.length > 0 && nrT.every(t => /no result \(breaks the limits: (G([1-9]|10)|M2)\)/.test(t) && !/kg/.test(t)), `${nrT.length}: ${nrT[0] || ''}`);
+  check('RMA-25 flag on: wood vs capacity draws no refused design (no Trade-off tooltip says no result)', TC.tips.length > 0 && !TC.tips.some(t => /no result/.test(t)), String(TC.tips.filter(t => /no result/.test(t)).length));
   check('RMA-21 flag on: every other Trade-off tooltip is as before', TC.tips.filter(t => !/no result/.test(t)).every(t => / capacity [\d.]+ kg · (passes|fails a check)/.test(t)));
-  const nr3 = TC.c3tips.filter(t => /no result/.test(t));
-  check("RMA-21 flag on: a refused design's 3D chart tooltip reads 'no result' and shows no capacity number", nr3.length > 0 && nr3.every(t => /no result \(breaks the limits: (G([1-9]|10)|M2)\)/.test(t) && /capacity \(kg of books\): —/.test(t)), `${nr3.length}: ${nr3[0] || ''}`);
+  const nr3 = TC.c3inp.tips.filter(t => /no result/.test(t));
+  check("RMA-21 flag on: a refused design's 3D chart tooltip (wood, height, panels) reads 'no result' and shows no kg", nr3.length > 0 && nr3.every(t => /no result \(breaks the limits: (G([1-9]|10)|M2)\)/.test(t) && !/kg/.test(t)), `${nr3.length}: ${nr3[0] || ''}`);
+  check('RMA-25 flag on: the default 3D layout (z = capacity) draws no refused design', TC.c3tips.length > 0 && !TC.c3tips.some(t => /no result/.test(t)), String(TC.c3tips.filter(t => /no result/.test(t)).length));
+  // RMA-24: the value after '<axis label>: ' in a 3D tooltip ('—', a number, or null if the line is missing)
+  const valOf = (t, label) => { const i = t.indexOf(label + ': '); if (i < 0) return null; const m = t.slice(i + label.length + 2).match(/^(—|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/); return m ? m[1] : 'unreadable'; };
+  const isNum = v => v != null && v !== '—' && v !== 'unreadable';
+  // Flag off: no row has noResult, and draw3 plots only rows finite on all three axes, so the base rule printed a number on every
+  // line of every tooltip. The same holds here, so the flag-off tooltips are the base ones.
+  check('RMA-24 flag off: every 3D tooltip in the four result-axis layouts reads a number on x, y and z, none says no result',
+    F.c3res.length === 4 && F.c3res.every(c => c.tips.length > 0 && c.tips.every(t => !/no result/.test(t) && ['x', 'y', 'z'].every(k => isNum(valOf(t, RES_LABEL[c.axes[k]]))))),
+    F.c3res.map(c => c.tips.length).join(','));
+  // RMA-25 replaces RMA-24's '—' tooltip here: with a result axis on x, y or z a refused design isn't drawn, so it has no tooltip
+  const NREF = TC.rows.filter(r => r.noResult).length;
+  for (const k of ['x', 'y', 'z']) for (const ax of Object.keys(RES_LABEL)) {
+    const cs = TC.c3res.filter(c => c.axes[k] === ax), nr = cs.flatMap(c => c.tips.filter(t => /no result/.test(t)));
+    check(`RMA-25 flag on: with ${ax} on ${k} the 3D chart draws no refused design and counts all ${NREF} as left out`,
+      cs.length === 1 && nr.length === 0 && cs[0].st.left === NREF && cs[0].st.noRes === null && !cs[0].st.entry, `${nr.length} tips; left ${cs[0] && cs[0].st.left}`);
+  }
+  check('RMA-24 flag on: every other 3D tooltip reads a number on x, y and z, as before',
+    TC.c3res.every(c => c.tips.filter(t => !/no result/.test(t)).every(t => ['x', 'y', 'z'].every(k => isNum(valOf(t, RES_LABEL[c.axes[k]])))) && c.tips.some(t => !/no result/.test(t))));
+  check("RMA-24 flag on: a refused design's 3D tooltip keeps the geometry and wood as numbers",
+    nr3.length > 0 && nr3.every(t => isNum(valOf(t, 'wood used ΣL (mm, whole bridge)')) && isNum(valOf(t, 'height (mm)')) && isNum(valOf(t, 'panels'))), nr3[0] || '');
+  // RMA-25 (TE-B-836): where a refused design's dot goes, and its key entry
+  const fin = r => Number.isFinite(r.capKg);
+  const T2 = TC.t2, wantRes = TC.rows.filter(r => !r.noResult && fin(r)).length;
+  check('RMA-25 flag on: wood vs capacity draws every design with a result and none without', T2.def.dots === wantRes && T2.def.noRes === null, `${T2.def.dots} vs ${wantRes}`);
+  check(`RMA-25 flag on: wood vs capacity's count line reads '${NREF} no result, not drawn (no capacity)'`, T2.def.count === `${NREF.toLocaleString('en-US')} no result, not drawn (no capacity)` && T2.def.left === NREF, String(T2.def.count));
+  check('RMA-25 flag on: capacity on x leaves them out the same way, no tooltip says no result', T2.resX.dots === wantRes && T2.resX.left === NREF && /no result, not drawn \(no capacity\)/.test(T2.resX.count || '') && !T2.resXtips.some(t => /no result/.test(t)), `${T2.resX.dots} ${T2.resX.count}`);
+  check('RMA-25 flag on: a result-axis chart has no no-result key entry', !T2.def.entry && !T2.resX.entry && TC.c3res.every(c => !c.st.entry));
+  check('RMA-25 flag on: a 3D count line names each result axis on the chart', TC.c3res.every(c => c.st.count === `${NREF.toLocaleString('en-US')} no result, not drawn (no ${(w => w.slice(0, -1).join(', ') + ' or ' + w[w.length - 1])([...new Set([c.axes.x, c.axes.y, c.axes.z])].map(k => ({ capKg: 'capacity', D: 'deflection', util: 'member use', comb: 'load multiple' })[k]))})`), TC.c3res.map(c => c.st.count).join(' | '));
+  check('RMA-25 flag on: wood vs height (inputs only) draws a mark for every refused design and a dot for every other', T2.inp.noRes === NREF && T2.inp.dots === TC.rows.length && T2.inp.left === null && T2.inp.count === null, `${T2.inp.noRes}/${NREF}, dots ${T2.inp.dots}/${TC.rows.length}`);
+  check(`RMA-25 flag on: its one key entry reads '⟂ no result (${NREF})' with the drawn mark, shown by default`, !!T2.inp.entry && T2.inp.entry.n === 1 && T2.inp.entry.text === `no result (${NREF.toLocaleString('en-US')})` && T2.inp.entry.mark && !T2.inp.entry.off, JSON.stringify(T2.inp.entry));
+  check('RMA-25 flag on: the key entry hides the marks (and their tooltips) and shows them again', !!T2.inpOff && T2.inpOff.noRes === null && T2.inpOff.entry && T2.inpOff.entry.off && !T2.inpOffTips.some(t => /no result/.test(t)) && T2.inpOffTips.length > 0 && T2.inpBack.noRes === NREF && !T2.inpBack.entry.off, JSON.stringify(T2.inpOff && T2.inpOff.entry));
+  check("RMA-25 flag on: hiding and showing again leaves no hidden key behind", T2.hideG === '{}', T2.hideG);
+  const C3I = TC.c3inp;
+  check('RMA-25 flag on: the inputs-only 3D chart draws a mark for every refused design, one key entry with the same n', C3I.st.noRes === NREF && !!C3I.st.entry && C3I.st.entry.text === `no result (${NREF.toLocaleString('en-US')})` && C3I.st.entry.mark && C3I.st.left === null, JSON.stringify(C3I.st.entry));
+  check('RMA-25 flag on: the 3D key entry hides and shows them', !!C3I.off && C3I.off.noRes === null && C3I.off.entry.off && !C3I.offTips.some(t => /no result/.test(t)) && C3I.back.noRes === NREF, JSON.stringify(C3I.off && C3I.off.entry));
+  check('RMA-25 flag on: with failing designs hidden the marks stay (no result is not a fail)', C3I.passOnly.noRes === NREF && C3I.passOnly.dots === NREF + TC.rows.filter(r => r.passes).length, `${C3I.passOnly.noRes}, dots ${C3I.passOnly.dots}`);
+  // flag off: no mark, no key entry, no count line, on every layout
+  const offSt = [F.t2.def, F.t2.resX, F.t2.inp, ...F.c3res.map(c => c.st), F.c3inp.st, F.c3inp.passOnly];
+  check('RMA-25 flag off: no chart has a no-result mark, key entry or count line', offSt.every(s => s.noRes === null && s.left === null && !s.entry && s.count === null && !/no result/.test(s.legend) && !/data-nr|nrcount/.test(s.html)) && !F.t2.inpOff && !F.c3inp.off, String(offSt.length));
+  check('RMA-25 flag off: wood vs height and the inputs-only 3D chart draw every design as before', F.t2.inp.dots === F.rows.length && F.c3inp.st.dots === F.rows.length && F.c3inp.passOnly.dots === F.rows.filter(r => r.passes).length, `${F.t2.inp.dots} ${F.c3inp.st.dots} ${F.c3inp.passOnly.dots} / ${F.rows.length}`);
   check('no script errors', errors.length === 0, errors.slice(0, 2).join(' | '));
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);

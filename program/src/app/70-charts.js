@@ -157,10 +157,16 @@ function chartStaleWhat() {
   const list = out.length > 3 ? out.slice(0, 3).concat([csT('chart.state.whatMore')]) : out;
   return list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + csT('chart.state.and') + list[list.length - 1];
 }
+// UIE-12 (TE-B-737): 'quick-look' after a pilot, the bar's own pilot-done fact (facts().mode 'pilot', not out of date, nothing running):
+// the chart shows only the pilot's random designs and offers the full search
 function chartStateOf(cv) {
   if (!SweepState.rows().length && !(cv.id === 'tradeCanvas' && shownSaved().length)) return 'no-sweep';
-  const f = SweepState.facts(); return f.stale === true && !f.busy && !f.running ? 'stale' : 'fresh';
+  const f = SweepState.facts(), idle = !f.busy && !f.running;
+  if (f.stale === true && idle) return 'stale';
+  return f.mode === 'pilot' && idle && SweepState.rows().length ? 'quick-look' : 'fresh';
 }
+// the quick-look banner's button: the full-search handler the pilot box's own 'Looks right: run the full search…' calls (app/60-sweep.js), not a copy
+function chartRunFull() { if (typeof openBigModal === 'function') openBigModal(); }
 // the bar's Run sweep as it shows now (words or its ▶ icon, UI-W15)
 function focusRunSweep() {
   const vis = e => e && e.getClientRects().length && !e.closest('[hidden]');
@@ -175,8 +181,39 @@ function csArrow(ctx, x0, y0, x1, y1) {
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - L * Math.cos(a - 0.45), y1 - L * Math.sin(a - 0.45)); ctx.lineTo(x1 - L * Math.cos(a + 0.45), y1 - L * Math.sin(a + 0.45)); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
+// UIE-13 (UI Designer's SHOULD 1 and QA's SHOULD 2 on #551): the arrow stays visible end to end. When the straight line from (x0, y0) to
+// Run sweep's corner would pass under the chart's note, it starts just outside the note's corner that faces the target instead, so no part
+// of it is hidden. Canvas px. The ends are kept on the canvas (data-arrow) for the tests.
+function csArrowAround(cv, ctx, x0, y0, x1, y1) {
+  const el = cv.parentElement && cv.parentElement.querySelector(':scope > .chartstate'), c = cv.getBoundingClientRect();
+  const n = el && el.getClientRects().length ? el.getBoundingClientRect() : null, G = 8;
+  if (n && n.width > 0) {
+    const L = n.left - c.left - G, R = n.right - c.left + G, T = n.top - c.top - G, B = n.bottom - c.top + G;
+    const hits = (ax, ay, bx, by) => { for (let i = 0; i <= 40; i++) { const x = ax + (bx - ax) * i / 40, y = ay + (by - ay) * i / 40; if (x > L && x < R && y > T && y < B) return true; } return false; };
+    if (hits(x0, y0, x1, y1)) {
+      // the target is below-left of the note (the usual case): from the note's bottom-left corner; left only: from its left side;
+      // below only: from under its bottom edge. Each start is outside the note and the line moves away from it.
+      if (x1 < L && y1 > B) { x0 = L; y0 = B; } else if (x1 < L) { x0 = L; y0 = Math.max(T, Math.min(B, y1)); } else if (y1 > B) { x0 = Math.max(L, Math.min(R, x1)); y0 = B; }
+    }
+  }
+  csArrow(ctx, x0, y0, x1, y1); cv.dataset.arrow = [x0, y0, x1, y1].map(v => Math.round(v)).join(',');
+}
+// QA's SHOULD 1 on #551 (UIE-13): one polite live region per chart, in the page from load and empty; a banner (out of date, quick look)
+// only sets its words, so a screen reader hears each episode once and no region is made or dropped per episode. Visually hidden: the
+// banner shows the same words.
+function csLive(cv) {
+  const box = cv && cv.parentElement; if (!box) return null;
+  let lv = box.querySelector(':scope > .cs-live');
+  if (!lv) {
+    lv = document.createElement('p'); lv.className = 'cs-live'; lv.setAttribute('role', 'status'); lv.setAttribute('aria-live', 'polite');
+    lv.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0';
+    box.appendChild(lv);
+  }
+  return lv;
+}
+['tradeCanvas', 'c3Canvas'].forEach(id => csLive($(id)));
 // the state painter: the note (no sweep yet) or the banner (out of date) over the chart, built once per state and changed only when its words change,
-// so a screen reader hears the banner once (role=status, polite), not on every redraw
+// so a screen reader hears the banner once (through the chart's one live region, csLive), not on every redraw
 function paintChartState(cv, kind) {
   cv.dataset.chartState = kind;
   const box = cv.parentElement; let el = box.querySelector(':scope > .chartstate');
@@ -190,19 +227,23 @@ function paintChartState(cv, kind) {
       setTimeout(() => { if (document.activeElement === cv || document.activeElement === document.body) focusRunSweep(); }, 0);
     }
   }
-  if (kind === 'fresh') return;
-  const msg = kind === 'stale' ? csT('chart.state.stale', { what: chartStaleWhat() }) : csT(cv.id === 'c3Canvas' ? 'chart.state.noSweep3d' : 'chart.state.noSweep');
+  const lv = csLive(cv);
+  if (kind === 'fresh') { if (lv && lv.textContent) lv.textContent = ''; return; }
+  const quick = kind === 'quick-look';
+  const msg = kind === 'stale' ? csT('chart.state.stale', { what: chartStaleWhat() }) : quick ? csT('chart.state.quickLook', { n: SweepState.rows().length.toLocaleString('en-US') })
+    : csT(cv.id === 'c3Canvas' ? 'chart.state.noSweep3d' : 'chart.state.noSweep');
   if (!el) {
-    el = document.createElement('div'); el.className = 'chartstate ' + (kind === 'stale' ? 'cs-stale' : 'cs-nosweep'); el.dataset.kind = kind;
-    if (kind === 'stale') { el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); }
+    el = document.createElement('div'); el.className = 'chartstate ' + (kind === 'stale' ? 'cs-stale' : quick ? 'cs-quick' : 'cs-nosweep'); el.dataset.kind = kind;
     const p = document.createElement('p'); p.className = 'cs-msg';
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cs-run'; btn.dataset.part = 'note-button'; btn.dataset.slot = 'ctl'; btn.textContent = csT('chart.state.goRun');
-    btn.addEventListener('click', focusRunSweep);
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cs-run'; btn.dataset.part = 'note-button'; btn.dataset.slot = 'ctl'; btn.textContent = csT(quick ? 'chart.state.goFull' : 'chart.state.goRun');
+    btn.addEventListener('click', quick ? chartRunFull : focusRunSweep);
     el.append(p, btn); box.appendChild(el);
-    // the live region is in the page before its words arrive, so they are read (once)
-    setTimeout(() => { if (el.isConnected) p.textContent = el.dataset.msg; }, 40);
-  } else if (el.dataset.msg !== msg) el.querySelector('.cs-msg').textContent = msg;
+  }
+  if (el.dataset.msg !== msg) el.querySelector('.cs-msg').textContent = msg;
   el.dataset.msg = msg;
+  // the chart's one live region (csLive) reads the banner's words; the no-sweep note is not a status and leaves it empty
+  const say = kind === 'stale' || quick ? msg : '';
+  if (lv && lv.textContent !== say) lv.textContent = say;
 }
 // out of date follows the sweep's own banner (.staleMsg, toggled by checkStale): redraw the chart on screen when it flips, as the bar does (shell.js)
 (function () {
@@ -228,6 +269,7 @@ S.hideG = S.hideG || {};
 const hidKey = lab => (S.groupBy || 'none') + '|' + lab;
 const isHid = lab => !!S.hideG[hidKey(lab)];
 ['tradeLegend', 'c3Legend', 'curveLegend'].forEach(id => $(id).addEventListener('click', ev => {
+  if (ev.target.closest('[data-nr]')) { if (S.hideG[NR_KEY]) delete S.hideG[NR_KEY]; else S.hideG[NR_KEY] = 1; save(); drawTrackers(); return; }   // RMA-25
   if (ev.target.closest('[data-hideall]')) { $(id).querySelectorAll('[data-g]').forEach(s => { S.hideG[hidKey(s.dataset.g)] = 1; }); save(); drawTrackers(); return; }
   if (ev.target.closest('[data-showall]')) { Object.keys(S.hideG).forEach(k => { if (k.startsWith((S.groupBy || 'none') + '|')) delete S.hideG[k]; }); save(); drawTrackers(); return; }
   const s = ev.target.closest('[data-g]'); if (!s) return;
@@ -248,6 +290,30 @@ const AXES = {
   tilt3: ['3D tilt (°)', r => r.tilt3 == null ? +S.d3.tilt : +r.tilt3], width3: ['3D bridge width (mm)', r => r.width3 == null ? +S.opts.width : +r.width3],
   loadX: ['load position (mm)', r => r.loadX == null ? SPAN_MID : +r.loadX], bookKg: ['book mass (kg)', r => r.bookKg == null ? (SweepState.ctx() ? SweepState.ctx().bookKg : S.load.mBook1 + S.load.mBook2) : +r.bookKg],
 };
+// RMA-24 (TE-B-825): the AXES keys whose value comes from the analysis. A design the limits refuse has no result, so its
+// tooltip shows '—' on each of them; the geometry axes, wood and mass stay as they are. Flag off, no row has noResult.
+const RESULT_AXES = ['capKg', 'D', 'util', 'comb'];
+// RMA-25 (TE-B-836, UI-I10 ui-spec 1.5.16, ART-C7): where a refused design's dot goes. A chart with a result axis on x, y or
+// (3D) z leaves it out and its count line says how many ('312 no result, not drawn (no capacity)'). A chart whose axes are all
+// inputs, wood or mass draws it as the no-result mark: two plain ink strokes in the dot's box (a base, an upright from its
+// middle), never a glyph, never the pass dot, the fail ring or a group colour; one key entry '⟂ no result (n)' hides and
+// shows the marks, shown by default. Group select and 'What do these share?' (UI-C2, UI-C3, #148) aren't built yet; the
+// frontier already leaves refused rows out. Flag off no row has noResult: no mark, no key entry, no count line.
+const RES_WORD = { capKg: 'capacity', D: 'deflection', util: 'member use', comb: 'load multiple' };
+const NR_KEY = 'noresult';   // its S.hideG key: no '|', so it never meets a group's hidKey and 'Show all groups' leaves it
+const nrHidden = () => !!S.hideG[NR_KEY];
+function nrMark(ctx, x, y, d) {
+  const s = Math.max(1.5, d / 4), b = y + d / 2 - s / 2;
+  ctx.lineWidth = s; ctx.lineCap = 'butt'; ctx.beginPath();
+  ctx.moveTo(x - d / 2, b); ctx.lineTo(x + d / 2, b); ctx.moveTo(x, b); ctx.lineTo(x, y - d / 2); ctx.stroke();
+}
+const orList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1] : a.join('');
+const nrLeftOut = (n, keys) => n ? `<span class="nrcount">${n.toLocaleString()} no result, not drawn (no ${orList([...new Set(keys.filter(k => RESULT_AXES.includes(k)).map(k => RES_WORD[k]))])})</span>` : '';
+const nrEntry = n => n ? `<span class="lg${nrHidden() ? ' off' : ''}" data-nr="1" title="Designs the limits refuse have no result. Click to ${nrHidden() ? 'show' : 'hide'} them."><svg class="nrmark" width="10" height="10" viewBox="0 0 6 6" role="img" aria-label="⟂" style="margin-right:4px;vertical-align:-1px"><path d="M0 5.25H6M3 5.25V0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>no result (${n.toLocaleString()})</span>` : '';
+function nrCount(cv, drawn, left) {
+  if (drawn) cv.dataset.noRes = String(drawn); else cv.removeAttribute('data-no-res');
+  if (left) cv.dataset.noResLeft = String(left); else cv.removeAttribute('data-no-res-left');
+}
 S.axX = AXES[S.axX] ? S.axX : 'wood'; S.axY = AXES[S.axY] ? S.axY : 'capKg';
 S.colorFails = !!S.colorFails; S.clickMode = S.clickMode || 'load'; S.refStep = +S.refStep || 0.5;
 let tradeView = null, dragBox = null;
@@ -300,15 +366,18 @@ function drawTrade() {
       ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.stroke();
       ctx.fillStyle = cssv('--ink'); ctx.font = '600 13px Barlow, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(csT('chart.state.yourBridge'), x + 14, y + 4);
     }
-    csArrow(ctx, x - 12, y + 12, A.P.l + 10, h - A.P.b - 10);
-    cv.dataset.dots = ok ? '1' : '0';
+    csArrowAround(cv, ctx, x - 12, y + 12, A.P.l + 10, h - A.P.b - 10);
+    cv.dataset.dots = ok ? '1' : '0'; nrCount(cv, 0, 0);
     $('frontTbl').innerHTML = ''; $('tradeLegend').innerHTML = ''; tradePts = null; renderBest(); return;
   }
   // new sweep results (or a switch between 2D and 3D results): drop the old zoom so the new cloud is all in view
   if (drawTrade.ref !== SweepState.rows() || drawTrade.len !== SweepState.rows().length) { if (drawTrade.ref !== undefined && !SweepState.rows().some(q => q.refined)) tradeView = null; drawTrade.ref = SweepState.rows(); drawTrade.len = SweepState.rows().length; }
   const [xl, fx] = AXES[S.axX], [yl, fy] = AXES[S.axY];
   const classic = S.axX === 'wood' && S.axY === 'capKg';
-  const pts = SweepState.rows().filter(r => Number.isFinite(fx(r)) && Number.isFinite(fy(r)));
+  // RMA-25: a result axis on x or y leaves refused designs out (counted below); on an inputs-only chart they get the mark
+  const resAx = RESULT_AXES.includes(S.axX) || RESULT_AXES.includes(S.axY);
+  const nrLeft = resAx ? SweepState.rows().filter(r => r.noResult).length : 0;
+  const pts = SweepState.rows().filter(r => Number.isFinite(fx(r)) && Number.isFinite(fy(r)) && !(resAx && r.noResult));
   const groups = groupsOf(pts);
   const need = SweepState.ctx() ? SweepState.ctx().bookKg * SweepState.ctx().FS : (S.load.mBook1 + S.load.mBook2) * S.mat.FS;
   const cur = curPoint();
@@ -331,12 +400,14 @@ function drawTrade() {
   tradePts = []; cv.dataset.dots = String(pts.length);
   const leg = [];
   const hiddenRows = new Set(); groups.forEach(g => { if (isHid(g.label)) g.rows.forEach(r => hiddenRows.add(r)); });
+  const nrShown = [];
   groups.forEach((g, gi) => {
     const col = S.groupBy === 'none' ? cssv('--accent') : gcolor(gi);
     if (isHid(g.label)) { leg.push({ color: S.groupBy === 'none' ? cssv('--ink') : col, label: g.label, g: g.label, off: true, tip: groupTip(g) }); return; }
     g.rows.forEach(q => {
       const x = A.X(fx(q)), y = A.Y(fy(q));
       if (x < A.P.l - 4 || x > w - A.P.r + 4 || y < A.P.t - 4 || y > h - A.P.b + 4) return;
+      if (q.noResult) { if (!nrHidden()) nrShown.push({ p: q, x, y }); return; }   // RMA-25: drawn on top below, its own mark
       tradePts.push({ p: q, x, y });
       if (q.refined) return;   // drawn on top below
       if (q.passes) { ctx.fillStyle = col; ctx.globalAlpha = 0.7 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
@@ -349,11 +420,13 @@ function drawTrade() {
     leg.push({ color: S.groupBy === 'none' ? cssv('--ink') : col, label: g.label, g: g.label, tip: groupTip(g) });
   });
   // refined designs: small diamonds on top
-  pts.filter(q => q.refined && !hiddenRows.has(q)).forEach(q => {
+  pts.filter(q => q.refined && !q.noResult && !hiddenRows.has(q)).forEach(q => {
     const x = A.X(fx(q)), y = A.Y(fy(q));
     ctx.fillStyle = q.passes ? cssv('--tens') : cssv('--bad'); ctx.globalAlpha = 0.9 * fade;
     ctx.beginPath(); ctx.moveTo(x, y - 3.4); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 3.4); ctx.lineTo(x - 3.4, y); ctx.closePath(); ctx.fill();
   });
+  // RMA-25 (ART-C7): the no-result marks, plain ink, on top of the dots
+  if (nrShown.length) { ctx.strokeStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { nrMark(ctx, q.x, q.y, 6); tradePts.push(q); }); }
   ctx.globalAlpha = 1;
   if (classic) sv.forEach(s => { const col = gcolor(s.i + 3); line(ctx, s.trade.map(q => [A.X(q.wood), A.Y(q.capKg)]), col, 1.6, [6, 4]); leg.push({ color: col, label: `saved: ${s.name}`, dash: true }); });
   if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); ctx.fillStyle = cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); }
@@ -365,7 +438,9 @@ function drawTrade() {
     ctx.fillText('No design in the last sweep passes every check: every dot here fails something.', w / 2, A.P.t + 44);
     ctx.font = '13px Barlow, sans-serif'; ctx.fillText('Try taller trusses, more panels, or turning verticals on, then run the sweep again.', w / 2, A.P.t + 62); ctx.restore();
   }
-  $('tradeLegend').innerHTML = legendHTML(leg) + `<span>${S.colorFails ? 'Rings fail a check' : 'Grey dots fail a check'}</span>` + (pts.some(q => q.refined) ? '<span>◆ refined designs (blue pass, red fail)</span>' : '') + (classic ? '' : '<span>Best-trade lines show only on wood vs capacity</span>');
+  $('tradeLegend').innerHTML = legendHTML(leg) + `<span>${S.colorFails ? 'Rings fail a check' : 'Grey dots fail a check'}</span>` + (pts.some(q => q.refined) ? '<span>◆ refined designs (blue pass, red fail)</span>' : '') + (classic ? '' : '<span>Best-trade lines show only on wood vs capacity</span>')
+    + nrEntry(resAx ? 0 : pts.filter(q => q.noResult).length) + nrLeftOut(nrLeft, [S.axX, S.axY]);
+  nrCount(cv, nrShown.length, nrLeft);
   $('zoomReset').disabled = !tradeView;
   // table: per group, the lightest passing design and the wood cost of extra load along its best-trade line
   let t = `<thead><tr><th class="l">${S.groupBy === 'none' ? 'Sweep' : 'Group'}</th><th class="l">Lightest passing design</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>Wood per +1% load (next ≥10% step)</th><th></th></tr></thead><tbody>`;
@@ -549,14 +624,18 @@ function draw3() {
   paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
   if (kind === 'no-sweep') {
     // UI-A14 in 3D: no axes to place your bridge on yet, so the words (the note over the chart) and the arrow toward Run sweep
-    const { ctx, w, h } = emptyCanvas(cv); csArrow(ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
-    cv.dataset.dots = '0'; c3v.pts = null; $('c3Legend').innerHTML = ''; return;
+    const { ctx, w, h } = emptyCanvas(cv); csArrowAround(cv, ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
+    cv.dataset.dots = '0'; nrCount(cv, 0, 0); c3v.pts = null; $('c3Legend').innerHTML = ''; return;
   }
   const fx = AXES[S.c3.x][1], fy = AXES[S.c3.y][1], fz = AXES[S.c3.z][1];
   if (draw3.ref !== SweepState.rows()) { if (draw3.ref !== undefined) { c3v.px = 0; c3v.py = 0; c3v.zoom = 1; } draw3.ref = SweepState.rows(); }
-  const rows = SweepState.rows().filter(r => (S.c3.fails || r.passes) && [fx(r), fy(r), fz(r)].every(Number.isFinite));
+  // RMA-25: a result axis on x, y or z leaves refused designs out (counted in the key); on an inputs-only chart they are drawn
+  // with their own mark whether or not failing designs are shown: no result is never a fail (UI-I10)
+  const res3 = [S.c3.x, S.c3.y, S.c3.z].some(k => RESULT_AXES.includes(k));
+  const nrLeft = res3 ? SweepState.rows().filter(r => r.noResult).length : 0;
+  const rows = SweepState.rows().filter(r => (r.noResult ? !res3 : (S.c3.fails || r.passes)) && [fx(r), fy(r), fz(r)].every(Number.isFinite));
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  if (!rows.length) { ctx.fillStyle = cssv('--muted'); ctx.textAlign = 'center'; ctx.font = '13px Barlow, sans-serif'; ctx.fillText('No designs to show (tick "Show failing designs"?)', w / 2, h / 2); c3v.pts = null; return; }
+  if (!rows.length) { ctx.fillStyle = cssv('--muted'); ctx.textAlign = 'center'; ctx.font = '13px Barlow, sans-serif'; ctx.fillText('No designs to show (tick "Show failing designs"?)', w / 2, h / 2); nrCount(cv, 0, nrLeft); c3v.pts = null; return; }
   const rng = f => { const v = rows.map(f); let lo = minOf(v), hi = maxOf(v); if (hi - lo < 1e-9) { lo -= 1; hi += 1; } return [lo, hi]; };
   const R = [rng(fx), rng(fy), rng(fz)];
   const norm = (v, [lo, hi]) => (v - lo) / (hi - lo) * 2 - 1;
@@ -586,19 +665,23 @@ function draw3() {
   // points, far ones first
   const groups = groupsOf(rows), colOf = new Map();
   groups.forEach((g, gi) => { if (!isHid(g.label)) g.rows.forEach(r => colOf.set(r, S.groupBy === 'none' ? cssv('--accent') : gcolor(gi))); });
-  const P = rows.filter(r => colOf.has(r)).map(r => { const q = proj(norm(fx(r), R[0]), norm(fy(r), R[1]), norm(fz(r), R[2])); return { p: r, x: q[0], y: q[1], d: q[2] }; }).sort((a1, b1) => b1.d - a1.d);
+  const P = rows.filter(r => colOf.has(r) && !(r.noResult && nrHidden())).map(r => { const q = proj(norm(fx(r), R[0]), norm(fy(r), R[1]), norm(fz(r), R[2])); return { p: r, x: q[0], y: q[1], d: q[2] }; }).sort((a1, b1) => b1.d - a1.d);
   cv.dataset.dots = String(P.length);
-  P.forEach(q => { ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : cssv('--zero'); ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
+  P.forEach(q => {
+    if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = cssv('--ink'); nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
+    ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : cssv('--zero'); ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
   ctx.globalAlpha = 1;
+  nrCount(cv, P.filter(q => q.p.noResult).length, nrLeft);
   c3v.pts = P; if (c3v.cube) c3v.cube();
-  $('c3Legend').innerHTML = legendHTML(groups.map((g, gi) => ({ color: S.groupBy === 'none' ? cssv('--accent') : gcolor(gi), label: g.label, g: g.label, off: isHid(g.label), tip: groupTip(g) }))) + (S.c3.fails ? '<span>Grey points fail a check</span>' : '<span>Passing designs only</span>') + `<span>${rows.length.toLocaleString()} designs</span>`;
+  $('c3Legend').innerHTML = legendHTML(groups.map((g, gi) => ({ color: S.groupBy === 'none' ? cssv('--accent') : gcolor(gi), label: g.label, g: g.label, off: isHid(g.label), tip: groupTip(g) }))) + (S.c3.fails ? '<span>Grey points fail a check</span>' : '<span>Passing designs only</span>') + `<span>${rows.length.toLocaleString()} designs</span>`
+    + nrEntry(rows.filter(r => r.noResult).length) + nrLeftOut(nrLeft, [S.c3.x, S.c3.y, S.c3.z]);
 }
 attachOrbit($('c3Canvas'), c3v, () => { $('c3Tip').hidden = true; draw3(); }, { home: { yaw: -0.7, pitch: 0.45 },
   click: ev => { const n = nearest(c3v.pts, ev, $('c3Canvas')); if (n) loadParams(n.q.p); } });
 $('c3Canvas').addEventListener('mousemove', ev => {
   if (c3v.drag) return;
   const n = nearest(c3v.pts, ev, $('c3Canvas'));
-  const f = k => { const v = AXES[S.c3[k]][1](n.q.p); return Number.isFinite(v) && (S.c3[k] !== 'capKg' || hasResult(n.q.p)) ? (+v.toFixed(2)).toString() : '—'; };
+  const f = k => { const v = AXES[S.c3[k]][1](n.q.p); return Number.isFinite(v) && (!RESULT_AXES.includes(S.c3[k]) || hasResult(n.q.p)) ? (+v.toFixed(2)).toString() : '—'; };
   showTip($('c3Tip'), $('c3Canvas'), n, n ? `${summaryOf(n.q.p)}<br>${AXES[S.c3.x][0]}: ${f('x')}<br>${AXES[S.c3.y][0]}: ${f('y')}<br>${AXES[S.c3.z][0]}: ${f('z')}<br>${hasResult(n.q.p) ? (n.q.p.passes ? 'passes' : 'fails a check') : noResText(n.q.p)} · click to load` : '');
 });
 $('c3Canvas').addEventListener('mouseleave', () => { $('c3Tip').hidden = true; });
