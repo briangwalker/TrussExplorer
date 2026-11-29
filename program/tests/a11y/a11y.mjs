@@ -11,7 +11,7 @@
 //   D. every window's fold button: after each step focus stays on a control of that window (or its edge tab)
 //   E. every open dialog: focus moves in, Tab stays in, Esc closes, focus returns to the opener
 //   F. Analysis view (window layout): axe on each of its four tabs (Trade-off, Histogram, Curve, Members)
-//   G. focus ring contrast (window layout): every visible control in #stage, ring colour against its real background, 3:1 (WCAG 1.4.11)
+//   G. focus ring contrast (window layout): every visible control in #stage, ring pixels on against the same pixels off, 3:1 (WCAG 1.4.11)
 // F and G come from QA's file of 2026-11-26 (TE-B-741, TE-B-744). The file stays in tests/a11y/ (run_all.sh and CI still
 // don't run it) because it still fails on KNOWN items (#184, #242).
 import { createRequire } from 'module';
@@ -54,17 +54,136 @@ try {
       // A. axe
       const v = await p.evaluate(async r => { const res = await axe.run(eval(r), { resultTypes: ['violations'] }); return res.violations.filter(x => ['critical', 'serious'].includes(x.impact)).map(x => `${x.id} ×${x.nodes.length} (${x.nodes[0].target.join(' ')})`); }, root);
       check(`A ${tag}: axe has no critical or serious findings`, v.length === 0, v.slice(0, 5).join('; '));
-      // G. focus ring contrast (QA 2026-11-23): ring colour against the real background, 3:1 (WCAG 1.4.11), every control in #stage
+      // G. focus ring contrast (QA 2026-11-23; measured on pixels since RMA-27, TE-B-887): for every visible control in #stage,
+      // a clip of its box plus the ring margin with focus off, then the same clip with keyboard focus (:focus-visible) on.
+      // Ring pixels are the pixels that changed inside the outline band (outside the border box for a positive outline-offset,
+      // inside it for a negative one; a box-shadow ring counts any changed pixel in the clip). Contrast is the median WCAG
+      // ratio of each ring pixel 'on' against the same pixel 'off'; fail under 3:1 (WCAG 1.4.11) or when no pixel changed.
       if (!classic) {
-        const g = await p.evaluate(() => {
-          const lum = c => { const m = c.match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
-          const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-          const bgOf = e => { while (e) { const c = getComputedStyle(e).backgroundColor, m = c.match(/[\d.]+/g); if (m && (m.length < 4 || +m[3] > .9)) return c; e = e.parentElement; } return 'rgb(255,255,255)'; };
-          const els = [...document.querySelectorAll('#stage button,#stage select,#stage input,#stage [tabindex="0"]')].filter(e => e.offsetParent && e.getBoundingClientRect().width > 0);
-          const bad = []; for (const e of els) { e.focus(); const cs = getComputedStyle(e); if (cs.outlineStyle === 'none') continue; const v = cr(cs.outlineColor, bgOf(e.parentElement)); if (v < 3) bad.push((e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName) + ' ' + v.toFixed(2)); }
-          document.activeElement.blur(); return [...new Set(bad)];
-        });
-        check(`G ${tag}: focus ring is at least 3:1 against its background`, g.length === 0, `${g.length} weak: ` + g.slice(0, 4).join(', '));
+        const SEL = '#stage button,#stage select,#stage input,#stage [tabindex="0"]';
+        await p.evaluate(() => document.activeElement && document.activeElement.blur());
+        // TE-B-920 (1)-(2): each control is looked up again on every try (off, on, off again). G takes one list of the controls
+        // at the start; a control whose id is unique in that list is found by its id among the controls now in #stage, and one
+        // with no unique id is the node in that list (the list stays fixed, so a control added or removed during G can't shift
+        // it). The page can rebuild an input while G runs (TE-B-918: swOnN, panelsR in dark notebook-calc-calc); when the node
+        // G held is no longer connected and its id now gives a new node, that try's detail says 'rebuilt' and the new node is
+        // measured. A rebuilt control with no id can't be found again: it reads 'rebuilt, focus() not taken'. That is
+        // information, not a pass: the assert is the same, and a control whose focus really goes to another node still reads
+        // 'focus on <other>' and stays red.
+        const ids = await p.evaluate(S => { const es = window.__gList = [...document.querySelectorAll(S)];
+          const k = new Map(); es.forEach(e => e.id && k.set(e.id, (k.get(e.id) || 0) + 1));
+          return es.map(e => e.id && k.get(e.id) === 1 ? e.id : null); }, SEL);
+        await p.evaluate(() => { window.__gHeld = null;
+          window.__gPick = (S, i, id) => { let e = window.__gList[i], gone = false;
+            if (id) { e = null; for (const x of document.querySelectorAll(S)) if (x.id === id) { e = x; break; } }
+            else if (e && !e.isConnected) { e = null; gone = true; }
+            const h = window.__gHeld, rebuilt = gone || !!(e && h && h !== e && !h.isConnected);
+            if (e) window.__gHeld = e; return { e, rebuilt }; }; });
+        const n = ids.length, byIndex = [], rebuiltAny = new Set();
+        await p.keyboard.press('Shift');          // keyboard modality, so a script focus() matches :focus-visible
+        const frames = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const shot = async c => (await p.screenshot({ clip: c, animations: 'disabled', caret: 'hide' })).toString('base64');
+        // a stable picture (TE-B-899 (1)): shoot again, 100 ms apart, until two shots in a row match, at most 5 shots;
+        // null when they never match, so the line reads 'ring unstable'. This waits for the page to settle; it never retries the assert.
+        // 'Match' uses the same 24-level threshold as a changed ring pixel below: raster noise of 2-5 levels (Notebook paper,
+        // anti-aliasing) is not movement, so two shots match when no pixel differs by 24 or more over R+G+B.
+        const same = (a, b) => a === b || p.evaluate(async ([a, b]) => {
+          const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
+            const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return x.getImageData(0, 0, bm.width, bm.height).data; };
+          const A = await dec(a), B = await dec(b); if (A.length !== B.length) return false;
+          for (let k = 0; k < A.length; k += 4) if (Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]) >= 24) return false;
+          return true;
+        }, [a, b]);
+        const steady = async c => { let a = await shot(c); for (let t = 1; t < 5; t++) { await p.waitForTimeout(100); const b = await shot(c); if (await same(a, b)) return b; a = b; } return null; };
+        const bad = new Map();
+        // the control's box and ring, measured now; scroll it into view only the first time, so every later focus() keeps it in place
+        const measure = (i, scroll) => p.evaluate(([S, i, id, scroll]) => {
+          if (scroll) window.__gHeld = null;   // a new control: nothing held yet
+          const { e, rebuilt } = window.__gPick(S, i, id); if (!e || !e.offsetParent || !(e.getBoundingClientRect().width > 0)) return rebuilt ? { gone: true, rebuilt } : null;
+          if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          e.focus({ preventScroll: true }); if (document.activeElement !== e) return null;
+          const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+          const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
+          e.blur();
+          return { ...ring, rebuilt, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name: e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName };
+        }, [SEL, i, ids[i], scroll]);
+        const clipOf = g => {
+          const m = g.os === 'none' ? 8 : g.ow + Math.abs(g.oo) + 2;
+          const W = 1440, H = 900;
+          const x0 = Math.max(0, Math.floor(g.r.l - m)), y0 = Math.max(0, Math.floor(g.r.t - m));
+          const x1 = Math.min(W, Math.ceil(g.r.rt + m)), y1 = Math.min(H, Math.ceil(g.r.b + m));
+          return x1 - x0 < 1 || y1 - y0 < 1 ? null : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        };
+        // where the box is now, against where the clip was cut (0.5 px), and whether it still has keyboard focus.
+        // TE-B-913 (1): when it doesn't hold, the line says which of the three it was, with the numbers:
+        // 'focus on <active element>' (activeElement isn't the control), 'no :focus-visible' (focused, but not keyboard focus),
+        // or 'moved dx,dy' (the largest edge shift, in px).
+        const where = (i, r) => p.evaluate(([S, i, id, r]) => { const { e, rebuilt } = window.__gPick(S, i, id), a = document.activeElement;
+          if (!e) return { active: false, fv: false, who: 'gone', still: false, dx: 0, dy: 0, rebuilt };
+          const q = e.getBoundingClientRect();
+          const dl = q.left - r.l, dt = q.top - r.t, dr = q.right - r.rt, db = q.bottom - r.b;
+          const dx = Math.abs(dl) > Math.abs(dr) ? dl : dr, dy = Math.abs(dt) > Math.abs(db) ? dt : db;
+          return { active: a === e, fv: a === e && e.matches(':focus-visible'), who: !a || a === document.body ? 'body' : (a.id || a.getAttribute('aria-label') || a.tagName).slice(0, 16),
+            still: Math.max(Math.abs(dl), Math.abs(dt), Math.abs(dr), Math.abs(db)) < .5, dx: +dx.toFixed(1), dy: +dy.toFixed(1), rebuilt }; }, [SEL, i, ids[i], r]);
+        const why = (w1, w2) => !w1.active ? `focus on ${w1.who}` : !w1.fv ? 'no :focus-visible' : !w1.still ? `moved ${w1.dx},${w1.dy} px` : `moved ${w2.dx},${w2.dy} px after blur`;
+        for (let i = 0; i < n; i++) {
+          let g = await measure(i, true);
+          if (!g || g.gone || (g.os === 'none' && !g.sh)) continue;
+          if (!ids[i]) byIndex.push(g.name);   // no ring claimed: the Tab walk (B) reports that
+          let clip = clipOf(g);
+          if (!clip) continue;          // off screen even after focus scrolled it in
+          // off, on, off again: a pixel that differs between the two 'off' shots is moving (a chart, a toast) and is left out;
+          // the 'on' shot counts only if the control still has keyboard focus once it is taken.
+          // Each shot is a steady one (two matching shots in a row); focus is checked again after the 'on' shot settles.
+          // TE-B-910: when the layout moved the box during a try, the box is measured again and the clip cut again before
+          // the next try (at most 5), so a set of three shots is always of one box in one place. This waits for the layout
+          // to hold still; the contrast assert below runs once, on the set that held.
+          let off, on, off2, held = false; const causes = [];
+          for (let t = 0; t < 5 && !held; t++) {
+            let rb = false;
+            if (t) { const h = await measure(i, false); if (!h || h.gone) { causes.push((h && h.rebuilt ? 'rebuilt, ' : '') + 'focus() not taken'); break; }
+              rb = h.rebuilt; g = { ...h, name: g.name }; clip = clipOf(g); if (!clip) break; }
+            await frames(); off = await steady(clip);
+            rb = (await p.evaluate(([S, i, id]) => { const { e, rebuilt } = window.__gPick(S, i, id); e && e.focus({ preventScroll: true }); return rebuilt; }, [SEL, i, ids[i]])) || rb;
+            await frames();
+            on = await steady(clip);
+            const w1 = await where(i, g.r);
+            await p.evaluate(() => document.activeElement && document.activeElement.blur()); await frames();
+            off2 = await steady(clip);
+            const w2 = await where(i, g.r);
+            rb = rb || w1.rebuilt || w2.rebuilt; if (rb) rebuiltAny.add(g.name);
+            held = w1.fv && w1.still && w2.still; if (!held) causes.push((rb ? 'rebuilt, ' : '') + why(w1, w2));
+          }
+          if (!held) { bad.set(g.name, `${g.name} not measured, ${causes.length} tries: ${causes.join('; ')}`); continue; }
+          const x0 = clip.x, y0 = clip.y;
+          if (!off || !on || !off2) { bad.set(g.name, `${g.name} ring unstable (${!on ? 'on' : 'off'} never settled)`); continue; }
+          const v = await p.evaluate(async ([a, b, a2, g, x0, y0]) => {
+            const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
+              const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return { w: bm.width, d: x.getImageData(0, 0, bm.width, bm.height).data }; };
+            const A = await dec(a), B = await dec(b), A2 = await dec(a2);
+            const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+            const lum = (d, k) => .2126 * f(d[k]) + .7152 * f(d[k + 1]) + .0722 * f(d[k + 2]);
+            const lo = g.oo - 1.5, hi = g.oo + g.ow + 1.5, all = g.os === 'none', vs = [];
+            for (let k = 0, j = 0; k < A.d.length; k += 4, j++) {
+              if (Math.abs(A.d[k] - A2.d[k]) + Math.abs(A.d[k + 1] - A2.d[k + 1]) + Math.abs(A.d[k + 2] - A2.d[k + 2]) >= 24) continue;   // moving
+              if (Math.abs(A.d[k] - B.d[k]) + Math.abs(A.d[k + 1] - B.d[k + 1]) + Math.abs(A.d[k + 2] - B.d[k + 2]) < 24) continue;
+              const px = x0 + j % A.w + .5, py = y0 + Math.floor(j / A.w) + .5;
+              const dx = Math.max(g.r.l - px, px - g.r.rt), dy = Math.max(g.r.t - py, py - g.r.b);
+              const d = Math.max(dx, dy);   // signed distance to the border box: + outside, - inside
+              if (!all && (d < lo || d > hi)) continue;
+              const x = lum(A.d, k), y = lum(B.d, k); vs.push((Math.max(x, y) + .05) / (Math.min(x, y) + .05));
+            }
+            if (!vs.length) return { n: 0 };
+            vs.sort((p, q) => p - q);
+            return { n: vs.length, med: vs[vs.length >> 1], under: Math.round(100 * vs.filter(c => c < 3).length / vs.length) };
+          }, [off, on, off2, g, x0, y0]);
+          if (!v.n) bad.set(g.name, `${g.name} no visible ring`);
+          else if (v.med < 3) bad.set(g.name, `${g.name} median ${v.med.toFixed(2)}:1, ${v.under}% under 3:1`);
+        }
+        const weak = [...bad.values()];
+        check(`G ${tag}: focus ring is at least 3:1 against its background`, weak.length === 0, `${weak.length} weak: ` + (process.env.A11Y_ALL ? weak : weak.slice(0, 4)).join(', '));   // A11Y_ALL=1 lists every weak control
+        // information lines (not checks): which controls have no unique id (found as the node in the start list), and which were rebuilt during G
+        console.log(`      G ${tag}: ${byIndex.length} of ${n} with no unique id${byIndex.length ? ': ' + byIndex.join(', ') : ''}; rebuilt: ${rebuiltAny.size ? [...rebuiltAny].join(', ') : 'none'}`);
       }
     }
     if (scheme === 'dark') { await p.close(); continue; }
