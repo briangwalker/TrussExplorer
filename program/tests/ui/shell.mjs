@@ -280,11 +280,13 @@ try {
   for (const st of ['W', 'I', 'T']) { await p.evaluate(s => ['inputs', 'view', 'drawing', 'sweep', 'results'].forEach(id => __shell.setState(id, s)), st); await p.waitForTimeout(120); check('UI-W20: no grip in state ' + st, await gripless()); }
   // UIE-14 (TE-B-901; ART-S5, UI-K4: a ring is never clipped or dimmed under 3:1): the segmented buttons (.seg clips outside its box) and
   // an unpicked chip (it was opacity .55), measured on the pixels in Wireframe and Blueprint. Before the fix: .seg 0 to 1.21:1, chips 2.3 to 2.6:1.
+  // The ring stays outside, on the window's ground, so .seg must not clip (checked first: a clip would fail every line below).
   { await p.keyboard.press('Escape'); await p.waitForTimeout(200);   // no menu or pop-up over the windows
     const w0 = await p.evaluate(() => ({ inputs: __shell.state.w[__shell.state.place].inputs, sweep: __shell.state.w[__shell.state.place].sweep, theme: document.getElementById('stage').dataset.theme }));
     await p.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('sweep', 'W'); }); await p.waitForTimeout(300);
     for (const t of ['wireframe', 'blueprint']) {
       await p.evaluate(t => __shell.applyTheme(t), t); await p.waitForTimeout(300);
+      check(`UIE-14 ${t}: .seg doesn't clip its buttons' rings`, await p.evaluate(() => [...document.querySelectorAll('#stage .seg')].every(x => getComputedStyle(x).overflow === 'visible')));
       const segs = [];
       for (const q of ['#family button.on', '#family button:not(.on)', '#topShape button:first-child', '#topShape button:last-child', '#bottom button:not(.on)']) segs.push(Object.assign({ q }, await ringPx(p, q)));
       check(`UIE-14 ${t}: a focused .seg button (picked and not, first and last) shows its whole ring, median 3:1 or more on the pixels`, segs.every(r => r.fv && r.n > 0 && r.med >= 3), JSON.stringify(segs));

@@ -78,16 +78,20 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage:not([data-theme="og"]) .s-b.sm{min-height:28px;font-size:13px;padding:0 10px}
 #stage:not([data-theme="og"]) .s-b.dark,#stage:not([data-theme="og"]) .s-b[aria-pressed="true"]{background:var(--te-strong);border-color:var(--te-strong);color:var(--te-on-strong)}
 #stage:not([data-theme="og"]) .s-b:disabled{opacity:.45;cursor:default}
-#stage:not([data-theme="og"]) .seg{border:1px solid var(--te-ctl-line);border-radius:6px;overflow:hidden}
+#stage:not([data-theme="og"]) .seg{border:1px solid var(--te-ctl-line);border-radius:6px}
 #stage:not([data-theme="og"]) .seg button{border:0;border-right:1px solid var(--te-line-soft);background:var(--te-ctl-bg);color:var(--te-ink);font:600 13px var(--te-font-ui);letter-spacing:0}
 #stage:not([data-theme="og"]) .seg button:last-child{border-right:0}
 #stage:not([data-theme="og"]) .seg button.on{background:var(--te-strong);color:var(--te-on-strong)}
-/* UIE-14 (TE-B-901; ART-S5, UI-K4: a ring is never clipped or dimmed under 3:1). .seg clips what is outside its box (overflow:hidden keeps
-   the round corners), so a segmented button's ring sits inside the button: 3 px wide, its outer edge on the button's edge. On the picked
-   segment (strong ground, or ink in OG) the ring is the on-strong ink, as on the top bar. Notebook + Calculator's .seg doesn't clip and keeps
-   its own dashed ring (its !important rule wins). The segmented look itself doesn't change. */
-#stage .seg button:focus-visible{outline-offset:-3px}
-#stage .seg button:is(.on,[aria-pressed="true"]):focus-visible{outline-color:var(--te-on-strong)}
+/* UIE-14 (TE-B-901; ART-S5, UI-K4: a ring is never clipped or dimmed under 3:1). .seg clipped everything outside its box (overflow:hidden,
+   for the round corners), and with it the 3 px ring 3 px out. Now .seg doesn't clip, so the ring is whole and stays on the window's ground,
+   where it was measured, and the end buttons round their own outer corners (the box's radius less its 1 px edge), so the segmented look
+   doesn't change. Notebook + Calculator's .seg already doesn't clip and rounds its own buttons. (The rule above dropped its overflow:hidden;
+   the next line undoes the page's own .seg clip for OG.) */
+#stage .seg{overflow:visible}
+#stage:not([data-theme="og"]):not([data-theme^="notebook-calc"]) .seg>button:first-child{border-top-left-radius:5px;border-bottom-left-radius:5px}
+#stage:not([data-theme="og"]):not([data-theme^="notebook-calc"]) .seg>button:last-child{border-top-right-radius:5px;border-bottom-right-radius:5px}
+#stage[data-theme="og"] .seg>button:first-child{border-top-left-radius:3px;border-bottom-left-radius:3px}
+#stage[data-theme="og"] .seg>button:last-child{border-top-right-radius:3px;border-bottom-right-radius:3px}
 /* an unpicked chip is dimmed on its face (ink, edge and ground at 55%, what the page's opacity .55 drew), not on the button, so its
    focus ring is drawn at full strength. The face is the same focused or not. Notebook calc-calc's keys set their own face (its rule wins),
    so there an unpicked key reads by its light, raised wood alone. A disabled chip keeps the page's own opacity (it never takes focus). */
