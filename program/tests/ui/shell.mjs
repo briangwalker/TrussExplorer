@@ -383,6 +383,66 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- BPD-23 (TE-B-805, UI-D7 and UI-S3 1.5.15): Home follows Inputs; the full-screen Inputs page ----------
+  // The bridge's drawn box is the union of the members on screen. With Inputs in words Home is today's fit; minimized (its edge tab, and at
+  // 1100 px and wider its icons too) the free box is bigger, so the bridge is drawn wider, and restoring Inputs gives today's fit back.
+  // Under 1100 px today's fit already counts Inputs as icons (UI-W15, #470), so there only the edge tab and the page are bigger.
+  const bridgeBox = u => u.evaluate(() => { let l = 1e9, r = -1e9, t = 1e9, bt = -1e9; document.querySelectorAll('#draw .mem').forEach(e => { const q = e.getBoundingClientRect(); if (q.width + q.height > 0) { l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); bt = Math.max(bt, q.bottom); } }); return { l, r, w: r - l, h: bt - t, vb: document.getElementById('draw').getAttribute('viewBox') }; });
+  const setIn = async (u, v) => { await u.evaluate(v => __shell.setState('inputs', v), v); await u.waitForTimeout(350); };
+  for (const [w, h] of [[1366, 900], [1024, 768], [683, 450]]) for (const theme of ['wireframe', 'notebook-calc']) {
+    const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);
+    if (theme !== 'wireframe') { await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(400); }
+    const tag = `BPD-23: ${theme} ${w}x${h}`;
+    const keys0 = await u.evaluate(() => { try { return Object.keys(localStorage).sort().join(); } catch (e) { return ''; } });
+    await setIn(u, 'W'); const bW = await bridgeBox(u);
+    await setIn(u, 'T'); const bT = await bridgeBox(u);
+    await setIn(u, 'I'); const bI = await bridgeBox(u);
+    await setIn(u, 'W'); const bW2 = await bridgeBox(u);
+    // where the fit is bound by the stage's height (1024x768, 683x450) the bridge can't grow: it is re-centred into the freed room instead
+    const bigger = (a, c) => c.w > a.w + 4 || (c.w >= a.w - 0.5 && (a.l + a.r) / 2 - (c.l + c.r) / 2 > 4);
+    check(`${tag}: UI-D7: with Inputs as its edge tab Home is the bigger fit (wider, or as wide where the height binds and moved into the freed room)`, bigger(bW, bT) && bT.vb !== bW.vb, JSON.stringify({ W: bW, T: bT }));
+    if (w >= 1366) check(`${tag}: UI-D7: at 1366 with Inputs as its edge tab the bridge is drawn wider than with Inputs in words`, bT.w > bW.w + 4, JSON.stringify({ W: bW.w, T: bT.w }));
+    if (w >= 1100) check(`${tag}: UI-D7: with Inputs as icons Home is the bigger fit`, bigger(bW, bI) && bI.vb !== bW.vb, JSON.stringify({ W: bW, I: bI }));
+    else check(`${tag}: UI-D7: under 1100 px Inputs as icons is today's fit (UI-W15), never smaller`, bI.w >= bW.w - 1, JSON.stringify({ W: bW.w, I: bI.w }));
+    check(`${tag}: UI-D7: restoring Inputs to words gives today's fit back`, bW2.vb === bW.vb && Math.abs(bW2.w - bW.w) < 0.5, JSON.stringify({ before: bW.vb, after: bW2.vb }));
+    // a zoomed view is left alone when Inputs changes (UI-D7, UI-V8); Home then fits to Inputs as it is now
+    const pad = d => u.evaluate(d => document.querySelector(`#drawWrap .navpad [data-d="${d}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), d);
+    await pad('in'); await u.waitForTimeout(300);
+    const z0 = await bridgeBox(u); await setIn(u, 'T'); const z1 = await bridgeBox(u);
+    check(`${tag}: UI-D7: a zoomed view stays as it is when Inputs folds`, z0.vb === z1.vb && z0.vb !== bW.vb, JSON.stringify({ z0: z0.vb, z1: z1.vb }));
+    await pad('home'); await u.waitForTimeout(400);
+    const hT = await bridgeBox(u);
+    check(`${tag}: UI-D7: Home (⌂) after that fits to Inputs as it is now (its edge tab)`, hT.vb === bT.vb, JSON.stringify({ home: hT.vb, tab: bT.vb }));
+    await setIn(u, 'W');
+    // UI-S3: ⤢ opens the full-screen Inputs page by key, under the top row; Esc closes it with focus back on ⤢; ⤡ and ✕ close it too
+    const btn = await u.$('#inputsPageBtn');
+    check(`${tag}: UI-S3: ⤢ is in the Inputs window's title row, named`, !!btn && await u.evaluate(() => { const e = document.getElementById('inputsPageBtn'); return e.textContent === '⤢' && /Inputs page/.test(e.getAttribute('aria-label')) && e.closest('.s-ph') === document.querySelector('#win-inputs .s-ph') && e.offsetWidth > 0; }));
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const pg = await u.evaluate(() => { const i = document.getElementById('win-inputs').getBoundingClientRect(), n = document.getElementById('shellNav').getBoundingClientRect(), c = document.getElementById('resCard').getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
+      const top = document.elementFromPoint(st.width / 2, (i.top + i.bottom) / 2);
+      return { page: __shell.inputsPage, mode: __shell.inputsMode(), l: i.left, r: i.right, t: i.top, b: i.bottom, sw: st.width, sh: st.height, under: i.top >= Math.max(n.bottom, c.bottom), onTop: !!top && document.getElementById('win-inputs').contains(top),
+        foc: document.activeElement && document.activeElement.id, lab: document.getElementById('inputsPageBtn').textContent, saved: __shell.state.w.truss.inputs, x: !document.getElementById('inputsPageClose').hidden }; });
+    check(`${tag}: UI-S3: Enter on ⤢ opens the Inputs page over the stage under the top bar and the results card`, pg.page && pg.mode === 'P' && pg.under && pg.onTop && pg.l <= 13 && pg.r >= pg.sw - 13 && pg.b >= pg.sh - 13, JSON.stringify(pg));
+    check(`${tag}: UI-S3: the control is now ⤡ and has focus; ✕ is shown; the window's own state is kept (W)`, pg.lab === '⤡' && pg.foc === 'inputsPageBtn' && pg.x && pg.saved === 'W', JSON.stringify(pg));
+    const bP = await bridgeBox(u);
+    check(`${tag}: UI-D7: behind the Inputs page Home is the bigger fit`, bP.vb === bT.vb, JSON.stringify({ page: bP.vb, tab: bT.vb }));
+    await u.keyboard.press('Tab'); await u.keyboard.press('Escape'); await u.waitForTimeout(400);
+    const e1 = await u.evaluate(() => ({ page: __shell.inputsPage, foc: document.activeElement && document.activeElement.id, lab: document.getElementById('inputsPageBtn').textContent, saved: __shell.state.w.truss.inputs }));
+    const bE = await bridgeBox(u);
+    check(`${tag}: UI-S3: Esc closes the page, focus back on ⤢, Inputs still in words`, !e1.page && e1.foc === 'inputsPageBtn' && e1.lab === '⤢' && e1.saved === 'W', JSON.stringify(e1));
+    check(`${tag}: UI-D7: closing the page re-fits to today's fit`, bE.vb === bW.vb, JSON.stringify({ after: bE.vb, words: bW.vb }));
+    await u.keyboard.press('Enter'); await u.waitForTimeout(300); await u.keyboard.press('Enter'); await u.waitForTimeout(300);
+    const e2 = await u.evaluate(() => ({ page: __shell.inputsPage, foc: document.activeElement && document.activeElement.id }));
+    await u.keyboard.press('Enter'); await u.waitForTimeout(300); await u.focus('#inputsPageClose'); await u.keyboard.press('Enter'); await u.waitForTimeout(300);
+    const e3 = await u.evaluate(() => ({ page: __shell.inputsPage, foc: document.activeElement && document.activeElement.id }));
+    check(`${tag}: UI-S3: ⤡ (Enter again) and ✕ close the page too, focus back on ⤢`, !e2.page && e2.foc === 'inputsPageBtn' && !e3.page && e3.foc === 'inputsPageBtn', JSON.stringify({ e2, e3 }));
+    const keys1 = await u.evaluate(() => { try { return Object.keys(localStorage).sort().join(); } catch (e) { return ''; } });
+    check(`${tag}: nothing new is saved: no new storage key (TE-B-447)`, keys1 === keys0, JSON.stringify({ keys0, keys1 }));
+    if (w === 1366) await u.screenshot({ path: path.join(SHOTS, `shell-inputs-page-${theme}.png`) }).catch(() => {});
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- phone width: nothing runs off the screen ----------
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await q.waitForTimeout(800);
   check('UI-W20: no grip on any window at 390x844', await q.evaluate(() => ['inputs', 'view', 'drawing', 'sweep', 'results'].every(id => { const w = document.getElementById('win-' + id); return w && !w.querySelector('.s-ph .grip'); })));

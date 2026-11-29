@@ -394,11 +394,16 @@ function paintResOverlay() {
     + box('bl', `${res.wood.toFixed(0)} mm`, 'wood used ΣL', 'var(--accent)');
 }
 // ---------- UI-D7: Home frames the drawing in the part of the stage the windows leave free in their DEFAULT homes (#503)
-// The free box is worked out from where the shell puts the windows by default (Inputs open on the left, the Drawing window as icons
-// on the right under the view control, the sweep bar at the bottom), never from where they are now: moving or folding a window
-// never refits, only Home (and a new render: the first view, a new bridge) does. The top bar and the results card sit above the drawing; the view
+// The free box is worked out from where the shell puts the windows by default (the Drawing window as icons on the right under the
+// view control, the sweep bar at the bottom), never from where they are now: moving or folding those never refits, only Home (and a
+// new render: the first view, a new bridge) does. The one window it follows is Inputs (UI-D7 1.5.15, TE-B-805, BPD-23): the shell's
+// inputsMode() says W (words: today's fit), I (icons), T (its edge tab) or P (behind the full-screen Inputs page, UI-S3), and the
+// shell redraws when that changes. homeIn is the mode the Home box was last fitted to: it follows the shell only while the view is at
+// Home (or on Home itself, nav2D), so a zoomed or panned view (UI-V8) is left alone when Inputs changes. Nothing is saved. The top bar and the results card sit above the drawing; the view
 // control doesn't move, so it is measured. A free box under 480 px wide (phone) gives null: the drawing then fits the whole stage.
-var HOMEFIT = { M: 10, margin: 16, minW: 480, sweepH: 96 };
+var HOMEFIT = { M: 12, margin: 16, minW: 480, sweepH: 96, tab: 28 };
+var homeIn = null;
+function homeInputs() { const sh = window.__shell; const m = sh && typeof sh.inputsMode === 'function' ? sh.inputsMode() : 'W'; return 'WITP'.includes(m) && m ? m : 'W'; }
 function homeFree() {
   const stage = document.getElementById('stage'), svg = $('draw');
   if (!stage || !stage.querySelector('.s-pan[data-win="inputs"]') || !svg) return null;   // the classic layout has no windows
@@ -407,8 +412,10 @@ function homeFree() {
   const vw = innerWidth, vh = innerHeight, M = HOMEFIT.M, box = el => { const r = el && el.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 ? r : null; };
   // the default homes follow UI-W15 (ui-spec 1.5.12): Inputs up to 400 px and never over 40 % of the page, but on a stage under 1100 px
   // the side windows' default home is the icons state (52 px), so Inputs counts as icons there (#470 makes the shell open it that way)
-  const iW = vw < 1100 ? 52 : Math.floor(Math.min(400, vw - 2 * M, vw * 0.4));
-  let l = M + iW, r = vw - M - 56, t = sr.top, bt = sr.bottom;
+  // Inputs as icons is its 52 px column; as its edge tab or behind the Inputs page only the 28 px tab's room is kept (UI-W15, ART-K8)
+  if (homeIn === null || (v2.zoom === 1 && !v2.px && !v2.py)) homeIn = homeInputs();
+  const iW = homeIn === 'I' || (homeIn === 'W' && vw < 1100) ? 52 : homeIn === 'W' ? Math.floor(Math.min(400, vw - 2 * M, vw * 0.4)) : 0;
+  let l = iW ? M + iW : HOMEFIT.tab, r = vw - M - 56, t = sr.top, bt = sr.bottom;
   const pad = box(document.querySelector('#drawWrap .navpad')); if (pad) r = Math.min(r, pad.left);
   // the sweep bar's default home is its bar alone (Sweep settings closed) at the bottom. Its height is a fixed allowance, never measured,
   // so a theme with a taller bar or an open Sweep settings never moves the drawing (UI-T2: a theme changes no meaning or position).
@@ -436,7 +443,7 @@ function applyV2() {
 }
 function nav2D(d) {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
-  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; }
+  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
   else if (d === 'in') v2.zoom = Math.min(8, v2.zoom * 1.25); else if (d === 'out') v2.zoom = Math.max(0.5, v2.zoom / 1.25);
   else if (d === 'left') v2.px += 0.15 * w; else if (d === 'right') v2.px -= 0.15 * w; else if (d === 'up') v2.py += 0.15 * h; else if (d === 'down') v2.py -= 0.15 * h;
   applyV2();
