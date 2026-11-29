@@ -81,7 +81,8 @@ try {
         for (let i = 0; i < n; i++) {
           const g = await p.evaluate(([S, i]) => {
             const e = document.querySelectorAll(S)[i]; if (!e || !e.offsetParent || !(e.getBoundingClientRect().width > 0)) return null;
-            e.focus(); if (document.activeElement !== e) return null;
+            e.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // scroll once here; every later focus() keeps the box where it is
+            e.focus({ preventScroll: true }); if (document.activeElement !== e) return null;
             const cs = getComputedStyle(e), r = e.getBoundingClientRect();
             const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
             e.blur();
@@ -100,13 +101,15 @@ try {
           let off, on, off2, held = false;
           for (let t = 0; t < 3 && !held; t++) {
             await frames(); off = await steady(clip);
-            await p.evaluate(([S, i]) => document.querySelectorAll(S)[i].focus(), [SEL, i]); await frames();
+            await p.evaluate(([S, i]) => document.querySelectorAll(S)[i].focus({ preventScroll: true }), [SEL, i]); await frames();
             on = await steady(clip);
-            held = await p.evaluate(([S, i]) => { const e = document.querySelectorAll(S)[i]; return document.activeElement === e && e.matches(':focus-visible'); }, [SEL, i]);
+            // still focused, and still where the clip was cut (a box that moved would read 'no visible ring')
+            held = await p.evaluate(([S, i, r]) => { const e = document.querySelectorAll(S)[i], q = e.getBoundingClientRect();
+              return document.activeElement === e && e.matches(':focus-visible') && Math.abs(q.left - r.l) < .5 && Math.abs(q.top - r.t) < .5; }, [SEL, i, g.r]);
             await p.evaluate(() => document.activeElement && document.activeElement.blur()); await frames();
             off2 = await steady(clip);
           }
-          if (!held) { bad.set(g.name, `${g.name} loses focus before it can be measured`); continue; }
+          if (!held) { bad.set(g.name, `${g.name} loses focus or moves before it can be measured`); continue; }
           if (!off || !on || !off2) { bad.set(g.name, `${g.name} ring unstable (${!on ? 'on' : 'off'} never settled)`); continue; }
           const v = await p.evaluate(async ([a, b, a2, g, x0, y0]) => {
             const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
