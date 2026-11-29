@@ -78,38 +78,51 @@ try {
         }, [a, b]);
         const steady = async c => { let a = await shot(c); for (let t = 1; t < 5; t++) { await p.waitForTimeout(100); const b = await shot(c); if (await same(a, b)) return b; a = b; } return null; };
         const bad = new Map();
-        for (let i = 0; i < n; i++) {
-          const g = await p.evaluate(([S, i]) => {
-            const e = document.querySelectorAll(S)[i]; if (!e || !e.offsetParent || !(e.getBoundingClientRect().width > 0)) return null;
-            e.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // scroll once here; every later focus() keeps the box where it is
-            e.focus({ preventScroll: true }); if (document.activeElement !== e) return null;
-            const cs = getComputedStyle(e), r = e.getBoundingClientRect();
-            const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
-            e.blur();
-            return { ...ring, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name: e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName };
-          }, [SEL, i]);
-          if (!g || (g.os === 'none' && !g.sh)) continue;   // no ring claimed: the Tab walk (B) reports that
+        // the control's box and ring, measured now; scroll it into view only the first time, so every later focus() keeps it in place
+        const measure = (i, scroll) => p.evaluate(([S, i, scroll]) => {
+          const e = document.querySelectorAll(S)[i]; if (!e || !e.offsetParent || !(e.getBoundingClientRect().width > 0)) return null;
+          if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          e.focus({ preventScroll: true }); if (document.activeElement !== e) return null;
+          const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+          const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
+          e.blur();
+          return { ...ring, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name: e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName };
+        }, [SEL, i, scroll]);
+        const clipOf = g => {
           const m = g.os === 'none' ? 8 : g.ow + Math.abs(g.oo) + 2;
           const W = 1440, H = 900;
           const x0 = Math.max(0, Math.floor(g.r.l - m)), y0 = Math.max(0, Math.floor(g.r.t - m));
           const x1 = Math.min(W, Math.ceil(g.r.rt + m)), y1 = Math.min(H, Math.ceil(g.r.b + m));
-          if (x1 - x0 < 1 || y1 - y0 < 1) continue;          // off screen even after focus scrolled it in
-          const clip = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+          return x1 - x0 < 1 || y1 - y0 < 1 ? null : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+        };
+        // where the box is now, against where the clip was cut (0.5 px), and whether it still has keyboard focus
+        const where = (i, r) => p.evaluate(([S, i, r]) => { const e = document.querySelectorAll(S)[i], q = e.getBoundingClientRect();
+          return { focus: document.activeElement === e && e.matches(':focus-visible'), still: Math.abs(q.left - r.l) < .5 && Math.abs(q.top - r.t) < .5 && Math.abs(q.right - r.rt) < .5 && Math.abs(q.bottom - r.b) < .5 }; }, [SEL, i, r]);
+        for (let i = 0; i < n; i++) {
+          let g = await measure(i, true);
+          if (!g || (g.os === 'none' && !g.sh)) continue;   // no ring claimed: the Tab walk (B) reports that
+          let clip = clipOf(g);
+          if (!clip) continue;          // off screen even after focus scrolled it in
           // off, on, off again: a pixel that differs between the two 'off' shots is moving (a chart, a toast) and is left out;
           // the 'on' shot counts only if the control still has keyboard focus once it is taken.
           // Each shot is a steady one (two matching shots in a row); focus is checked again after the 'on' shot settles.
-          let off, on, off2, held = false;
-          for (let t = 0; t < 3 && !held; t++) {
+          // TE-B-910: when the layout moved the box during a try, the box is measured again and the clip cut again before
+          // the next try (at most 5), so a set of three shots is always of one box in one place. This waits for the layout
+          // to hold still; the contrast assert below runs once, on the set that held.
+          let off, on, off2, held = false, lost = false;
+          for (let t = 0; t < 5 && !held; t++) {
+            if (t) { const h = await measure(i, false); if (!h) break; g = { ...h, name: g.name }; clip = clipOf(g); if (!clip) break; }
             await frames(); off = await steady(clip);
             await p.evaluate(([S, i]) => document.querySelectorAll(S)[i].focus({ preventScroll: true }), [SEL, i]); await frames();
             on = await steady(clip);
-            // still focused, and still where the clip was cut (a box that moved would read 'no visible ring')
-            held = await p.evaluate(([S, i, r]) => { const e = document.querySelectorAll(S)[i], q = e.getBoundingClientRect();
-              return document.activeElement === e && e.matches(':focus-visible') && Math.abs(q.left - r.l) < .5 && Math.abs(q.top - r.t) < .5; }, [SEL, i, g.r]);
+            const w1 = await where(i, g.r);
             await p.evaluate(() => document.activeElement && document.activeElement.blur()); await frames();
             off2 = await steady(clip);
+            const w2 = await where(i, g.r);
+            lost = !w1.focus; held = w1.focus && w1.still && w2.still;
           }
-          if (!held) { bad.set(g.name, `${g.name} loses focus or moves before it can be measured`); continue; }
+          if (!held) { bad.set(g.name, `${g.name} ${lost ? 'loses focus' : 'moves'} before it can be measured`); continue; }
+          const x0 = clip.x, y0 = clip.y;
           if (!off || !on || !off2) { bad.set(g.name, `${g.name} ring unstable (${!on ? 'on' : 'off'} never settled)`); continue; }
           const v = await p.evaluate(async ([a, b, a2, g, x0, y0]) => {
             const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
