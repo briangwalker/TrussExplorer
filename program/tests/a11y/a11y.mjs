@@ -61,19 +61,25 @@ try {
       // ratio of each ring pixel 'on' against the same pixel 'off'; fail under 3:1 (WCAG 1.4.11) or when no pixel changed.
       if (!classic) {
         const SEL = '#stage button,#stage select,#stage input,#stage [tabindex="0"]';
-        const n = await p.evaluate(S => { document.activeElement && document.activeElement.blur(); return document.querySelectorAll(S).length; }, SEL);
-        // TE-B-920 (1)-(2): each control is looked up again on every try (off, on, off again), by its id when it has a unique
-        // one, else by its index in SEL (re-queried each time). The page can rebuild an input while G runs (TE-B-918: swOnN,
-        // panelsR in dark notebook-calc-calc); when the node G held is no longer connected and the lookup now gives a new
-        // node, that try's detail says 'rebuilt' and the new node is measured. That is information, not a pass: the assert is
-        // the same, and a control whose focus really goes to another node still reads 'focus on <other>' and stays red.
-        const ids = await p.evaluate(S => { const es = [...document.querySelectorAll(S)];
-          return es.map(e => e.id && document.querySelectorAll('#' + CSS.escape(e.id)).length === 1 ? e.id : null); }, SEL);
+        await p.evaluate(() => document.activeElement && document.activeElement.blur());
+        // TE-B-920 (1)-(2): each control is looked up again on every try (off, on, off again). G takes one list of the controls
+        // at the start; a control whose id is unique in that list is found by its id among the controls now in #stage, and one
+        // with no unique id is the node in that list (the list stays fixed, so a control added or removed during G can't shift
+        // it). The page can rebuild an input while G runs (TE-B-918: swOnN, panelsR in dark notebook-calc-calc); when the node
+        // G held is no longer connected and its id now gives a new node, that try's detail says 'rebuilt' and the new node is
+        // measured. A rebuilt control with no id can't be found again: it reads 'rebuilt, focus() not taken'. That is
+        // information, not a pass: the assert is the same, and a control whose focus really goes to another node still reads
+        // 'focus on <other>' and stays red.
+        const ids = await p.evaluate(S => { const es = window.__gList = [...document.querySelectorAll(S)];
+          const k = new Map(); es.forEach(e => e.id && k.set(e.id, (k.get(e.id) || 0) + 1));
+          return es.map(e => e.id && k.get(e.id) === 1 ? e.id : null); }, SEL);
         await p.evaluate(() => { window.__gHeld = null;
-          window.__gPick = (S, i, id) => { let e = id ? document.getElementById(id) : document.querySelectorAll(S)[i];
-            if (e && !e.matches(S)) e = null; const h = window.__gHeld, rebuilt = !!(e && h && h !== e && !h.isConnected);
+          window.__gPick = (S, i, id) => { let e = window.__gList[i], gone = false;
+            if (id) { e = null; for (const x of document.querySelectorAll(S)) if (x.id === id) { e = x; break; } }
+            else if (e && !e.isConnected) { e = null; gone = true; }
+            const h = window.__gHeld, rebuilt = gone || !!(e && h && h !== e && !h.isConnected);
             if (e) window.__gHeld = e; return { e, rebuilt }; }; });
-        const byIndex = [], rebuiltAny = new Set();
+        const n = ids.length, byIndex = [], rebuiltAny = new Set();
         await p.keyboard.press('Shift');          // keyboard modality, so a script focus() matches :focus-visible
         const frames = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
         const shot = async c => (await p.screenshot({ clip: c, animations: 'disabled', caret: 'hide' })).toString('base64');
@@ -176,8 +182,8 @@ try {
         }
         const weak = [...bad.values()];
         check(`G ${tag}: focus ring is at least 3:1 against its background`, weak.length === 0, `${weak.length} weak: ` + (process.env.A11Y_ALL ? weak : weak.slice(0, 4)).join(', '));   // A11Y_ALL=1 lists every weak control
-        // information lines (not checks): which controls G found by index (no unique id), and which were rebuilt during G
-        console.log(`      G ${tag}: ${byIndex.length} by index${byIndex.length ? ': ' + byIndex.join(', ') : ''}; rebuilt: ${rebuiltAny.size ? [...rebuiltAny].join(', ') : 'none'}`);
+        // information lines (not checks): which controls have no unique id (found as the node in the start list), and which were rebuilt during G
+        console.log(`      G ${tag}: ${byIndex.length} of ${n} with no unique id${byIndex.length ? ': ' + byIndex.join(', ') : ''}; rebuilt: ${rebuiltAny.size ? [...rebuiltAny].join(', ') : 'none'}`);
       }
     }
     if (scheme === 'dark') { await p.close(); continue; }
