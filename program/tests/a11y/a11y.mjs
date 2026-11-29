@@ -95,9 +95,16 @@ try {
           const x1 = Math.min(W, Math.ceil(g.r.rt + m)), y1 = Math.min(H, Math.ceil(g.r.b + m));
           return x1 - x0 < 1 || y1 - y0 < 1 ? null : { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
         };
-        // where the box is now, against where the clip was cut (0.5 px), and whether it still has keyboard focus
-        const where = (i, r) => p.evaluate(([S, i, r]) => { const e = document.querySelectorAll(S)[i], q = e.getBoundingClientRect();
-          return { focus: document.activeElement === e && e.matches(':focus-visible'), still: Math.abs(q.left - r.l) < .5 && Math.abs(q.top - r.t) < .5 && Math.abs(q.right - r.rt) < .5 && Math.abs(q.bottom - r.b) < .5 }; }, [SEL, i, r]);
+        // where the box is now, against where the clip was cut (0.5 px), and whether it still has keyboard focus.
+        // TE-B-913 (1): when it doesn't hold, the line says which of the three it was, with the numbers:
+        // 'focus on <active element>' (activeElement isn't the control), 'no :focus-visible' (focused, but not keyboard focus),
+        // or 'moved dx,dy' (the largest edge shift, in px).
+        const where = (i, r) => p.evaluate(([S, i, r]) => { const e = document.querySelectorAll(S)[i], q = e.getBoundingClientRect(), a = document.activeElement;
+          const dl = q.left - r.l, dt = q.top - r.t, dr = q.right - r.rt, db = q.bottom - r.b;
+          const dx = Math.abs(dl) > Math.abs(dr) ? dl : dr, dy = Math.abs(dt) > Math.abs(db) ? dt : db;
+          return { active: a === e, fv: a === e && e.matches(':focus-visible'), who: !a || a === document.body ? 'body' : (a.id || a.getAttribute('aria-label') || a.tagName).slice(0, 16),
+            still: Math.max(Math.abs(dl), Math.abs(dt), Math.abs(dr), Math.abs(db)) < .5, dx: +dx.toFixed(1), dy: +dy.toFixed(1) }; }, [SEL, i, r]);
+        const why = (w1, w2) => !w1.active ? `focus on ${w1.who}` : !w1.fv ? 'no :focus-visible' : !w1.still ? `moved ${w1.dx},${w1.dy} px` : `moved ${w2.dx},${w2.dy} px after blur`;
         for (let i = 0; i < n; i++) {
           let g = await measure(i, true);
           if (!g || (g.os === 'none' && !g.sh)) continue;   // no ring claimed: the Tab walk (B) reports that
@@ -109,9 +116,9 @@ try {
           // TE-B-910: when the layout moved the box during a try, the box is measured again and the clip cut again before
           // the next try (at most 5), so a set of three shots is always of one box in one place. This waits for the layout
           // to hold still; the contrast assert below runs once, on the set that held.
-          let off, on, off2, held = false, lost = false;
+          let off, on, off2, held = false; const causes = [];
           for (let t = 0; t < 5 && !held; t++) {
-            if (t) { const h = await measure(i, false); if (!h) break; g = { ...h, name: g.name }; clip = clipOf(g); if (!clip) break; }
+            if (t) { const h = await measure(i, false); if (!h) { causes.push('focus() not taken'); break; } g = { ...h, name: g.name }; clip = clipOf(g); if (!clip) break; }
             await frames(); off = await steady(clip);
             await p.evaluate(([S, i]) => document.querySelectorAll(S)[i].focus({ preventScroll: true }), [SEL, i]); await frames();
             on = await steady(clip);
@@ -119,9 +126,9 @@ try {
             await p.evaluate(() => document.activeElement && document.activeElement.blur()); await frames();
             off2 = await steady(clip);
             const w2 = await where(i, g.r);
-            lost = !w1.focus; held = w1.focus && w1.still && w2.still;
+            held = w1.fv && w1.still && w2.still; if (!held) causes.push(why(w1, w2));
           }
-          if (!held) { bad.set(g.name, `${g.name} ${lost ? 'loses focus' : 'moves'} before it can be measured`); continue; }
+          if (!held) { bad.set(g.name, `${g.name} not measured, ${causes.length} tries: ${causes.join('; ')}`); continue; }
           const x0 = clip.x, y0 = clip.y;
           if (!off || !on || !off2) { bad.set(g.name, `${g.name} ring unstable (${!on ? 'on' : 'off'} never settled)`); continue; }
           const v = await p.evaluate(async ([a, b, a2, g, x0, y0]) => {
