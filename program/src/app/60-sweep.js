@@ -412,7 +412,8 @@ function plannedN(P, msPer) { return S.bigHours > 0 ? Math.min(P.total, RUN_MAX_
 $('bigCap').value = S.bigCap;
 $('bigCap').addEventListener('change', () => { const v = Math.round(+$('bigCap').value); if (v >= 1000) { S.bigCap = v; save(); } else $('bigCap').value = S.bigCap; });
 function fmtTime(ms) { const s = ms / 1000; return s < 90 ? `about ${Math.max(1, Math.round(s))} s` : s < 5400 ? `about ${Math.round(s / 60)} min` : `about ${(s / 3600).toFixed(1)} h`; }
-function setBigButtons() { $('bigSearch').disabled = big.running; $('runSweep').disabled = big.running || sweepBusy; $('bigCancel').hidden = !big.running; }
+// Cancel search hides itself when the run stops; if it had focus, focus goes to Large search, never to <body> (QA SHOULD on #578, UI-K2)
+function setBigButtons() { $('bigSearch').disabled = big.running; $('runSweep').disabled = big.running || sweepBusy; const c = $('bigCancel'), had = document.activeElement === c; c.hidden = !big.running; if (had && c.hidden) $('bigSearch').focus({ preventScroll: true }); }
 function paintBigMode() { $('pilotBanner').hidden = sweepMode !== 'pilot'; $('bigBox').hidden = !(sweepMode === 'pilot' && big.pilot); }
 // run body(0..n-1) in slices of about 30 ms so the page stays usable
 function searchFailed(e, where) {
@@ -632,7 +633,17 @@ function closeBigModal() {
   try { to.focus(); } catch (e) {}
 }
 $('bigNo').addEventListener('click', closeBigModal);
-$('bigModal').addEventListener('keydown', ev => { if (ev.key === 'Escape') closeBigModal(); });
+// Tab and Shift+Tab stay inside the dialog (aria-modal; UI-K2; QA SHOULD on #578), wrapping between its first and last control the way
+// #docModal does; a radio group counts once (its checked button). In between, the browser's own order.
+const bigFocusables = () => { const all = [...$('bigModal').querySelectorAll('input, button, select')].filter(e => !e.disabled && !e.hidden && e.offsetParent); return all.filter(e => e.type !== 'radio' || e.checked || !all.some(r => r.type === 'radio' && r.name === e.name && r.checked)); };
+$('bigModal').addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { closeBigModal(); return; }
+  if (ev.key !== 'Tab') return;
+  const f = bigFocusables(); if (!f.length) return;
+  const a = document.activeElement, i = f.indexOf(a);
+  if (!ev.shiftKey && (i < 0 || i === f.length - 1)) { ev.preventDefault(); f[0].focus(); }
+  else if (ev.shiftKey && (i < 0 || i === 0)) { ev.preventDefault(); f[f.length - 1].focus(); }
+});
 $('bigGo').addEventListener('click', () => { const r = document.querySelector('input[name="bigHow"]:checked'); big.prescreen = !!(r && r.value === 'pre'); runFull(); closeBigModal(); });
 $('bigCancel').addEventListener('click', () => {
   big.cancel = true;
