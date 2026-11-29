@@ -11,7 +11,7 @@
 //   D. every window's fold button: after each step focus stays on a control of that window (or its edge tab)
 //   E. every open dialog: focus moves in, Tab stays in, Esc closes, focus returns to the opener
 //   F. Analysis view (window layout): axe on each of its four tabs (Trade-off, Histogram, Curve, Members)
-//   G. focus ring contrast (window layout): every visible control in #stage, ring colour against its real background, 3:1 (WCAG 1.4.11)
+//   G. focus ring contrast (window layout): every visible control in #stage, ring pixels on against the same pixels off, 3:1 (WCAG 1.4.11)
 // F and G come from QA's file of 2026-11-26 (TE-B-741, TE-B-744). The file stays in tests/a11y/ (run_all.sh and CI still
 // don't run it) because it still fails on KNOWN items (#184, #242).
 import { createRequire } from 'module';
@@ -54,17 +54,71 @@ try {
       // A. axe
       const v = await p.evaluate(async r => { const res = await axe.run(eval(r), { resultTypes: ['violations'] }); return res.violations.filter(x => ['critical', 'serious'].includes(x.impact)).map(x => `${x.id} ×${x.nodes.length} (${x.nodes[0].target.join(' ')})`); }, root);
       check(`A ${tag}: axe has no critical or serious findings`, v.length === 0, v.slice(0, 5).join('; '));
-      // G. focus ring contrast (QA 2026-11-23): ring colour against the real background, 3:1 (WCAG 1.4.11), every control in #stage
+      // G. focus ring contrast (QA 2026-11-23; measured on pixels since RMA-27, TE-B-887): for every visible control in #stage,
+      // a clip of its box plus the ring margin with focus off, then the same clip with keyboard focus (:focus-visible) on.
+      // Ring pixels are the pixels that changed inside the outline band (outside the border box for a positive outline-offset,
+      // inside it for a negative one; a box-shadow ring counts any changed pixel in the clip). Contrast is the median WCAG
+      // ratio of each ring pixel 'on' against the same pixel 'off'; fail under 3:1 (WCAG 1.4.11) or when no pixel changed.
       if (!classic) {
-        const g = await p.evaluate(() => {
-          const lum = c => { const m = c.match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(m[0]) + .7152 * f(m[1]) + .0722 * f(m[2]); };
-          const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
-          const bgOf = e => { while (e) { const c = getComputedStyle(e).backgroundColor, m = c.match(/[\d.]+/g); if (m && (m.length < 4 || +m[3] > .9)) return c; e = e.parentElement; } return 'rgb(255,255,255)'; };
-          const els = [...document.querySelectorAll('#stage button,#stage select,#stage input,#stage [tabindex="0"]')].filter(e => e.offsetParent && e.getBoundingClientRect().width > 0);
-          const bad = []; for (const e of els) { e.focus(); const cs = getComputedStyle(e); if (cs.outlineStyle === 'none') continue; const v = cr(cs.outlineColor, bgOf(e.parentElement)); if (v < 3) bad.push((e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName) + ' ' + v.toFixed(2)); }
-          document.activeElement.blur(); return [...new Set(bad)];
-        });
-        check(`G ${tag}: focus ring is at least 3:1 against its background`, g.length === 0, `${g.length} weak: ` + g.slice(0, 4).join(', '));
+        const SEL = '#stage button,#stage select,#stage input,#stage [tabindex="0"]';
+        const n = await p.evaluate(S => { document.activeElement && document.activeElement.blur(); return document.querySelectorAll(S).length; }, SEL);
+        await p.keyboard.press('Shift');          // keyboard modality, so a script focus() matches :focus-visible
+        const frames = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const shot = async c => (await p.screenshot({ clip: c, animations: 'disabled', caret: 'hide' })).toString('base64');
+        const bad = new Map();
+        for (let i = 0; i < n; i++) {
+          const g = await p.evaluate(([S, i]) => {
+            const e = document.querySelectorAll(S)[i]; if (!e || !e.offsetParent || !(e.getBoundingClientRect().width > 0)) return null;
+            e.focus(); if (document.activeElement !== e) return null;
+            const cs = getComputedStyle(e), r = e.getBoundingClientRect();
+            const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
+            e.blur();
+            return { ...ring, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name: e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName };
+          }, [SEL, i]);
+          if (!g || (g.os === 'none' && !g.sh)) continue;   // no ring claimed: the Tab walk (B) reports that
+          const m = g.os === 'none' ? 8 : g.ow + Math.abs(g.oo) + 2;
+          const W = 1440, H = 900;
+          const x0 = Math.max(0, Math.floor(g.r.l - m)), y0 = Math.max(0, Math.floor(g.r.t - m));
+          const x1 = Math.min(W, Math.ceil(g.r.rt + m)), y1 = Math.min(H, Math.ceil(g.r.b + m));
+          if (x1 - x0 < 1 || y1 - y0 < 1) continue;          // off screen even after focus scrolled it in
+          const clip = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+          // off, on, off again: a pixel that differs between the two 'off' shots is moving (a chart, a toast) and is left out;
+          // the 'on' shot counts only if the control still has keyboard focus once it is taken.
+          let off, on, off2, held = false;
+          for (let t = 0; t < 3 && !held; t++) {
+            await frames(); off = await shot(clip);
+            await p.evaluate(([S, i]) => document.querySelectorAll(S)[i].focus(), [SEL, i]); await frames();
+            on = await shot(clip);
+            held = await p.evaluate(([S, i]) => { const e = document.querySelectorAll(S)[i]; return document.activeElement === e && e.matches(':focus-visible'); }, [SEL, i]);
+            await p.evaluate(() => document.activeElement && document.activeElement.blur()); await frames();
+            off2 = await shot(clip);
+          }
+          if (!held) { bad.set(g.name, `${g.name} loses focus before it can be measured`); continue; }
+          const v = await p.evaluate(async ([a, b, a2, g, x0, y0]) => {
+            const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
+              const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return { w: bm.width, d: x.getImageData(0, 0, bm.width, bm.height).data }; };
+            const A = await dec(a), B = await dec(b), A2 = await dec(a2);
+            const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); };
+            const lum = (d, k) => .2126 * f(d[k]) + .7152 * f(d[k + 1]) + .0722 * f(d[k + 2]);
+            const lo = g.oo - 1.5, hi = g.oo + g.ow + 1.5, all = g.os === 'none', vs = [];
+            for (let k = 0, j = 0; k < A.d.length; k += 4, j++) {
+              if (Math.abs(A.d[k] - A2.d[k]) + Math.abs(A.d[k + 1] - A2.d[k + 1]) + Math.abs(A.d[k + 2] - A2.d[k + 2]) >= 24) continue;   // moving
+              if (Math.abs(A.d[k] - B.d[k]) + Math.abs(A.d[k + 1] - B.d[k + 1]) + Math.abs(A.d[k + 2] - B.d[k + 2]) < 24) continue;
+              const px = x0 + j % A.w + .5, py = y0 + Math.floor(j / A.w) + .5;
+              const dx = Math.max(g.r.l - px, px - g.r.rt), dy = Math.max(g.r.t - py, py - g.r.b);
+              const d = Math.max(dx, dy);   // signed distance to the border box: + outside, - inside
+              if (!all && (d < lo || d > hi)) continue;
+              const x = lum(A.d, k), y = lum(B.d, k); vs.push((Math.max(x, y) + .05) / (Math.min(x, y) + .05));
+            }
+            if (!vs.length) return { n: 0 };
+            vs.sort((p, q) => p - q);
+            return { n: vs.length, med: vs[vs.length >> 1], under: Math.round(100 * vs.filter(c => c < 3).length / vs.length) };
+          }, [off, on, off2, g, x0, y0]);
+          if (!v.n) bad.set(g.name, `${g.name} no visible ring`);
+          else if (v.med < 3) bad.set(g.name, `${g.name} median ${v.med.toFixed(2)}:1, ${v.under}% under 3:1`);
+        }
+        const weak = [...bad.values()];
+        check(`G ${tag}: focus ring is at least 3:1 against its background`, weak.length === 0, `${weak.length} weak: ` + (process.env.A11Y_ALL ? weak : weak.slice(0, 4)).join(', '));   // A11Y_ALL=1 lists every weak control
       }
     }
     if (scheme === 'dark') { await p.close(); continue; }
