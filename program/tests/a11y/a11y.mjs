@@ -12,6 +12,7 @@
 //   E. every open dialog: focus moves in, Tab stays in, Esc closes, focus returns to the opener
 //   F. Analysis view (window layout): axe on each of its four tabs (Trade-off, Histogram, Curve, Members)
 //   G. focus ring contrast (window layout): every visible control in #stage, ring pixels on against the same pixels off, 3:1 (WCAG 1.4.11)
+//      and every enabled visible control takes focus; each control G skips is named with its reason (TE-B-945)
 // F and G come from QA's file of 2026-11-26 (TE-B-741, TE-B-744). The file stays in tests/a11y/ (run_all.sh and CI still
 // don't run it) because it still fails on KNOWN items (#184, #242).
 import { createRequire } from 'module';
@@ -97,15 +98,28 @@ try {
         const steady = async c => { let a = await shot(c); for (let t = 1; t < 5; t++) { await p.waitForTimeout(100); const b = await shot(c); if (await same(a, b)) return b; a = b; } return null; };
         const bad = new Map();
         // the control's box and ring, measured now; scroll it into view only the first time, so every later focus() keeps it in place
+        // TE-B-945 (1): when the control can't be measured, measure() says why instead of returning null. A skip is
+        // { skip: reason, name } ('gone', 'not rendered', 'disabled', 'inert', 'aria-disabled'), checked in that order and
+        // before focus() is called; a miss is { miss: 'focus() not taken (focus on <who>)', name }: an enabled, rendered
+        // control that didn't take focus.
         const measure = (i, scroll) => p.evaluate(([S, i, id, scroll]) => {
           if (scroll) window.__gHeld = null;   // a new control: nothing held yet
-          const { e, rebuilt } = window.__gPick(S, i, id); if (!e || !e.offsetParent || !(e.getBoundingClientRect().width > 0)) return rebuilt ? { gone: true, rebuilt } : null;
+          const { e, rebuilt } = window.__gPick(S, i, id);
+          if (!e) return { gone: true, rebuilt, skip: rebuilt ? 'gone (rebuilt, no id)' : 'gone', name: id || `#${i}` };
+          const name = e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName;
+          if (!e.offsetParent || !(e.getBoundingClientRect().width > 0)) return { skip: 'not rendered', rebuilt, name };
+          if (e.matches(':disabled')) return { skip: 'disabled', rebuilt, name };   // its own disabled, or a disabled fieldset's
+          if (e.closest('[inert]')) return { skip: 'inert', rebuilt, name };
+          if (e.closest('[aria-disabled="true"]')) return { skip: 'aria-disabled', rebuilt, name };
           if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          e.focus({ preventScroll: true }); if (document.activeElement !== e) return null;
+          e.focus({ preventScroll: true });
+          if (document.activeElement !== e) { const a = document.activeElement;
+            const who = !a || a === document.body ? 'body' : (a.id || a.getAttribute('aria-label') || a.tagName).slice(0, 16);
+            return { miss: `focus() not taken (focus on ${who})`, rebuilt, name }; }
           const cs = getComputedStyle(e), r = e.getBoundingClientRect();
           const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
           e.blur();
-          return { ...ring, rebuilt, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name: e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName };
+          return { ...ring, rebuilt, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name };
         }, [SEL, i, ids[i], scroll]);
         const clipOf = g => {
           const m = g.os === 'none' ? 8 : g.ow + Math.abs(g.oo) + 2;
@@ -126,12 +140,18 @@ try {
           return { active: a === e, fv: a === e && e.matches(':focus-visible'), who: !a || a === document.body ? 'body' : (a.id || a.getAttribute('aria-label') || a.tagName).slice(0, 16),
             still: Math.max(Math.abs(dl), Math.abs(dt), Math.abs(dr), Math.abs(db)) < .5, dx: +dx.toFixed(1), dy: +dy.toFixed(1), rebuilt }; }, [SEL, i, ids[i], r]);
         const why = (w1, w2) => !w1.active ? `focus on ${w1.who}` : !w1.fv ? 'no :focus-visible' : !w1.still ? `moved ${w1.dx},${w1.dy} px` : `moved ${w2.dx},${w2.dy} px after blur`;
+        // TE-B-945 (2)-(3): every control G passes over is named with its reason. Skips are information lines, by reason;
+        // a 'focus() not taken' on an enabled, rendered control is its own red check below, never a 'weak' ring.
+        const skips = new Map(), misses = [];
+        const skip = (r, name) => { if (!skips.has(r)) skips.set(r, []); skips.get(r).push(name); };
         for (let i = 0; i < n; i++) {
           let g = await measure(i, true);
-          if (!g || g.gone || (g.os === 'none' && !g.sh)) continue;
-          if (!ids[i]) byIndex.push(g.name);   // no ring claimed: the Tab walk (B) reports that
+          if (g.skip) { skip(g.skip, g.name); continue; }
+          if (g.miss) { misses.push(`${g.name} ${g.miss}`); continue; }
+          if (g.os === 'none' && !g.sh) { skip('no ring claimed', g.name); continue; }   // the Tab walk (B) reports that
+          if (!ids[i]) byIndex.push(g.name);
           let clip = clipOf(g);
-          if (!clip) continue;          // off screen even after focus scrolled it in
+          if (!clip) { skip('no clip on screen', g.name); continue; }          // off screen even after focus scrolled it in
           // off, on, off again: a pixel that differs between the two 'off' shots is moving (a chart, a toast) and is left out;
           // the 'on' shot counts only if the control still has keyboard focus once it is taken.
           // Each shot is a steady one (two matching shots in a row); focus is checked again after the 'on' shot settles.
@@ -141,7 +161,7 @@ try {
           let off, on, off2, held = false; const causes = [];
           for (let t = 0; t < 5 && !held; t++) {
             let rb = false;
-            if (t) { const h = await measure(i, false); if (!h || h.gone) { causes.push((h && h.rebuilt ? 'rebuilt, ' : '') + 'focus() not taken'); break; }
+            if (t) { const h = await measure(i, false); if (h.skip || h.miss) { causes.push((h.rebuilt ? 'rebuilt, ' : '') + (h.miss || h.skip)); break; }
               rb = h.rebuilt; g = { ...h, name: g.name }; clip = clipOf(g); if (!clip) break; }
             await frames(); off = await steady(clip);
             rb = (await p.evaluate(([S, i, id]) => { const { e, rebuilt } = window.__gPick(S, i, id); e && e.focus({ preventScroll: true }); return rebuilt; }, [SEL, i, ids[i]])) || rb;
@@ -180,8 +200,12 @@ try {
           if (!v.n) bad.set(g.name, `${g.name} no visible ring`);
           else if (v.med < 3) bad.set(g.name, `${g.name} median ${v.med.toFixed(2)}:1, ${v.under}% under 3:1`);
         }
-        const weak = [...bad.values()];
-        check(`G ${tag}: focus ring is at least 3:1 against its background`, weak.length === 0, `${weak.length} weak: ` + (process.env.A11Y_ALL ? weak : weak.slice(0, 4)).join(', '));   // A11Y_ALL=1 lists every weak control
+        const weak = [...bad.values()], all = process.env.A11Y_ALL, first = a => all ? a : a.slice(0, 4);
+        check(`G ${tag}: focus ring is at least 3:1 against its background`, weak.length === 0, `${weak.length} weak: ` + first(weak).join(', '));   // A11Y_ALL=1 lists every weak control
+        check(`G ${tag}: every enabled visible control takes focus`, misses.length === 0, `${misses.length} miss: ` + first(misses).join(', '));
+        // information line (not a check): the skips by reason, with the first 4 names (A11Y_ALL=1 lists all)
+        const sk = [...skips].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
+        console.log(`      G ${tag}: ${sk.reduce((s, [, v]) => s + v.length, 0)} of ${n} skipped${sk.length ? ': ' + sk.map(([w, v]) => `${w} ${v.length} (${first(v).join(', ')}${!all && v.length > 4 ? ', ...' : ''})`).join('; ') : ''}`);
         // information lines (not checks): which controls have no unique id (found as the node in the start list), and which were rebuilt during G
         console.log(`      G ${tag}: ${byIndex.length} of ${n} with no unique id${byIndex.length ? ': ' + byIndex.join(', ') : ''}; rebuilt: ${rebuiltAny.size ? [...rebuiltAny].join(', ') : 'none'}`);
       }
