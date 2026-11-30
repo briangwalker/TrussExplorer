@@ -105,8 +105,9 @@ try {
         const measure = (i, scroll) => p.evaluate(([S, i, id, scroll]) => {
           if (scroll) window.__gHeld = null;   // a new control: nothing held yet
           const { e, rebuilt } = window.__gPick(S, i, id);
-          if (!e) return { gone: true, rebuilt, skip: rebuilt ? 'gone (rebuilt, no id)' : 'gone', name: id || `#${i}` };
-          const name = e.id || e.getAttribute('aria-label') || e.textContent.trim().slice(0, 12) || e.tagName;
+          const nm = x => x.id || x.getAttribute('aria-label') || x.textContent.trim().slice(0, 12) || x.tagName, o = window.__gList[i];
+          if (!e) return { gone: true, rebuilt, skip: rebuilt ? 'gone (rebuilt, no id)' : 'gone', name: id || (o ? `${nm(o)} #${i}` : `#${i}`) };
+          const name = nm(e);
           if (!e.offsetParent || !(e.getBoundingClientRect().width > 0)) return { skip: 'not rendered', rebuilt, name };
           if (e.matches(':disabled')) return { skip: 'disabled', rebuilt, name };   // its own disabled, or a disabled fieldset's
           if (e.closest('[inert]')) return { skip: 'inert', rebuilt, name };
