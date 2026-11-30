@@ -85,18 +85,53 @@ try {
       check('✕ closes it', await p.evaluate(() => !document.getElementById('dlgT').open && shLog.at(-1) === 'dlgT:close'));
       // ---------- toasts (UI-W10) ----------
       const tz = await p.evaluate(() => {
-        window.undone = 0; T.show({ text: 'Changed h 70 → 80', undo: () => { undone++; }, ms: 600 });
+        window.undone = 0; T.show({ text: 'Changed h 70 → 80', undo: () => { undone++; }, ms: 600 }); window.fadeT0 = performance.now(); window.fadeAt = null;
+        new MutationObserver((ms, o) => { if (T.el.hidden) { fadeAt = performance.now(); o.disconnect(); } }).observe(T.el, { attributes: true, attributeFilter: ['hidden'] });
         const el = T.el, r = el.getBoundingClientRect();
         return { role: el.getAttribute('role'), live: el.getAttribute('aria-live'), text: el.textContent, mid: Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 2, low: r.bottom > innerHeight * 0.7, focus: document.activeElement.id };
       });
       check('a toast is bottom centre, role=status, says what changed and offers Undo, without taking focus (UI-W10)', tz.role === 'status' && tz.live === 'polite' && /Changed h 70 → 80\s*Undo/.test(tz.text) && tz.mid && tz.low && tz.focus === 'opener', JSON.stringify(tz));
-      await p.waitForTimeout(900);
-      check('it fades by itself', await p.evaluate(() => T.el.hidden));
-      await p.evaluate(() => T.show({ text: 'Changed w 60 → 50', undo: () => { undone++; }, ms: 500 }));
-      await (await p.evaluateHandle(() => T.el.querySelector('.te-toast-u'))).hover(); await p.waitForTimeout(800);   // T's own box: the shell keeps one too (#481)
-      check('it waits while the pointer is on it (WCAG 2.2.1)', await p.evaluate(() => !T.el.hidden));
-      await (await p.evaluateHandle(() => T.el.querySelector('.te-toast-u'))).click();
-      check('Undo runs the undo and closes the toast', await p.evaluate(() => undone === 1 && T.el.hidden));
+      // it fades by itself, and not before its 600 ms: wait for the fade (bounded) instead of a fixed 900 ms sleep, which a loaded
+      // machine's late timer missed by a few ms (RMA-28: 1 run in 24 at 6 in parallel; the box was hidden by the time the detail was read)
+      await p.waitForFunction(() => T.el.hidden, null, { timeout: 5000 }).catch(() => {});
+      const fd = await p.evaluate(() => ({ hidden: T.el.hidden, fadedAfterMs: fadeAt === null ? null : Math.round(fadeAt - fadeT0), hover: T.el.matches(':hover'), focusIn: T.el.contains(document.activeElement) }));
+      check('it fades by itself, not before its time', fd.hidden && fd.fadedAfterMs !== null && fd.fadedAfterMs >= 600, JSON.stringify(fd));
+      // The hold under the pointer (RMA-28, TE-B-935). Two test-side races made this step die 'Element is not attached to the
+      // DOM' on loaded machines: (a) the 500 ms toast faded while Playwright's hover still waited for the element to be stable;
+      // (b) T is this test's own TrussSheets instance, so the shell does not place its box when it shows (only the shell's own
+      // toasts.show is wrapped, shell.js ~611). The box sat at its CSS spot until the shell's next layout - here when the app's
+      // start-up toast (#toast) clears, about 4 s after load - and then jumped to its placed spot, out from under the still
+      // pointer: pointerleave, the timer re-armed, the box emptied, and the Undo handle was detached at the click.
+      // So: wait for #toast to be clear; show a long-lived stand-in with the same words, have the shell place the box (a resize
+      // runs its layout) and wait until it stands still; then the measured toast replaces it in that spot and the hover goes at
+      // once. The toast lives HOLD_MS, longer than any hover takes, and the check waits past HOLD_MS after the hover lands, so
+      // it still proves the pointer holds the timer. A test-only probe on T's box counts pointerenter/pointerleave,
+      // stamps when it hides and keeps its spot; it goes into the detail of each check.
+      const HOLD_MS = 3000;
+      const clear = await p.waitForFunction(() => { const a = document.getElementById('toast'); return !a || a.hidden || !a.textContent.trim() || !a.getBoundingClientRect().width; }, null, { timeout: 15000 }).then(() => true, () => false);
+      check('the app\'s start-up toast has cleared before the hold is measured', clear, await p.evaluate(() => { const a = document.getElementById('toast'); return a ? JSON.stringify({ hidden: a.hidden, text: a.textContent.trim().slice(0, 60) }) : 'no #toast'; }));
+      await p.evaluate(HOLD_MS => {
+        const pr = window.tProbe = { enter: 0, leave: 0, shownAt: 0, hiddenAt: null };
+        T.el.addEventListener('pointerenter', () => { pr.enter++; }); T.el.addEventListener('pointerleave', () => { pr.leave++; });
+        new MutationObserver(() => { if (T.el.hidden && pr.hiddenAt === null) pr.hiddenAt = performance.now(); }).observe(T.el, { attributes: true, attributeFilter: ['hidden'] });
+        T.show({ text: 'Changed w 60 → 50', undo: () => {}, ms: 60000 });   // a stand-in with the same words, only to place the box
+        dispatchEvent(new Event('resize'));   // the shell's layout() places every shown toast (UI-W10, #558)
+      }, HOLD_MS);
+      const spot = () => p.evaluate(() => { const r = T.el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(','); });
+      let at0 = await spot();
+      for (let i = 0; i < 20; i++) { await p.waitForTimeout(250); const at1 = await spot(); if (at1 === at0) break; at0 = at1; }   // bounded: the box stands still
+      // the measured toast replaces the stand-in in the same placed box (same words, same size), so its own timer covers only the hover
+      await p.evaluate(HOLD_MS => { tProbe.enter = 0; tProbe.leave = 0; tProbe.hiddenAt = null; T.show({ text: 'Changed w 60 → 50', undo: () => { undone++; }, ms: HOLD_MS }); tProbe.shownAt = performance.now(); }, HOLD_MS);
+      const probe = () => p.evaluate(() => { const pr = window.tProbe, now = performance.now(); return { hidden: T.el.hidden, undo: !!T.el.querySelector('.te-toast-u'), msSinceShow: Math.round(now - pr.shownAt), hiddenAfterMs: pr.hiddenAt === null ? null : Math.round(pr.hiddenAt - pr.shownAt), enter: pr.enter, leave: pr.leave, spot: [T.el.getBoundingClientRect()].map(r => [r.left, r.top].map(Math.round).join(','))[0] }; });
+      let hoverErr = '';
+      try { await (await p.evaluateHandle(() => T.el.querySelector('.te-toast-u'))).hover(); } catch (e) { hoverErr = String(e.message || e).split('\n')[0]; }   // T's own box: the shell keeps one too (#481)
+      const landed = await probe();
+      check('the pointer reaches the toast\'s Undo while it is up', !hoverErr && !landed.hidden && landed.enter >= 1, JSON.stringify({ ...landed, hoverErr }));
+      await p.waitForTimeout(HOLD_MS + 500);
+      const held = await probe();
+      check('it waits while the pointer is on it (WCAG 2.2.1)', !held.hidden && held.undo && held.msSinceShow - landed.msSinceShow > HOLD_MS && held.enter >= 1 && held.leave === 0 && held.spot === landed.spot, JSON.stringify(held));
+      if (held.undo) await (await p.evaluateHandle(() => T.el.querySelector('.te-toast-u'))).click();
+      check('Undo runs the undo and closes the toast', await p.evaluate(() => undone === 1 && T.el.hidden), JSON.stringify(await probe()));
       // Undo by keyboard: focus goes back where it was, not to the page (WCAG 2.4.3; UI Engineer's look at #482)
       await p.evaluate(() => { document.getElementById('opener').focus(); T.show({ text: 'Changed h 80 → 75', undo: () => { undone++; }, ms: 5000 }); });
       await p.evaluate(() => T.el.querySelector('.te-toast-u').focus()); await p.keyboard.press('Enter');
