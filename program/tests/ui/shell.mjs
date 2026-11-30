@@ -227,13 +227,26 @@ try {
     const door = await p.evaluate(() => { const t = __shell.themes; return { ids: t.map(x => x.id), frozen: Object.isFrozen(t) && t.every(x => Object.isFrozen(x) && Object.keys(x).join() === 'id,name'), fn: typeof __shell.previewTheme }; });
     const sel = await p.$$eval('#themeSel option', o => o.map(x => x.value));
     check('__shell.themes: the built-in list (OG too), frozen, ids and names only', door.frozen && door.fn === 'function' && door.ids.join() === sel.join() && door.ids.includes('og'), JSON.stringify(door));
-    const before = await ls(), seen = [];
+    // RMA-26 (TE-B-853): 'before' is taken on a settled state. The cause of the 1-in-5-to-10 failure: the test's own last input
+    // change (a click that runs update(), about 12 s earlier) arms the app's 15 s backup debounce (20-inputs.js, update.bk ->
+    // backupBridge('after your changes')), and on a fast run that write to se310-truss-backups lands inside the preview window.
+    // The previews themselves write nothing. So wait out that debounce, then until localStorage reads the same twice 250 ms apart
+    // with the blueprint pick saved. The compare below stays byte-identical over every key.
+    await p.waitForTimeout(15000 + 500);
+    { let a = await ls(), ok = false; for (let i = 0; i < 40 && !ok; i++) { await p.waitForTimeout(250); const b2 = await ls(); ok = b2 === a && await p.evaluate(() => __shell.state.theme === 'blueprint'); a = b2; } }
+    const before = await ls(), t0 = await p.evaluate(() => Math.round(performance.now())), seen = [];
     for (const id of door.ids) { await p.evaluate(id => __shell.previewTheme(id), id); await p.waitForTimeout(250); seen.push(await p.evaluate(() => document.getElementById('stage').dataset.theme)); }
     await p.evaluate(() => __shell.previewTheme('no-such-theme')); await p.waitForTimeout(250); seen.push(await p.evaluate(() => document.getElementById('stage').dataset.theme));
     await p.waitForTimeout(500);   // layout and the redraw after it have run
     const after = await ls(), still = await p.evaluate(() => ({ sel: document.getElementById('themeSel').value, saved: __shell.state.theme }));
     check('previewTheme: the look follows every theme, an unknown id falls back to the default (Notebook + Calculator)', seen.join() === door.ids.concat('notebook-calc').join(), seen.join());
-    check('UI-G4: a preview saves nothing (localStorage byte-identical), and leaves #themeSel and the saved theme alone', before === after && still.sel === 'blueprint' && still.saved === 'blueprint', JSON.stringify({ same: before === after, still }));
+    // RMA-26 (TE-B-853): on a difference, name the keys that differ, and for se310-truss-v5 the top-level fields of S
+    const lsDiff = (a, b) => { const A = JSON.parse(a), B = JSON.parse(b), keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => A[k] !== B[k]).sort();
+      return keys.map(k => { if (k === 'se310-truss-backups') { let s, t; try { s = JSON.parse(A[k] ?? '[]'); t = JSON.parse(B[k] ?? '[]'); } catch (e) { return k + ' (not JSON)'; }
+          return k + ' (' + s.length + ' -> ' + t.length + ' entries; newest: ' + JSON.stringify(t[0] && { why: t[0].why, when: t[0].when }) + ')'; }
+        if (k !== 'se310-truss-v5') return k; let s, t; try { s = JSON.parse(A[k] ?? '{}'); t = JSON.parse(B[k] ?? '{}'); } catch (e) { return k + ' (not JSON)'; }
+        return k + ' {' + [...new Set([...Object.keys(s), ...Object.keys(t)])].filter(f => JSON.stringify(s[f]) !== JSON.stringify(t[f])).sort().map(f => f + ': ' + JSON.stringify(s[f]) + ' -> ' + JSON.stringify(t[f])).join('; ').slice(0, 600) + '}'; }); };
+    check('UI-G4: a preview saves nothing (localStorage byte-identical), and leaves #themeSel and the saved theme alone', before === after && still.sel === 'blueprint' && still.saved === 'blueprint', JSON.stringify({ same: before === after, differ: before === after ? [] : lsDiff(before, after), msSinceLoad: t0, still }));
     await p.selectOption('#themeSel', 'notebook-calc'); await p.waitForTimeout(300);
     check('a real pick in #themeSel still saves', await p.evaluate(() => JSON.parse(localStorage.getItem('se310-truss-v5')).shell.theme === 'notebook-calc' && document.getElementById('stage').dataset.theme === 'notebook-calc')); }
   await p.selectOption('#themeSel', 'wireframe'); await p.waitForTimeout(200);
