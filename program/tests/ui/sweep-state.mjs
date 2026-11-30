@@ -134,6 +134,28 @@ try {
   await p.waitForTimeout(250);
   const fk2 = await p.evaluate(() => ({ seen: [...new Set(window.__focLog2)], sawOff: window.__sawOff, now: document.activeElement && document.activeElement.id }));
   check('Enter on Large search: focus is held on the count line through the pilot, never on <body>, and is back on Large search at the end', fk2.sawOff && !fk2.seen.includes('body') && fk2.seen.includes('sweepCount') && fk2.now === 'bigSearch', JSON.stringify(fk2));
+  // UIE-16 (WCAG 4.1.3, QA's SHOULD TE-B-959): a pilot's start and end are announced through #bigLive (role status, polite), a visually hidden
+  // region beside #bigMsg; the per-step 'N of M designs' text stays in #bigMsg only. Sampled every 10 ms and on every change of #bigLive.
+  await p.evaluate(() => { const L = document.getElementById('bigLive'), M = document.getElementById('bigMsg'); window.__say = { live: [], msg: [], seen: [], el: L ? { role: L.getAttribute('role'), aria: L.getAttribute('aria-live'), w: L.getBoundingClientRect().width, shown: getComputedStyle(L).display !== 'none' && !L.hidden } : null };
+    if (L) new MutationObserver(() => window.__say.live.push(L.textContent)).observe(L, { childList: true, characterData: true, subtree: true });
+    document.getElementById('bigSearch').focus(); window.__sawOff3 = false;
+    const t = setInterval(() => { const off = document.getElementById('bigSearch').disabled; if (off) window.__sawOff3 = true; window.__say.seen.push(L ? L.textContent : null); window.__say.msg.push(M.textContent); if (window.__sawOff3 && !off && window.__say.seen.length > 30) clearInterval(t); }, 10); });
+  const vL = await p.evaluate(() => __dbg.sweepVersion);
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(v => __dbg.sweepVersion > v && !document.getElementById('bigSearch').disabled && document.getElementById('bigCancel').hidden, vL, { timeout: 240000 });
+  await p.waitForTimeout(400);
+  const say = await p.evaluate(() => window.__say), prog = /\d of [\d,]+ designs/;
+  const said = say.live.filter(Boolean), uniq = [...new Set(say.seen.filter(Boolean))];
+  console.log(`  #bigLive through the pilot: ${JSON.stringify(said)}; #bigMsg progress samples: ${say.msg.filter(t => prog.test(t)).length}`);
+  check('UIE-16: #bigLive is a polite status region, visually hidden but not display:none or hidden (so it is read)', !!say.el && say.el.role === 'status' && say.el.aria === 'polite' && say.el.shown && say.el.w <= 1, JSON.stringify(say.el));
+  check('UIE-16: through a keyboard pilot #bigLive is set twice, the start and the end, and never carries the per-step progress', said.length === 2 && /^Pilot started: [\d,]+ designs$/.test(said[0]) && /^Pilot done: [\d,]+ designs, [\d,]+ pass$/.test(said[1]) && !uniq.some(t => prog.test(t)), JSON.stringify({ said, uniq }));
+  check('UIE-16: #bigMsg still shows the per-step progress (unchanged)', say.msg.some(t => prog.test(t)), JSON.stringify(say.msg.filter(Boolean).slice(0, 3)));
+  // a second pilot, cancelled with Cancel search: #bigLive reads 'Pilot cancelled.'
+  await p.evaluate(() => { document.getElementById('bigSearch').click(); const c = document.getElementById('bigCancel'); c.click(); });
+  await p.waitForFunction(() => !document.getElementById('bigSearch').disabled && document.getElementById('bigCancel').hidden, null, { timeout: 240000 });
+  await p.waitForTimeout(300);
+  const canc = await p.evaluate(() => ({ live: document.getElementById('bigLive') && document.getElementById('bigLive').textContent, msg: document.getElementById('bigMsg').textContent }));
+  check("UIE-16: a pilot cancelled with Cancel search: #bigLive reads 'Pilot cancelled.'", canc.live === 'Pilot cancelled.' && canc.msg === 'Pilot cancelled.', JSON.stringify(canc));
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 

@@ -430,11 +430,15 @@ function pilotFocusBack() { if (!big.held) return; big.held = false; focusBack($
 function setBigButtons() { $('bigSearch').disabled = big.running; $('runSweep').disabled = big.running || sweepBusy; const c = $('bigCancel'), had = document.activeElement === c; c.hidden = !big.running; if (had && c.hidden) focusBack(c, $('bigSearch'), $('runSweep'), $('sweepSum')); }
 // the pilot box goes when the full search ends or the pilot is discarded; a control of it that had focus hands it on (UI-K2), never to <body>
 function paintBigMode() { $('pilotBanner').hidden = sweepMode !== 'pilot'; const bx = $('bigBox'), hide = !(sweepMode === 'pilot' && big.pilot), had = hide && bx.contains(document.activeElement) ? document.activeElement : null; bx.hidden = hide; if (had) focusBack(had, $('runSweep'), $('bigSearch'), $('sweepSum')); }
+// UIE-16 (WCAG 4.1.3, QA's SHOULD TE-B-959): the start, end, cancel and error of a pilot or a full search are announced through #bigLive, a
+// visually hidden live region beside #bigMsg; the per-step progress text in #bigMsg stays silent. Cleared first, so a repeat is announced again
+let bigSayT = 0;
+function bigSay(t) { const el = $('bigLive'); clearTimeout(bigSayT); el.textContent = ''; if (t) bigSayT = setTimeout(() => { el.textContent = t; }, 60); }
 // run body(0..n-1) in slices of about 30 ms so the page stays usable
 function searchFailed(e, where) {
   console.error(e);
   big.running = false; sweepBusy = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack();
-  $('bigMsg').textContent = `The search stopped on an error ${where} (${e && e.message ? e.message : e}). Nothing is stuck now: run it again. If it happens again, tell Claude this message.`;
+  $('bigMsg').textContent = `The search stopped on an error ${where} (${e && e.message ? e.message : e}). Nothing is stuck now: run it again. If it happens again, tell Claude this message.`; bigSay($('bigMsg').textContent);
   toast('The search stopped on an error. It is reset, so you can run it again.', true);
 }
 const tickCh = new MessageChannel(); let tickFn = null; tickCh.port1.onmessage = () => { const f = tickFn; tickFn = null; if (f) f(); };
@@ -519,6 +523,7 @@ $('bigSearch').addEventListener('click', () => {
   big.held = document.activeElement === $('bigSearch');
   big.running = true; big.cancel = false; sweepBusy = true; setBigButtons(); big.hrs = 0; big.timeUp = false;
   if (big.held) holdFocus($('sweepCount'));
+  bigSay(`Pilot started: ${n.toLocaleString()} designs`);
   const sig = sweepSig();
   sweepCtx = { bookKg: S.load.mBook1 + S.load.mBook2, FS: S.mat.FS, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap, sheet: sheet0 };
   const lims = sweepLimitsBase();   // null = flag off: the pilot as before (RMA-19)
@@ -545,12 +550,12 @@ $('bigSearch').addEventListener('click', () => {
     liveRun = null;
     if (is3 && !big.cancel) { pilot3D(Dm, done, ms, rows, why, unstable, au, sig, st, lims); return; }
     big.running = false; sweepBusy = false;
-    if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; setBigButtons(); pilotFocusBack(); return; }
+    if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; bigSay('Pilot cancelled.'); setBigButtons(); pilotFocusBack(); return; }
     big.pilot = { Dm, total: Dm.total, n: done, msPer: ms / Math.max(1, done), rows, why, unstable, au, sig };
     sweepFinished();
     SweepState.set(rows, { top: rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) });
     lastSig = sig; sweepMode = 'pilot';
-    $('bigMsg').textContent = ''; renderPilot(); renderSweep(); drawTrackers(); paintBigMode(); setBigButtons(); pilotFocusBack(); checkStale();
+    $('bigMsg').textContent = ''; bigSay(`Pilot done: ${done.toLocaleString()} designs, ${rows.filter(r => r.passes).length.toLocaleString()} pass`); renderPilot(); renderSweep(); drawTrackers(); paintBigMode(); setBigButtons(); pilotFocusBack(); checkStale();
   });
 });
 // stage 2 of a 3D pilot: the same designs solved in 3D, compared with their 2D results
@@ -558,6 +563,7 @@ $('bigSearch').addEventListener('click', () => {
 function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims) {
   const rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {}); let unstable = 0;
   liveRun = { kind: 'pilot', rows: () => rows, done: 0, total: st.ids.length };
+  bigSay(`Pilot, stage 2 of 2 (3D): ${st.ids.length.toLocaleString()} designs`);
   runChunks(st.ids.length, k => {
     const [c, t2, r2d, nr2] = st.ids[k];
     const t0 = performance.now();
@@ -574,13 +580,13 @@ function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims) {
   }, i => { liveStep(i); $('sweepBar').style.width = (100 * i / st.ids.length).toFixed(1) + '%'; $('bigMsg').textContent = `Pilot, stage 2 of 2 (3D): ${i.toLocaleString()} of ${st.ids.length.toLocaleString()} designs…`; },
   (done) => {
     liveRun = null; big.running = false; sweepBusy = false;
-    if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; setBigButtons(); pilotFocusBack(); return; }
+    if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; bigSay('Pilot cancelled.'); setBigButtons(); pilotFocusBack(); return; }
     const ms2per = ms2 / Math.max(1, n), ms3per = st.ms3 / Math.max(1, done);
     big.pilot = { Dm, total: Dm.total, n: done, msPer: ms2per + ms3per, ms2per, ms3per, rows, why, unstable, au, sig, st, rows2d: rows2, unstable2 };
     sweepFinished();
     SweepState.set(rows, { top: rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) });
     lastSig = sig; sweepMode = 'pilot';
-    $('bigMsg').textContent = ''; renderPilot(); renderSweep(); drawTrackers(); paintBigMode(); setBigButtons(); pilotFocusBack(); checkStale();
+    $('bigMsg').textContent = ''; bigSay(`Pilot done: ${done.toLocaleString()} designs, ${rows.filter(r => r.passes).length.toLocaleString()} pass`); renderPilot(); renderSweep(); drawTrackers(); paintBigMode(); setBigButtons(); pilotFocusBack(); checkStale();
   });
 }
 // one line for the folded pilot box: pass count, whether every audit check held, and the speed
@@ -667,7 +673,7 @@ $('bigGo').addEventListener('click', () => { const r = document.querySelector('i
 $('bigCancel').addEventListener('click', () => {
   big.cancel = true;
   // if nothing has moved for a few seconds the search is not coming back: free everything now
-  setTimeout(() => { if (big.running && performance.now() - (big.lastTick || 0) > 3000) { big.tickGen = (big.tickGen || 0) + 1; big.running = false; sweepBusy = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack(); $('bigMsg').textContent = 'Search cancelled and reset.'; } }, 600);
+  setTimeout(() => { if (big.running && performance.now() - (big.lastTick || 0) > 3000) { big.tickGen = (big.tickGen || 0) + 1; big.running = false; sweepBusy = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack(); $('bigMsg').textContent = 'Search cancelled and reset.'; bigSay('Search cancelled and reset.'); } }, 600);
 });
 const GROUP_DIMS = [...CHOICES.map(ch => 'c_' + ch.key), 'tilt3', 'width3', 'ties3', 'brace3', 'overlap', 'curve', 'height', 'panels', 'pattern', 'supportOffset', 'sideAngle', 'ratio', 'claw', 'brace', 'loadShape', 'loadX', 'bookKg', 'topEnd', 'botEnd'];
 function frontPos(pos, woodA, yA) {
@@ -693,6 +699,7 @@ function runFull(ck) {
   catch (e) { searchFailed(e, `setting up ${B.toLocaleString()} designs (not enough memory)`); return; }
   const RES = 15000; let sample = [], seen = 0, unstable = 0, passN = 0, screened = 0;
   liveRun = { kind: 'full', rows: () => sample, done: 0, total: n };   // the grey-cloud sample (a checkpoint replaces the array, so read it each time)
+  bigSay(`Full search ${ck ? 'resumed' : 'started'}: ${n.toLocaleString()} designs`);
   const lims = sweepLimitsBase();   // null = flag off: the full run as before (RMA-19)
   let why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {});
   let top = [], start = 0, msBefore = 0, bStart = 0;
@@ -760,7 +767,7 @@ function runFull(ck) {
       const rows = new Map(); sample.forEach(r => rows.set(r.idx, r)); top.forEach(r => rows.set(r.idx, r)); kept.forEach((r, id) => { if (!rows.has(id)) rows.set(id, r); });
       SweepState.set([...rows.values()], { top });
       const msg = `${big.timeUp ? `Time limit (${big.hrs} h) reached:` : big.cancel ? 'Cancelled after' : 'Full search:'} ${done.toLocaleString()} designs${pick ? ` (random, out of ${P.total.toLocaleString()})` : ''}${Math.ceil(done / B) > 1 ? ` in ${Math.ceil(done / B)} batches` : ''} in ${fmtTime(ms).replace('about ', '')} · ${passN.toLocaleString()} pass · ${(seen - passN - (why.noRes || 0)).toLocaleString()} fail a check · ${'noRes' in why ? `${why.noRes.toLocaleString()} no result (break the limits) · ` : ''}${unstable.toLocaleString()} unstable${pre ? ` · ${screened.toLocaleString()} skipped by the 2D pre-screen (failed clearly in 2D; not on the charts)` : ''}.${whyText(why, seen)} The best-trade lines on the charts are exact; the grey cloud is a random ${Math.min(RES, seen).toLocaleString()} of the stable designs.`;
-      $('sweepMsg').textContent = msg; $('bigMsg').textContent = '';
+      $('sweepMsg').textContent = msg; $('bigMsg').textContent = ''; bigSay(msg);
       big.running = false; sweepBusy = false; sweepMode = 'full'; lastSig = sig;
       if (!big.cancel) sweepFinished();
       renderSweep(); drawTrackers(); setBigButtons(); paintBigMode(); checkStale();   // buttons back on before the box goes, so focus can land on Run sweep
