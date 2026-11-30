@@ -132,6 +132,31 @@ try {
       check('it waits while the pointer is on it (WCAG 2.2.1)', !held.hidden && held.undo && held.msSinceShow - landed.msSinceShow > HOLD_MS && held.enter >= 1 && held.leave === 0 && held.spot === landed.spot, JSON.stringify(held));
       if (held.undo) await (await p.evaluateHandle(() => T.el.querySelector('.te-toast-u'))).click();
       check('Undo runs the undo and closes the toast', await p.evaluate(() => undone === 1 && T.el.hidden), JSON.stringify(await probe()));
+      // A toast that REPLACES one under a resting pointer keeps waiting (UIE-15, TE-B-955; QA TE-B-949, UI-W10, WCAG 2.2.1): no new
+      // pointerenter comes for it. A is long-lived (only the pointer has to land, as in the hold block above); B lives 1000 ms.
+      await p.mouse.move(5, 5);
+      await p.evaluate(() => { T.el.addEventListener('pointerleave', () => { tProbe.leftAt = performance.now(); }); });   // when the pointer left, stamped by the event itself
+      await p.evaluate(() => { tProbe.enter = 0; tProbe.leave = 0; tProbe.hiddenAt = null; T.show({ text: 'Changed w 50 → 55', undo: () => {}, ms: 60000 }); tProbe.shownAt = performance.now(); });
+      let hoverErrA = '';
+      try { await (await p.evaluateHandle(() => T.el.querySelector('.te-toast-u'))).hover(); } catch (e) { hoverErrA = String(e.message || e).split('\n')[0]; }
+      await p.waitForFunction(() => tProbe.enter >= 1, null, { timeout: 5000 }).catch(() => {});
+      const onA = await probe();
+      check('replace: the pointer rests on toast A\'s Undo', !hoverErrA && !onA.hidden && onA.enter >= 1, JSON.stringify({ ...onA, hoverErrA }));
+      await p.evaluate(() => { tProbe.enter = 0; tProbe.leave = 0; tProbe.hiddenAt = null; T.show({ text: 'Changed w 55 → 58', undo: () => {}, ms: 1000 }); tProbe.shownAt = performance.now(); });
+      await p.waitForTimeout(1700);
+      const onB = await probe();
+      check('replace: toast B, shown under the resting pointer, still waits past its 1000 ms (WCAG 2.2.1)', !onB.hidden && onB.undo && onB.msSinceShow >= 1600 && onB.leave === 0 && /58/.test(await p.evaluate(() => T.el.textContent)), JSON.stringify(onB));
+      await p.mouse.move(5, 5);
+      await p.waitForFunction(() => T.el.hidden, null, { timeout: 5000 }).catch(() => {});
+      const offB = await probe();
+      const fadeAfterLeave = await p.evaluate(() => tProbe.hiddenAt === null || !tProbe.leftAt ? null : Math.round(tProbe.hiddenAt - tProbe.leftAt));
+      check('replace: once the pointer leaves, B fades after about its 1000 ms', offB.hidden && offB.leave >= 1 && fadeAfterLeave !== null && fadeAfterLeave >= 950 && fadeAfterLeave <= 3000, JSON.stringify({ ...offB, fadeAfterLeave }));
+      // …and one that replaces a focused toast: focus goes back where it was (unchanged), and B fades on its own
+      await p.evaluate(() => { tProbe.hiddenAt = null; document.getElementById('opener').focus(); T.show({ text: 'Changed w 58 → 59', undo: () => {}, ms: 60000 }); T.el.querySelector('.te-toast-u').focus(); T.show({ text: 'Changed w 59 → 61', undo: () => {}, ms: 1000 }); tProbe.shownAt = performance.now(); });
+      const fb = await p.evaluate(() => ({ f: document.activeElement.id, hidden: T.el.hidden }));
+      await p.waitForFunction(() => T.el.hidden, null, { timeout: 5000 }).catch(() => {});
+      const fbOff = await probe();
+      check('replace: a toast replacing a focused one gives focus back and fades on its own after about its 1000 ms', fb.f === 'opener' && !fb.hidden && fbOff.hidden && fbOff.hiddenAfterMs !== null && fbOff.hiddenAfterMs >= 900 && fbOff.hiddenAfterMs <= 3000, JSON.stringify({ ...fb, ...fbOff }));
       // Undo by keyboard: focus goes back where it was, not to the page (WCAG 2.4.3; UI Engineer's look at #482)
       await p.evaluate(() => { document.getElementById('opener').focus(); T.show({ text: 'Changed h 80 → 75', undo: () => { undone++; }, ms: 5000 }); });
       await p.evaluate(() => T.el.querySelector('.te-toast-u').focus()); await p.keyboard.press('Enter');
