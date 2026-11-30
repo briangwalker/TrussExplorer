@@ -29,6 +29,10 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    ring here, and in Notebook + Calculator the theme's dashed ring in its own --te-focus (themes/notebook-calc.css draws its buttons that way) */
 #stage #sweepCount:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 #stage[data-theme^="notebook-calc"] #sweepCount:focus-visible{outline:3px dashed var(--te-focus);outline-offset:4px}
+/* UI-K4 (the UI Designer's MUST on #593): when focusBack (60-sweep.js) scrolls the control it hands focus to back into view, the control stops short of its
+   scroll box's edge by at least the ring's outset plus its width (3 + 3 px; Notebook + Calculator's dashed ring 4 + 3 px), so the edge never clips the ring.
+   Nothing moves when the control is already shown with that room. The sweep section's controls, in both layouts (the ⋯ panel's body scrolls at 1366x900) */
+#stage #s-sweep :is(button,input,select,[tabindex]),#stage .s-pan[data-win="sweep"] :is(button,input,select,[tabindex]){scroll-margin:8px}
 /* on the top bar and its folded tab the ground is strong / tab, not a light surface: the ring is the bar's own ink there (ART-C2 3:1; QA HOLD TE-B-460) */
 #stage .nav .nb:focus-visible,#stage .nav .vp.off button:focus-visible,#stage #navTabBox button:focus-visible{outline-color:var(--te-on-strong)}
 /* the lit place pill (.vp.on) is only 3 px taller than its buttons, so a ring 3 px outside them lands on the bar, not on the pill (QA HOLD TE-B-471): there the ring sits inside the pill's own 3 px edge (offset 0, radius 18 inside the pill's 21), on the surface it was measured for (ART-K17 --te-focus) */

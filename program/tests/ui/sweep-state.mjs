@@ -173,8 +173,14 @@ try {
       await q.waitForFunction(() => !document.getElementById('bigCancel').hidden, null, { timeout: 20000 }); await q.waitForTimeout(150);
       const wasOut = await q.evaluate(() => { const e = document.getElementById('bigSearch'), sc = window.__scroller(e); if (sc) sc.scrollTop = sc.scrollHeight; else window.scrollTo(0, document.documentElement.scrollHeight); const c = document.getElementById('bigCancel'), on = !c.hidden; c.focus({ preventScroll: true }); c.click(); return { out: !window.__inView(e), cancelShown: on, sc: sc ? (sc.id || sc.className) : 'window', top: sc ? sc.scrollTop : scrollY }; });
       await q.waitForFunction(() => document.getElementById('bigCancel').hidden && !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await q.waitForTimeout(250);
-      const vis = await q.evaluate(() => { const e = document.getElementById('bigSearch'), sc = window.__scroller(e); return { focus: document.activeElement && document.activeElement.id, inView: window.__inView(e), top: sc ? sc.scrollTop : scrollY }; });
+      const vis = await q.evaluate(() => { const e = document.getElementById('bigSearch'), sc = window.__scroller(e), r = e.getBoundingClientRect(), b = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+        return { focus: document.activeElement && document.activeElement.id, inView: window.__inView(e), top: sc ? sc.scrollTop : scrollY, roomTop: Math.round(r.top - b.top), roomBottom: Math.round(b.bottom - r.bottom), ring: getComputedStyle(e).outlineWidth + ' ' + getComputedStyle(e).outlineOffset }; });
       check(`${th}: after Cancel search, Large search has focus and is scrolled into view (it was scrolled out of sight before)`, wasOut.out && wasOut.cancelShown && vis.focus === 'bigSearch' && vis.inView, JSON.stringify({ before: wasOut, after: vis }));
+      // the UI Designer's MUST on #593 (UI-K4, the ring on every side): the scroll stops short of the box's edge by the ring's outset plus its width (3 + 3 px;
+      // Notebook 4 + 3 px), so the edge can't clip the ring. At scrollTop 0 the box can give no more than its own padding (Notebook + Calculator: 4 px, the
+      // UI Designer's SHOULD for the UI Engineer on #593), so the room asked for is 7 px or the room at rest, whichever is less
+      const atRest = vis.roomTop + vis.top;
+      check(`${th}: Large search scrolled back into view keeps room for its whole ring to the scroll box's edges: 7 px, or the box's own room at rest if that is less (UI-K4)`, vis.roomTop >= Math.min(7, atRest) && vis.roomBottom >= 7, JSON.stringify({ ...vis, atRest }));
       check(`${th}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
       await q.close();
     }
