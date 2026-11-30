@@ -28,6 +28,19 @@ The last line starts with `BENCH ` and is JSON: Node version, date, every median
 
 Differences under about 10% are usually noise; run it a few times if it matters.
 
+## Suite timer (`suite-times.mjs`, RMA-30)
+
+Where run-all's minutes go: it runs each suite `run_all.sh` runs, one at a time in its own child process, and prints the wall-clock seconds for each, slowest first, with its share of the total and its exit code. It reads the suite list from `run_all.sh` as text (each top-level step, and one suite per file for the `tests/ui/*.mjs` loop), so a new suite there is timed with no edit here; a block it can't run on its own is printed as `not timed: <name>`. Measure only: it changes no suite and is **never called from `run_all.sh` or CI**.
+
+From `program/`, after `npm ci` (the browser suites need Playwright) and with `cmp.py`'s Python packages from `tests/requirements.txt`:
+
+    CI=1 node tests/bench/suite-times.mjs                      # every suite once, the table
+    CI=1 node tests/bench/suite-times.mjs --only 'ui/sweep*'   # just the names that match (* and ? only)
+    CI=1 node tests/bench/suite-times.mjs --repeat 3           # median and spread (min-max) of 3 runs each
+    CI=1 node tests/bench/suite-times.mjs --json times.json    # the same data as JSON too
+
+Give it the environment you'd give `run_all.sh` (`CI=1`, `MPLBACKEND=Agg`); each suite gets it unchanged. The `build.py (twice)` row rebuilds `index.html`, which the browser suites open; with `--only` and no build row, build first. The numbers are for one machine and what else it was doing: compare runs on the same machine, not with CI's.
+
 ## Runs
 
 ### 2026-11-24: alpha.4 against the balsaPixel-1.0 tip (RMA-14, TE-B-538)
