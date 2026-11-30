@@ -86,12 +86,20 @@ try {
         // TE-B-961 (2): a control with no unique id that is no longer connected is looked for again by its key (tag, aria-label,
         // trimmed text and its data-* attributes) among the controls now in #stage. Exactly one match is that control, rebuilt;
         // with 0 or 2+ matches it stays 'gone (rebuilt, no id)'.
+        // TE-B-977 (RMA-32): when the full key matches NO control and the detached control has at least one data-* attribute,
+        // a second key (tag and its data-* attributes only) is tried: the app rebuilds the View-switch buttons and its text can
+        // change (Analysis gains a count badge) while its data-go stays. Exactly one match is that control, rebuilt; 0 or 2+
+        // stay 'gone (rebuilt, no id)'. A 2+ match on the full key never falls through to the second key, and a control with no data-* never
+        // gets it.
         await p.evaluate(() => { window.__gHeld = null;
-          const key = x => JSON.stringify([x.tagName, x.getAttribute('aria-label') || '', x.textContent.trim(),
-            [...x.attributes].filter(a => a.name.startsWith('data-')).map(a => [a.name, a.value]).sort()]);
+          const dat = x => [...x.attributes].filter(a => a.name.startsWith('data-')).map(a => [a.name, a.value]).sort();
+          const key = x => JSON.stringify([x.tagName, x.getAttribute('aria-label') || '', x.textContent.trim(), dat(x)]);
+          const key2 = x => JSON.stringify([x.tagName, dat(x)]);
           window.__gPick = (S, i, id) => { let e = window.__gList[i], gone = false;
             if (id) { e = null; for (const x of document.querySelectorAll(S)) if (x.id === id) { e = x; break; } }
-            else if (e && !e.isConnected) { const k = key(e), m = [...document.querySelectorAll(S)].filter(x => key(x) === k);
+            else if (e && !e.isConnected) { const all = [...document.querySelectorAll(S)], k = key(e);
+              let m = all.filter(x => key(x) === k);
+              if (!m.length && dat(e).length) { const k2 = key2(e); m = all.filter(x => key2(x) === k2); }
               e = m.length === 1 ? m[0] : null; gone = true; }
             const h = window.__gHeld, rebuilt = gone || !!(e && h && h !== e && !h.isConnected);
             if (e) window.__gHeld = e; return { e, rebuilt }; }; });
