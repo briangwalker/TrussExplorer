@@ -124,6 +124,16 @@ try {
   await p.evaluate(() => document.getElementById('bigDiscard').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
   const disc = await p.evaluate(() => ({ boxHidden: document.getElementById('bigBox').hidden, focus: document.activeElement && document.activeElement.id, body: document.activeElement === document.body }));
   check("Enter on 'Discard pilot' closes the pilot box and focus lands on Run sweep, not <body>", disc.boxHidden && !disc.body && disc.focus === 'runSweep', JSON.stringify(disc));
+  // QA SHOULD B on #590 (UI-K2 / WCAG 2.4.3): Enter on Large search switches the button off for the pilot, which would drop focus to <body>;
+  // a pilot started from the keyboard holds focus on the bar's count line, as Run sweep does, and Large search gets it back when the pilot ends
+  await p.evaluate(() => { document.getElementById('bigSearch').focus(); window.__focLog2 = []; window.__sawOff = false;
+    const t = setInterval(() => { const a = document.activeElement, off = document.getElementById('bigSearch').disabled; window.__focLog2.push(!a || a === document.body ? 'body' : (a.id || a.tagName)); if (off) window.__sawOff = true; if (window.__sawOff && !off) clearInterval(t); }, 10); });
+  const vP = await p.evaluate(() => __dbg.sweepVersion);
+  await p.keyboard.press('Enter');
+  await p.waitForFunction(v => __dbg.sweepVersion > v && !document.getElementById('bigSearch').disabled && document.getElementById('bigCancel').hidden, vP, { timeout: 240000 });
+  await p.waitForTimeout(250);
+  const fk2 = await p.evaluate(() => ({ seen: [...new Set(window.__focLog2)], sawOff: window.__sawOff, now: document.activeElement && document.activeElement.id }));
+  check('Enter on Large search: focus is held on the count line through the pilot, never on <body>, and is back on Large search at the end', fk2.sawOff && !fk2.seen.includes('body') && fk2.seen.includes('sweepCount') && fk2.now === 'bigSearch', JSON.stringify(fk2));
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 
@@ -146,6 +156,31 @@ try {
       check(`${th}: while the keyboard-started sweep runs the held count line wears the page's 3 px ring, never the browser's 'auto' ring`, out.held > 0 && out.seen.length > 0 && out.seen.every(s => /^(solid|dashed) 3px (3|4)px fv=true$/.test(s)) && out.now === 'runSweep', JSON.stringify(out));
       const r = await ringPx(q, '#sweepCount');
       check(`${th}: the held line's ring on the pixels: more than 0 ring pixels and a median of at least 3:1`, r.fv && r.n > 0 && r.med >= 3, JSON.stringify(r));
+      // QA SHOULD A on #590 (WCAG 2.4.7 / 2.4.11): Cancel search hands focus to Large search; when that button has been scrolled out of sight
+      // (QA saw it above the sweep body's visible area in Notebook), it is scrolled into view, so the focused control is never hidden.
+      // In the window layout Large search lives in the bar's ⋯ panel (BPD-20 peek), whose body scrolls at 1366x900
+      await q.evaluate(() => { const m = document.getElementById('sweepMore'); m.focus(); m.click(); });
+      await q.waitForFunction(() => document.getElementById('bigSearch').getClientRects().length > 0, null, { timeout: 10000 }); await q.waitForTimeout(250);
+      await q.evaluate(() => { window.__inView = e => { const r = e.getBoundingClientRect(); if (!r.width || r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > innerWidth) return false;
+        for (let a = e.parentElement; a; a = a.parentElement) { const cs = getComputedStyle(a); if (/(auto|scroll|hidden)/.test(cs.overflowY) && a.clientHeight) { const b = a.getBoundingClientRect(); if (r.top < b.top || r.bottom > b.bottom) return false; } } return true; };
+        window.__scroller = e => { for (let a = e.parentElement; a; a = a.parentElement) { const cs = getComputedStyle(a); if (/(auto|scroll)/.test(cs.overflowY) && a.scrollHeight > a.clientHeight + 10) return a; } return null; }; });
+      // a pilot, then the full search from its 'Looks right' button: the full run is long enough to be cancelled (a warm pilot is over in under a second)
+      await q.evaluate(() => document.getElementById('bigSearch').click());
+      await q.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden && document.getElementById('bigFull') && !document.getElementById('bigBox').hidden, null, { timeout: 240000 }); await q.waitForTimeout(300);
+      await q.evaluate(() => document.getElementById('bigFull').click());
+      await q.waitForFunction(() => !document.getElementById('bigModal').hidden, null, { timeout: 10000 });
+      await q.evaluate(() => document.getElementById('bigGo').click());
+      await q.waitForFunction(() => !document.getElementById('bigCancel').hidden, null, { timeout: 20000 }); await q.waitForTimeout(150);
+      const wasOut = await q.evaluate(() => { const e = document.getElementById('bigSearch'), sc = window.__scroller(e); if (sc) sc.scrollTop = sc.scrollHeight; else window.scrollTo(0, document.documentElement.scrollHeight); const c = document.getElementById('bigCancel'), on = !c.hidden; c.focus({ preventScroll: true }); c.click(); return { out: !window.__inView(e), cancelShown: on, sc: sc ? (sc.id || sc.className) : 'window', top: sc ? sc.scrollTop : scrollY }; });
+      await q.waitForFunction(() => document.getElementById('bigCancel').hidden && !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await q.waitForTimeout(250);
+      const vis = await q.evaluate(() => { const e = document.getElementById('bigSearch'), sc = window.__scroller(e), r = e.getBoundingClientRect(), b = sc ? sc.getBoundingClientRect() : { top: 0, bottom: innerHeight };
+        return { focus: document.activeElement && document.activeElement.id, inView: window.__inView(e), top: sc ? sc.scrollTop : scrollY, roomTop: Math.round(r.top - b.top), roomBottom: Math.round(b.bottom - r.bottom), ring: getComputedStyle(e).outlineWidth + ' ' + getComputedStyle(e).outlineOffset }; });
+      check(`${th}: after Cancel search, Large search has focus and is scrolled into view (it was scrolled out of sight before)`, wasOut.out && wasOut.cancelShown && vis.focus === 'bigSearch' && vis.inView, JSON.stringify({ before: wasOut, after: vis }));
+      // the UI Designer's MUST on #593 (UI-K4, the ring on every side): the scroll stops short of the box's edge by the ring's outset plus its width (3 + 3 px;
+      // Notebook 4 + 3 px), so the edge can't clip the ring. At scrollTop 0 the box can give no more than its own padding (Notebook + Calculator: 4 px, the
+      // UI Designer's SHOULD for the UI Engineer on #593), so the room asked for is 7 px or the room at rest, whichever is less
+      const atRest = vis.roomTop + vis.top;
+      check(`${th}: Large search scrolled back into view keeps room for its whole ring to the scroll box's edges: 7 px, or the box's own room at rest if that is less (UI-K4)`, vis.roomTop >= Math.min(7, atRest) && vis.roomBottom >= 7, JSON.stringify({ ...vis, atRest }));
       check(`${th}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
       await q.close();
     }
