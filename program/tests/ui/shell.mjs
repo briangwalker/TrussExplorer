@@ -9,6 +9,29 @@ const check = checker();
 const rect = (p, q) => p.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, q);
 const st = (p, w) => p.evaluate(w => __shell.state.w[__shell.state.place][w], w);
 const visible = (p, q) => p.evaluate(q => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }, q);
+// UIE-14 (TE-B-901): a focus ring measured on the pixels (QA's method, TE-B-887 (2)). Shoot the control and 8 px around it unfocused,
+// then focused from the keyboard (:focus-visible): the ring band is every pixel that changed, and its median contrast is each changed
+// pixel against the same pixel unfocused (WCAG 1.4.11). A clipped ring changes 0 pixels; a dimmed one gives a low median.
+async function ringPx(p, sel) {
+  await p.mouse.move(2, 450);
+  const box = await p.evaluate(s => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, sel);
+  if (!box || !box.w) return { n: 0, med: 0, missing: true };
+  const M = 8, x = Math.max(0, Math.floor(box.x - M)), y = Math.max(0, Math.floor(box.y - M)), clip = { x, y, width: Math.ceil(box.x + box.w + M) - x, height: Math.ceil(box.y + box.h + M) - y };
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(120);
+  const off = await p.screenshot({ clip });
+  await p.keyboard.press('Shift'); await p.evaluate(s => document.querySelector(s).focus({ preventScroll: true }), sel); await p.waitForTimeout(120);
+  const fv = await p.evaluate(s => document.querySelector(s).matches(':focus-visible'), sel);
+  const on = await p.screenshot({ clip });
+  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+  const r = await p.evaluate(async ([a, b]) => {
+    const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; };
+    const A = await px(a), B = await px(b), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]), cs = [];
+    for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { const l1 = L(A, i), l2 = L(B, i); cs.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)); }
+    cs.sort((m, n) => m - n); return { n: cs.length, med: cs.length ? +cs[cs.length >> 1].toFixed(2) : 0 };
+  }, [off.toString('base64'), on.toString('base64')]);
+  return { fv, ...r };
+}
 
 try {
   const p = await openPage(b, srv.url); await waitRows(p); await p.waitForTimeout(500);
@@ -204,13 +227,26 @@ try {
     const door = await p.evaluate(() => { const t = __shell.themes; return { ids: t.map(x => x.id), frozen: Object.isFrozen(t) && t.every(x => Object.isFrozen(x) && Object.keys(x).join() === 'id,name'), fn: typeof __shell.previewTheme }; });
     const sel = await p.$$eval('#themeSel option', o => o.map(x => x.value));
     check('__shell.themes: the built-in list (OG too), frozen, ids and names only', door.frozen && door.fn === 'function' && door.ids.join() === sel.join() && door.ids.includes('og'), JSON.stringify(door));
-    const before = await ls(), seen = [];
+    // RMA-26 (TE-B-853): 'before' is taken on a settled state. The cause of the 1-in-5-to-10 failure: the test's own last input
+    // change (a click that runs update(), about 12 s earlier) arms the app's 15 s backup debounce (20-inputs.js, update.bk ->
+    // backupBridge('after your changes')), and on a fast run that write to se310-truss-backups lands inside the preview window.
+    // The previews themselves write nothing. So wait out that debounce, then until localStorage reads the same twice 250 ms apart
+    // with the blueprint pick saved. The compare below stays byte-identical over every key.
+    await p.waitForTimeout(15000 + 500);
+    { let a = await ls(), ok = false; for (let i = 0; i < 40 && !ok; i++) { await p.waitForTimeout(250); const b2 = await ls(); ok = b2 === a && await p.evaluate(() => __shell.state.theme === 'blueprint'); a = b2; } }
+    const before = await ls(), t0 = await p.evaluate(() => Math.round(performance.now())), seen = [];
     for (const id of door.ids) { await p.evaluate(id => __shell.previewTheme(id), id); await p.waitForTimeout(250); seen.push(await p.evaluate(() => document.getElementById('stage').dataset.theme)); }
     await p.evaluate(() => __shell.previewTheme('no-such-theme')); await p.waitForTimeout(250); seen.push(await p.evaluate(() => document.getElementById('stage').dataset.theme));
     await p.waitForTimeout(500);   // layout and the redraw after it have run
     const after = await ls(), still = await p.evaluate(() => ({ sel: document.getElementById('themeSel').value, saved: __shell.state.theme }));
     check('previewTheme: the look follows every theme, an unknown id falls back to the default (Notebook + Calculator)', seen.join() === door.ids.concat('notebook-calc').join(), seen.join());
-    check('UI-G4: a preview saves nothing (localStorage byte-identical), and leaves #themeSel and the saved theme alone', before === after && still.sel === 'blueprint' && still.saved === 'blueprint', JSON.stringify({ same: before === after, still }));
+    // RMA-26 (TE-B-853): on a difference, name the keys that differ, and for se310-truss-v5 the top-level fields of S
+    const lsDiff = (a, b) => { const A = JSON.parse(a), B = JSON.parse(b), keys = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter(k => A[k] !== B[k]).sort();
+      return keys.map(k => { if (k === 'se310-truss-backups') { let s, t; try { s = JSON.parse(A[k] ?? '[]'); t = JSON.parse(B[k] ?? '[]'); } catch (e) { return k + ' (not JSON)'; }
+          return k + ' (' + s.length + ' -> ' + t.length + ' entries; newest: ' + JSON.stringify(t[0] && { why: t[0].why, when: t[0].when }) + ')'; }
+        if (k !== 'se310-truss-v5') return k; let s, t; try { s = JSON.parse(A[k] ?? '{}'); t = JSON.parse(B[k] ?? '{}'); } catch (e) { return k + ' (not JSON)'; }
+        return k + ' {' + [...new Set([...Object.keys(s), ...Object.keys(t)])].filter(f => JSON.stringify(s[f]) !== JSON.stringify(t[f])).sort().map(f => f + ': ' + JSON.stringify(s[f]) + ' -> ' + JSON.stringify(t[f])).join('; ').slice(0, 600) + '}'; }); };
+    check('UI-G4: a preview saves nothing (localStorage byte-identical), and leaves #themeSel and the saved theme alone', before === after && still.sel === 'blueprint' && still.saved === 'blueprint', JSON.stringify({ same: before === after, differ: before === after ? [] : lsDiff(before, after), msSinceLoad: t0, still }));
     await p.selectOption('#themeSel', 'notebook-calc'); await p.waitForTimeout(300);
     check('a real pick in #themeSel still saves', await p.evaluate(() => JSON.parse(localStorage.getItem('se310-truss-v5')).shell.theme === 'notebook-calc' && document.getElementById('stage').dataset.theme === 'notebook-calc')); }
   await p.selectOption('#themeSel', 'wireframe'); await p.waitForTimeout(200);
@@ -255,6 +291,37 @@ try {
   const gripless = () => p.evaluate(() => ['inputs', 'view', 'drawing', 'sweep', 'results'].every(id => { const w = document.getElementById('win-' + id); return w && !!w.querySelector('.s-ph .grip') === w.hasAttribute('data-movable') && !w.hasAttribute('data-movable'); }));
   check('UI-W20: grip iff movable; none of the five windows moves, so none has a grip (1366x900)', await gripless());
   for (const st of ['W', 'I', 'T']) { await p.evaluate(s => ['inputs', 'view', 'drawing', 'sweep', 'results'].forEach(id => __shell.setState(id, s)), st); await p.waitForTimeout(120); check('UI-W20: no grip in state ' + st, await gripless()); }
+  // UIE-14 (TE-B-901; ART-S5, UI-K4: a ring is never clipped or dimmed under 3:1): the segmented buttons (.seg clips outside its box) and
+  // an unpicked chip (it was opacity .55), measured on the pixels in Wireframe and Blueprint. Before the fix: .seg 0 to 1.21:1, chips 2.3 to 2.6:1.
+  // The ring stays outside, on the window's ground, so .seg must not clip (checked first: a clip would fail every line below).
+  { await p.keyboard.press('Escape'); await p.waitForTimeout(200);   // no menu or pop-up over the windows
+    const w0 = await p.evaluate(() => ({ inputs: __shell.state.w[__shell.state.place].inputs, sweep: __shell.state.w[__shell.state.place].sweep, theme: document.getElementById('stage').dataset.theme }));
+    await p.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('sweep', 'W'); }); await p.waitForTimeout(300);
+    for (const t of ['wireframe', 'blueprint']) {
+      await p.evaluate(t => __shell.applyTheme(t), t); await p.waitForTimeout(300);
+      check(`UIE-14 ${t}: .seg doesn't clip its buttons' rings`, await p.evaluate(() => [...document.querySelectorAll('#stage .seg')].every(x => getComputedStyle(x).overflow === 'visible')));
+      const segs = [];
+      for (const q of ['#family button.on', '#family button:not(.on)', '#topShape button:first-child', '#topShape button:last-child', '#bottom button:not(.on)']) segs.push(Object.assign({ q }, await ringPx(p, q)));
+      check(`UIE-14 ${t}: a focused .seg button (picked and not, first and last) shows its whole ring, median 3:1 or more on the pixels`, segs.every(r => r.fv && r.n > 0 && r.med >= 3), JSON.stringify(segs));
+      const chips = [];
+      for (const q of ['#swPanels .chip[aria-pressed="false"]', '#swPatterns .chip[aria-pressed="false"]']) chips.push(Object.assign({ q }, await ringPx(p, q)));
+      check(`UIE-14 ${t}: a focused unpicked chip's ring is drawn at full strength, median 3:1 or more on the pixels`, chips.every(r => r.fv && r.n > 0 && r.med >= 3), JSON.stringify(chips));
+    }
+    check('UIE-14: an unpicked chip is still dimmed (on its face, not the button) and a picked one is not', await p.evaluate(() => {
+      const u = document.querySelector('#swPanels .chip[aria-pressed="false"]'), k = document.querySelector('#swPanels .chip[aria-pressed="true"]'); if (!u || !k) return false;
+      const a = getComputedStyle(u), b = getComputedStyle(k); return a.opacity === '1' && b.opacity === '1' && a.color !== b.color && /color\(srgb|rgba/.test(a.color); }));
+    // UI-K2, WCAG 2.4.3 (QA TE-B-895 (2)): Enter or Space on an edge tab restores the window and focus lands on its Shrink key, never <body>
+    await p.evaluate(() => __shell.applyTheme('wireframe')); await p.waitForTimeout(200);
+    for (const [id, key] of [['inputs', 'Enter'], ['drawing', 'Enter'], ['inputs', ' ']]) {
+      const s0 = await st(p, id);
+      await p.evaluate(id => __shell.setState(id, 'T'), id); await p.waitForTimeout(250);
+      await p.focus(`.tabE[data-tab="${id}"]`); await p.keyboard.press(key === ' ' ? 'Space' : key);
+      const at = [];
+      for (const ms of [50, 250, 700]) { await p.waitForTimeout(ms); at.push(await p.evaluate(id => { const a = document.activeElement; return a === document.body ? 'body' : a.matches(`#win-${id} .s-ph [data-step="shrink"]`) ? 'shrink' : (a.id || a.className); }, id)); }
+      check(`UIE-14: ${key === ' ' ? 'Space' : key} on ${id}'s edge tab restores the window and focus lands on its Shrink key, never <body>`, await st(p, id) === 'W' && at.every(x => x === 'shrink'), JSON.stringify(at));
+      await p.evaluate(([id, s]) => __shell.setState(id, s), [id, s0]); await p.waitForTimeout(150);
+    }
+    await p.evaluate(w => { __shell.setState('inputs', w.inputs); __shell.setState('sweep', w.sweep); __shell.applyTheme(w.theme); }, w0); await p.waitForTimeout(200); }
 check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
   await p.close();
 

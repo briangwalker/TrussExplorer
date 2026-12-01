@@ -159,7 +159,10 @@ function chartStaleWhat() {
 }
 // UIE-12 (TE-B-737): 'quick-look' after a pilot, the bar's own pilot-done fact (facts().mode 'pilot', not out of date, nothing running):
 // the chart shows only the pilot's random designs and offers the full search
+// UIE-12b (TE-B-856, UI-S5 'Sweeping: dots appear as designs finish'): while a sweep, a pilot or the full search runs
+// (SweepState.live(), #578) the chart draws the designs finished so far; it comes first, so a run started from any state shows them
 function chartStateOf(cv) {
+  if (SweepState.live().kind !== 'none') return 'sweeping';
   if (!SweepState.rows().length && !(cv.id === 'tradeCanvas' && shownSaved().length)) return 'no-sweep';
   const f = SweepState.facts(), idle = !f.busy && !f.running;
   if (f.stale === true && idle) return 'stale';
@@ -216,6 +219,14 @@ function csLive(cv) {
 // so a screen reader hears the banner once (through the chart's one live region, csLive), not on every redraw
 function paintChartState(cv, kind) {
   cv.dataset.chartState = kind;
+  // UIE-12b focus: a banner that went while a run was on left focus on the chart or on Cancel search (below); when the run ends, and
+  // focus is still there (Cancel search hides with the run) or has fallen to the page, it goes on to Run sweep
+  if (kind !== 'sweeping' && cv.dataset.focusHold) {
+    delete cv.dataset.focusHold;
+    const held = () => { const a = document.activeElement, c = $('bigCancel'); return !a || a === cv || a === document.body || (a === c && (c.hidden || !c.getClientRects().length)); };
+    // the run's own end (Cancel search hiding, Run sweep switching back on) may come a moment after this paint: look again shortly after
+    if (held() || document.activeElement === $('bigCancel')) [0, 150, 500].forEach(ms => setTimeout(() => { if (held()) focusRunSweep(); }, ms));
+  }
   const box = cv.parentElement; let el = box.querySelector(':scope > .chartstate');
   if (el && el.dataset.kind !== kind) {
     // focus never falls back to the page when the note or banner goes away (WCAG 2.4.3, UI-W15): it moves to the bar's Run sweep,
@@ -224,12 +235,21 @@ function paintChartState(cv, kind) {
     if (had) {
       if (!cv.hasAttribute('tabindex')) cv.setAttribute('tabindex', '-1');
       cv.focus({ preventScroll: true });
-      setTimeout(() => { if (document.activeElement === cv || document.activeElement === document.body) focusRunSweep(); }, 0);
+      // a run is on (the 'sweeping' state, e.g. Go in the full-search dialog from the quick-look banner, #578): Run sweep is switched off,
+      // so focus goes to the bar's Cancel search when it shows, else it stays on the chart until the run ends (focusHold, above)
+      setTimeout(() => {
+        if (document.activeElement !== cv && document.activeElement !== document.body) return;
+        if (kind !== 'sweeping') { focusRunSweep(); return; }
+        const c = $('bigCancel');
+        if (c && !c.hidden && c.getClientRects().length) c.focus(); else if (document.activeElement !== cv) cv.focus({ preventScroll: true });
+        cv.dataset.focusHold = '1';
+      }, 0);
     }
   }
   const lv = csLive(cv);
   if (kind === 'fresh') { if (lv && lv.textContent) lv.textContent = ''; return; }
-  const quick = kind === 'quick-look';
+  const quick = kind === 'quick-look', swp = kind === 'sweeping';
+  if (swp) { paintSweeping(cv, box, el, lv); return; }
   const msg = kind === 'stale' ? csT('chart.state.stale', { what: chartStaleWhat() }) : quick ? csT('chart.state.quickLook', { n: SweepState.rows().length.toLocaleString('en-US') })
     : csT(cv.id === 'c3Canvas' ? 'chart.state.noSweep3d' : 'chart.state.noSweep');
   if (!el) {
@@ -245,6 +265,48 @@ function paintChartState(cv, kind) {
   const say = kind === 'stale' || quick ? msg : '';
   if (lv && lv.textContent !== say) lv.textContent = say;
 }
+// UIE-12b: the 'sweeping' banner, no button (nothing to press while it runs; Cancel search stays in the bar). Its count moves at most once
+// a second (UI-K4); the chart's one live region (csLive) gets its own words once per run, read politely, never the moving count.
+const fmtN = v => (+v || 0).toLocaleString('en-US');
+function paintSweeping(cv, box, el, lv) {
+  const L = SweepState.live(), now = performance.now();
+  if (!el) {
+    el = document.createElement('div'); el.className = 'chartstate cs-sweeping'; el.dataset.kind = 'sweeping';
+    const p = document.createElement('p'); p.className = 'cs-msg'; el.append(p); box.appendChild(el); el.dataset.t = '-1e9';
+  }
+  if (now - +el.dataset.t >= 1000 || el.dataset.run !== L.kind) {
+    const msg = csT('chart.state.sweeping', { done: fmtN(L.done), total: fmtN(L.total) });
+    if (el.dataset.msg !== msg) { el.querySelector('.cs-msg').textContent = msg; el.dataset.msg = msg; el.dataset.t = String(now); }
+    el.dataset.run = L.kind;
+  }
+  const say = csT('chart.state.sweepingSay');
+  if (lv && lv.textContent !== say) lv.textContent = say;
+}
+// redraw the chart on screen as designs finish. The sweep runs on this same thread and a draw repaints every finished design, so the live
+// draws are held to a budget (#585 MUST, TE-B-933): at most one a second, and never closer than nine times the last draw's own cost apart,
+// so they take at most a tenth of the run's time; none at all while the chart is off screen (section folded, another tab, scrolled away,
+// page hidden). A check every 250 ms while a run is on does the drawing (onLive steps only start it), and it gives the last redraw when a
+// run stops without new results (a cancel, an error). Nothing kept: the rows are read on each draw. cv.dataset.liveDraws counts them (tests).
+const chartLive = (() => {
+  let last = -1e9, cost = 0, watch = 0;
+  const cvOf = () => $(S.tab === 'c3' ? 'c3Canvas' : 'tradeCanvas');
+  const shown = () => {
+    if (!$('s-track').open || (S.tab !== 'trade' && S.tab !== 'c3') || document.hidden) return false;
+    const cv = cvOf(); if (!cv) return false; const r = cv.getBoundingClientRect();
+    return r.width > 0 && r.height > 0 && r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  };
+  const draw = cv => { const t0 = performance.now(); if (S.tab === 'trade') drawTrade(); else draw3(); last = performance.now(); cost = last - t0; cv.dataset.liveDraws = String((+cv.dataset.liveDraws || 0) + 1); };
+  const tick = () => {
+    watch = 0; const on = SweepState.live().kind !== 'none', cv = cvOf(), vis = shown();
+    // the run is over: one last redraw if the chart on screen still shows 'sweeping' (the normal SweepState.on redraw covers the rest)
+    if (!on) { if (vis && cv && cv.dataset.chartState === 'sweeping') draw(cv); return; }
+    if (vis && performance.now() - last >= Math.max(1000, 9 * cost)) draw(cv);
+    arm();
+  };
+  const arm = () => { if (!watch) watch = setTimeout(tick, 250); };
+  return { step: arm };
+})();
+SweepState.onLive(chartLive.step);
 // out of date follows the sweep's own banner (.staleMsg, toggled by checkStale): redraw the chart on screen when it flips, as the bar does (shell.js)
 (function () {
   const st = document.querySelector('.staleMsg'); if (!st || typeof MutationObserver === 'undefined') return;
@@ -353,6 +415,8 @@ function drawTrade() {
   const sv = shownSaved();
   const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
   paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.7 * fade).toFixed(3));
+  // 'sweeping': the designs the run has finished so far (read only, never kept); otherwise the last results
+  const swp = kind === 'sweeping', ROWS = swp ? SweepState.live().rows : SweepState.rows();
   if (kind === 'no-sweep') {
     // UI-A14: never a blank chart: your bridge as its one dot at its own point on the chosen axes, and an arrow toward Run sweep
     const [xl0, fx0] = AXES[S.axX], [yl0, fy0] = AXES[S.axY], me = curPoint();
@@ -376,8 +440,8 @@ function drawTrade() {
   const classic = S.axX === 'wood' && S.axY === 'capKg';
   // RMA-25: a result axis on x or y leaves refused designs out (counted below); on an inputs-only chart they get the mark
   const resAx = RESULT_AXES.includes(S.axX) || RESULT_AXES.includes(S.axY);
-  const nrLeft = resAx ? SweepState.rows().filter(r => r.noResult).length : 0;
-  const pts = SweepState.rows().filter(r => Number.isFinite(fx(r)) && Number.isFinite(fy(r)) && !(resAx && r.noResult));
+  const nrLeft = resAx ? ROWS.filter(r => r.noResult).length : 0;
+  const pts = ROWS.filter(r => Number.isFinite(fx(r)) && Number.isFinite(fy(r)) && !(resAx && r.noResult));
   const groups = groupsOf(pts);
   const need = SweepState.ctx() ? SweepState.ctx().bookKg * SweepState.ctx().FS : (S.load.mBook1 + S.load.mBook2) * S.mat.FS;
   const cur = curPoint();
@@ -388,7 +452,8 @@ function drawTrade() {
     if (classic) { ys.push(need); sv.forEach(s => s.trade.forEach(q => { xs.push(q.wood); ys.push(q.capKg); })); }
     if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { xs.push(fx(cur)); ys.push(fy(cur)); }
     const pad = (lo, hi, z) => { const d = (hi - lo) || Math.abs(hi) || 1; return [z && lo >= 0 ? 0 : lo - 0.04 * d, hi + 0.05 * d]; };
-    xr = pad(minOf(xs), maxOf(xs), false); yr = pad(minOf(ys), maxOf(ys), S.axY === 'capKg');
+    // the first moments of a run may have no finished design and no bridge point yet: a plain 0 to 1 frame until they come
+    xr = xs.length ? pad(minOf(xs), maxOf(xs), false) : [0, 1]; yr = ys.length ? pad(minOf(ys), maxOf(ys), S.axY === 'capKg') : [0, 1];
   }
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
   const A = axes(ctx, w, h, xr, yr, xl, yl);
@@ -433,7 +498,7 @@ function drawTrade() {
   if (dragBox) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(dragBox.x0, dragBox.x1), Math.min(dragBox.y0, dragBox.y1), Math.abs(dragBox.x1 - dragBox.x0), Math.abs(dragBox.y1 - dragBox.y0)); ctx.setLineDash([]); }
   ctx.restore();
   drawTrade.A = A; drawTrade.ranges = { xr, yr };
-  if (SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
+  if (!swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
     ctx.save(); ctx.font = '600 14px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = cssv('--bad');
     ctx.fillText('No design in the last sweep passes every check: every dot here fails something.', w / 2, A.P.t + 44);
     ctx.font = '13px Barlow, sans-serif'; ctx.fillText('Try taller trusses, more panels, or turning verticals on, then run the sweep again.', w / 2, A.P.t + 62); ctx.restore();
@@ -442,6 +507,8 @@ function drawTrade() {
     + nrEntry(resAx ? 0 : pts.filter(q => q.noResult).length) + nrLeftOut(nrLeft, [S.axX, S.axY]);
   nrCount(cv, nrShown.length, nrLeft);
   $('zoomReset').disabled = !tradeView;
+  // while it runs the table and the best picks wait for the results (redrawn when the run is over), so a draw stays light
+  if (swp) return;
   // table: per group, the lightest passing design and the wood cost of extra load along its best-trade line
   let t = `<thead><tr><th class="l">${S.groupBy === 'none' ? 'Sweep' : 'Group'}</th><th class="l">Lightest passing design</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>Wood per +1% load (next ≥10% step)</th><th></th></tr></thead><tbody>`;
   const best = [];
@@ -622,6 +689,7 @@ function draw3() {
   const cv = $('c3Canvas');
   const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
   paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
+  const swp = kind === 'sweeping', ROWS = swp ? SweepState.live().rows : SweepState.rows();
   if (kind === 'no-sweep') {
     // UI-A14 in 3D: no axes to place your bridge on yet, so the words (the note over the chart) and the arrow toward Run sweep
     const { ctx, w, h } = emptyCanvas(cv); csArrowAround(cv, ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
@@ -632,10 +700,10 @@ function draw3() {
   // RMA-25: a result axis on x, y or z leaves refused designs out (counted in the key); on an inputs-only chart they are drawn
   // with their own mark whether or not failing designs are shown: no result is never a fail (UI-I10)
   const res3 = [S.c3.x, S.c3.y, S.c3.z].some(k => RESULT_AXES.includes(k));
-  const nrLeft = res3 ? SweepState.rows().filter(r => r.noResult).length : 0;
-  const rows = SweepState.rows().filter(r => (r.noResult ? !res3 : (S.c3.fails || r.passes)) && [fx(r), fy(r), fz(r)].every(Number.isFinite));
+  const nrLeft = res3 ? ROWS.filter(r => r.noResult).length : 0;
+  const rows = ROWS.filter(r => (r.noResult ? !res3 : (S.c3.fails || r.passes)) && [fx(r), fy(r), fz(r)].every(Number.isFinite));
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  if (!rows.length) { ctx.fillStyle = cssv('--muted'); ctx.textAlign = 'center'; ctx.font = '13px Barlow, sans-serif'; ctx.fillText('No designs to show (tick "Show failing designs"?)', w / 2, h / 2); nrCount(cv, 0, nrLeft); c3v.pts = null; return; }
+  if (!rows.length) { if (!swp) { ctx.fillStyle = cssv('--muted'); ctx.textAlign = 'center'; ctx.font = '13px Barlow, sans-serif'; ctx.fillText('No designs to show (tick "Show failing designs"?)', w / 2, h / 2); } cv.dataset.dots = '0'; nrCount(cv, 0, nrLeft); c3v.pts = null; return; }
   const rng = f => { const v = rows.map(f); let lo = minOf(v), hi = maxOf(v); if (hi - lo < 1e-9) { lo -= 1; hi += 1; } return [lo, hi]; };
   const R = [rng(fx), rng(fy), rng(fz)];
   const norm = (v, [lo, hi]) => (v - lo) / (hi - lo) * 2 - 1;

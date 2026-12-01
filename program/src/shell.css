@@ -24,6 +24,15 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .fsfill .chartbox canvas{height:100%!important}
 #stage .fsbar,#stage .fsfoot{display:none}
 #stage button:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
+/* UI-K4 (the UI Designer's and QA's MUST on #590): a sweep started from the keyboard holds focus on the bar's count line while it runs (60-sweep.js
+   holdFocus, tabindex -1). It is not a button, so without these it wore the browser's own 1 px 'auto' ring (1.71:1 on Blueprint's pixels): it gets the page's
+   ring here, and in Notebook + Calculator the theme's dashed ring in its own --te-focus (themes/notebook-calc.css draws its buttons that way) */
+#stage #sweepCount:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
+#stage[data-theme^="notebook-calc"] #sweepCount:focus-visible{outline:3px dashed var(--te-focus);outline-offset:4px}
+/* UI-K4 (the UI Designer's MUST on #593): when focusBack (60-sweep.js) scrolls the control it hands focus to back into view, the control stops short of its
+   scroll box's edge by at least the ring's outset plus its width (3 + 3 px; Notebook + Calculator's dashed ring 4 + 3 px), so the edge never clips the ring.
+   Nothing moves when the control is already shown with that room. The sweep section's controls, in both layouts (the ⋯ panel's body scrolls at 1366x900) */
+#stage #s-sweep :is(button,input,select,[tabindex]),#stage .s-pan[data-win="sweep"] :is(button,input,select,[tabindex]){scroll-margin:8px}
 /* on the top bar and its folded tab the ground is strong / tab, not a light surface: the ring is the bar's own ink there (ART-C2 3:1; QA HOLD TE-B-460) */
 #stage .nav .nb:focus-visible,#stage .nav .vp.off button:focus-visible,#stage #navTabBox button:focus-visible{outline-color:var(--te-on-strong)}
 /* the lit place pill (.vp.on) is only 3 px taller than its buttons, so a ring 3 px outside them lands on the bar, not on the pill (QA HOLD TE-B-471): there the ring sits inside the pill's own 3 px edge (offset 0, radius 18 inside the pill's 21), on the surface it was measured for (ART-K17 --te-focus) */
@@ -78,10 +87,24 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage:not([data-theme="og"]) .s-b.sm{min-height:28px;font-size:13px;padding:0 10px}
 #stage:not([data-theme="og"]) .s-b.dark,#stage:not([data-theme="og"]) .s-b[aria-pressed="true"]{background:var(--te-strong);border-color:var(--te-strong);color:var(--te-on-strong)}
 #stage:not([data-theme="og"]) .s-b:disabled{opacity:.45;cursor:default}
-#stage:not([data-theme="og"]) .seg{border:1px solid var(--te-ctl-line);border-radius:6px;overflow:hidden}
+#stage:not([data-theme="og"]) .seg{border:1px solid var(--te-ctl-line);border-radius:6px}
 #stage:not([data-theme="og"]) .seg button{border:0;border-right:1px solid var(--te-line-soft);background:var(--te-ctl-bg);color:var(--te-ink);font:600 13px var(--te-font-ui);letter-spacing:0}
 #stage:not([data-theme="og"]) .seg button:last-child{border-right:0}
 #stage:not([data-theme="og"]) .seg button.on{background:var(--te-strong);color:var(--te-on-strong)}
+/* UIE-14 (TE-B-901; ART-S5, UI-K4: a ring is never clipped or dimmed under 3:1). .seg clipped everything outside its box (overflow:hidden,
+   for the round corners), and with it the 3 px ring 3 px out. Now .seg doesn't clip, so the ring is whole and stays on the window's ground,
+   where it was measured, and the end buttons round their own outer corners (the box's radius less its 1 px edge), so the segmented look
+   doesn't change. Notebook + Calculator's .seg already doesn't clip and rounds its own buttons. (The rule above dropped its overflow:hidden;
+   the next line undoes the page's own .seg clip for OG.) */
+#stage .seg{overflow:visible}
+#stage:not([data-theme="og"]):not([data-theme^="notebook-calc"]) .seg>button:first-child{border-top-left-radius:5px;border-bottom-left-radius:5px}
+#stage:not([data-theme="og"]):not([data-theme^="notebook-calc"]) .seg>button:last-child{border-top-right-radius:5px;border-bottom-right-radius:5px}
+#stage[data-theme="og"] .seg>button:first-child{border-top-left-radius:3px;border-bottom-left-radius:3px}
+#stage[data-theme="og"] .seg>button:last-child{border-top-right-radius:3px;border-bottom-right-radius:3px}
+/* an unpicked chip is dimmed on its face (ink, edge and ground at 55%, what the page's opacity .55 drew), not on the button, so its
+   focus ring is drawn at full strength. The face is the same focused or not. Notebook calc-calc's keys set their own face (its rule wins),
+   so there an unpicked key reads by its light, raised wood alone. A disabled chip keeps the page's own opacity (it never takes focus). */
+#stage .chip[aria-pressed="false"]:not(:disabled){opacity:1;color:color-mix(in srgb,var(--ink) 55%,transparent);border-color:color-mix(in srgb,var(--line) 55%,transparent);background:color-mix(in srgb,var(--soft) 55%,transparent)}
 #stage:not([data-theme="og"]) .tab{border:1px solid transparent;border-radius:6px;background:transparent;color:var(--te-ink);font:600 13px var(--te-font-ui);padding:4px 10px;cursor:pointer}
 #stage:not([data-theme="og"]) .tab.on{background:var(--te-strong);border-color:var(--te-strong);color:var(--te-on-strong)}
 
@@ -169,8 +192,11 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 .chartbox>.chartstate .cs-run:active{background:var(--ink);color:var(--sheet)}
 .chartbox>.chartstate.cs-stale{top:8px;left:50%;transform:translateX(-50%);border-color:#c4721f;border-left-width:5px}
 #stage[data-theme="blueprint"] .chartbox>.chartstate.cs-stale{border-color:#d9822b}
+/* quick look and sweeping (UIE-12, UIE-12b): top centre outside the window layout; in it (.fsfill) bottom centre, just above the sweep bar, like the stale banner */
 .chartbox>.chartstate.cs-quick{top:8px;left:50%;transform:translateX(-50%);border-left-width:5px;border-left-color:var(--accent)}
 #stage .fsfill .chartbox>.chartstate.cs-quick{top:auto;bottom:108px}
+.chartbox>.chartstate.cs-sweeping{top:8px;left:50%;transform:translateX(-50%);border-left-width:5px;border-left-color:var(--accent);pointer-events:none}
+#stage .fsfill .chartbox>.chartstate.cs-sweeping{top:auto;bottom:108px}
 .chartbox>.chartstate.cs-nosweep{left:50%;top:calc(50% + 34px);transform:translateX(-50%)}
 /* in the window layout the windows float over the top of the chart (UI-A3): the banner sits low, just above the sweep bar it points to */
 #stage .fsfill .chartbox>.chartstate.cs-stale{top:auto;bottom:108px}

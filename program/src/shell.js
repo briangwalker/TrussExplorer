@@ -238,8 +238,10 @@ if (!SH_CLASSIC) {
   }
   stage.addEventListener('click', ev => {
     const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win; if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1); return; }
-    const t = ev.target.closest('.tabE[data-tab]'); if (t && pieceWin[t.dataset.tab]) return;
-    if (t) { setState(t.dataset.tab, 'W'); const f = wins[t.dataset.tab].querySelector('.s-bd button, .s-bd input, .s-bd select, .s-bd summary'); if (f) f.focus({ preventScroll: true }); return; }
+    // UIE-14 (TE-B-901; UI-K2, WCAG 2.4.3): Enter, Space or a click on any edge tab restores its window (the window piece's own tab
+    // handler has already run for its windows) and focus goes to the window's Shrink key, the first title-row control, never <body>
+    const t = ev.target.closest('.tabE[data-tab]');
+    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); const k = wins[id].querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true }); return; }
     const i = ev.target.closest('.s-icons [data-ic]'); if (i) iconAct(i.closest('.s-pan').dataset.win, i.dataset.ic);
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both

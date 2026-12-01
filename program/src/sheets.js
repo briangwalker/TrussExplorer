@@ -148,7 +148,9 @@ function toasts(doc, o) {
       const k = doc.createElement('kbd'); k.className = 'te-toast-k'; k.textContent = t(mac() ? 'toast.key.undoMac' : 'toast.key.undo'); u.append(' ', k);
       u.setAttribute('aria-keyshortcuts', 'Control+Z Meta+Z'); b.appendChild(u);
     }
-    b.hidden = false; arm(ms);
+    // a toast that replaces one the pointer rests on, or one holding focus, keeps waiting (UI-W10, WCAG 2.2.1; QA TE-B-949):
+    // no new pointerenter/focusin comes for it, so arm only when neither holds the box (resume()'s test); else pointerleave/focusout arm it
+    b.hidden = false; if (!b.matches(':hover') && !b.contains(doc.activeElement)) arm(ms); else { clearTimeout(timer); timer = null; }
     if (had) giveBack(true);           // a new toast replaced the one that held focus
     return { close: hide };
   }
