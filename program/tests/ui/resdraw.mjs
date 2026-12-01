@@ -112,13 +112,21 @@ try {
     await pad('home'); await p.waitForTimeout(200);
     const r1 = await p.evaluate(fitProbe);
     check(`${tag}: after Home the drawing is fitted again, same box as the first view`, moved !== r0.vb && r1.vb === r0.vb && r1.bad.length === 0, `${r0.vb} -> ${moved} -> ${r1.vb} ${r1.bad.slice(0, 2).join('; ')}`);
-    // folding a window (Inputs to its tab, the sweep bar to icons) never refits; only Home does
-    await p.evaluate(() => { window.__shell.setState('inputs', 'T'); window.__shell.setState('sweep', 'I'); }); await p.waitForTimeout(400);
-    const r2 = await p.evaluate(fitProbe);
+    // folding the sweep bar never refits (UI-D7: only Inputs does)
+    await p.evaluate(() => window.__shell.setState('sweep', 'I')); await p.waitForTimeout(400);
+    const r2s = await p.evaluate(fitProbe);
+    check(`${tag}: folding the sweep bar doesn't refit (UI-D7)`, r2s.vb === r0.vb, `${r0.vb} / ${r2s.vb}`);
+    // BPD-23 (UI-D7 1.5.15, TE-B-805): Home follows Inputs. Folding it to its tab re-fits at once into the bigger free area, the callouts
+    // and legend stay in it and keep their floors; Home keeps that fit; restoring Inputs gives the first view's fit back
+    await p.evaluate(() => window.__shell.setState('inputs', 'T')); await p.waitForTimeout(400);
+    const r2 = await p.evaluate(fitProbe), tx2 = await p.evaluate(textProbe);
+    check(`${tag}: folding Inputs to its tab re-fits at once, everything still in the free area (BPD-23, UI-D7)`, r2.vb !== r0.vb && r2.n >= 3 && r2.bad.length === 0, `${r0.vb} -> ${r2.vb} · ${r2.bad.slice(0, 3).join('; ')} · free ${r2.free}`);
+    check(`${tag}: the bigger fit keeps the Home text floors (10 px / 8 px)`, tx2.nRes >= 7 && tx2.result >= 9.99 && tx2.other >= 7.99, JSON.stringify(tx2));
     await pad('home'); await p.waitForTimeout(200);
     const r3 = await p.evaluate(fitProbe);
-    check(`${tag}: folding Inputs and the sweep bar doesn't refit, and Home still uses the default homes`, r2.vb === r0.vb && r3.vb === r0.vb, `${r0.vb} / ${r2.vb} / ${r3.vb}`);
-    await p.evaluate(w => { window.__shell.setState('inputs', w < 1100 ? 'I' : 'W'); window.__shell.setState('sweep', 'W'); }, vp.width); await p.waitForTimeout(300);
+    await p.evaluate(w => { window.__shell.setState('inputs', w < 1100 ? 'I' : 'W'); window.__shell.setState('sweep', 'W'); }, vp.width); await p.waitForTimeout(400);
+    const r4 = await p.evaluate(fitProbe);
+    check(`${tag}: Home keeps the bigger fit while Inputs is folded; restoring Inputs gives the first view's fit back`, r3.vb === r2.vb && r4.vb === r0.vb, `${r2.vb} / ${r3.vb} / ${r4.vb} (first ${r0.vb})`);
     if (vp.width === 1366) await p.screenshot({ path: path.join(SHOTS, 'homefit-1366.png') });
     check(`${tag}: no script errors (UI-D7)`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();

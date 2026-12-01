@@ -136,6 +136,28 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .themerow .ogbadge{font:700 13px var(--te-font-head);letter-spacing:.08em;border:1.5px solid currentColor;border-radius:10px;padding:1px 7px;color:var(--te-strong)}
 @media (prefers-reduced-motion:reduce){#stage *{transition:none!important;animation:none!important}}
 @media (max-width:700px){#stage .s-pan[data-win="inputs"][data-state="W"]{width:auto!important;right:10px}}
+/* the full-screen Inputs page (UI-S3 1.5.15, BPD-23): the Inputs window over the stage under the top row; the groups flow in newspaper
+   columns (UI-I9). Above the other windows and their tabs, under the top bar, the results card and the drawer. ⤢ shows in the words state only. */
+#stage .s-pan[data-win="inputs"].page{z-index:78;max-width:none;max-height:none;width:auto!important;right:12px!important}
+#stage .s-pan[data-win="inputs"].page .stp [data-step]{display:none}
+#stage .s-pan[data-win="inputs"].page #inputsPane{column-width:280px;column-gap:18px}
+#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp{break-inside:avoid}
+/* FVL MUST on #586: a column never runs past its card in any theme (Notebook + Calculator's calc keys set the chips in a wider type): the
+   group's grid column and its items may shrink, a long chip name wraps inside its chip, and the Tilt / Bridge width pair goes one per line */
+#stage .s-pan[data-win="inputs"].page #inputsPane .grp>.in{grid-template-columns:minmax(0,1fr)}
+#stage .s-pan[data-win="inputs"].page #inputsPane .grp>.in>*{min-width:0}
+#stage .s-pan[data-win="inputs"].page #inputsPane .chips>.chip{white-space:normal;max-width:100%;min-width:0;overflow-wrap:anywhere}
+#stage .s-pan[data-win="inputs"].page #inputsPane .two>.row{min-width:0;max-width:100%}
+/* UI-S3 1.5.19: what the Inputs page covers is hidden while it is open (shell.js coverUnder also makes it inert); the full results stay over the page, as the card does */
+#stage .under-page{visibility:hidden!important}
+#stage .s-pan[data-win="results"].over-page{z-index:79}
+/* UI-W10 1.5.19: a toast in the Inputs page's title row keeps one line and fits the row (less padding above and below); its words end in an
+   ellipsis, never a smaller type (ART-T2) */
+#stage #toast.toast.in-page{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:4px;padding-bottom:4px;line-height:1.3}
+#stage .te-toast.in-page{flex-wrap:nowrap;padding-top:3px;padding-bottom:3px}
+#stage .te-toast.in-page .te-toast-t{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+#stage .te-toast.in-page .te-toast-u{flex:0 0 auto}
+#stage .s-pan[data-win="inputs"][data-state="I"] #inputsPageBtn{display:none}
 
 /* the sweep bar (UI-A2): one row; the settings fold under it; orange stripe when the results are out of date (UI-S5) */
 #stage .s-pan[data-win="sweep"] .s-sum.te-sweepbar{flex-wrap:nowrap;overflow:hidden}

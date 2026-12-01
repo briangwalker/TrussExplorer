@@ -180,6 +180,55 @@ if (!SH_CLASSIC) {
   wins.drawing.querySelector('.s-bd').style.gridTemplateColumns = 'minmax(0, 1fr)';
   const pieceWin = {};
   Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); paintWins(); } }); });
+  // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
+  // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
+  // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
+  // (the page is in memory only, like a peek: nothing is saved, TE-B-447), and the drawing re-fits as UI-D7 says (inputsMode() below).
+  let inPage = false;
+  const pageBtn = el('button', 's-ic sm'); pageBtn.type = 'button'; pageBtn.id = 'inputsPageBtn';
+  const pageX = el('button', 's-ic sm', '✕'); pageX.type = 'button'; pageX.id = 'inputsPageClose'; pageX.hidden = true;
+  pageX.setAttribute('aria-label', 'Close the Inputs page'); pageX.title = 'Close the Inputs page (Esc)';
+  { const stp = wins.inputs.querySelector('.s-ph .stp'); stp.parentNode.insertBefore(pageBtn, stp); stp.parentNode.appendChild(pageX); }
+  function paintPageBtn() {
+    pageBtn.textContent = inPage ? '⤡' : '⤢'; pageBtn.setAttribute('aria-expanded', String(inPage));
+    pageBtn.setAttribute('aria-label', inPage ? 'Close the Inputs page' : 'Open the Inputs page (full screen)'); pageBtn.title = pageBtn.getAttribute('aria-label');
+    pageX.hidden = !inPage;
+  }
+  // UI-S3 1.5.19 (QA's MUST TE-B-895, the FVL's TE-B-896, option (b)): while the page is open, what it covers is out of the way: the
+  // other windows, every edge tab and the drawing with its 2D pad and How to use the drawing are hidden (visibility, so nothing reads
+  // through the page's ground in Wireframe or Blueprint) and inert (so Tab and the pointer never land under the page, WCAG 2.4.11). The
+  // top bar, ☰, the results card and the Inputs window stay; the full results (the card's own window) are lifted over the page so they
+  // stay on top, as the card does. A class and the inert flag only, both taken off on close, so each comes back exactly as it was.
+  function coverUnder(on) {
+    const under = Object.keys(wins).filter(id => id !== 'inputs' && id !== 'results').map(id => wins[id])
+      .concat(Object.values(tabs), [document.getElementById('drawWrap')]).filter(Boolean);
+    under.forEach(e => { e.inert = on; e.classList.toggle('under-page', on); });
+    if (wins.results) wins.results.classList.toggle('over-page', on);
+  }
+  function openPage() {
+    if (inPage) return;
+    inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true); paintPageBtn(); paintWins();
+    pageBtn.focus({ preventScroll: true });
+  }
+  function closePage(focus) {
+    if (!inPage) return;
+    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins();
+    if (!focus) return;
+    const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
+    const t = [pageBtn, tabs.inputs, menuBtn].find(vis); if (t) t.focus({ preventScroll: true });
+  }
+  pageBtn.addEventListener('click', ev => { ev.stopPropagation(); if (inPage) closePage(true); else openPage(); });
+  pageX.addEventListener('click', ev => { ev.stopPropagation(); closePage(true); });
+  // Esc closes the page from inside it (or with nothing focused); a dialog or sheet over it takes its own Esc first
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || !inPage || ev.defaultPrevented) return;
+    const a = document.activeElement; if (a && a !== document.body && !wins.inputs.contains(a)) return;
+    ev.preventDefault(); ev.stopPropagation(); closePage(true);
+  }, true);
+  paintPageBtn();
+  // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
+  const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
+  let lastIn = null;
   function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
   function step(id, dir) {
     const cur = S.shell.w[place()][id];
@@ -306,22 +355,23 @@ if (!SH_CLASSIC) {
       const s = wins[id], st = S.shell.w[P][id], w = WIN[id];
       if (id === 'view' && P === 'truss') s.dataset.empty = R.topSeg.hidden ? '1' : '';
       const empty = s.dataset.empty === '1';
-      s.dataset.state = st; s.hidden = empty || (PIECE[id] != null && st === 'T' && !s.classList.contains('peek')); s.setAttribute('aria-label', w.title());
+      const pg = id === 'inputs' && inPage;   // the Inputs page shows the words whatever the window's state (UI-S3); the state is kept
+      s.dataset.state = pg ? 'W' : st; s.hidden = empty || (!pg && PIECE[id] != null && st === 'T' && !s.classList.contains('peek')); s.setAttribute('aria-label', w.title());
       s.querySelector('.wt').textContent = w.title();
       const right = w.home === 'right', [sh, gr] = [s.querySelector('[data-step="shrink"]'), s.querySelector('[data-step="grow"]')];
       sh.textContent = right ? '›' : '‹'; gr.textContent = right ? '‹' : '›';
       sh.setAttribute('aria-label', `${id === 'results' || st === 'I' ? 'Hide' : 'Shrink'} ${w.title()}${st === 'W' && id !== 'results' ? ' to icons' : ''}`); sh.title = sh.getAttribute('aria-label');
       gr.setAttribute('aria-label', `Grow ${w.title()} to words and icons`); gr.title = gr.getAttribute('aria-label');
       gr.hidden = st === 'W' || id === 'results';
-      if (tabs[id]) { tabs[id].hidden = empty || st !== 'T'; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
-      if (st === 'I') paintIcons(id);
+      if (tabs[id]) { tabs[id].hidden = empty || st !== 'T' || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
+      if (st === 'I' && !pg) paintIcons(id);
     });
     card.setAttribute('aria-expanded', String(S.shell.w[P].results === 'W'));
     tagAll(); layout();
   }
 
   // ---------- fixed homes ----------
-  const M = 10;
+  const M = 12;   // UI-W16: every window on an edge sits 12 px in, the same as the 2D pads (UI Designer and Dev Lead SHOULD on #574)
   let lastFree = '', sweepAsked = false;   // sweepAsked: the person grew the bar themselves (in memory only, like a peek)
   // ⋯ found no room even with Inputs as icons: the words open as a peek over the picture (UI-W15 1.5.14) until Esc, a click outside the bar
   // or a stage with room for them (growSweep). In memory only, like sweepAsked: nothing is saved. Holds the stage width the peek opened at
@@ -411,7 +461,8 @@ if (!SH_CLASSIC) {
     const I = wins.inputs, iW = eff('inputs') === 'W' ? Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)) : 52;
     if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: 'none' });
     else Object.assign(I.style, { width: iW + 'px' });
-    const iShown = shown('inputs'), leftUsed = iShown ? iW + 2 * M : 0;
+    if (inPage) Object.assign(I.style, { left: M + 'px', top: top0 + 'px', bottom: M + 'px', width: (vw - 2 * M) + 'px', right: 'auto', maxHeight: 'none' });
+    const iShown = shown('inputs') && !inPage, leftUsed = iShown ? iW + 2 * M : 0;
     // sweep at the bottom, beside the inputs
     // UI-W15 (#534): the bar is up to 640 px AND never wider than 40 % of the stage; its count line ellipsises. Its floor is what the
     // words state needs (sweepNeed, measured with the theme's own frame), never past the stage's right edge (#532).
@@ -464,6 +515,10 @@ if (!SH_CLASSIC) {
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;
     if (sig !== lastFree) { lastFree = sig; redrawSoon(); }
+    // UI-D7 (1.5.15): Home follows Inputs. Opening, folding or restoring it, and opening or closing the Inputs page, re-fit the drawing at
+    // once (30-drawing.js keeps a zoomed or panned view as it is). Only Inputs: no other window refits.
+    const im = inputsMode();
+    if (P === 'truss' && im !== lastIn) { const first = lastIn === null; lastIn = im; if (!first) { clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0); } }
     placeToasts();
   }
   // UI-W10 (#558, UIE-13): a toast never covers a control. Both toast boxes (the app's #toast and TrussSheets' .te-toast, which the Undo
@@ -526,11 +581,39 @@ if (!SH_CLASSIC) {
     const sb = wins.sweep && wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
     Object.assign(t.style, { left: Math.round(vw / 2) + 'px', bottom: Math.round(sb ? vh - sb.top + 8 : M) + 'px' }); t.dataset.placed = 'above-bar';
   }
+  // UI-W10 1.5.19 (UI Designer's MUST on #586): while the Inputs page is open the free part of the stage is the page itself, so a toast
+  // sits in the page's title row, in the band between the word Inputs and ⤢, centred on the row; it is never over a box, card or switch of
+  // the page. Words that don't fit the band end in an ellipsis (shell.css .in-page; only the words are cut, never the type, ART-T2), and
+  // the full words stay in the box, so they stay its accessible name. Closing the page puts it back in its usual place.
+  function placeToastsInPage(ts) {
+    const row = wins.inputs.querySelector('.s-ph'), wt = row && row.querySelector('.wt');
+    if (!row || !wt) return false;
+    const tr = document.createRange(); tr.selectNodeContents(wt);   // the word itself: the title span stretches across the row
+    const R = row.getBoundingClientRect(), l = tr.getBoundingClientRect().right + 8, r = pageBtn.getBoundingClientRect().left - 8, GAP = 8;
+    // two toasts at once (the starter-sweep note and a change toast) share the band side by side, each shortened to its part
+    const part = Math.floor((r - l - GAP * (ts.length - 1)) / ts.length);
+    if (!(part >= 80)) return false;
+    let x = l;
+    ts.forEach(t => {
+      t.classList.add('in-page');
+      Object.assign(t.style, { width: 'max-content', maxWidth: part + 'px' });
+      const w = Math.ceil(t.offsetWidth), h = Math.ceil(t.offsetHeight);
+      // inside the row when it fits there (shell.css .in-page trims the padding so it does), else centred on it
+      const top = h <= R.height ? Math.max(R.top, Math.min(R.bottom - h, R.top + (R.height - h) / 2)) : R.top + (R.height - h) / 2;
+      const cx = Math.round(ts.length === 1 ? l + w / 2 + Math.max(0, (r - l - w) / 2) : x + w / 2);
+      Object.assign(t.style, { left: cx + 'px', bottom: Math.round(innerHeight - top - h) + 'px' }); t.dataset.placed = 'page';
+      x += w + GAP;
+    });
+    return true;
+  }
   function placeToasts() {
     const ts = [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].filter(t => t && !t.hidden && t.textContent.trim() !== '');
+    [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].forEach(t => { if (t) t.classList.remove('in-page'); });
     if (!ts.length) return;
+    if (inPage && placeToastsInPage(ts)) return;
+    const todo = ts;
     const all = [document.getElementById('toast'), ...stage.querySelectorAll('.te-toast')].filter(Boolean), obs = toastObstacles(all);
-    ts.forEach(t => placeToast(t, obs));
+    todo.forEach(t => placeToast(t, obs));
   }
   let layT = 0, redT = 0;
   function layoutSoon() { cancelAnimationFrame(layT); layT = requestAnimationFrame(layout); }
@@ -543,7 +626,7 @@ if (!SH_CLASSIC) {
   function go(p, fromBack) {
     if (!PLACES.includes(p)) return;
     const want = p === 'truss' ? '#sideSheet' : '#trackBody';
-    if (p !== place()) { if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); }
+    if (p !== place()) { closePage(false); if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); }
     if (A.fsEl !== want) H.setFs(want);
     paintNav(); paintWins();
   }
@@ -671,6 +754,6 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; } };
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; } };
 }
 })();

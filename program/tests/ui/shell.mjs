@@ -450,6 +450,121 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- BPD-23 (TE-B-805, UI-D7 and UI-S3 1.5.15): Home follows Inputs; the full-screen Inputs page ----------
+  // The bridge's drawn box is the union of the members on screen. With Inputs in words Home is today's fit; minimized (its edge tab, and at
+  // 1100 px and wider its icons too) the free box is bigger, so the bridge is drawn wider, and restoring Inputs gives today's fit back.
+  // Under 1100 px today's fit already counts Inputs as icons (UI-W15, #470), so there only the edge tab and the page are bigger.
+  const bridgeBox = u => u.evaluate(() => { let l = 1e9, r = -1e9, t = 1e9, bt = -1e9; document.querySelectorAll('#draw .mem').forEach(e => { const q = e.getBoundingClientRect(); if (q.width + q.height > 0) { l = Math.min(l, q.left); r = Math.max(r, q.right); t = Math.min(t, q.top); bt = Math.max(bt, q.bottom); } }); return { l, r, w: r - l, h: bt - t, vb: document.getElementById('draw').getAttribute('viewBox') }; });
+  const setIn = async (u, v) => { await u.evaluate(v => __shell.setState('inputs', v), v); await u.waitForTimeout(350); };
+  for (const [w, h] of [[1366, 900], [1024, 768], [683, 450]]) for (const theme of ['wireframe', 'notebook-calc']) {
+    const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);
+    if (theme !== 'wireframe') { await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(400); }
+    const tag = `BPD-23: ${theme} ${w}x${h}`;
+    const keys0 = await u.evaluate(() => { try { return Object.keys(localStorage).sort().join(); } catch (e) { return ''; } });
+    await setIn(u, 'W'); const bW = await bridgeBox(u);
+    await setIn(u, 'T'); const bT = await bridgeBox(u);
+    await setIn(u, 'I'); const bI = await bridgeBox(u);
+    await setIn(u, 'W'); const bW2 = await bridgeBox(u);
+    // where the fit is bound by the stage's height (1024x768, 683x450) the bridge can't grow: it is re-centred into the freed room instead
+    const bigger = (a, c) => c.w > a.w + 4 || (c.w >= a.w - 0.5 && (a.l + a.r) / 2 - (c.l + c.r) / 2 > 4);
+    check(`${tag}: UI-D7: with Inputs as its edge tab Home is the bigger fit (wider, or as wide where the height binds and moved into the freed room)`, bigger(bW, bT) && bT.vb !== bW.vb, JSON.stringify({ W: bW, T: bT }));
+    if (w >= 1366) check(`${tag}: UI-D7: at 1366 with Inputs as its edge tab the bridge is drawn wider than with Inputs in words`, bT.w > bW.w + 4, JSON.stringify({ W: bW.w, T: bT.w }));
+    if (w >= 1100) check(`${tag}: UI-D7: with Inputs as icons Home is the bigger fit`, bigger(bW, bI) && bI.vb !== bW.vb, JSON.stringify({ W: bW, I: bI }));
+    else check(`${tag}: UI-D7: under 1100 px Inputs as icons is today's fit (UI-W15), never smaller`, bI.w >= bW.w - 1, JSON.stringify({ W: bW.w, I: bI.w }));
+    check(`${tag}: UI-D7: restoring Inputs to words gives today's fit back`, bW2.vb === bW.vb && Math.abs(bW2.w - bW.w) < 0.5, JSON.stringify({ before: bW.vb, after: bW2.vb }));
+    // a zoomed view is left alone when Inputs changes (UI-D7, UI-V8); Home then fits to Inputs as it is now
+    const pad = d => u.evaluate(d => document.querySelector(`#drawWrap .navpad [data-d="${d}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), d);
+    await pad('in'); await u.waitForTimeout(300);
+    const z0 = await bridgeBox(u); await setIn(u, 'T'); const z1 = await bridgeBox(u);
+    check(`${tag}: UI-D7: a zoomed view stays as it is when Inputs folds`, z0.vb === z1.vb && z0.vb !== bW.vb, JSON.stringify({ z0: z0.vb, z1: z1.vb }));
+    await pad('home'); await u.waitForTimeout(400);
+    const hT = await bridgeBox(u);
+    check(`${tag}: UI-D7: Home (⌂) after that fits to Inputs as it is now (its edge tab)`, hT.vb === bT.vb, JSON.stringify({ home: hT.vb, tab: bT.vb }));
+    await setIn(u, 'W');
+    // UI-S3: ⤢ opens the full-screen Inputs page by key, under the top row; Esc closes it with focus back on ⤢; ⤡ and ✕ close it too
+    const btn = await u.$('#inputsPageBtn');
+    check(`${tag}: UI-S3: ⤢ is in the Inputs window's title row, named`, !!btn && await u.evaluate(() => { const e = document.getElementById('inputsPageBtn'); return e.textContent === '⤢' && /Inputs page/.test(e.getAttribute('aria-label')) && e.closest('.s-ph') === document.querySelector('#win-inputs .s-ph') && e.offsetWidth > 0; }));
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const pg = await u.evaluate(() => { const i = document.getElementById('win-inputs').getBoundingClientRect(), n = document.getElementById('shellNav').getBoundingClientRect(), c = document.getElementById('resCard').getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect();
+      const top = document.elementFromPoint(st.width / 2, (i.top + i.bottom) / 2);
+      return { page: __shell.inputsPage, mode: __shell.inputsMode(), l: i.left, r: i.right, t: i.top, b: i.bottom, sw: st.width, sh: st.height, under: i.top >= Math.max(n.bottom, c.bottom), onTop: !!top && document.getElementById('win-inputs').contains(top),
+        foc: document.activeElement && document.activeElement.id, lab: document.getElementById('inputsPageBtn').textContent, saved: __shell.state.w.truss.inputs, x: !document.getElementById('inputsPageClose').hidden }; });
+    check(`${tag}: UI-S3: Enter on ⤢ opens the Inputs page over the stage under the top bar and the results card`, pg.page && pg.mode === 'P' && pg.under && pg.onTop && pg.l <= 13 && pg.r >= pg.sw - 13 && pg.b >= pg.sh - 13, JSON.stringify(pg));
+    check(`${tag}: UI-S3: the control is now ⤡ and has focus; ✕ is shown; the window's own state is kept (W)`, pg.lab === '⤡' && pg.foc === 'inputsPageBtn' && pg.x && pg.saved === 'W', JSON.stringify(pg));
+    const bP = await bridgeBox(u);
+    check(`${tag}: UI-D7: behind the Inputs page Home is the bigger fit`, bP.vb === bT.vb, JSON.stringify({ page: bP.vb, tab: bT.vb }));
+    await u.keyboard.press('Tab'); await u.keyboard.press('Escape'); await u.waitForTimeout(400);
+    const e1 = await u.evaluate(() => ({ page: __shell.inputsPage, foc: document.activeElement && document.activeElement.id, lab: document.getElementById('inputsPageBtn').textContent, saved: __shell.state.w.truss.inputs }));
+    const bE = await bridgeBox(u);
+    check(`${tag}: UI-S3: Esc closes the page, focus back on ⤢, Inputs still in words`, !e1.page && e1.foc === 'inputsPageBtn' && e1.lab === '⤢' && e1.saved === 'W', JSON.stringify(e1));
+    check(`${tag}: UI-D7: closing the page re-fits to today's fit`, bE.vb === bW.vb, JSON.stringify({ after: bE.vb, words: bW.vb }));
+    await u.keyboard.press('Enter'); await u.waitForTimeout(300); await u.keyboard.press('Enter'); await u.waitForTimeout(300);
+    const e2 = await u.evaluate(() => ({ page: __shell.inputsPage, foc: document.activeElement && document.activeElement.id }));
+    await u.keyboard.press('Enter'); await u.waitForTimeout(300); await u.focus('#inputsPageClose'); await u.keyboard.press('Enter'); await u.waitForTimeout(300);
+    const e3 = await u.evaluate(() => ({ page: __shell.inputsPage, foc: document.activeElement && document.activeElement.id }));
+    check(`${tag}: UI-S3: ⤡ (Enter again) and ✕ close the page too, focus back on ⤢`, !e2.page && e2.foc === 'inputsPageBtn' && !e3.page && e3.foc === 'inputsPageBtn', JSON.stringify({ e2, e3 }));
+    const keys1 = await u.evaluate(() => { try { return Object.keys(localStorage).sort().join(); } catch (e) { return ''; } });
+    check(`${tag}: nothing new is saved: no new storage key (TE-B-447)`, keys1 === keys0, JSON.stringify({ keys0, keys1 }));
+    // UI-S3 1.5.19 (QA TE-B-895, FVL TE-B-896): while the page is open, the other windows, every edge tab and the drawing with its 2D pad
+    // are hidden and inert, so no Tab stop lands under the page and nothing reads through its ground; the results card stays reachable
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const cov = await u.evaluate(() => {
+      const I = document.getElementById('win-inputs'), st = document.getElementById('stage');
+      const under = [...st.querySelectorAll(':scope > section.s-pan:not(#win-inputs):not(#win-results), :scope > .tabE[data-tab]')].concat([document.getElementById('drawWrap')]);
+      const bad = under.filter(e => !(e.inert && getComputedStyle(e).visibility === 'hidden')).map(e => e.id || e.className);
+      const r = I.getBoundingClientRect(), seen = new Set();
+      for (let x = r.left + 6; x < r.right; x += 37) for (let y = r.top + 6; y < r.bottom; y += 37) {
+        const s = document.elementsFromPoint(x, y), k = s.indexOf(I); if (k < 0) continue;
+        s.slice(k + 1).forEach(e => { if (e === st || e === document.body || e === document.documentElement || e.id === 'fsLayer' || e.id === 'fsFill' || e.classList.contains('wrap')) return; if (getComputedStyle(e).visibility !== 'hidden') seen.add(e.id || e.className || e.tagName); });
+      }
+      const card = document.getElementById('resCard');
+      return { bad, seen: [...seen], card: !card.inert && getComputedStyle(card).visibility !== 'hidden' };
+    });
+    check(`${tag}: UI-S3 1.5.19: with the page open the other windows, edge tabs and the drawing (2D pad, How to use) are hidden and inert; the results card is not`, cov.bad.length === 0 && cov.card, JSON.stringify(cov));
+    check(`${tag}: UI-S3 1.5.19: nothing shows through under the page (FVL TE-B-896)`, cov.seen.length === 0, JSON.stringify(cov.seen));
+    const lap = [];
+    for (const k of ['Shift+Tab', 'Tab']) { await u.focus('#inputsPageBtn'); for (let i = 0; i < 24; i++) { await u.keyboard.press(k); lap.push(await u.evaluate(() => { const a = document.activeElement, I = document.getElementById('win-inputs'); if (!a || a === document.body || I.contains(a)) return ''; const q = a.getBoundingClientRect(), t = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return t && I.contains(t) ? (a.id || a.getAttribute('aria-label') || a.tagName) : ''; })); } }
+    const hid = lap.filter(Boolean);
+    check(`${tag}: UI-K2 / WCAG 2.4.11 (QA TE-B-895): Tab and Shift+Tab from ⤡ never land on a control under the page`, hid.length === 0, JSON.stringify([...new Set(hid)]));
+    // UI-W10 1.5.19 (UI Designer's MUST on #586): a change toast sits in the page's title row between Inputs and ⤢, on no control of the page
+    await u.fill('#height', '80'); await u.keyboard.press('Enter'); await u.waitForTimeout(500);
+    const tq = await u.evaluate(() => {
+      const I = document.getElementById('win-inputs'), row = I.querySelector('.s-ph').getBoundingClientRect(), wt = document.createRange(); wt.selectNodeContents(I.querySelector('.s-ph .wt'));
+      const wl = wt.getBoundingClientRect().right, bl = document.getElementById('inputsPageBtn').getBoundingClientRect().left;
+      return [document.getElementById('toast'), ...document.querySelectorAll('#stage .te-toast')].filter(t => t && !t.hidden && t.textContent.trim()).map(t => {
+        const q = t.getBoundingClientRect(), on = new Set();
+        for (let x = q.left + 1; x < q.right; x += 5) for (let y = q.top + 1; y < q.bottom; y += 3) { const e = document.elementsFromPoint(x, y).find(e => !t.contains(e)); const c = e && e.closest('button, input, select, textarea, summary, label, [role="switch"], [tabindex]'); if (c && I.contains(c)) on.add(c.id || c.textContent.trim().slice(0, 16)); }
+        return { text: t.textContent, placed: t.dataset.placed, l: Math.round(q.left), r: Math.round(q.right), t: Math.round(q.top), b: Math.round(q.bottom), inRow: q.left >= wl && q.right <= bl && q.top >= row.top - 2 && q.bottom <= row.bottom + 2, on: [...on] };
+      });
+    });
+    const chg = tq.find(x => /Changed/.test(x.text));
+    check(`${tag}: UI-W10 1.5.19: with the page open a change toast shows, in the page's title row between Inputs and ⤢, with its full words`, !!chg && chg.placed === 'page' && chg.inRow && /Changed h 70 → 80/.test(chg.text), JSON.stringify(tq));
+    check(`${tag}: UI-W10 1.5.19: no toast covers a control of the page`, tq.length > 0 && tq.every(x => x.on.length === 0), JSON.stringify(tq));
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Escape'); await u.waitForTimeout(400);
+    const back = await u.evaluate(() => ({ page: __shell.inputsPage, inert: [...document.querySelectorAll('#stage [inert]')].map(e => e.id || e.className), under: document.querySelectorAll('#stage .under-page, #stage .over-page').length, foc: document.activeElement && document.activeElement.id,
+      pad: getComputedStyle(document.querySelector('#drawWrap .navpad')).visibility, inPg: document.querySelectorAll('#stage .in-page').length }));
+    check(`${tag}: UI-S3 1.5.19: closing the page brings everything back as it was (nothing inert or hidden by the page, the 2D pad shown, the toast back in its usual place), focus on ⤢`, !back.page && back.inert.length === 0 && back.under === 0 && back.pad === 'visible' && back.inPg === 0 && back.foc === 'inputsPageBtn', JSON.stringify(back));
+    if (w === 1366) await u.screenshot({ path: path.join(SHOTS, `shell-inputs-page-${theme}.png`) }).catch(() => {});
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+  // FVL MUST on #586 (c0660b8): on the Inputs page nothing runs past its group's inner edge in any built-in theme; Notebook + Calculator's
+  // calc keys set the 3D bracing chips in a wider type, which used to push that whole column 12-17 px past its card at 1366.
+  // A pressed calc key is drawn 2 px down and right (the theme's key style, kept): that nudge is allowed, inside the group's padding.
+  for (const theme of ['notebook-calc-calc', 'notebook-calc', 'blueprint', 'wireframe']) for (const [w, h] of [[1366, 900], [1600, 900]]) {
+    const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(400);
+    await u.focus('#inputsPageBtn'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const ov = await u.evaluate(() => { const out = [];
+      for (const g of document.querySelectorAll('#inputsPane > details.grp')) { const inn = g.querySelector(':scope > .in'); if (!inn) continue;
+        const r0 = inn.getBoundingClientRect(), edge = r0.right - parseFloat(getComputedStyle(inn).paddingRight);
+        for (const e of inn.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width && getComputedStyle(e).visibility !== 'hidden' && r.right > edge + 2.5) out.push(`${g.id} ${e.tagName}${e.id ? '#' + e.id : ''} +${Math.round(r.right - edge)}px`); } }
+      return { page: __shell.inputsPage, theme: document.getElementById('stage').dataset.theme, out }; });
+    check(`BPD-23: ${theme} ${w}x${h}: on the Inputs page nothing runs past its group's inner edge (FVL MUST on #586)`, ov.page && ov.theme === theme && ov.out.length === 0, JSON.stringify({ theme: ov.theme, n: ov.out.length, first: ov.out.slice(0, 4) }));
+    check(`BPD-23: ${theme} ${w}x${h}: no script errors (page columns)`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- phone width: nothing runs off the screen ----------
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await q.waitForTimeout(800);
   check('UI-W20: no grip on any window at 390x844', await q.evaluate(() => ['inputs', 'view', 'drawing', 'sweep', 'results'].every(id => { const w = document.getElementById('win-' + id); return w && !w.querySelector('.s-ph .grip'); })));

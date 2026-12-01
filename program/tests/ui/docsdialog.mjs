@@ -135,6 +135,14 @@ try {
       check(`#557: the second click of that double-click does not open the Results card` + tag, !r0 && !(await resOpen()), JSON.stringify({ r0, r1: await resOpen() }));
       check(`#557: nothing saved changes after the double-click on ${id === 'docX' ? '✕' : 'Close'}` + tag, before === await snap(p));
     }
+    // #574 SHOULD (UI Designer, Dev Lead): a triple-click on ✕ is one gesture too; its third click reaches nothing behind the sheet either
+    { const r0 = await resOpen(), before = await snap(p);
+      await openIt(p);
+      const bx = await (await p.$('#docX')).boundingBox();
+      await p.mouse.click(bx.x + bx.width / 2, bx.y + bx.height / 2, { clickCount: 3, delay: 40 }); await p.waitForTimeout(600);
+      check('#574: a triple-click on ✕ closes the sheet, focus stays on ☰, Results stays closed, nothing saved changes' + tag,
+        await p.evaluate(() => document.getElementById('docModal').hidden && document.activeElement === document.getElementById('dockBtn')) && !r0 && !(await resOpen()) && before === await snap(p),
+        JSON.stringify({ r0, r1: await resOpen(), focus: await p.evaluate(() => document.activeElement && (document.activeElement.id || document.activeElement.tagName)) })); }
     // a plain click on the Results card right after (a new gesture, away from ✕) still works
     await openIt(p); await p.click('#docX'); await p.waitForTimeout(100); await p.click('#resCard'); await p.waitForTimeout(250);
     check('#557: a new click on the Results card after the sheet closed still opens it' + tag, await resOpen());
