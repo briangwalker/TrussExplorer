@@ -10,11 +10,40 @@ const hit = (a, c) => !!a && !!c && a.l < c.r && c.l < a.r && a.t < c.b && c.t <
 const inside = (a, c) => !!a && !!c && a.l >= c.l - 1 && a.r <= c.r + 1 && a.t >= c.t - 1 && a.b <= c.b + 1;
 const allIn = p => p.evaluate(() => { const W = document.getElementById('win-sweep'), r = W.getBoundingClientRect(); const out = [...W.querySelectorAll('button')].filter(e => { const q = e.getBoundingClientRect(); return q.width > 0 && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden'; }).map(e => { const q = e.getBoundingClientRect(); return { id: e.id || e.dataset.ic || e.textContent.trim().slice(0, 12), over: Math.max(r.left - q.left, q.right - r.right, r.top - q.top, q.bottom - r.bottom) }; }).filter(x => x.over > 1); return { out, state: W.dataset.state, fit: W.dataset.fit || '', w: r.width, vw: innerWidth }; });
 
+// RMA-33 (TE-B-978): pages are opened ahead. Each page is opened exactly as before (openPage, its starter sweep, then for a theme
+// step the theme set and the reload), but the next AHEAD pages open while the one before is being checked, so their starter sweeps
+// (about 10 s each, most of this file's time) run beside the checks instead of before them. Every page is still its own browser
+// context, used by one step only, and every step's checks and waits after the page is open are as before.
+const setTheme = (p, t) => p.evaluate(t => { const s = document.getElementById('themeSel'); s.value = t; s.dispatchEvent(new Event('change', { bubbles: true })); }, t);
+const fresh = (w, h) => async () => { const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); return p; };
+const themed = (th, w, h, always) => async () => {
+  const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(300);
+  if (always || th !== 'wireframe') { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+  return p;
+};
+const THEMES = ['wireframe', 'notebook-calc'], VIEWPORTS = [[1440, 900], [1366, 900], [1024, 768], [390, 844]], FITS = [[700, 800], [740, 800], [948, 800], [1100, 800]];
+// the pages in the order the steps below take them; a theme-fit step takes its own page and then the fresh 1366 page it may need (q)
+const plan = [
+  ...VIEWPORTS.map(([w, h]) => fresh(w, h)),
+  ...THEMES.flatMap(th => FITS.flatMap(([w, h]) => [themed(th, w, h, true), themed(th, 1366, 900, true)])),
+  ...THEMES.flatMap(th => [740, 800].map(() => themed(th, 1366, 900, true))),
+  ...THEMES.flatMap(th => [700, 740].map(() => themed(th, 1366, 900, false))),
+  ...THEMES.flatMap(th => ['load', 'forced'].map(() => themed(th, 1366, 900, false))),
+];
+const AHEAD = 2, opening = [];
+let planned = 0;
+const nextPage = () => {
+  const fill = () => { while (opening.length < AHEAD + 1 && planned < plan.length) { const pr = plan[planned++](); pr.catch(() => {}); opening.push(pr); } };
+  fill(); const pr = opening.shift(); fill();
+  if (!pr) throw new Error('sweepbar: more pages taken than planned');
+  return pr;
+};
+
 try {
   // UI-W15 (#534): the bar's width is checked at 1440, 1366 and 1024; the run / pilot steps below run once, at 1366
-  for (const [w, h] of [[1440, 900], [1366, 900], [1024, 768], [390, 844]]) {
+  for (const [w, h] of VIEWPORTS) {
     const tag = `${w}x${h}`, phone = w < 700, full = w === 1366;
-    const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(500);
+    const p = await nextPage(); await p.waitForTimeout(500);
     for (const place of ['truss2d', 'truss3d', 'analysis']) {
       if (place === 'truss3d') { await p.evaluate(() => { const e = document.querySelector('[data-go="3d"], #mode3d, [data-mode="3d"]'); if (e) e.click(); }); await p.waitForTimeout(300); }
       if (place === 'analysis') { await p.evaluate(() => { const e = document.querySelector('#shellNav [data-go="analysis"]'); if (e) e.click(); }); await p.waitForTimeout(600); }
@@ -78,12 +107,10 @@ try {
   // words state needs (700-770 px with Inputs as icons), the bar opens one state smaller, icons with ▶; at 1100 (Inputs open) the same rule holds.
   // FVL MUST on #538: the same checks in a Notebook theme, whose thick bezel and 2 px button borders the fit must count (948: the words
   // used to be kept at a 379 px bar that was 5-10 px too narrow).
-  const setTheme = (p, t) => p.evaluate(t => { const s = document.getElementById('themeSel'); s.value = t; s.dispatchEvent(new Event('change', { bubbles: true })); }, t);
   // since 75a the default theme is Notebook + Calculator, so Wireframe is picked like any other theme below
-  for (const th of ['wireframe', 'notebook-calc']) for (const [w, h] of [[700, 800], [740, 800], [948, 800], [1100, 800]]) {
+  for (const th of THEMES) for (const [w, h] of FITS) {
     const tag = `${th} ${w}x${h}`;
-    const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(300);
-    { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+    const p = await nextPage(), qP = nextPage();
     await p.waitForTimeout(500);
     check(`${tag}: the theme is ${th}`, await p.evaluate(() => document.getElementById('stage').dataset.theme) === th);
     const r = await allIn(p);
@@ -103,8 +130,7 @@ try {
       const k = await allIn(p);
       check(`${tag}: resized to 1366 the bar is words again, every button inside`, k.state === 'W' && k.fit === '' && k.out.length === 0, JSON.stringify(k));
       // on a fresh page at 1366 (the ⋯ choice above is kept in memory on this one)
-      const q = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(q); await q.waitForTimeout(300);
-      { await setTheme(q, th); await q.waitForTimeout(300); await q.reload(); await waitRows(q); await q.waitForTimeout(300); }
+      const q = await qP; await q.waitForTimeout(300);
       // focus follows a resize switch (UI-W15 1.5.13, QA note 1): Sweep settings -> ⋯ -> Sweep settings, Run sweep -> ▶ -> Run sweep
       for (const [from, to] of [['#sweepMore', 'grow'], ['#runSweep', 'run']]) {
         await q.focus(from); await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500);
@@ -117,6 +143,7 @@ try {
       await q.close();
       check(`${tag}: at 1366 '‹ Shrink' is back in the words state`, await p.evaluate(() => { const e = document.querySelector('#win-sweep .s-ph [data-step="shrink"]'); return !!e && !e.hidden && e.getBoundingClientRect().width > 0; }));
     }
+    else await (await qP).close();   // this width fitted without icons, so the fresh 1366 page isn't needed
     check(`${tag}: Run sweep keeps one line`, await p.evaluate(() => { const e = document.getElementById('runSweep'); const r = e.getBoundingClientRect(); return r.width === 0 || r.height < 34; }));
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
@@ -124,10 +151,9 @@ try {
   // QA MUST on #538 (TE-B-714, TE-B-715): load at 1366, so Inputs opens in words, then resize to 740 / 800. If the bar has fallen to
   // icons, Enter on ⋯ must show the words with Sweep settings inside the bar and focused (Inputs goes to icons to make room, UI-W16),
   // and Enter on Sweep settings opens it. ⋯ never does nothing.
-  for (const th of ['wireframe', 'notebook-calc']) for (const w of [740, 800]) {
+  for (const th of THEMES) for (const w of [740, 800]) {
     const tag = `${th} 1366->${w}`;
-    const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(p); await p.waitForTimeout(300);
-    { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+    const p = await nextPage();
     await p.waitForTimeout(400);
     check(`${tag}: the theme is ${th}`, await p.evaluate(() => document.getElementById('stage').dataset.theme) === th);
     check(`${tag}: at 1366 Inputs opens in words`, await p.evaluate(() => document.getElementById('win-inputs').dataset.state === 'W'));
@@ -152,10 +178,9 @@ try {
   // the room beside the windows always fits, so no width reaches the peek with one side window). The peek never covers the top bar,
   // the results card, the view control or the PIP reserve; Esc (focus back on ⋯), a click outside or a wider stage ends it.
   const peekInfo = p => p.evaluate(() => { const W = document.getElementById('win-sweep'), r = W.getBoundingClientRect(), a = document.activeElement; return { peek: W.classList.contains('peek'), state: W.dataset.state, fit: W.dataset.fit || '', dashed: getComputedStyle(W).borderTopStyle, l: r.left, r: r.right, t: r.top, b: r.bottom, foc: a ? (a.id || a.dataset.ic || a.tagName) : '' }; });
-  for (const th of ['wireframe', 'notebook-calc']) for (const w of [700, 740]) {
+  for (const th of THEMES) for (const w of [700, 740]) {
     const tag = `${th} peek 1366->${w}`;
-    const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(p); await p.waitForTimeout(300);
-    if (th !== 'wireframe') { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+    const p = await nextPage();
     await p.waitForTimeout(400);
     if (await p.evaluate(() => document.getElementById('win-drawing').dataset.state !== 'W')) { await p.click('#win-drawing [data-step="grow"]'); await p.waitForTimeout(300); }
     check(`${tag}: Inputs and Drawing open in words at 1366`, await p.evaluate(() => document.getElementById('win-inputs').dataset.state === 'W' && document.getElementById('win-drawing').dataset.state === 'W'));
@@ -211,9 +236,8 @@ try {
   // icons, growSweep step 3): a narrower stage gives the icons back instead of pushing Sweep settings off the right edge.
   const edge = p => p.evaluate(() => { const W = document.getElementById('win-sweep'), r = W.getBoundingClientRect(), st = document.getElementById('stage').getBoundingClientRect(); const bs = [...W.querySelectorAll('button')].filter(e => { const q = e.getBoundingClientRect(); return q.width > 0 && !e.closest('[hidden]'); }).map(e => e.getBoundingClientRect().right); const m = document.getElementById('sweepMore'), mr = m && m.getBoundingClientRect(); return { r: r.right, stR: st.right, btnR: Math.max(0, ...bs), state: W.dataset.state, fit: W.dataset.fit || '', more: !!mr && mr.width > 0 && mr.left >= st.left - 1 && mr.right <= st.right + 1 && !m.closest('[hidden]') }; });
   const narrowOk = r => r.r <= r.stR + 0.5 && r.btnR <= r.stR + 0.5 && (r.more || r.state === 'I' || r.state === 'T');
-  for (const th of ['wireframe', 'notebook-calc']) for (const mode of ['load', 'forced']) {
-    const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await waitRows(p); await p.waitForTimeout(300);
-    if (th !== 'wireframe') { await setTheme(p, th); await p.waitForTimeout(300); await p.reload(); await waitRows(p); }
+  for (const th of THEMES) for (const mode of ['load', 'forced']) {
+    const p = await nextPage();
     await p.waitForTimeout(400);
     let tag = `${th} 1366 (${mode})`;
     check(`${tag}: the bar starts in words`, (await edge(p)).state === 'W');
