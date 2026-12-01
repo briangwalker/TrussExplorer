@@ -435,8 +435,19 @@ if (!SH_CLASSIC) {
     const navR = S.shell.bar === 'T' ? barTabBox.getBoundingClientRect() : nav.getBoundingClientRect();
     const barB = Math.max(navR.bottom, 44);
     // results card: in the top row, right of the bar, centred when there is room
-    const cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46));
-    card.style.left = cl + 'px'; card.style.top = '10px';
+    // BPD-26 (#568, UI-W2, UI-W16, UI-W19, UI-S8, UI-A21): the card never runs past the stage's right edge less 12 px. When it doesn't fit
+    // right of the bar (or its folded tab), it moves to the row under the top bar's band, 12 px in from the right edge, and keeps its
+    // whole line; on a stage narrower than the card itself (a phone) it also lets its numbers take a second line (shell.css .res-wrap),
+    // so Σ, the deflection, the pill and ▾ all stay on screen. The view control, the Drawing window, View options and Inputs start under
+    // it (top0 below), as they do under the bar.
+    card.classList.remove('res-wrap'); card.style.maxWidth = '';
+    let cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46)), cTop = 10;
+    const cardDown = navR.right + 12 + cw > vw - M;
+    if (cardDown) {
+      if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
+      cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
+    }
+    card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     const cardB = card.getBoundingClientRect().bottom || 46;
     // drawing / chart key on the right edge
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
@@ -514,7 +525,7 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     if (tabs.drawing) { tabs.drawing.style.top = Math.max(dTop, vh * .35) + 'px'; }
-    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (a3 ? vTop : barB) + 'px'; }
+    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (a3 ? vTop : cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;
