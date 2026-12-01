@@ -82,7 +82,7 @@ try {
         if (!settle) console.log(`      G ${tag}: the list of #stage controls was still changing after 5 s; G takes it as it is`);
         const ids = await p.evaluate(S => { const es = window.__gList = [...document.querySelectorAll(S)];
           const k = new Map(); es.forEach(e => e.id && k.set(e.id, (k.get(e.id) || 0) + 1));
-          return es.map(e => e.id && k.get(e.id) === 1 ? e.id : null); }, SEL);
+          return window.__gIds = es.map(e => e.id && k.get(e.id) === 1 ? e.id : null); }, SEL);
         // TE-B-961 (2): a control with no unique id that is no longer connected is looked for again by its key (tag, aria-label,
         // trimmed text and its data-* attributes) among the controls now in #stage. Exactly one match is that control, rebuilt;
         // with 0 or 2+ matches it stays 'gone (rebuilt, no id)'.
@@ -91,6 +91,9 @@ try {
         // change (Analysis gains a count badge) while its data-go stays. Exactly one match is that control, rebuilt; 0 or 2+
         // stay 'gone (rebuilt, no id)'. A 2+ match on the full key never falls through to the second key, and a control with no data-* never
         // gets it.
+        // TE-B-988 (RMA-34): the second key's candidates leave out every control G's start list finds by a unique id (each
+        // id looked up now, the way __gPick does): #navLast has the same data-go as Wireframe's 'Analysis' but is found by
+        // its id, so it can't make that match 2. The full key and its candidates are unchanged.
         await p.evaluate(() => { window.__gHeld = null;
           const dat = x => [...x.attributes].filter(a => a.name.startsWith('data-')).map(a => [a.name, a.value]).sort();
           const key = x => JSON.stringify([x.tagName, x.getAttribute('aria-label') || '', x.textContent.trim(), dat(x)]);
@@ -99,7 +102,9 @@ try {
             if (id) { e = null; for (const x of document.querySelectorAll(S)) if (x.id === id) { e = x; break; } }
             else if (e && !e.isConnected) { const all = [...document.querySelectorAll(S)], k = key(e);
               let m = all.filter(x => key(x) === k);
-              if (!m.length && dat(e).length) { const k2 = key2(e); m = all.filter(x => key2(x) === k2); }
+              if (!m.length && dat(e).length) { const k2 = key2(e), byId = new Set();
+                for (const d of window.__gIds) if (d) { const x = all.find(y => y.id === d); if (x) byId.add(x); }
+                m = all.filter(x => !byId.has(x) && key2(x) === k2); }
               e = m.length === 1 ? m[0] : null; gone = true; }
             const h = window.__gHeld, rebuilt = gone || !!(e && h && h !== e && !h.isConnected);
             if (e) window.__gHeld = e; return { e, rebuilt }; }; });
