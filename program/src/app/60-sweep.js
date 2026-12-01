@@ -431,9 +431,13 @@ function setBigButtons() { $('bigSearch').disabled = big.running; $('runSweep').
 // the pilot box goes when the full search ends or the pilot is discarded; a control of it that had focus hands it on (UI-K2), never to <body>
 function paintBigMode() { $('pilotBanner').hidden = sweepMode !== 'pilot'; const bx = $('bigBox'), hide = !(sweepMode === 'pilot' && big.pilot), had = hide && bx.contains(document.activeElement) ? document.activeElement : null; bx.hidden = hide; if (had) focusBack(had, $('runSweep'), $('bigSearch'), $('sweepSum')); }
 // UIE-16 (WCAG 4.1.3, QA's SHOULD TE-B-959): the start, end, cancel and error of a pilot or a full search are announced through #bigLive, a
-// visually hidden live region beside #bigMsg; the per-step progress text in #bigMsg stays silent. Cleared first, so a repeat is announced again
-let bigSayT = 0;
-function bigSay(t) { const el = $('bigLive'); clearTimeout(bigSayT); el.textContent = ''; if (t) bigSayT = setTimeout(() => { el.textContent = t; }, 60); }
+// visually hidden live region; the per-step progress text in #bigMsg stays silent. Cleared first, so a repeat is announced again.
+// #bigLive is a child of <body> next to #toast (QA's MUST on #600 at 316d1eb, ui-spec 1.5.20 UI-K4): it stays rendered in both layouts and
+// with Sweep settings or the classic sweep section folded. A line that comes while the last one is still waiting its 60 ms is joined to it,
+// never dropped (UI-K4: none is dropped).
+let bigSayT = 0, bigSayQ = [];
+function bigSay(t) { const el = $('bigLive'); if (!t) return; bigSayQ.push(String(t)); if (bigSayT) return; el.textContent = '';
+  bigSayT = setTimeout(() => { el.textContent = bigSayQ.join('; '); bigSayQ = []; bigSayT = 0; }, 60); }
 // run body(0..n-1) in slices of about 30 ms so the page stays usable
 function searchFailed(e, where) {
   console.error(e);

@@ -155,7 +155,12 @@ try {
   await p.waitForFunction(() => !document.getElementById('bigSearch').disabled && document.getElementById('bigCancel').hidden, null, { timeout: 240000 });
   await p.waitForTimeout(300);
   const canc = await p.evaluate(() => ({ live: document.getElementById('bigLive') && document.getElementById('bigLive').textContent, msg: document.getElementById('bigMsg').textContent }));
-  check("UIE-16: a pilot cancelled with Cancel search: #bigLive reads 'Pilot cancelled.'", canc.live === 'Pilot cancelled.' && canc.msg === 'Pilot cancelled.', JSON.stringify(canc));
+  // (a start that is still waiting its 60 ms when the cancel comes is joined to it, 'Pilot started: n designs; Pilot cancelled.', never dropped)
+  check("UIE-16: a pilot cancelled with Cancel search: #bigLive ends 'Pilot cancelled.'", /(^|; )Pilot cancelled\.$/.test(canc.live || '') && canc.msg === 'Pilot cancelled.', JSON.stringify(canc));
+  // QA's MUST on #600 at 316d1eb / UI-K4 (ui-spec 1.5.20): #bigLive is a child of <body>, so it stays rendered with the classic sweep section folded
+  const foldC = await p.evaluate(() => { const d = document.getElementById('s-sweep'), L = document.getElementById('bigLive'), was = d ? d.open : null; if (d) d.open = false;
+    const r = { parent: L.parentElement.tagName, folded: d ? !d.open : null, rendered: L.getClientRects().length > 0 && L.checkVisibility() }; if (d) d.open = was; return r; });
+  check('UIE-16: with the classic sweep section folded, #bigLive is a child of <body> and still rendered (so it is read)', foldC.parent === 'BODY' && foldC.folded === true && foldC.rendered, JSON.stringify(foldC));
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 
@@ -203,6 +208,23 @@ try {
       // UI Designer's SHOULD for the UI Engineer on #593), so the room asked for is 7 px or the room at rest, whichever is less
       const atRest = vis.roomTop + vis.top;
       check(`${th}: Large search scrolled back into view keeps room for its whole ring to the scroll box's edges: 7 px, or the box's own room at rest if that is less (UI-K4)`, vis.roomTop >= Math.min(7, atRest) && vis.roomBottom >= 7, JSON.stringify({ ...vis, atRest }));
+      // QA's MUST on #600 at 316d1eb (UI-K4, ui-spec 1.5.20): with Sweep settings folded (the default), a full search cancelled from the bar
+      // is still read: #bigLive sits next to #toast (the shell keeps them together on the stage), outside every window, rendered, and reads the cancel line. Blueprint only (the place is the same in every theme).
+      if (th === 'blueprint') {
+        await q.evaluate(() => document.getElementById('bigSearch').click());
+        await q.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden && document.getElementById('bigFull') && !document.getElementById('bigBox').hidden, null, { timeout: 240000 }); await q.waitForTimeout(300);
+        await q.evaluate(() => document.getElementById('bigFull').click());
+        await q.waitForFunction(() => !document.getElementById('bigModal').hidden, null, { timeout: 10000 });
+        await q.evaluate(() => document.getElementById('bigGo').click());
+        await q.waitForFunction(() => !document.getElementById('bigCancel').hidden, null, { timeout: 20000 }); await q.waitForTimeout(150);
+        const fold = await q.evaluate(() => { const W = document.querySelector('.s-pan[data-win="sweep"]'), m = document.getElementById('sweepMore'); if (W && W.dataset.more === '1') m.click();
+          const bd = W && W.querySelector('.s-bd'); return { folded: !!W && W.dataset.more !== '1' && getComputedStyle(bd).display === 'none', cancelInBar: !!document.getElementById('bigCancel').closest('.s-sum') }; });
+        await q.focus('#bigCancel'); await q.keyboard.press('Enter');
+        await q.waitForFunction(() => document.getElementById('bigCancel').hidden && !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await q.waitForTimeout(300);
+        const fl = await q.evaluate(() => { const L = document.getElementById('bigLive'), W = document.querySelector('.s-pan[data-win="sweep"]');
+          return { parent: L.parentElement.id || L.parentElement.tagName, inWindow: !!L.closest('.s-pan'), nextToToast: L.previousElementSibling && L.previousElementSibling.id === 'toast', rendered: L.getClientRects().length > 0 && L.checkVisibility(), role: L.getAttribute('role'), live: L.textContent.slice(0, 40), stillFolded: W.dataset.more !== '1' }; });
+        check(`${th}: Sweep settings folded, a full search cancelled from the bar with Enter: #bigLive sits next to #toast, outside every window, is rendered and reads 'Cancelled after n designs' (QA's MUST on #600)`, fold.folded && fold.cancelInBar && fl.stillFolded && !fl.inWindow && fl.nextToToast && fl.rendered && fl.role === 'status' && /(^|; )Cancelled after [\d,]+ designs/.test(fl.live), JSON.stringify({ fold, fl }));
+      }
       check(`${th}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
       await q.close();
     }
