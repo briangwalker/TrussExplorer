@@ -12,7 +12,8 @@
 //   E. every open dialog: focus moves in, Tab stays in, Esc closes, focus returns to the opener
 //   F. Analysis view (window layout): axe on each of its four tabs (Trade-off, Histogram, Curve, Members)
 //   G. focus ring contrast (window layout): every visible control in #stage, ring pixels on against the same pixels off, 3:1 (WCAG 1.4.11)
-//      and every enabled visible control takes focus; each control G skips is named with its reason (TE-B-945)
+//      and every focusable visible control takes focus; each control G skips is named with its reason (TE-B-945);
+//      an aria-disabled control is measured like any other, only its 3:1 line is information (TE-B-969, WCAG 1.4.11 exemption)
 // F and G come from QA's file of 2026-11-26 (TE-B-741, TE-B-744). The file stays in tests/a11y/ (run_all.sh and CI still
 // don't run it) because it still fails on KNOWN items (#184, #242).
 import { createRequire } from 'module';
@@ -71,13 +72,35 @@ try {
         // measured. A rebuilt control with no id can't be found again: it reads 'rebuilt, focus() not taken'. That is
         // information, not a pass: the assert is the same, and a control whose focus really goes to another node still reads
         // 'focus on <other>' and stays red.
+        // TE-B-961 (1): G takes its list only once the #stage controls stop changing (a theme switch rebuilds some of them):
+        // the same nodes in the same order over two reads at least 300 ms apart, waiting at most 5 s. If the list never
+        // settles, one information line says so and G goes on with the list as it is (not a check).
+        const settle = await p.evaluate(async S => { const t0 = performance.now(); let a = [...document.querySelectorAll(S)];
+          while (performance.now() - t0 < 5000) { await new Promise(r => setTimeout(r, 300)); const b = [...document.querySelectorAll(S)];
+            if (a.length === b.length && a.every((e, k) => e === b[k])) return true; a = b; }
+          return false; }, SEL);
+        if (!settle) console.log(`      G ${tag}: the list of #stage controls was still changing after 5 s; G takes it as it is`);
         const ids = await p.evaluate(S => { const es = window.__gList = [...document.querySelectorAll(S)];
           const k = new Map(); es.forEach(e => e.id && k.set(e.id, (k.get(e.id) || 0) + 1));
           return es.map(e => e.id && k.get(e.id) === 1 ? e.id : null); }, SEL);
+        // TE-B-961 (2): a control with no unique id that is no longer connected is looked for again by its key (tag, aria-label,
+        // trimmed text and its data-* attributes) among the controls now in #stage. Exactly one match is that control, rebuilt;
+        // with 0 or 2+ matches it stays 'gone (rebuilt, no id)'.
+        // TE-B-977 (RMA-32): when the full key matches NO control and the detached control has at least one data-* attribute,
+        // a second key (tag and its data-* attributes only) is tried: the app rebuilds the View-switch buttons and its text can
+        // change (Analysis gains a count badge) while its data-go stays. Exactly one match is that control, rebuilt; 0 or 2+
+        // stay 'gone (rebuilt, no id)'. A 2+ match on the full key never falls through to the second key, and a control with no data-* never
+        // gets it.
         await p.evaluate(() => { window.__gHeld = null;
+          const dat = x => [...x.attributes].filter(a => a.name.startsWith('data-')).map(a => [a.name, a.value]).sort();
+          const key = x => JSON.stringify([x.tagName, x.getAttribute('aria-label') || '', x.textContent.trim(), dat(x)]);
+          const key2 = x => JSON.stringify([x.tagName, dat(x)]);
           window.__gPick = (S, i, id) => { let e = window.__gList[i], gone = false;
             if (id) { e = null; for (const x of document.querySelectorAll(S)) if (x.id === id) { e = x; break; } }
-            else if (e && !e.isConnected) { e = null; gone = true; }
+            else if (e && !e.isConnected) { const all = [...document.querySelectorAll(S)], k = key(e);
+              let m = all.filter(x => key(x) === k);
+              if (!m.length && dat(e).length) { const k2 = key2(e); m = all.filter(x => key2(x) === k2); }
+              e = m.length === 1 ? m[0] : null; gone = true; }
             const h = window.__gHeld, rebuilt = gone || !!(e && h && h !== e && !h.isConnected);
             if (e) window.__gHeld = e; return { e, rebuilt }; }; });
         const n = ids.length, byIndex = [], rebuiltAny = new Set();
@@ -99,9 +122,10 @@ try {
         const bad = new Map();
         // the control's box and ring, measured now; scroll it into view only the first time, so every later focus() keeps it in place
         // TE-B-945 (1): when the control can't be measured, measure() says why instead of returning null. A skip is
-        // { skip: reason, name } ('gone', 'not rendered', 'disabled', 'inert', 'aria-disabled'), checked in that order and
-        // before focus() is called; a miss is { miss: 'focus() not taken (focus on <who>)', name }: an enabled, rendered
-        // control that didn't take focus.
+        // { skip: reason, name } ('gone', 'not rendered', 'disabled', 'inert'), checked in that order and
+        // before focus() is called; a miss is { miss: 'focus() not taken (focus on <who>)', name }: a focusable, rendered
+        // control that didn't take focus. TE-B-969: aria-disabled is not a skip (the control stays in the Tab order, so
+        // WCAG 2.4.7 still wants a ring); it is marked ad, and only its 3:1 result becomes an information line below.
         const measure = (i, scroll) => p.evaluate(([S, i, id, scroll]) => {
           if (scroll) window.__gHeld = null;   // a new control: nothing held yet
           const { e, rebuilt } = window.__gPick(S, i, id);
@@ -111,16 +135,16 @@ try {
           if (!e.offsetParent || !(e.getBoundingClientRect().width > 0)) return { skip: 'not rendered', rebuilt, name };
           if (e.matches(':disabled')) return { skip: 'disabled', rebuilt, name };   // its own disabled, or a disabled fieldset's
           if (e.closest('[inert]')) return { skip: 'inert', rebuilt, name };
-          if (e.closest('[aria-disabled="true"]')) return { skip: 'aria-disabled', rebuilt, name };
+          const ad = !!e.closest('[aria-disabled="true"]');
           if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           e.focus({ preventScroll: true });
           if (document.activeElement !== e) { const a = document.activeElement;
             const who = !a || a === document.body ? 'body' : (a.id || a.getAttribute('aria-label') || a.tagName).slice(0, 16);
-            return { miss: `focus() not taken (focus on ${who})`, rebuilt, name }; }
+            return { miss: `focus() not taken (focus on ${who})`, rebuilt, name, ad }; }
           const cs = getComputedStyle(e), r = e.getBoundingClientRect();
           const ring = { os: cs.outlineStyle, ow: parseFloat(cs.outlineWidth) || 0, oo: parseFloat(cs.outlineOffset) || 0, sh: cs.boxShadow !== 'none' };
           e.blur();
-          return { ...ring, rebuilt, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name };
+          return { ...ring, rebuilt, r: { l: r.left, t: r.top, rt: r.right, b: r.bottom }, name, ad };
         }, [SEL, i, ids[i], scroll]);
         const clipOf = g => {
           const m = g.os === 'none' ? 8 : g.ow + Math.abs(g.oo) + 2;
@@ -143,7 +167,7 @@ try {
         const why = (w1, w2) => !w1.active ? `focus on ${w1.who}` : !w1.fv ? 'no :focus-visible' : !w1.still ? `moved ${w1.dx},${w1.dy} px` : `moved ${w2.dx},${w2.dy} px after blur`;
         // TE-B-945 (2)-(3): every control G passes over is named with its reason. Skips are information lines, by reason;
         // a 'focus() not taken' on an enabled, rendered control is its own red check below, never a 'weak' ring.
-        const skips = new Map(), misses = [];
+        const skips = new Map(), misses = [], adInfo = [];
         const skip = (r, name) => { if (!skips.has(r)) skips.set(r, []); skips.get(r).push(name); };
         for (let i = 0; i < n; i++) {
           let g = await measure(i, true);
@@ -199,14 +223,17 @@ try {
             return { n: vs.length, med: vs[vs.length >> 1], under: Math.round(100 * vs.filter(c => c < 3).length / vs.length) };
           }, [off, on, off2, g, x0, y0]);
           if (!v.n) bad.set(g.name, `${g.name} no visible ring`);
+          else if (g.ad) adInfo.push(`${g.name} ${v.med.toFixed(2)}:1`);   // TE-B-969 (3): WCAG 1.4.11 exempts inactive components
           else if (v.med < 3) bad.set(g.name, `${g.name} median ${v.med.toFixed(2)}:1, ${v.under}% under 3:1`);
         }
         const weak = [...bad.values()], all = process.env.A11Y_ALL, first = a => all ? a : a.slice(0, 4);
         check(`G ${tag}: focus ring is at least 3:1 against its background`, weak.length === 0, `${weak.length} weak: ` + first(weak).join(', '));   // A11Y_ALL=1 lists every weak control
-        check(`G ${tag}: every enabled visible control takes focus`, misses.length === 0, `${misses.length} miss: ` + first(misses).join(', '));
+        check(`G ${tag}: every focusable visible control takes focus`, misses.length === 0, `${misses.length} miss: ` + first(misses).join(', '));
         // information line (not a check): the skips by reason, with the first 4 names (A11Y_ALL=1 lists all)
         const sk = [...skips].sort((a, b) => b[1].length - a[1].length || (a[0] < b[0] ? -1 : 1));
         console.log(`      G ${tag}: ${sk.reduce((s, [, v]) => s + v.length, 0)} of ${n} skipped${sk.length ? ': ' + sk.map(([w, v]) => `${w} ${v.length} (${first(v).join(', ')}${!all && v.length > 4 ? ', ...' : ''})`).join('; ') : ''}`);
+        // information line (not a check): each aria-disabled control's ring contrast, not counted in the 3:1 check or the weak count
+        for (const a of adInfo) console.log(`      G ${tag}: aria-disabled, 3:1 not counted: ${a}`);
         // information lines (not checks): which controls have no unique id (found as the node in the start list), and which were rebuilt during G
         console.log(`      G ${tag}: ${byIndex.length} of ${n} with no unique id${byIndex.length ? ': ' + byIndex.join(', ') : ''}; rebuilt: ${rebuiltAny.size ? [...rebuiltAny].join(', ') : 'none'}`);
       }
