@@ -428,6 +428,15 @@ if (!SH_CLASSIC) {
     const r = ib.getBoundingClientRect();
     return r.width > 0 && r.right > x && r.top < vh ? Math.floor(r.top - 8) : vh - M;
   }
+  // The shown view cube's box (viewport px) in Truss 3D or Analysis 3D, or null when no cube is on screen (2D, the 2D chart).
+  function cubeBox() {
+    for (const c of document.querySelectorAll('#stage .navcube')) {
+      if (c.hidden || !c.getClientRects().length) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth) return r;
+    }
+    return null;
+  }
   function layout() {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
@@ -442,10 +451,23 @@ if (!SH_CLASSIC) {
     // it (top0 below), as they do under the bar.
     card.classList.remove('res-wrap'); card.style.maxWidth = '';
     let cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46)), cTop = 10;
-    const cardDown = navR.right + 12 + cw > vw - M;
+    // BPD-26 (UI Designer's MUST on #607, TE-B-1018's 13:24 line; UI-W16, UI-W19): in Truss 3D and Analysis 3D the card never touches
+    // the view cube's box, in the top row or moved down. Read from the shown .navcube as it is now (so BPD-27's move of the cube needs
+    // no change here). In the top row the card ends 8 px left of the cube if it still starts 12 px right of the bar, else it moves down;
+    // moved down, it ends 8 px left of the cube when that leaves it M px in from the left edge, else its top is the cube's bottom + 8.
+    const cb = cubeBox(), hitsCube = (l, t, w, h) => !!cb && l < cb.right + 8 && l + w > cb.left - 8 && t < cb.bottom + 8 && t + h > cb.top - 8;
+    let cardDown = navR.right + 12 + cw > vw - M;
+    if (!cardDown && hitsCube(cl, cTop, cw, card.offsetHeight || 36)) {
+      const cl2 = Math.floor(cb.left - 8 - cw);
+      if (cl2 >= navR.right + 12) cl = cl2; else cardDown = true;
+    }
     if (cardDown) {
       if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
       cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
+      if (hitsCube(cl, cTop, cw, card.offsetHeight || 36)) {
+        const cl2 = Math.floor(cb.left - 8 - cw);
+        if (cl2 >= M) cl = cl2; else cTop = Math.ceil(cb.bottom + 8);
+      }
     }
     card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     const cardB = card.getBoundingClientRect().bottom || 46;

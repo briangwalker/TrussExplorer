@@ -633,6 +633,37 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- BPD-26, 3D (UI Designer's MUST on #607, TE-B-1018's 13:24 line; UI-W16, UI-W19): the moved card never touches the view cube ----------
+  // Truss 3D and Analysis 3D, at 390x844, 800x700, 900x700 and 1024x768, both themes, the bar open and folded: #resCard and the shown
+  // .navcube never overlap; the card still ends inside the stage less 12 px; no point of the cube's box (6 px grid) is the card under
+  // elementFromPoint, and the card's pill is the card.
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[390, 844], [800, 700], [900, 700], [1024, 768]]) for (const P of ['truss', 'analysis']) for (const fold of [false, true]) {
+    const tag = `BPD-26 3D: ${theme} ${w}x${h} ${P} 3D bar ${fold ? 'folded' : 'open'}`;
+    const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
+    await u.evaluate(P => __shell.go(P), P); await u.waitForTimeout(500);
+    await u.click(`#shellNav [data-sw="${P === 'truss' ? 't' : 'a'}:3"]`); await u.waitForTimeout(P === 'truss' ? 1200 : 700);
+    if (fold) for (let i = 0; i < 2 && await u.evaluate(() => __shell.state.bar !== 'T'); i++) { await u.click('#navFold'); await u.waitForTimeout(300); }
+    await u.waitForTimeout(300);
+    const m = await u.evaluate(() => {
+      const box = e => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+      const card = document.getElementById('resCard'), cubeEl = [...document.querySelectorAll('#stage .navcube')].find(c => box(c)), cube = box(cubeEl);
+      const pill = card.querySelector('.pill'), pr = pill && pill.getBoundingClientRect();
+      const hitIn = (x, y, e) => { const t = document.elementFromPoint(x, y); return !!t && !!e && e.contains(t); };
+      return { vw: innerWidth, card: box(card), cube, st: __shell.state.bar, bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')),
+        pill: !!pr && pr.width > 0 && hitIn(pr.left + pr.width / 2, pr.top + pr.height / 2, card),
+        // a 6 px grid over the cube's box (QA's measure on TE-B-1033): how many points are the card (the Drawing window over the cube is #449, BPD-27)
+        cardOnCube: (() => { if (!cube) return -1; let n = 0; for (let x = cube.l + 3; x < cube.r; x += 6) for (let y = cube.t + 3; y < cube.b; y += 6) if (hitIn(x, y, card)) n++; return n; })() };
+    });
+    const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+    check(`${tag}: in 3D with the cube and the card on screen`, !!m.cube && !!m.card && (m.st === 'T') === fold, JSON.stringify(m));
+    check(`${tag}: UI-W16, UI-W19: #resCard and the view cube's box never overlap`, !ov(m.card, m.cube), JSON.stringify({ card: m.card, cube: m.cube }));
+    check(`${tag}: UI-W2: the card ends inside the stage less 12 px and never touches the bar`, !!m.card && m.card.r <= m.vw - 12 + 0.5 && m.card.l >= 0 && !ov(m.card, m.bar), JSON.stringify({ vw: m.vw, card: m.card, bar: m.bar }));
+    check(`${tag}: elementFromPoint: no point of the cube's box is the card, and the pill is the card`, m.cardOnCube === 0 && m.pill, JSON.stringify({ cardOnCube: m.cardOnCube, pill: m.pill }));
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- phone width: nothing runs off the screen ----------
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await q.waitForTimeout(800);
   check('UI-W20: no grip on any window at 390x844', await q.evaluate(() => ['inputs', 'view', 'drawing', 'sweep', 'results'].every(id => { const w = document.getElementById('win-' + id); return w && !w.querySelector('.s-ph .grip'); })));
