@@ -64,3 +64,21 @@ Give it the environment you'd give `run_all.sh` (`CI=1`, `MPLBACKEND=Agg`); each
 **Result:** the tip is within noise of alpha.4: sweep 1.6% slower, 3D 4.6% slower, 2D middle 5% slower, each well inside the other side's spread and under the 15% line. All 2,000 sweep designs are stable on both. No bisect needed. alpha.4's first run was the slowest of all six (a cold machine), so its spread is wider.
 
 RedMangoArch
+
+### 2026-12-01: ui/sweeplimits.mjs and ui/sweepbar.mjs, before and after RMA-33 (TE-B-978)
+
+- **Before:** balsaPixel-1.0 at `e6e98db`. **After:** the same commit plus RMA-33 (rma/33-sweep-suites-faster). The same build (`index.html` byte-identical).
+- Same cloud machine (4 cores), Node v22.23.5, `CI=1 node tests/bench/suite-times.mjs --only 'ui/sweep*' --repeat 3`, before then after, nothing else running, 07:20-08:47 UTC. `ui/sweep-state.mjs` matches the glob and wasn't changed: it is the control.
+- Where the time went (a throwaway per-call profile, not committed): sweepbar.mjs is ~30 fresh pages, each waiting about 10 s for its starter sweep (51,100 designs), about 350 of its 500 s; sweeplimits.mjs is the 20 tooltip scans in `charts()` (a mousemove every 5 px over a chart, about 20 s each), 411 of its 523 s.
+- What changed: sweepbar.mjs opens the next two pages (same steps: open, starter sweep, theme, reload) while the current one is checked; sweeplimits.mjs reads its two chart pages (flag off, flag on) at the same time as each other and as the flag pages. No check, wait, size, viewport, theme or tolerance changed; the check() names are identical and in the same order (430 and 103).
+
+| suite | before median (spread) | after median (spread) | after / before |
+|---|---|---|---|
+| ui/sweeplimits.mjs | 548.5 s (537.1-588.9) | 274.4 s (266.5-283.5) | 50% |
+| ui/sweepbar.mjs | 533.7 s (524.5-548.0) | 182.9 s (178.5-184.2) | 34% |
+| both | 1082.2 s | 457.3 s | 42% |
+| ui/sweep-state.mjs (control) | 108.3 s (101.7-111.6) | 101.4 s (99.3-102.1) | 94% |
+
+All 18 runs exit 0. The 3-page overlap needs the cores: on a 2-core machine expect less of a cut.
+
+RedMangoArch

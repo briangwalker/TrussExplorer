@@ -60,6 +60,74 @@ const tally = rows => { const by = {}; rows.filter(r => r.noResult).forEach(r =>
 const passN = rows => rows.filter(r => r.passes).length;
 
 try {
+  // RMA-21 (TE-B-705): the Analysis charts and 'Best for' on the default sweep. With ?limits=1 a refused design is never on the
+  // best-trade line, never a 'Best for' pick or a table row, and its tooltip has no kg (UI-I10). Flag off: the same as before.
+  const BUDGET = 3000, TARGET = 3;
+  // RMA-24: the result axes (RESULT_AXES in 70-charts.js) with their AXES labels, and four 3D layouts that put each of them on x, y and z
+  const RES_LABEL = { capKg: 'capacity (kg of books)', D: 'mid-span deflection (mm)', util: 'highest member use at the design load', comb: 'load multiple (strength and deflection)' };
+  const C3RES = [['capKg', 'D', 'util'], ['D', 'util', 'comb'], ['util', 'comb', 'capKg'], ['comb', 'capKg', 'D']];
+  async function charts(url) {
+    const p = await openPage(b, url, { width: 1400, height: 900 });
+    p.on('pageerror', e => errors.push(String(e))); await p.addInitScript(ROWS_FN); await p.evaluate(ROWS_FN);
+    await waitRows(p).catch(() => {});
+    await run(p);
+    await p.click('#shellNav [data-go="analysis"]'); await p.waitForTimeout(800);
+    await p.evaluate(([bu, ta]) => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('woodBudget', bu); set('loadTarget', ta); __dbg.drawTrackers(); }, [BUDGET, TARGET]);
+    await p.waitForTimeout(300);
+    // every tooltip the chart can show: move the pointer over the whole canvas, 5 px apart
+    const tips = id => p.evaluate(id => { const c = document.getElementById(id), r = c.getBoundingClientRect(), tip = document.getElementById(id === 'tradeCanvas' ? 'tradeTip' : 'c3Tip'), out = new Set();
+      for (let y = r.top + 2; y < r.bottom; y += 5) for (let x = r.left + 2; x < r.right; x += 5) { c.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true })); if (!tip.hidden) out.add(tip.textContent); }
+      return [...out]; }, id);
+    // the rows, the saved best-trade line, the table and 'Best for' are read in one step, so they come from the same sweep
+    const out = await p.evaluate(() => {
+      const ctx = __dbg.ctx, S = __dbg.S;
+      try { localStorage.removeItem('se310-truss-saved'); } catch (e) {}
+      document.getElementById('saveSweep').click();
+      const front = (JSON.parse(localStorage.getItem('se310-truss-saved') || '[]').pop() || { trade: [] }).trade.map(q => [q.wood, q.capKg]);
+      return { version: __dbg.sweepVersion, front, rows: __dbg.rows.map(r => ({ wood: r.wood, capKg: r.capKg, D: r.D, passes: r.passes, noResult: r.noResult, envOK: r.envOK, edgeOK: r.edgeOK, slipOK: r.slipOK, bookKg: r.bookKg })),
+        defl: ctx.defl, FS: ctx.FS, bookKg: ctx.bookKg, deflLimit: S.opts.deflLimit,
+        best: [...document.querySelectorAll('#bestOut > div')].map(d => d.textContent), tbl: [...document.querySelectorAll('#frontTbl tbody tr')].map(tr => [...tr.cells].map(c => c.textContent)) };
+    });
+    out.tips = await tips('tradeCanvas');
+    // RMA-25: what a chart drew (data-dots, data-no-res, data-no-res-left) and its key (the no-result entry and the count line)
+    const st = id => p.evaluate(id => { const c = document.getElementById(id), lg = document.getElementById(id === 'tradeCanvas' ? 'tradeLegend' : 'c3Legend'), e = lg.querySelector('[data-nr]');
+      return { dots: +c.dataset.dots, noRes: c.dataset.noRes == null ? null : +c.dataset.noRes, left: c.dataset.noResLeft == null ? null : +c.dataset.noResLeft, legend: lg.textContent, html: lg.innerHTML,
+        entry: e ? { text: e.textContent, off: e.classList.contains('off'), mark: !!e.querySelector('svg[aria-label="⟂"] path'), n: lg.querySelectorAll('[data-nr]').length } : null,
+        count: lg.querySelector('.nrcount') ? lg.querySelector('.nrcount').textContent : null }; }, id);
+    const axes2 = (x, y) => p.evaluate(([x, y]) => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('axX', x); set('axY', y); }, [x, y]).then(() => p.waitForTimeout(300));
+    const clickNr = id => p.evaluate(id => { const e = document.querySelector('#' + id + ' [data-nr]'); if (e) e.click(); return !!e; }, id).then(async r => { await p.waitForTimeout(300); return r; });
+    out.t2 = { def: await st('tradeCanvas') };
+    await axes2('capKg', 'wood'); out.t2.resX = await st('tradeCanvas'); out.t2.resXtips = await tips('tradeCanvas');
+    await axes2('wood', 'height'); out.t2.inp = await st('tradeCanvas'); out.t2.inpTips = await tips('tradeCanvas');
+    if (await clickNr('tradeLegend')) { out.t2.inpOff = await st('tradeCanvas'); out.t2.inpOffTips = await tips('tradeCanvas'); await clickNr('tradeLegend'); out.t2.inpBack = await st('tradeCanvas'); }
+    out.t2.hideG = await p.evaluate(() => JSON.stringify(__dbg.S.hideG));
+    await axes2('wood', 'capKg');
+    await p.click('#shellNav [data-sw="a:3"]'); await p.waitForTimeout(800);
+    await p.evaluate(() => { __dbg.S.c3.fails = true; document.getElementById('c3Fails').checked = true; __dbg.drawTrackers(); });
+    await p.waitForTimeout(300);
+    out.c3tips = await tips('c3Canvas');
+    // RMA-24: each result axis on x, on y and on z (four layouts, each with three result axes), the same sweep
+    out.c3res = [];
+    for (const [x, y, z] of C3RES) {
+      await p.evaluate(([x, y, z]) => { Object.assign(__dbg.S.c3, { x, y, z }); __dbg.drawTrackers(); }, [x, y, z]);
+      await p.waitForTimeout(300);
+      out.c3res.push({ axes: { x, y, z }, tips: await tips('c3Canvas'), st: await st('c3Canvas') });
+    }
+    // RMA-25: an inputs-only 3D layout, with failing designs shown and then without (no result is never a fail)
+    await p.evaluate(() => { Object.assign(__dbg.S.c3, { x: 'wood', y: 'height', z: 'panels' }); __dbg.drawTrackers(); }); await p.waitForTimeout(300);
+    out.c3inp = { st: await st('c3Canvas'), tips: await tips('c3Canvas') };
+    if (await clickNr('c3Legend')) { out.c3inp.off = await st('c3Canvas'); out.c3inp.offTips = await tips('c3Canvas'); await clickNr('c3Legend'); out.c3inp.back = await st('c3Canvas'); }
+    await p.evaluate(() => { __dbg.S.c3.fails = false; document.getElementById('c3Fails').checked = false; __dbg.drawTrackers(); }); await p.waitForTimeout(300);
+    out.c3inp.passOnly = await st('c3Canvas');
+    out.same = (await p.evaluate(() => __dbg.sweepVersion)) === out.version;   // no new sweep while the tooltips were read
+    await p.close();
+    return out;
+  }
+  // RMA-33 (TE-B-978): the two chart pages (flag off and on) are read at the same time, and beside the flag-off and flag-on pages
+  // below: each is its own browser context with its own sweep, and charts() checks nothing itself, so every check() still runs
+  // in the order it did, on the same facts. Most of this file's time is their tooltip scans (about 20 s each, 10 per page).
+  const chartsRun = Promise.all([charts(srv.url), charts(srv.url + '?limits=1')]);
+  chartsRun.catch(() => {});
   // flag off: the sweep as before
   const off = await openPage(b, srv.url, { width: 1400, height: 900 });
   off.on('pageerror', e => errors.push(String(e))); await off.addInitScript(ROWS_FN); await off.evaluate(ROWS_FN);
@@ -185,69 +253,6 @@ try {
   check('3D pilot: the box counts no result on its own', /[\d,]+ pass · [\d,]+ fail a check · [\d,]+ no result \(break the limits\) · [\d,]+ unstable\./.test(T.box) && !/Most common: no result/i.test(T.box), T.box.slice(0, 300));
   await on.close();
 
-  // RMA-21 (TE-B-705): the Analysis charts and 'Best for' on the default sweep. With ?limits=1 a refused design is never on the
-  // best-trade line, never a 'Best for' pick or a table row, and its tooltip has no kg (UI-I10). Flag off: the same as before.
-  const BUDGET = 3000, TARGET = 3;
-  // RMA-24: the result axes (RESULT_AXES in 70-charts.js) with their AXES labels, and four 3D layouts that put each of them on x, y and z
-  const RES_LABEL = { capKg: 'capacity (kg of books)', D: 'mid-span deflection (mm)', util: 'highest member use at the design load', comb: 'load multiple (strength and deflection)' };
-  const C3RES = [['capKg', 'D', 'util'], ['D', 'util', 'comb'], ['util', 'comb', 'capKg'], ['comb', 'capKg', 'D']];
-  async function charts(url) {
-    const p = await openPage(b, url, { width: 1400, height: 900 });
-    p.on('pageerror', e => errors.push(String(e))); await p.addInitScript(ROWS_FN); await p.evaluate(ROWS_FN);
-    await waitRows(p).catch(() => {});
-    await run(p);
-    await p.click('#shellNav [data-go="analysis"]'); await p.waitForTimeout(800);
-    await p.evaluate(([bu, ta]) => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('woodBudget', bu); set('loadTarget', ta); __dbg.drawTrackers(); }, [BUDGET, TARGET]);
-    await p.waitForTimeout(300);
-    // every tooltip the chart can show: move the pointer over the whole canvas, 5 px apart
-    const tips = id => p.evaluate(id => { const c = document.getElementById(id), r = c.getBoundingClientRect(), tip = document.getElementById(id === 'tradeCanvas' ? 'tradeTip' : 'c3Tip'), out = new Set();
-      for (let y = r.top + 2; y < r.bottom; y += 5) for (let x = r.left + 2; x < r.right; x += 5) { c.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true })); if (!tip.hidden) out.add(tip.textContent); }
-      return [...out]; }, id);
-    // the rows, the saved best-trade line, the table and 'Best for' are read in one step, so they come from the same sweep
-    const out = await p.evaluate(() => {
-      const ctx = __dbg.ctx, S = __dbg.S;
-      try { localStorage.removeItem('se310-truss-saved'); } catch (e) {}
-      document.getElementById('saveSweep').click();
-      const front = (JSON.parse(localStorage.getItem('se310-truss-saved') || '[]').pop() || { trade: [] }).trade.map(q => [q.wood, q.capKg]);
-      return { version: __dbg.sweepVersion, front, rows: __dbg.rows.map(r => ({ wood: r.wood, capKg: r.capKg, D: r.D, passes: r.passes, noResult: r.noResult, envOK: r.envOK, edgeOK: r.edgeOK, slipOK: r.slipOK, bookKg: r.bookKg })),
-        defl: ctx.defl, FS: ctx.FS, bookKg: ctx.bookKg, deflLimit: S.opts.deflLimit,
-        best: [...document.querySelectorAll('#bestOut > div')].map(d => d.textContent), tbl: [...document.querySelectorAll('#frontTbl tbody tr')].map(tr => [...tr.cells].map(c => c.textContent)) };
-    });
-    out.tips = await tips('tradeCanvas');
-    // RMA-25: what a chart drew (data-dots, data-no-res, data-no-res-left) and its key (the no-result entry and the count line)
-    const st = id => p.evaluate(id => { const c = document.getElementById(id), lg = document.getElementById(id === 'tradeCanvas' ? 'tradeLegend' : 'c3Legend'), e = lg.querySelector('[data-nr]');
-      return { dots: +c.dataset.dots, noRes: c.dataset.noRes == null ? null : +c.dataset.noRes, left: c.dataset.noResLeft == null ? null : +c.dataset.noResLeft, legend: lg.textContent, html: lg.innerHTML,
-        entry: e ? { text: e.textContent, off: e.classList.contains('off'), mark: !!e.querySelector('svg[aria-label="⟂"] path'), n: lg.querySelectorAll('[data-nr]').length } : null,
-        count: lg.querySelector('.nrcount') ? lg.querySelector('.nrcount').textContent : null }; }, id);
-    const axes2 = (x, y) => p.evaluate(([x, y]) => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; set('axX', x); set('axY', y); }, [x, y]).then(() => p.waitForTimeout(300));
-    const clickNr = id => p.evaluate(id => { const e = document.querySelector('#' + id + ' [data-nr]'); if (e) e.click(); return !!e; }, id).then(async r => { await p.waitForTimeout(300); return r; });
-    out.t2 = { def: await st('tradeCanvas') };
-    await axes2('capKg', 'wood'); out.t2.resX = await st('tradeCanvas'); out.t2.resXtips = await tips('tradeCanvas');
-    await axes2('wood', 'height'); out.t2.inp = await st('tradeCanvas'); out.t2.inpTips = await tips('tradeCanvas');
-    if (await clickNr('tradeLegend')) { out.t2.inpOff = await st('tradeCanvas'); out.t2.inpOffTips = await tips('tradeCanvas'); await clickNr('tradeLegend'); out.t2.inpBack = await st('tradeCanvas'); }
-    out.t2.hideG = await p.evaluate(() => JSON.stringify(__dbg.S.hideG));
-    await axes2('wood', 'capKg');
-    await p.click('#shellNav [data-sw="a:3"]'); await p.waitForTimeout(800);
-    await p.evaluate(() => { __dbg.S.c3.fails = true; document.getElementById('c3Fails').checked = true; __dbg.drawTrackers(); });
-    await p.waitForTimeout(300);
-    out.c3tips = await tips('c3Canvas');
-    // RMA-24: each result axis on x, on y and on z (four layouts, each with three result axes), the same sweep
-    out.c3res = [];
-    for (const [x, y, z] of C3RES) {
-      await p.evaluate(([x, y, z]) => { Object.assign(__dbg.S.c3, { x, y, z }); __dbg.drawTrackers(); }, [x, y, z]);
-      await p.waitForTimeout(300);
-      out.c3res.push({ axes: { x, y, z }, tips: await tips('c3Canvas'), st: await st('c3Canvas') });
-    }
-    // RMA-25: an inputs-only 3D layout, with failing designs shown and then without (no result is never a fail)
-    await p.evaluate(() => { Object.assign(__dbg.S.c3, { x: 'wood', y: 'height', z: 'panels' }); __dbg.drawTrackers(); }); await p.waitForTimeout(300);
-    out.c3inp = { st: await st('c3Canvas'), tips: await tips('c3Canvas') };
-    if (await clickNr('c3Legend')) { out.c3inp.off = await st('c3Canvas'); out.c3inp.offTips = await tips('c3Canvas'); await clickNr('c3Legend'); out.c3inp.back = await st('c3Canvas'); }
-    await p.evaluate(() => { __dbg.S.c3.fails = false; document.getElementById('c3Fails').checked = false; __dbg.drawTrackers(); }); await p.waitForTimeout(300);
-    out.c3inp.passOnly = await st('c3Canvas');
-    out.same = (await p.evaluate(() => __dbg.sweepVersion)) === out.version;   // no new sweep while the tooltips were read
-    await p.close();
-    return out;
-  }
   // Math's recount: the best-trade line and the two picks worked out here from the rows (withRes false: the old rule, every row)
   const okRow = r => r.envOK && r.edgeOK !== false && r.slipOK !== false;
   function recount(o, withRes) {
@@ -263,7 +268,7 @@ try {
   }
   const sameFront = (got, want) => got.length === want.length && got.every((q, i) => q[0] === want[i].wood && q[1] === want[i].capKg);
   const pickText = r => r ? `wood ${r.wood.toFixed(0)} mm · capacity ${r.capKg.toFixed(1)} kg` : 'none in this sweep';
-  const F = await charts(srv.url), TC = await charts(srv.url + '?limits=1');
+  const [F, TC] = await chartsRun;
   const f0 = recount(F, false), t1 = recount(TC, true), t0 = recount(TC, false);
   check('RMA-21: no new sweep ran while the charts were read (flag off and on)', F.same && TC.same);
   check('RMA-21 flag off: the best-trade line is the one worked out from every row', F.front.length > 0 && sameFront(F.front, f0.front), `${F.front.length} vs ${f0.front.length}`);
