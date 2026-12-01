@@ -454,8 +454,12 @@ if (!SH_CLASSIC) {
     const V = wins.view;
     // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad is on screen, View options also stops 8 px left of it
     const vMax = Math.max(0, Math.min(vw - 2 * M - rightUsed, padB && padLeft ? Math.floor(padLeft - 8 - M) : Infinity));
-    Object.assign(V.style, { left: M + 'px', top: top0 + 'px', right: 'auto', width: eff('view') === 'W' ? 'auto' : 'auto', maxWidth: vMax + 'px', bottom: 'auto' });
-    const vB = shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
+    // BPD-24 (#495, UI-W16, UI-W19): in Analysis 3D, View options (the ‹ › row and the four chart-type buttons) and its edge tab start
+    // 12 px below the top bar's band (the bar or its folded tab, and the results card in the same top row), the gap the view control
+    // has, whether the bar is open or folded; read from the boxes as they are now, so the window never sits under the bar or its tab
+    const a3 = P === 'analysis' && S.tab === 'c3', vTop = a3 ? Math.ceil(Math.max(barB, cardB) + 12) : top0;
+    Object.assign(V.style, { left: M + 'px', top: vTop + 'px', right: 'auto', width: eff('view') === 'W' ? 'auto' : 'auto', maxWidth: vMax + 'px', bottom: 'auto' });
+    const vB = shown('view') ? V.getBoundingClientRect().bottom + 8 : vTop;
     // inputs on the left edge, under the view options
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
     const I = wins.inputs, iW = eff('inputs') === 'W' ? Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)) : 52;
@@ -510,7 +514,7 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     if (tabs.drawing) { tabs.drawing.style.top = Math.max(dTop, vh * .35) + 'px'; }
-    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = barB + 'px'; }
+    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (a3 ? vTop : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;
