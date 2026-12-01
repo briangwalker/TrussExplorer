@@ -565,6 +565,42 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- BPD-24 (#495, UI-W16, UI-W19): Analysis 3D, View options never sits under the top bar, open or folded ----------
+  // The window (the ‹ › row and the four chart-type buttons) starts 12 px below the top bar's band, the bar open or folded to its
+  // '☰ › Analysis · 3D' tab; nothing covers its first or last control; the folded tab never touches it; no lone ‹ tab shows under it.
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[1366, 900], [1024, 768], [683, 450]]) for (const fold of [false, true]) {
+    const tag = `BPD-24: ${theme} ${w}x${h} bar ${fold ? 'folded' : 'open'}`;
+    const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
+    await u.evaluate(() => __shell.go('analysis')); await u.waitForTimeout(500);   // under 1100 px the bar opens as icons, with no words to click
+    await u.click('#shellNav [data-sw="a:3"]'); await u.waitForTimeout(700);
+    if (fold) for (let i = 0; i < 2 && await u.evaluate(() => __shell.state.bar !== 'T'); i++) { await u.click('#navFold'); await u.waitForTimeout(300); }
+    await u.waitForTimeout(300);
+    const m = await u.evaluate(() => {
+      const box = e => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+      const bar = box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), card = box(document.getElementById('resCard')), V = document.getElementById('win-view'), v = box(V);
+      const vis = e => e.offsetWidth > 0 && e.getClientRects().length && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden';
+      const ctl = v ? [...V.querySelectorAll('button, select, input, summary')].filter(vis) : [];
+      const hit = e => { if (!e) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
+      const lone = [...document.querySelectorAll('.tabE[data-tab="view"]')].filter(e => !e.hidden && e.getClientRects().length && e.getBoundingClientRect().width > 0).length;
+      return { bar, card, v, st: __shell.state.bar, c3: __dbg.S.tab === 'c3', n: ctl.length, first: hit(ctl[0]), last: hit(ctl[ctl.length - 1]), lone };
+    });
+    const ov = (a, c) => !!a && !!c && a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b;
+    const band = m.bar ? m.bar.b : 0;
+    check(`${tag}: in Analysis 3D with the bar ${fold ? 'folded to its tab' : 'open'}`, m.c3 && (m.st === 'T') === fold && !!m.bar && !!m.v, JSON.stringify(m));
+    check(`${tag}: UI-W16, UI-W19: View options starts at or below the top bar's band + 12 px, and touches neither the bar (or its tab) nor the results card`, !!m.v && m.v.t >= band + 12 - 0.5 && !ov(m.v, m.bar) && !ov(m.v, m.card), JSON.stringify({ band, v: m.v, card: m.card }));
+    check(`${tag}: nothing covers the window's first or last control (elementFromPoint)`, m.n > 0 && m.first && m.last, JSON.stringify({ n: m.n, first: m.first, last: m.last }));
+    check(`${tag}: #495 (b): no lone View options tab shows while the window is open`, m.lone === 0, JSON.stringify({ lone: m.lone }));
+    // folded to its own tab: the tab too starts 12 px under the band and never touches the bar's tab or the card
+    await u.evaluate(() => { const V = document.getElementById('win-view'); for (let i = 0; i < 2 && __shell.state.w.analysis.view !== 'T'; i++) { const s = V.querySelector('[data-step="shrink"]'); if (s) s.click(); } }); await u.waitForTimeout(400);
+    const t = await u.evaluate(() => { const e = document.querySelector('.tabE[data-tab="view"]'), bar = document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav'), card = document.getElementById('resCard');
+      const box = e => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+      return { st: __shell.state.w.analysis.view, tab: box(e), bar: box(bar), card: box(card) }; });
+    check(`${tag}: View options folded to its tab: the tab starts at or below the band + 12 px and touches neither the bar nor the card`, t.st === 'T' && !!t.tab && !!t.bar && t.tab.t >= t.bar.b + 12 - 0.5 && !ov(t.tab, t.bar) && !ov(t.tab, t.card), JSON.stringify(t));
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- phone width: nothing runs off the screen ----------
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await q.waitForTimeout(800);
   check('UI-W20: no grip on any window at 390x844', await q.evaluate(() => ['inputs', 'view', 'drawing', 'sweep', 'results'].every(id => { const w = document.getElementById('win-' + id); return w && !w.querySelector('.s-ph .grip'); })));
