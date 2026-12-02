@@ -128,6 +128,26 @@ test('t61: a member through the table top always fails the design', () => {
   });
 });
 
+// ---- #471 (Chaos Tester s13b; RMA-36, TE-B-1037): the issue's acceptance check, as written: "Files at 65,536 bytes open;
+// 65,537 bytes are refused, whatever the characters. Same check for the 2 MB bridge cap if it uses the same count."
+test('#471: theme, material and bridge files at their cap in bytes open and one byte over is refused, whatever the characters', () => {
+  const F = require(path.join(__dirname, '..', 'src', 'formats.js'));
+  const fixture = f => JSON.parse(fs.readFileSync(path.join(__dirname, 'formats', 'fixtures', f), 'utf8'));
+  const bytes = s => Buffer.byteLength(s, 'utf8');
+  for (const [f, cap] of [['v1-test-graph-paper.theme.json', 65536], ['v1-balsa-course.material.json', 65536], ['v2-v61-course-sample-2d.bridge.json', 2 * 1024 * 1024]]) {
+    const base = fixture(f); base.notes = '';
+    const room = cap - bytes(JSON.stringify(base));
+    for (const ch of ['x', 'é', '€', '😀']) {
+      const per = bytes(ch), n = Math.floor(room / per), at = JSON.stringify(Object.assign({}, base, { notes: ch.repeat(n) + 'x'.repeat(room - n * per) }));
+      const over = JSON.stringify(Object.assign({}, base, { notes: ch.repeat(n) + 'x'.repeat(room - n * per + 1) }));
+      assert.equal(bytes(at), cap, `${f} ${ch}: the file at the cap is exactly ${cap} bytes`);
+      const a = F.open(at), o = F.open(over);
+      assert.ok(a.ok && !a.errors.includes('too-big'), `${f} ${ch}: ${cap} bytes opens (${a.errors})`);
+      assert.deepEqual([o.ok, o.errors], [false, ['too-big']], `${f} ${ch}: ${cap + 1} bytes is refused as too big`);
+    }
+  }
+});
+
 test.after(() => {
   if (UPDATE) { fs.writeFileSync(GOLD, JSON.stringify(fresh, null, 1) + '\n'); console.log(`golden.json re-recorded (${Object.keys(fresh).length} cases)`); }
 });
