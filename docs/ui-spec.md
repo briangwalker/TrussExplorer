@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.20 · 2026-11-30 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.21 · 2026-12-02 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -38,6 +38,28 @@ Words: **window** = a floating panel with three states (UI-W). **Pop-up** = a me
 | UI-A20 | **Easy reset** | ☰ › File has **Start from a simple example** (the built-in presets) and **Go back to an earlier version** (the backups, the same list as Analysis › History). Neither one deletes anything: the current bridge goes into History first. |
 | UI-A21 | **The next step is always visible** (Brian's axiom, 2026-11-05, #411) | When any page, sheet, dialog, tour step or window opens, the button for its next step is on screen without scrolling. If something has to scroll, it's the content, never the button (UI-W23). **The only exception** is a page where people should read before going on, where the button may sit after the text on purpose. Today that's one page: the **pilot-run check before a full sweep** (UI-S9, 'Big jobs pilot first'). Adding a page to this list is Brian's call. |
 | UI-A18 | **Meaning colours never change** | Compression red, tension blue, zero-force grey, pass green, fail **magenta + ✕**. Grey means zero force only, never "fails". **Course-rule pink** (a course rule limits this value; UI-I2, UI-S3, UI-C1) is a meaning colour too: the same in every theme, always drawn with its 45° hatch and the rule's name, never alone, and never confused with fail magenta (the value and contrast are Graphics', pieces gap G1). Themes can't change these (UI-T2); OG is the only exception, kept as-is. |
+| UI-A22 | **Three key levels: main, normal, quiet** (Brian 208: option A with 2a and 3a; TE-B-1118, TE-B-1141) | Every action key (a key with words or a sign that does something: a `.btn`) has one of three levels. **Main:** the key that does what its place is for, its next step (UI-A21). There is at most one main key in each group of keys (a row of keys, a note, a dialog's footer). **Normal:** any other key that makes or changes something. **Quiet:** keys that close, cancel, discard, undo, show or hide, reset or clear, load a row, and the file keys (open, copy, CSV, the menu's file list) where they aren't their place's main key. **Looks** are Graphics' (art-spec, every theme). Main stands out from normal by more than colour (UI-A17): in the wood looks it is dark stained wood with pale bold words, standing (front face and shadow, ART-S1). Normal keys look as they do today. Quiet keys are flat: an outline, no stick, no front face, no shadow. **A level changes the look only** (UI-T2): never a key's place, size, hit area or words, never a meaning colour (UI-A18). Every level keeps the 3 px focus ring (UI-K4), a pressed look (ART-S3: a main key still sinks when pressed) and a disabled look; a quiet key's words and outline still meet ART-C1 and ART-C6. **A level can follow the state:** a stale note's *Re-run sweep* is main while the results are out of date, because it is the next step; it is quiet otherwise. If the stained main key turns out to read as already pressed, it stays (Brian 3a); raise it on the board with a Sweep-window shot rather than changing it. Window controls (‹, the edge tabs, a window's Hide and Grow), the top bar, tabs, chips, switches, the ✎ tags and the view cube keys aren't action keys and keep their own looks. Which key gets which level: **Key levels** below. A key that isn't listed is normal until UI lists it; whoever adds a key asks UI for its level on the board. |
+
+### Key levels (UI-A22)
+
+Keys are named by their words, with the code's id or class where it has one. A place is one window, sheet tab, dialog, pop-up or note.
+
+| Place | Main | Normal | Quiet |
+|---|---|---|---|
+| Sweep bar | Run sweep (`runSweep`, ▶ in icons) | | Sweep settings (▾ / ⋯), Cancel while a search runs |
+| Sweep settings | Run sweep; *Re-run sweep* in the stale note while the results are out of date (`staleRun`) | Sweep between two bridges… (`abOpen`), Large search (pilot first) (`bigSearch`) | Cancel (`bigCancel`), Load last large search (`bigRestore`), Save sweep file, Open sweep file…, Save compact sweep (.tsweep) |
+| Search notes in the sweep bar and settings | Looks right: run the full search… (`bigFull`), Resume it (`ckResume`), Run sweep now (`abDoneRun`) | re-run it (`rerunOld`), Also load its bridge and sweep settings (`useSweepSetup`) | Discard pilot (`bigDiscard`), Discard (`ckDrop`), Undo (`abDoneUndo`) |
+| Analysis windows (charts, data, History, Re-check) | *Re-run sweep* in the stale note while out of date; Re-check results (`rcGo`); Log current design (`logDesign`); the empty chart's Go to Run sweep (`cs-run`) | + Log design (`logHere`), Save sweep to compare (`saveSweep`), Show all groups | Show data and notes (`toggleData`), ＋ Add designs on click (`refineTgl`), Clear refined, Reset zoom, Reset view, CSV, Download the sheet (CSV), Clear history, Hide all, ⛶ Full screen, a row's Load, a row's × |
+| Truss: Inputs, results and callouts | Find the closest stable bridge (in the unstable note, `data-findstable`); Done in the ✎ pop-up (`dpClose`) | Show in the panel (`dpShow`) | Reset to course values (`resetMat`), all single / all X / none / ends only / every station, Hide results ▾, ⛶ Full screen, a load's ×, a focus chip's × |
+| Build documents dialog | Download build documents (`docGo`) | Download build set (black and white) (`docMini`), Download bending sheet (`docBendGo`) | Clear joint overrides, Close, ✕ |
+| Save dialog | Save (`saveGo`) | | Cancel |
+| Save didn't work | Copy contents (`saveFbCopy`) | Try again | Close |
+| Sweep between two bridges dialog | Set up this sweep (`abGo`) | Set up and run (`abRun`) | Cancel |
+| Large search dialog | Run full search (`bigGo`) | | Cancel |
+| Closest stable bridges | | Use this (one on every row, so none is main) | Close (`fixNo`) |
+| Report a bug | Save bridge and open form (`bugGo`) | | Cancel, ✕ |
+| ☰ menu | Build documents… (`openDocs`) | Find the closest stable bridge… | every file key (save and open bridge and sweep files, .tsweep, .py, Copy .py text, LP data, Member forces CSV), Reset to Inventor defaults |
+| ☰ Import and export (one tab on show) | the tab's own key: Save bridge file, Download .py (zipped), Download LP data (zipped), Build documents | | Open bridge file…, Copy .py text |
 
 ## UI-W · Windows and where they sit
 
@@ -301,6 +323,7 @@ Every rule above must be cited by a build issue. These weren't, until now:
 | UI-W22, UI-W23, UI-A21 | #410, #411 on the live alpha's current sheets (the release after 1.0.0-alpha.3, Brian 2a, TE-B-320) | then again in step 10 (#217) |
 | UI-W14 | #115 (stretch for 11-04; on mainv and alpha, TE-B-132) | not one of the 14 steps |
 | UI-D7 | #503 (alpha.7), #470 | the default fit at 1366 and 1024; the text floors (10 px callouts and legend, 8 px other) at 1024, 1280, 1366 and 1440 |
+| UI-A22 | none yet: Graphics writes the looks per theme in art-spec, then one build PR (BluePeachDev or the UI Engineer) sets each key's level from the Key levels table; the Dev Lead places it (alpha.12, Brian 208) | then step 14 (#221) |
 
 ---
 
@@ -324,10 +347,11 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 | 11 · Keyboard and screen readers | #218 | UI-K1–K5 (F6 windows; rebinding works for every key), UI-K7, UI-N5 |
 | 12 · Phone | #219 | UI-S8 |
 | 13 · First-time tour | #220 | UI-F1–F2, UI-A21, UI-K6 (keys and mouse walkthrough), UI-M1–M4, UI-M7, UI-M8 (#144) |
-| 14 · Themes and OG | #221 | UI-T1–T7, UI-A18, UI-M5–M6 (#143) |
+| 14 · Themes and OG | #221 | UI-T1–T7, UI-A18, UI-A22, UI-M5–M6 (#143) |
 
 ## Change log
 
+- **1.5.21 · 2026-12-02** Brian's decision 208 (button hierarchy option A, with 2a and 3a; TE-B-1118, TE-B-1141). New UI-A22: every action key is main, normal or quiet; at most one main key in each group; main stands out by more than colour, quiet keys are flat; a level changes the look only (UI-T2), never place, size, hit area or words, and keeps the focus ring, the pressed and the disabled looks; a stale note's Re-run sweep is main while the results are out of date. New table **Key levels** (which key gets which level, by place). Coverage and step 14 add UI-A22. No rule removed.
 - **1.5.20 · 2026-11-30** From the walk of #600 (UIE-16, TE-B-963) at 316d1eb. UI-K4: a search's status lines (start, end, cancelled, error) are read politely when they happen and aren't held to the 5 s limit, which is for toasts; the per-step progress is shown, never read; the region that reads them stays rendered in both layouts and with the sweep settings folded (QA's two SHOULDs on c4a9389, TE-B-990). No rule added or removed.
 - **1.5.19 · 2026-11-29** From the walk of #586 (BPD-23) at fcbfc8d and its three MUSTs (UI Designer, QA TE-B-895, FVL TE-B-896; the Dev Lead's one-push fix, TE-B-893), and Math's wording nit on #583 (TE-B-885). UI-W10: while the full-screen Inputs page is open, a toast sits in the page's title row between *Inputs* and ⤢, never on the page's controls. UI-S3: while the page is open, the windows, edge tabs and 2D pad it covers are hidden and inert, and come back as they were when it closes. UI-I10: the key entry is there when the chart has no-result marks, shown or hidden. No rule is added or removed.
 - **1.5.18 · 2026-11-28** From the walks of #581 (RMA-25) and #582 (Graphics, lit place pill ring), Math's two nits on #581 (TE-B-876) and the FVL's nit on #580 (TE-B-873). UI-I10: the no-result mark is ART-C7; in 3D the marks stay with failing designs hidden; a result-axis chart has the count line and no key entry; the entry's ‹n› is the sweep's no-result count, unchanged by zoom or hidden groups; *‹n› designs* beside *Passing designs only* counts dots, not marks; the key entry is a button with aria-pressed. UI-K4: the lit pill's keys may take the ring inside themselves on one ground; a window's small Hide and Grow keys may take it 1 px out. No rule is added or removed.
