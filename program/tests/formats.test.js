@@ -409,3 +409,46 @@ test('file types: a bridge is saved as .truss; the Open buttons offer .truss, th
   assert.ok(m); assert.deepStrictEqual(m[1].split(',').sort(), acc.slice().sort());
   // the file's name never decides what it is: open() reads only its text (detect() uses the 'format' field)
 });
+
+// ---------- #222: a bridge whose panels isn't a number used to half-load (syncArrays: 'Invalid array length').
+// Acceptance check: text, negative, fractional, huge or missing panels is refused with the refused-file message, or clamped.
+// Refused: anything that isn't a finite number (the app can't clamp it). Kept as it is: a number out of range or fractional
+// (the app clamps it to 2..12 whole panels: -3 -> 2, 4.5 -> 5, 1e9 -> 12). Missing: v2 warns, v1 never wrote it so doesn't.
+const p222 = (panels, version = 2) => {
+  const d = JSON.parse(fix('v2-v61-course-sample-2d.bridge.json'));
+  if (version === 1) { delete d.version; delete d.release; delete d.savedAt; }
+  if (panels === undefined) delete d.bridge.panels; else d.bridge.panels = panels;
+  return F.open(JSON.stringify(d));
+};
+test('#222: panels as text that is not a number is refused, never half-loaded', () => {
+  for (const v of ['4); x', 'abc', '', ' ', '4 panels', 'NaN', 'Infinity']) for (const ver of [1, 2]) {
+    const o = p222(v, ver);
+    assert.strictEqual(o.ok, false, `${JSON.stringify(v)} v${ver}`); assert.deepStrictEqual(o.errors, ['bad-number:bridge.panels'], `${JSON.stringify(v)} v${ver}`);
+  }
+});
+test('#222: panels as null, an array or an object is refused', () => {
+  for (const v of [null, [4], [], ['4'], {}, { n: 4 }, true]) for (const ver of [1, 2]) {
+    const o = p222(v, ver);
+    assert.strictEqual(o.ok, false, `${JSON.stringify(v)} v${ver}`); assert.deepStrictEqual(o.errors, ['bad-number:bridge.panels'], `${JSON.stringify(v)} v${ver}`);
+  }
+});
+test('#222: negative panels opens with the number kept (the app clamps it to 2)', () => {
+  for (const v of [-3, 0, '-3']) { const o = p222(v); assert.ok(o.ok, String(v)); assert.deepStrictEqual(o.errors, []); assert.deepStrictEqual(o.warnings, []); assert.strictEqual(o.doc.bridge.panels, v); }
+});
+test('#222: fractional panels opens with the number kept (the app rounds it)', () => {
+  for (const v of [4.5, 6.2, '4.5']) { const o = p222(v); assert.ok(o.ok, String(v)); assert.deepStrictEqual(o.errors, []); assert.deepStrictEqual(o.warnings, []); assert.strictEqual(o.doc.bridge.panels, v); }
+});
+test('#222: huge panels opens with the number kept (the app clamps it to 12)', () => {
+  for (const v of [1e9, 1e308, '1e9']) { const o = p222(v); assert.ok(o.ok, String(v)); assert.deepStrictEqual(o.errors, []); assert.deepStrictEqual(o.warnings, []); assert.strictEqual(o.doc.bridge.panels, v); }
+});
+test('#222: missing panels opens; a v2 file warns missing:bridge.panels, a v1 file (which never wrote it) does not', () => {
+  const v2 = p222(undefined, 2), v1 = p222(undefined, 1);
+  assert.ok(v2.ok); assert.deepStrictEqual(v2.errors, []); assert.deepStrictEqual(v2.warnings, ['missing:bridge.panels']);
+  assert.ok(v1.ok); assert.deepStrictEqual(v1.errors, []); assert.ok(!v1.warnings.includes('missing:bridge.panels'), v1.warnings.join());
+});
+test('#222: height and overall are unchanged (the app clamps any value, so they still only warn)', () => {
+  for (const k of ['height', 'overall']) for (const v of ['4); x', '', null, {}]) {
+    const d = JSON.parse(fix('v2-v61-course-sample-2d.bridge.json')); d.bridge[k] = v;
+    const o = F.open(JSON.stringify(d)); assert.ok(o.ok, `${k} ${JSON.stringify(v)}`); assert.deepStrictEqual(o.warnings, ['bad-number:bridge.' + k]);
+  }
+});
