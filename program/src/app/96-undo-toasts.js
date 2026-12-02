@@ -11,6 +11,7 @@
 // #501 (BPD-25): the app also sets boxes WITHOUT a change event (Open, a restore, an Undo while a sweep runs). So the
 // baseline is read again from the screen at every one of the person's own clicks and keys, before that gesture can change
 // anything, and a toast whose box the app has changed since is closed: its Undo would put back an older bridge's value.
+// UI-W10: when a whole bridge lands (applyBridge) the baseline is read again and an open change toast closes at once.
 // #510 (BPD-25): a click or key counts only once start-up has finished (the starter sweep has set its boxes, or a sweep
 // is already on screen), so a click or key while the page loads never makes the start-up set the person's.
 (() => {
@@ -71,6 +72,18 @@
     const mine = () => { const e = T.el, t = e && !e.hidden && e.querySelector('.te-toast-t'); return !!t && t.textContent === text; };
     const me = { still, close: () => { if (mine() && h && h.close) h.close(); } };
     shown = me;
+  }
+  // UI-W10 (UI Designer's MUST on #609): opening a bridge, a file or a preset starts a new Undo baseline, and an open change
+  // toast closes as the opened bridge lands, with no click or key needed. Every way the app puts a whole bridge on screen
+  // (Open, a preset, a restore, the history, the closest stable bridge) goes through applyBridge (50-files.js, already
+  // wrapped by 95-keep-safe.js); this wrapper only acts after it returns and changes nothing it does.
+  function landed() {
+    pane.querySelectorAll('input, select').forEach(seen);   // the whole bridge is the app's: every box, the focused one too
+    if (shown) { const s = shown; shown = null; s.close(); }
+  }
+  if (typeof applyBridge === 'function') {
+    const ab = applyBridge;
+    applyBridge = function () { try { return ab.apply(this, arguments); } finally { landed(); } };
   }
   pane.addEventListener('change', ev => {
     const el = ev.target; if (!isBox(el)) return;

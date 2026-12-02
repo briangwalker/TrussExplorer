@@ -2,7 +2,8 @@
 // the toast covers no control, at 1366x900 and at 390x844. Only a PERSON's change makes a toast: a fresh load's own
 // start-up set shows and announces nothing, and Ctrl+Z then changes nothing (#502); the app's own set only moves the baseline.
 // BPD-25: after Open the next toast reads from the opened bridge, and a toast from before it can't undo onto it (#501);
-// a click or key while the page loads doesn't make the start-up set the person's (#510).
+// a click or key while the page loads doesn't make the start-up set the person's (#510). UI Designer's MUST on #609: the
+// toast from before an Open closes as the opened bridge lands, with no key or click (UI-W10); #501 C (Undo during a sweep).
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -123,12 +124,42 @@ async function afterOpen(p, tag) {
   const uB = await hNow(p), tB = await toast(p);
   check(`${tag}: #501 (B) Ctrl+Z after Open leaves the opened bridge's h at 70`, uB.box === 70 && uB.S === 70, JSON.stringify(uB));
   check(`${tag}: #501 (B) the toast from before the Open is gone`, tB === null || !/→ 91/.test(tB.text), JSON.stringify(tB));
+  // (D) UI Designer's MUST on #609 (UI-W10 'an open change toast closes'): the toast from before an Open is gone within
+  // 300 ms of the opened bridge landing, with NO key or click in between (the Open door is clicked by script, not by a person)
+  await typeH(p, 91);
+  const tD0 = await toast(p);
+  check(`${tag}: #501 (D) the toast before Open is up ("→ 91")`, !!tD0 && tD0.text.includes('→ 91'), JSON.stringify(tD0));
+  {
+    const doc = await p.evaluate(() => { const b = JSON.parse(JSON.stringify(__dbg.S)); b.height = 70; return JSON.stringify({ format: 'se310-truss-bridge', version: TrussFormats.KINDS.bridge.current, name: 'h70', bridge: b }); });
+    const fc = p.waitForEvent('filechooser'); await p.evaluate(() => document.getElementById('loadBridge').click());
+    await (await fc).setFiles({ name: 'h70.truss', mimeType: 'application/json', buffer: Buffer.from(doc) });
+    await p.waitForFunction(() => +document.getElementById('height').value === 70, null, { timeout: 5000 });
+    await p.waitForTimeout(300);
+  }
+  const tD = await toast(p);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());   // Ctrl+Z below is the app's, not a box's own
+  check(`${tag}: #501 (D) 300 ms after the Open lands, with no key or click, the toast from before it is gone (UI-W10)`, tD === null || !/→ 91/.test(tD.text), JSON.stringify(tD));
   // the Ctrl+Z path itself is unchanged: a person's change, then Ctrl+Z, still undoes it
   await person(p);
   await p.evaluate(() => { const e = document.getElementById('height'); e.value = 75; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
   await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
   const uC = await hNow(p);
   check(`${tag}: Ctrl+Z still undoes the person's own change (70 → 75 → 70)`, uC.box === 70 && uC.S === 70, JSON.stringify(uC));
+  // (C) the Chaos steps on #501 C: h 77, h 66, Run sweep, at once Ctrl+Z (h shows 77); after the sweep, h 70 + Tab
+  // reads "Changed h 77 → 70", and Undo puts back 77, not 66
+  await typeH(p, 77); await typeH(p, 66);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await p.click('#runSweep'); await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const uC0 = await hNow(p);
+  check(`${tag}: #501 (C) Ctrl+Z during the sweep puts back 77`, uC0.box === 77, JSON.stringify(uC0));
+  await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 60000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  await typeH(p, 70);
+  const tC = await toast(p);
+  check(`${tag}: #501 (C) after the sweep the toast says "Changed h 77 → 70", not 66`, !!tC && tC.text.includes('Changed h 77 → 70'), JSON.stringify(tC));
+  if (tC && tC.undo) { await p.click('.te-toast [data-undo]'); await p.waitForTimeout(200); }
+  const uC1 = await hNow(p);
+  check(`${tag}: #501 (C) Undo then puts back 77`, uC1.box === 77 && uC1.S === 77, JSON.stringify(uC1));
   check(`${tag}: #501 no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
 }
 // #510 (BPD-25): on a fresh profile, a click or key while the page loads never makes the start-up set the person's:
