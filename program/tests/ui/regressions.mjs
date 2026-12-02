@@ -280,6 +280,26 @@ try {
     await p.close();
   });
 
+  // #500 (Chaos Tester s3, r1; RMA-36, TE-B-1037), the issue's acceptance check: "Typing 1e6 in Number of trusses gives no page
+  // error, the page answers within 1 s, and the card never shows a result for a design other than the one in the boxes."
+  // In the balsaPixel window layout, where the results card is.
+  await section('#500 a huge Number of trusses', async () => {
+    const p = await openPage(b, srv.url.replace('?layout=classic', ''), { width: 1366, height: 900 });
+    await p.evaluate(() => { const d = document.getElementById('nTruss').closest('details'); if (d) d.open = true; });
+    const type = async v => { await p.fill('#nTruss', v); const t0 = Date.now(); await p.press('#nTruss', 'Tab'); await p.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); return Date.now() - t0; };
+    const now = () => p.evaluate(() => ({ box: document.getElementById('nTruss').value, n: __dbg.S.load.nTruss, card: document.getElementById('resCard').textContent.trim() }));
+    for (const v of ['1000000', '1e6']) {
+      await type('2'); const before = await now();
+      p.errs.length = 0;
+      const ms = await type(v), r = await now();
+      check(`#500: typing ${v} in Number of trusses gives no page error`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      check(`#500: typing ${v}: the page answers within 1 s`, ms < 1000, ms + ' ms');
+      await type('2'); await type(r.box); const same = await now();
+      check(`#500: typing ${v}: the card shows the result of the design in the boxes, not the one before`, r.card !== before.card && r.card === same.card && +r.box === r.n, JSON.stringify({ before: before.card, after: r, retyped: same.card }));
+    }
+    await p.close();
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {
