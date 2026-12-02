@@ -167,7 +167,9 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .s-pan[data-win="inputs"][data-state="I"] #inputsPageBtn{display:none}
 
 /* the sweep bar (UI-A2): one row; the settings fold under it; orange stripe when the results are out of date (UI-S5) */
-#stage .s-pan[data-win="sweep"] .s-sum.te-sweepbar{flex-wrap:nowrap;overflow:hidden}
+/* BPD-29 (TE-B-1083, Brian's bug TE-B-1080): the bar row never shrinks when Sweep settings opens. It clips sideways only (UI-W15),
+   so as a flex item its min-height was 0 and the window's max-height squeezed it below its keys; the settings body scrolls instead */
+#stage .s-pan[data-win="sweep"] .s-sum.te-sweepbar{flex-wrap:nowrap;overflow:hidden;flex:0 0 auto}
 #stage .s-pan[data-win="sweep"] .s-sum .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;margin:0}
 #stage .te-sweepprog{flex:1 1 90px;min-width:60px;max-width:200px}
 #stage .s-pan[data-win="sweep"] #sweepMore{margin-left:auto;flex:0 0 auto}

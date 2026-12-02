@@ -267,6 +267,49 @@ try {
     check(`${th} ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // BPD-29 (TE-B-1083, Brian's bug TE-B-1080; UI-A2, UI-W15, UI-T2): with Sweep settings OPEN the bar row kept shrinking under the
+  // window's max-height (overflow:hidden gave it no min-height), so Run sweep and Sweep settings were cut off top and bottom; worst in the
+  // Calculator screen. For every theme the picker shows (OG aside: it is locked until earned), light and dark, at 1366x900, 1024x768,
+  // 800x700 and 390x844, settings closed and open: each key in the bar row is whole inside the row and on top at its centre, and the
+  // window's content never runs past the window (the settings body is what scrolls). Where the bar is icons (800 and 390 here) the row
+  // is not shown and its icon keys are checked the same way. One page per theme, resized in place.
+  {
+    const rowKeys = p => p.evaluate(() => {
+      const W = document.getElementById('win-sweep'), row = W.querySelector('.s-sum'), R = row.getBoundingClientRect();
+      const words = R.height > 0 && getComputedStyle(row).display !== 'none';
+      const box = words ? R : W.getBoundingClientRect();
+      const keys = words ? ['runSweep', 'sweepMore', 'bigCancel'].map(id => document.getElementById(id)) : [...W.querySelectorAll('.s-icons button')];
+      const bad = keys.filter(e => e && e.getBoundingClientRect().width > 0 && !e.closest('[hidden]')).map(e => {
+        const q = e.getBoundingClientRect(), x = (q.left + q.right) / 2, y = (q.top + q.bottom) / 2, at = document.elementFromPoint(x, y);
+        return { id: e.id || e.dataset.ic, t: +(q.top - box.top).toFixed(1), b: +(box.bottom - q.bottom).toFixed(1), top: !!at && (at === e || e.contains(at)) };
+      }).filter(k => k.t < -0.5 || k.b < -0.5 || !k.top);
+      const shown = keys.filter(e => e && e.getBoundingClientRect().width > 0).length;
+      return { words, shown, bad, rowH: +R.height.toFixed(1), over: W.scrollHeight - W.clientHeight };
+    });
+    const p0 = await fresh(1366, 900)();
+    const ids = await p0.evaluate(() => [...document.getElementById('themeSel').options].map(o => o.value).filter(v => v && v !== 'og')); await p0.close();
+    check('BPD-29: the theme picker lists the built-in themes', ids.length >= 5, JSON.stringify(ids));
+    const pages = await Promise.all(ids.map(th => themed(th, 1366, 900, true)()));
+    for (let i = 0; i < ids.length; i++) {
+      const th = ids[i], p = pages[i], words = [];
+      for (const scheme of ['light', 'dark']) {
+        await p.emulateMedia({ colorScheme: scheme });
+        for (const [w, h] of [[1366, 900], [1024, 768], [800, 700], [390, 844]]) {
+          await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(350);
+          for (const open of [false, true]) {
+            if (await p.evaluate(() => document.getElementById('win-sweep').dataset.more === '1') !== open) { await p.evaluate(() => document.getElementById('sweepMore').click()); await p.waitForTimeout(250); }
+            const r = await rowKeys(p); if (w >= 1024 && r.words) words.push(`${scheme} ${w} ${open}`);
+            const tag = `BPD-29 ${th} ${scheme} ${w}x${h} settings ${open ? 'open' : 'closed'}`;
+            check(`${tag}: every key of the bar is whole inside its row and on top (UI-A2, UI-W15, TE-B-1080)`, r.shown > 0 && r.bad.length === 0, JSON.stringify(r));
+            check(`${tag}: the window's content stays inside the window (the settings body scrolls)`, r.over <= 1, JSON.stringify(r));
+          }
+        }
+      }
+      check(`BPD-29 ${th}: the bar is in words at 1366 and 1024, so the row itself is checked there`, words.length === 8, JSON.stringify(words));
+      check(`BPD-29 ${th}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
+  }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} sweep-bar checks passed`);
