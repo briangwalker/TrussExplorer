@@ -732,6 +732,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       if (P === 'analysis') check(`${tag}: elementFromPoint: View options' first and last control are on top`, m.vN > 0 && m.vFirst && m.vLast, JSON.stringify({ n: m.vN, first: m.vFirst, last: m.vLast }));
       check(`${tag}: elementFromPoint: the ${P === 'truss' ? 'Drawing' : 'Chart key'} window's first control (or, with none, its first item) is on top`, m.dN > 0 && m.dFirst, JSON.stringify({ n: m.dN, first: m.dFirst }));
     }
+    // BPD-28 (QA's note, TE-B-1066, WCAG 2.4.3): a cube key pressed with Enter or Space keeps focus (the keys are no longer rebuilt on each repaint)
+    for (const [k, key] of [['rr', 'Enter'], ['rl', 'Space']]) {
+      await u.evaluate(k => { const c = [...document.querySelectorAll('#stage .navcube')].find(c => c.getClientRects().length && !c.closest('[hidden]')); if (c) c.querySelector('.ncb.' + k).focus(); }, k);
+      await u.keyboard.press(key); await u.waitForTimeout(900);
+      const f = await u.evaluate(k => { const a = document.activeElement; return { ok: !!a && a.matches('.navcube .ncb.' + k), on: a ? a.tagName + '.' + a.className : null }; }, k);
+      check(`BPD-28: ${theme} ${w}x${h}: WCAG 2.4.3: the cube's ${k === 'rr' ? '↻' : '↺'} still has focus 900 ms after ${key}`, f.ok, JSON.stringify(f));
+    }
     // BPD-28 (QA's note on TE-B-1061, WCAG 4.1.2): the cube's keys are named in words, not only by their glyphs
     for (const name of ['Home view', 'Turn 90° left', 'Turn 90° right'])
       check(`BPD-28: ${theme} ${w}x${h}: WCAG 4.1.2: a cube key's accessible name is '${name}'`, await u.locator('#stage .navcube').getByRole('button', { name, exact: true }).count() >= 1);

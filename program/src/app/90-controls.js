@@ -90,7 +90,10 @@ function addViewCube(cv, v, redraw, home) {
       h += `<g class="face" data-f="${q.f.t}"><path d="M${q.pts.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' L')} Z" fill="var(--sheet)" fill-opacity="${shade.toFixed(2)}" stroke="var(--muted)" stroke-width=".8"/>`
         + (-q.depth > 0.3 ? `<text x="${q.c[0]}" y="${q.c[1] + 3}" text-anchor="middle" font-size="${(6.5 + 2.5 * -q.depth).toFixed(1)}">${q.f.t}</text>` : '') + '</g>';
     });
-    box.innerHTML = `<svg viewBox="0 0 120 104" width="120" height="104">${h}</svg><button type="button" class="ncb home" title="Home view (F6)" aria-label="Home view">⌂</button><button type="button" class="ncb rl" title="Turn 90° left" aria-label="Turn 90° left">↺</button><button type="button" class="ncb rr" title="Turn 90° right" aria-label="Turn 90° right">↻</button>`;
+    // the three keys are built once and only the svg is repainted, so a key pressed with Enter or Space keeps focus (WCAG 2.4.3, BPD-28)
+    const svg = `<svg viewBox="0 0 120 104" width="120" height="104">${h}</svg>`;
+    if (box.querySelector(':scope > svg')) box.querySelector(':scope > svg').outerHTML = svg;
+    else box.innerHTML = `${svg}<button type="button" class="ncb home" title="Home view (F6)" aria-label="Home view">⌂</button><button type="button" class="ncb rl" title="Turn 90° left" aria-label="Turn 90° left">↺</button><button type="button" class="ncb rr" title="Turn 90° right" aria-label="Turn 90° right">↻</button>`;
   };
   box.addEventListener('click', ev => {
     ev.stopPropagation();
