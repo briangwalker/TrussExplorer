@@ -1,6 +1,9 @@
 // step 2b (#399, UI-W10): after an input change a toast says what changed and offers Undo; Undo puts the value back;
 // the toast covers no control, at 1366x900 and at 390x844. Only a PERSON's change makes a toast: a fresh load's own
 // start-up set shows and announces nothing, and Ctrl+Z then changes nothing (#502); the app's own set only moves the baseline.
+// BPD-25: after Open the next toast reads from the opened bridge, and a toast from before it can't undo onto it (#501);
+// a click or key while the page loads doesn't make the start-up set the person's (#510). UI Designer's MUST on #609: the
+// toast from before an Open closes as the opened bridge lands, with no key or click (UI-W10); #501 C (Undo during a sweep).
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -79,6 +82,106 @@ async function run(p, tag) {
   check(`${tag}: Undo re-presses the old choice`, await p.evaluate(f => document.querySelector('#bottom button[aria-pressed="true"]').textContent.trim() === f, segd && segd.from));
   check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
 }
+// #501 (BPD-25): the app's own sets with no change event (Open) move the baseline too, and a toast from before the Open
+// can't put an older bridge's value onto the one now on screen. A bridge file with h 70 goes through the real Open door.
+async function openH(p, h) {
+  const doc = await p.evaluate(h => { const b = JSON.parse(JSON.stringify(__dbg.S)); b.height = h; return JSON.stringify({ format: 'se310-truss-bridge', version: TrussFormats.KINDS.bridge.current, name: 'h' + h, bridge: b }); }, h);
+  const fc = p.waitForEvent('filechooser'); await p.evaluate(() => document.getElementById('loadBridge').click());
+  await (await fc).setFiles({ name: `h${h}.truss`, mimeType: 'application/json', buffer: Buffer.from(doc) }); await p.waitForTimeout(700);
+  return p.evaluate(() => +document.getElementById('height').value);
+}
+const typeH = async (p, v) => { await p.focus('#height'); await p.keyboard.press('Control+a'); await p.keyboard.type(String(v)); await p.keyboard.press('Tab'); await p.waitForTimeout(200); };
+const hNow = p => p.evaluate(() => ({ box: +document.getElementById('height').value, S: __dbg.S.height }));
+async function afterOpen(p, tag) {
+  await waitRows(p); await p.waitForTimeout(1100);
+  // (A) the Chaos steps on #501, typed: h 91 + Tab, open a bridge with h 70, h 72 + Tab
+  await typeH(p, 91);
+  const o1 = await openH(p, 70);
+  check(`${tag}: #501 the opened bridge's h is 70`, o1 === 70, String(o1));
+  await typeH(p, 72);
+  const tA = await toast(p);
+  check(`${tag}: #501 typed after Open: the toast says "Changed h 70 → 72"`, !!tA && tA.text.includes('Changed h 70 → 72'), JSON.stringify(tA));
+  if (tA && tA.undo) { await p.click('.te-toast [data-undo]'); await p.waitForTimeout(200); }
+  const uA = await hNow(p);
+  check(`${tag}: #501 Undo puts back 70, in the box and the state`, uA.box === 70 && uA.S === 70, JSON.stringify(uA));
+  // (A2) the same, with a screen piece writing h for the person (no focus in the box, as the ✎ editor does)
+  await typeH(p, 91); await openH(p, 70); await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await person(p);
+  await p.evaluate(() => { const e = document.getElementById('height'); e.value = 72; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
+  const tA2 = await toast(p);
+  check(`${tag}: #501 a screen piece's write after Open: the toast says "Changed h 70 → 72", not 91`, !!tA2 && tA2.text.includes('Changed h 70 → 72'), JSON.stringify(tA2));
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const uA2 = await hNow(p);
+  check(`${tag}: #501 Ctrl+Z then puts back 70`, uA2.box === 70 && uA2.S === 70, JSON.stringify(uA2));
+  // (B) a toast from before the Open: it is gone, or its Undo changes nothing on the opened bridge
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await person(p);
+  await p.evaluate(() => { const e = document.getElementById('height'); e.value = 91; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
+  const tB0 = await toast(p);
+  check(`${tag}: #501 (B) the toast before Open is up`, !!tB0 && tB0.text.includes('→ 91'), JSON.stringify(tB0));
+  await openH(p, 70); await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const uB = await hNow(p), tB = await toast(p);
+  check(`${tag}: #501 (B) Ctrl+Z after Open leaves the opened bridge's h at 70`, uB.box === 70 && uB.S === 70, JSON.stringify(uB));
+  check(`${tag}: #501 (B) the toast from before the Open is gone`, tB === null || !/→ 91/.test(tB.text), JSON.stringify(tB));
+  // (D) UI Designer's MUST on #609 (UI-W10 'an open change toast closes'): the toast from before an Open is gone within
+  // 300 ms of the opened bridge landing, with NO key or click in between (the Open door is clicked by script, not by a person)
+  await typeH(p, 91);
+  const tD0 = await toast(p);
+  check(`${tag}: #501 (D) the toast before Open is up ("→ 91")`, !!tD0 && tD0.text.includes('→ 91'), JSON.stringify(tD0));
+  {
+    const doc = await p.evaluate(() => { const b = JSON.parse(JSON.stringify(__dbg.S)); b.height = 70; return JSON.stringify({ format: 'se310-truss-bridge', version: TrussFormats.KINDS.bridge.current, name: 'h70', bridge: b }); });
+    const fc = p.waitForEvent('filechooser'); await p.evaluate(() => document.getElementById('loadBridge').click());
+    await (await fc).setFiles({ name: 'h70.truss', mimeType: 'application/json', buffer: Buffer.from(doc) });
+    await p.waitForFunction(() => +document.getElementById('height').value === 70, null, { timeout: 5000 });
+    await p.waitForTimeout(300);
+  }
+  const tD = await toast(p);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());   // Ctrl+Z below is the app's, not a box's own
+  check(`${tag}: #501 (D) 300 ms after the Open lands, with no key or click, the toast from before it is gone (UI-W10)`, tD === null || !/→ 91/.test(tD.text), JSON.stringify(tD));
+  // the Ctrl+Z path itself is unchanged: a person's change, then Ctrl+Z, still undoes it
+  await person(p);
+  await p.evaluate(() => { const e = document.getElementById('height'); e.value = 75; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(150);
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const uC = await hNow(p);
+  check(`${tag}: Ctrl+Z still undoes the person's own change (70 → 75 → 70)`, uC.box === 70 && uC.S === 70, JSON.stringify(uC));
+  // (C) the Chaos steps on #501 C: h 77, h 66, Run sweep, at once Ctrl+Z (h shows 77); after the sweep, h 70 + Tab
+  // reads "Changed h 77 → 70", and Undo puts back 77, not 66
+  await typeH(p, 77); await typeH(p, 66);
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  await p.click('#runSweep'); await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  const uC0 = await hNow(p);
+  check(`${tag}: #501 (C) Ctrl+Z during the sweep puts back 77`, uC0.box === 77, JSON.stringify(uC0));
+  await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 60000 }).catch(() => {});
+  await p.waitForTimeout(300);
+  await typeH(p, 70);
+  const tC = await toast(p);
+  check(`${tag}: #501 (C) after the sweep the toast says "Changed h 77 → 70", not 66`, !!tC && tC.text.includes('Changed h 77 → 70'), JSON.stringify(tC));
+  if (tC && tC.undo) { await p.click('.te-toast [data-undo]'); await p.waitForTimeout(200); }
+  const uC1 = await hNow(p);
+  check(`${tag}: #501 (C) Undo then puts back 77`, uC1.box === 77 && uC1.S === 77, JSON.stringify(uC1));
+  check(`${tag}: #501 no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+}
+// #510 (BPD-25): on a fresh profile, a click or key while the page loads never makes the start-up set the person's:
+// no "Changed" toast once start-up has finished, and Ctrl+Z then changes no box
+async function loadGesture(url, kind, ms) {
+  const p = await b.newPage({ viewport: { width: 1366, height: 900 } }), tag = `#510 ${kind} at ${ms} ms`;
+  p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+  await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+  const t0 = Date.now(); await p.goto(url, { waitUntil: 'commit' });
+  const wait = ms - (Date.now() - t0); if (wait > 0) await p.waitForTimeout(wait);
+  if (kind === 'click') await p.mouse.click(683, 600).catch(() => {}); else await p.keyboard.press('Shift').catch(() => {});
+  await p.waitForFunction(() => window.__dbg && window.__dbg.res && /starter sweep|Building/.test((document.getElementById('sweepMsg') || {}).textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  let seen = null; const t1 = Date.now();
+  while (Date.now() - t1 < 2500 && !seen) { seen = await p.evaluate(() => { const t = document.querySelector('.te-toast'); return t && !t.hidden && /Changed/.test(t.textContent) ? t.textContent : null; }); if (!seen) await p.waitForTimeout(100); }
+  check(`${tag}: no "Changed …" toast once start-up has finished (UI-W10)`, seen === null, JSON.stringify(seen));
+  const boxes = () => p.evaluate(() => [...document.querySelectorAll('#inputsPane input, #inputsPane select')].filter(e => e.id && e.type !== 'file').map(e => e.id + '=' + (e.type === 'checkbox' ? e.checked : e.value)).join('|'));
+  const before = await boxes();
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  check(`${tag}: Ctrl+Z then changes no box (swVaryOv included)`, (await boxes()) === before);
+  check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
 // the Undo button's focus ring must show on the toast in every theme (QA TE-B-510b MUST B; ART-S5, ART-C2: 3:1)
 async function ringCheck(p, theme) {
   await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(150);
@@ -144,6 +247,8 @@ try {
   await p.close();
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await run(q, '390'); await q.close();
   const q2 = await openPage(b, srv.url, { width: 512, height: 384 }); await run(q2, '512'); await q2.close();
+  const o = await openPage(b, srv.url, { width: 1366, height: 900 }); await afterOpen(o, '1366'); await o.close();
+  for (const kind of ['click', 'key']) for (const ms of [150, 300]) await loadGesture(srv.url, kind, ms);
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);

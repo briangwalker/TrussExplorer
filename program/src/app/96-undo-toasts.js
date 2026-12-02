@@ -8,18 +8,38 @@
 // dragged) or when it follows the person's own click or key within a second (a screen piece writing the value for
 // them, as the ✎ editor and the limits-table boxes do). Any other change only moves the baseline, so a later Undo
 // puts back the value the person really started from, never an older bridge's (#501).
+// #501 (BPD-25): the app also sets boxes WITHOUT a change event (Open, a restore, an Undo while a sweep runs). So the
+// baseline is read again from the screen at every one of the person's own clicks and keys, before that gesture can change
+// anything, and a toast whose box the app has changed since is closed: its Undo would put back an older bridge's value.
+// UI-W10: when a whole bridge lands (applyBridge) the baseline is read again and an open change toast closes at once.
+// #510 (BPD-25): a click or key counts only once start-up has finished (the starter sweep has set its boxes, or a sweep
+// is already on screen), so a click or key while the page loads never makes the start-up set the person's.
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
   let undoing = false;             // an Undo in flight: its own change gets no toast
   const GESTURE_MS = 1000;         // a synthetic change this soon after the person's own click or key is theirs
   let gestureAt = -Infinity;
+  // start-up is finished once the starter sweep has run (95-keep-safe.js calls it when no sweep was restored) or once a
+  // sweep is on screen (restored or run); the wrapper only notes that starterSweep returned and changes nothing it does
+  let started = false;
+  if (typeof starterSweep === 'function') {
+    const first = starterSweep;
+    starterSweep = function () { try { return first.apply(this, arguments); } finally { started = true; } };
+  }
+  const ready = () => started || (started = !!(typeof SweepState !== 'undefined' && SweepState.rows().length));
+  let shown = null;                // the last change toast: { still(), close() }
   ['pointerdown', 'pointerup', 'keydown', 'keyup', 'touchstart', 'touchend', 'input'].forEach(n =>
-    document.addEventListener(n, ev => { if (ev.isTrusted) gestureAt = performance.now(); }, true));
+    document.addEventListener(n, ev => {
+      if (!ev.isTrusted || !ready()) return;
+      if (n === 'pointerdown' || n === 'keydown' || n === 'touchstart') rebase();
+      gestureAt = performance.now();
+    }, true));
   const byPerson = ev => ev.isTrusted || performance.now() - gestureAt < GESTURE_MS;
   const sh = () => (window.__shell && window.__shell.toasts) || null;
   const isBox = el => el && el.matches && el.matches('input[type="number"], input[type="range"], input[type="checkbox"], select') && el.id && el.type !== 'file';
   const val = el => el.type === 'checkbox' ? (el.checked ? 'on' : 'off') : String(el.value);
+  const same = (a, b) => a === b || (a !== '' && b !== '' && !isNaN(+a) && !isNaN(+b) && +a === +b);   // '72.0' is 72
   // the words: the row's label up to its " · " (h, L, Books …), else the control's own label or aria-label
   function nameOf(el) {
     const row = el.closest('.row'), lbl = row && row.querySelector('.lbl');
@@ -35,9 +55,35 @@
   // the baseline is what a control holds when the person reaches it: a value set meanwhile by Open, a restore or the app
   // itself (no toast for those) is read fresh here, so "Changed h 70 → 72" names the value they saw (#501)
   pane.addEventListener('focusin', ev => { const el = ev.target; if (!isBox(el)) return; seen(el); const box = boxFor(el); if (box !== el) seen(box); });
-  function show(name, from, to, undo) {
+  // what the person sees is the baseline (#501): every box except the one being edited (and its range or number twin,
+  // which follows it while a range is dragged) is read again; a toast whose box no longer shows its 'to' value is closed
+  function rebase() {
+    const a = document.activeElement, skip = new Set();
+    if (isBox(a)) { skip.add(a.id); const box = boxFor(a); skip.add(box.id); if ($(a.id + 'R')) skip.add(a.id + 'R'); }
+    pane.querySelectorAll('input, select').forEach(el => { if (!skip.has(el.id)) seen(el); });
+    if (shown && !shown.still()) { const s = shown; shown = null; s.close(); }
+  }
+  function show(name, from, to, undo, still) {
     const T = sh(); if (!T) return;
-    T.show({ text: `Changed ${name} ${from} → ${to}`, undo });
+    // Undo acts only while the box still shows what this change made it; else the app has set it since, and it closes
+    const text = `Changed ${name} ${from} → ${to}`;
+    const h = T.show({ text, undo: () => { const s = shown; shown = null; if (s === me && still()) undo(); } });
+    // close only this toast: never one another piece of the app has shown since, or one that has already faded
+    const mine = () => { const e = T.el, t = e && !e.hidden && e.querySelector('.te-toast-t'); return !!t && t.textContent === text; };
+    const me = { still, close: () => { if (mine() && h && h.close) h.close(); } };
+    shown = me;
+  }
+  // UI-W10 (UI Designer's MUST on #609): opening a bridge, a file or a preset starts a new Undo baseline, and an open change
+  // toast closes as the opened bridge lands, with no click or key needed. Every way the app puts a whole bridge on screen
+  // (Open, a preset, a restore, the history, the closest stable bridge) goes through applyBridge (50-files.js, already
+  // wrapped by 95-keep-safe.js); this wrapper only acts after it returns and changes nothing it does.
+  function landed() {
+    pane.querySelectorAll('input, select').forEach(seen);   // the whole bridge is the app's: every box, the focused one too
+    if (shown) { const s = shown; shown = null; s.close(); }
+  }
+  if (typeof applyBridge === 'function') {
+    const ab = applyBridge;
+    applyBridge = function () { try { return ab.apply(this, arguments); } finally { landed(); } };
   }
   pane.addEventListener('change', ev => {
     const el = ev.target; if (!isBox(el)) return;
@@ -51,7 +97,7 @@
         if (box.type === 'checkbox') { box.checked = was === 'on'; box.dispatchEvent(new Event('change', { bubbles: true })); }
         else setInput(box, was, 'change');
       } finally { undoing = false; }
-    });
+    }, () => same(val(box), now));
   });
   // segmented pickers (family, pattern, bottom …): the pressed button is the value
   pane.addEventListener('click', ev => {   // capture: read the pressed button before the picker's own handler repaints it
@@ -62,6 +108,6 @@
     const row = seg.closest('.row'), lbl = row && row.querySelector('.lbl');
     const name = (lbl ? lbl.textContent : seg.getAttribute('aria-label') || seg.id).trim().split(' · ')[0].trim();
     // after the click's own handler has repainted the pressed state
-    setTimeout(() => { if (b.getAttribute('aria-pressed') !== 'true') return; show(name, prev.textContent.trim(), b.textContent.trim(), () => { undoing = true; try { prev.click(); } finally { undoing = false; } }); }, 0);
+    setTimeout(() => { if (b.getAttribute('aria-pressed') !== 'true') return; show(name, prev.textContent.trim(), b.textContent.trim(), () => { undoing = true; try { prev.click(); } finally { undoing = false; } }, () => b.isConnected && b.getAttribute('aria-pressed') === 'true'); }, 0);
   }, true);
 })();
