@@ -78,6 +78,13 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .res .pill.ok{color:var(--ok)}#stage .res .pill.bad{color:var(--bad)}
 #stage .res .bad{color:var(--bad)}
 #stage .res .nrsum{display:block;min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+/* BPD-26 (#568, UI-S8, UI-A21): on a stage narrower than the card, its numbers may take a second line (each checked number kept whole);
+   the pill and ▾ stay on the first row's right, and the No result line keeps its one-line ellipsis */
+#stage .res.res-wrap{padding-top:3px;padding-bottom:3px}
+#stage .res.res-wrap>span:first-child:not(.pill){white-space:normal;min-width:0;line-height:1.35}
+#stage .res.res-wrap>span:first-child span,#stage .res.res-wrap .pill{white-space:nowrap}
+#stage .res.res-wrap>.pill,#stage .res.res-wrap>span[aria-hidden],#stage .res.res-wrap>.badge{flex:none}
+#stage .res.res-wrap .nrsum{white-space:nowrap}
 #stage .mrow{display:flex;align-items:center;gap:8px;min-height:32px;font:500 14px var(--te-font-ui);cursor:pointer;border:0;background:none;width:100%;text-align:left;padding:0 4px;border-radius:6px;color:var(--te-ink)}
 #stage .mrow:hover{background:var(--te-surface-2)}
 #stage .smut{font:400 13px var(--te-font-ui);color:var(--te-muted)}

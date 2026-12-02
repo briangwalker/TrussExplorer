@@ -428,6 +428,15 @@ if (!SH_CLASSIC) {
     const r = ib.getBoundingClientRect();
     return r.width > 0 && r.right > x && r.top < vh ? Math.floor(r.top - 8) : vh - M;
   }
+  // The shown view cube's box (viewport px) in Truss 3D or Analysis 3D, or null when no cube is on screen (2D, the 2D chart).
+  function cubeBox() {
+    for (const c of document.querySelectorAll('#stage .navcube')) {
+      if (c.hidden || !c.getClientRects().length) continue;
+      const r = c.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth) return r;
+    }
+    return null;
+  }
   function layout() {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
@@ -435,8 +444,32 @@ if (!SH_CLASSIC) {
     const navR = S.shell.bar === 'T' ? barTabBox.getBoundingClientRect() : nav.getBoundingClientRect();
     const barB = Math.max(navR.bottom, 44);
     // results card: in the top row, right of the bar, centred when there is room
-    const cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46));
-    card.style.left = cl + 'px'; card.style.top = '10px';
+    // BPD-26 (#568, UI-W2, UI-W16, UI-W19, UI-S8, UI-A21): the card never runs past the stage's right edge less 12 px. When it doesn't fit
+    // right of the bar (or its folded tab), it moves to the row under the top bar's band, 12 px in from the right edge, and keeps its
+    // whole line; on a stage narrower than the card itself (a phone) it also lets its numbers take a second line (shell.css .res-wrap),
+    // so Σ, the deflection, the pill and ▾ all stay on screen. The view control, the Drawing window, View options and Inputs start under
+    // it (top0 below), as they do under the bar.
+    card.classList.remove('res-wrap'); card.style.maxWidth = '';
+    let cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46)), cTop = 10;
+    // BPD-26 (UI Designer's MUST on #607, TE-B-1018's 13:24 line; UI-W16, UI-W19): in Truss 3D and Analysis 3D the card never touches
+    // the view cube's box, in the top row or moved down. Read from the shown .navcube as it is now (so BPD-27's move of the cube needs
+    // no change here). In the top row the card ends 8 px left of the cube if it still starts 12 px right of the bar, else it moves down;
+    // moved down, it ends 8 px left of the cube when that leaves it M px in from the left edge, else its top is the cube's bottom + 8.
+    const cb = cubeBox(), hitsCube = (l, t, w, h) => !!cb && l < cb.right + 8 && l + w > cb.left - 8 && t < cb.bottom + 8 && t + h > cb.top - 8;
+    let cardDown = navR.right + 12 + cw > vw - M;
+    if (!cardDown && hitsCube(cl, cTop, cw, card.offsetHeight || 36)) {
+      const cl2 = Math.floor(cb.left - 8 - cw);
+      if (cl2 >= navR.right + 12) cl = cl2; else cardDown = true;
+    }
+    if (cardDown) {
+      if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
+      cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
+      if (hitsCube(cl, cTop, cw, card.offsetHeight || 36)) {
+        const cl2 = Math.floor(cb.left - 8 - cw);
+        if (cl2 >= M) cl = cl2; else cTop = Math.ceil(cb.bottom + 8);
+      }
+    }
+    card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     const cardB = card.getBoundingClientRect().bottom || 46;
     // drawing / chart key on the right edge
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
@@ -514,7 +547,7 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     if (tabs.drawing) { tabs.drawing.style.top = Math.max(dTop, vh * .35) + 'px'; }
-    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (a3 ? vTop : barB) + 'px'; }
+    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (a3 ? vTop : cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;

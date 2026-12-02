@@ -601,6 +601,69 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- BPD-26 (#568, UI-W2, UI-W16, UI-W19, UI-S8, UI-A21): the results strip never runs off the stage ----------
+  // At 390x844, 800x700, 900x700 and 1366x900, in both themes, in Truss and Analysis: #resCard ends at or inside the stage's right
+  // edge less 12 px; Σ, the deflection, the pill and ▾ are each the card under elementFromPoint (nothing covers them, none off screen);
+  // the 2D pad, the top bar and the card never overlap; the pad and the card sit under the bar's band when the card moves down.
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[390, 844], [800, 700], [900, 700], [1366, 900]]) {
+    const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
+    for (const P of ['truss', 'analysis']) {
+      const tag = `BPD-26: ${theme} ${w}x${h} ${P}`;
+      await u.evaluate(P => __shell.go(P), P); await u.waitForTimeout(600);
+      const m = await u.evaluate(() => {
+        const box = e => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+        const card = document.getElementById('resCard'), first = card.firstElementChild, kids = [...card.children];
+        const at = r => { if (!r || !(r.width > 0)) return false; const x = r.left + r.width / 2, y = r.top + r.height / 2; if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false; const t = document.elementFromPoint(x, y); return !!t && card.contains(t); };
+        const sig = (() => { if (!first || first.classList.contains('pill')) return null; const g = document.createRange(), n = first.firstChild; if (!n || n.nodeType !== 3) return null; g.setStart(n, 0); g.setEnd(n, 1); return g.getBoundingClientRect(); })();
+        const inner = first && !first.classList.contains('pill') ? first.querySelectorAll('span') : [], defl = inner.length > 1 ? inner[inner.length - 1].getBoundingClientRect() : null;
+        const pill = card.querySelector('.pill'), arrow = kids.filter(e => e.textContent.trim() === '▾').pop();
+        const pads = [...document.querySelectorAll('.navpad')].map(box).filter(Boolean);
+        return { vw: innerWidth, card: box(card), bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), pads, txt: card.textContent,
+          stable: !!__dbg.res && __dbg.res.stable && !__dbg.noResult, sig: at(sig), defl: at(defl), pill: at(pill && pill.getBoundingClientRect()), arrow: at(arrow && arrow.getBoundingClientRect()), place: __shell.state.place };
+      });
+      const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+      check(`${tag}: in ${P} with the results card on screen`, m.place === P && !!m.card && !!m.bar, JSON.stringify({ place: m.place, card: m.card }));
+      check(`${tag}: UI-W2, UI-W16: #resCard ends at or inside the stage's right edge less 12 px and starts inside it`, !!m.card && m.card.r <= m.vw - 12 + 0.5 && m.card.l >= 0, JSON.stringify({ vw: m.vw, card: m.card }));
+      check(`${tag}: UI-A21: Σ wood, the deflection, the pill and ▾ are each the card under elementFromPoint`, m.pill && m.arrow && (!m.stable || (m.sig && m.defl)), JSON.stringify({ stable: m.stable, sig: m.sig, defl: m.defl, pill: m.pill, arrow: m.arrow, txt: m.txt }));
+      check(`${tag}: UI-W16, UI-W19: the 2D pad, the top bar and the card never overlap`, !ov(m.card, m.bar) && m.pads.every(q => !ov(q, m.card) && !ov(q, m.bar)), JSON.stringify({ bar: m.bar, card: m.card, pads: m.pads }));
+      check(`${tag}: UI-W19: the 2D pad sits 12 px under the band (the bar and the card, wherever the card is)`, m.pads.every(q => q.t >= Math.max(m.bar.b, m.card ? m.card.b : 0) + 12 - 1), JSON.stringify({ bar: m.bar, card: m.card, pads: m.pads }));
+    }
+    check(`BPD-26: ${theme} ${w}x${h}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
+  // ---------- BPD-26, 3D (UI Designer's MUST on #607, TE-B-1018's 13:24 line; UI-W16, UI-W19): the moved card never touches the view cube ----------
+  // Truss 3D and Analysis 3D, at 390x844, 800x700, 900x700 and 1024x768, both themes, the bar open and folded: #resCard and the shown
+  // .navcube never overlap; the card still ends inside the stage less 12 px; no point of the cube's box (6 px grid) is the card under
+  // elementFromPoint, and the card's pill is the card.
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[390, 844], [800, 700], [900, 700], [1024, 768]]) for (const P of ['truss', 'analysis']) for (const fold of [false, true]) {
+    const tag = `BPD-26 3D: ${theme} ${w}x${h} ${P} 3D bar ${fold ? 'folded' : 'open'}`;
+    const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
+    await u.evaluate(P => __shell.go(P), P); await u.waitForTimeout(500);
+    await u.click(`#shellNav [data-sw="${P === 'truss' ? 't' : 'a'}:3"]`); await u.waitForTimeout(P === 'truss' ? 1200 : 700);
+    if (fold) for (let i = 0; i < 2 && await u.evaluate(() => __shell.state.bar !== 'T'); i++) { await u.click('#navFold'); await u.waitForTimeout(300); }
+    await u.waitForTimeout(300);
+    const m = await u.evaluate(() => {
+      const box = e => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+      const card = document.getElementById('resCard'), cubeEl = [...document.querySelectorAll('#stage .navcube')].find(c => box(c)), cube = box(cubeEl);
+      const pill = card.querySelector('.pill'), pr = pill && pill.getBoundingClientRect();
+      const hitIn = (x, y, e) => { const t = document.elementFromPoint(x, y); return !!t && !!e && e.contains(t); };
+      return { vw: innerWidth, card: box(card), cube, st: __shell.state.bar, bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')),
+        pill: !!pr && pr.width > 0 && hitIn(pr.left + pr.width / 2, pr.top + pr.height / 2, card),
+        // a 6 px grid over the cube's box (QA's measure on TE-B-1033): how many points are the card (the Drawing window over the cube is #449, BPD-27)
+        cardOnCube: (() => { if (!cube) return -1; let n = 0; for (let x = cube.l + 3; x < cube.r; x += 6) for (let y = cube.t + 3; y < cube.b; y += 6) if (hitIn(x, y, card)) n++; return n; })() };
+    });
+    const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+    check(`${tag}: in 3D with the cube and the card on screen`, !!m.cube && !!m.card && (m.st === 'T') === fold, JSON.stringify(m));
+    check(`${tag}: UI-W16, UI-W19: #resCard and the view cube's box never overlap`, !ov(m.card, m.cube), JSON.stringify({ card: m.card, cube: m.cube }));
+    check(`${tag}: UI-W2: the card ends inside the stage less 12 px and never touches the bar`, !!m.card && m.card.r <= m.vw - 12 + 0.5 && m.card.l >= 0 && !ov(m.card, m.bar), JSON.stringify({ vw: m.vw, card: m.card, bar: m.bar }));
+    check(`${tag}: elementFromPoint: no point of the cube's box is the card, and the pill is the card`, m.cardOnCube === 0 && m.pill, JSON.stringify({ cardOnCube: m.cardOnCube, pill: m.pill }));
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- phone width: nothing runs off the screen ----------
   const q = await openPage(b, srv.url, { width: 390, height: 844 }); await q.waitForTimeout(800);
   check('UI-W20: no grip on any window at 390x844', await q.evaluate(() => ['inputs', 'view', 'drawing', 'sweep', 'results'].every(id => { const w = document.getElementById('win-' + id); return w && !w.querySelector('.s-ph .grip'); })));
