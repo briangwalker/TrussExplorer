@@ -23,7 +23,8 @@ jobs:
   build-and-test:
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # 60, not 45, the same as tests.yml's run-all (#591, TE-B-899): run 10 (alpha.10) was cancelled at 45 min mid-suite
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: program
