@@ -1,7 +1,10 @@
 // ---------- collapsible sections + side toggle
 document.querySelectorAll('details.grp[id], details.sheet[id]').forEach(d => {
   if (S.openMap && d.id in S.openMap) d.open = !!S.openMap[d.id];
-  d.addEventListener('toggle', () => { S.openMap[d.id] = d.open; save(); if (d.open && d.id === 's-track') drawTrackers(); });
+  // #405: save only a toggle that changes the section. A late 'toggle' from the page opening it (the HTML's open
+  // attribute, mk(), the line above) reports no change and isn't the person's choice; a click, Enter or Space always changes it.
+  let was = d.open;
+  d.addEventListener('toggle', () => { if (d.open !== was) { was = d.open; S.openMap[d.id] = d.open; save(); } if (d.open && d.id === 's-track') drawTrackers(); });
 });
 function curView() { return S.wide ? 'bridge' : S.inputsFirst ? 'inputs' : 'both'; }
 function setView(v) {

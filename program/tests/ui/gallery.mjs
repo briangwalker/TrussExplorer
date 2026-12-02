@@ -13,11 +13,8 @@ const base = srv.url.replace(/\?.*$/, '');
 
 // localStorage plus every record of the IndexedDB store 'big' (cur, last, ckpt), as one string
 const snapshot = p => p.evaluate(async () => {
-  // IGNORE: the program's own 'openMap' (which sections are open) changes by itself between plain reloads (#405).
-  // The gallery has no sections and stops every event, so it can't write it; every other byte is compared.
-  const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); let v = localStorage.getItem(k);
-    if (k === 'se310-truss-v5') { try { const o = JSON.parse(v); delete o.openMap; v = JSON.stringify(o); } catch (e) {} }
-    ls[k] = v; }
+  // Every byte is compared, openMap (which sections are open) too: since #405 a plain reload no longer changes it.
+  const ls = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); ls[k] = localStorage.getItem(k); }
   const idb = await new Promise(res => { try {
     const r = indexedDB.open('se310-truss', 1); r.onupgradeneeded = () => r.result.createObjectStore('big');
     r.onerror = () => res('no idb'); r.onsuccess = () => { const db = r.result; if (!db.objectStoreNames.contains('big')) { db.close(); return res({}); }
