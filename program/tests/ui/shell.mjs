@@ -683,14 +683,15 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     if (box(D) && !dCtl.length) { const it = [...D.querySelectorAll('.s-bd *')].find(e => vis(e) && e.getBoundingClientRect().height > 4 && !e.children.length); if (it) dCtl.push(it); }
     const faces = cubeEl ? [...cubeEl.querySelectorAll('.face')].map(f => { const r = f.querySelector('path').getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { f: f.dataset.f, ok: !!t && t.closest('.face') === f }; }) : [];
     const lb = document.getElementById('lookBtn');
-    return { vw: innerWidth, a3, st: __shell.state.bar, bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), card: box(document.getElementById('resCard')),
+    const keyB = k => cubeEl ? box(cubeEl.querySelector('.ncb.' + k)) : null;
+    return { keys: { home: keyB('home'), rl: keyB('rl'), rr: keyB('rr') }, vw: innerWidth, a3, st: __shell.state.bar, bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), card: box(document.getElementById('resCard')),
       cube: box(cubeEl), look: __shell.state.place === 'truss' ? box(document.getElementById('lookFrom')) : null, view: a3 ? box(V) : null, vTab: a3 ? box(document.querySelector('.tabE[data-tab="view"]')) : null,
       inp: (() => { const I = document.getElementById('win-inputs'); return I.classList.contains('peek') ? null : box(I) || box(document.querySelector('.tabE[data-tab="inputs"]')); })(),
       dWin: D.classList.contains('peek') ? null : box(D), dTab: box(document.querySelector('.tabE[data-tab="drawing"]')), dState: __shell.state.w[__shell.state.place].drawing,
       faces, lookHit: __shell.state.place === 'truss' ? hit(lb) : true, vN: vCtl.length, vFirst: hit(vCtl[0]), vLast: hit(vCtl[vCtl.length - 1]), dN: dCtl.length, dFirst: hit(dCtl[0]), errs: 0 };
   });
-  // CI time (Dev Lead on #610): 1366x900 and 683x450 only until #591 (the 60-minute run-all) merges; 1024x768 and 800x700 come back then
-  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[1366, 900], [683, 450]]) {
+  // CI time: all four sizes again since #591 (the 60-minute run-all) merged (BPD-28, TE-B-1063)
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[1366, 900], [1024, 768], [800, 700], [683, 450]]) {
     const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
     await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
     for (const fold of [false, true]) for (const P of ['truss', 'analysis']) {
@@ -717,6 +718,9 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const stackT = Math.max(mt.cube ? mt.cube.b : 0, mt.look ? mt.look.b : 0, mt.view ? mt.view.b : 0);
       check(`${tag}: in 3D with the cube, the bar ${fold ? 'folded to its tab' : 'open'} and the Drawing / Chart key in words`, !!m.cube && !!m.bar && (m.st === 'T') === fold && m.a3 === (P === 'analysis') && !!m.dWin && m.dState === 'W', JSON.stringify(m));
       check(`${tag}: UI-W19: the cube's box starts at or below the band + 12 px and ends 12 px in from the right edge`, !!m.cube && m.cube.t >= band + 12 - 0.5 && m.cube.t <= band + 12 + 1.5 && Math.abs(m.vw - m.cube.r - 12) < 0.6, JSON.stringify({ band, cube: m.cube, vw: m.vw }));
+      // BPD-28 (the UI Designer's SHOULD 1 on #610): the cube's ⌂ / ↺ ↻ keys sit inside its box, so ↻ also ends 12 px from the edge
+      const ins = k => !!m.keys[k] && !!m.cube && m.keys[k].l >= m.cube.l - 0.5 && m.keys[k].r <= m.cube.r + 0.5 && m.keys[k].t >= m.cube.t - 0.5 && m.keys[k].b <= m.cube.b + 0.5;
+      check(`${tag}: BPD-28, UI-W19: the cube's ⌂ / ↺ ↻ keys sit inside its box, and ↻'s right edge is the box's right edge (12 px from the stage's edge)`, ins('home') && ins('rl') && ins('rr') && Math.abs(m.keys.rr.r - m.cube.r) < 1 && Math.abs(m.vw - m.keys.rr.r - 12) < 1, JSON.stringify({ cube: m.cube, keys: m.keys, vw: m.vw }));
       if (P === 'truss') check(`${tag}: UI-V7: Look from sits at the cube's bottom-right`, !!m.look && Math.abs(m.look.r - m.cube.r) < 1.5 && m.look.t >= m.cube.b - 8 && m.look.t <= m.cube.b, JSON.stringify({ cube: m.cube, look: m.look }));
       if (P === 'analysis') check(`${tag}: UI-W3: View options is on the right, at or below the cube's bottom + 8 px`, !!m.view && Math.abs(m.vw - m.view.r - 12) < 0.6 && m.view.t >= m.cube.b + 8 - 0.5 && !ov(m.view, m.cube), JSON.stringify({ cube: m.cube, view: m.view }));
       check(`${tag}: UI-W19: the Drawing / Chart key window starts at or below the lowest of the cube${P === 'truss' ? ', Look from' : ', View options'} + 8 px`, !!m.dWin && m.dWin.t >= stackB + 8 - 0.5, JSON.stringify({ stackB, dWin: m.dWin }));
@@ -728,6 +732,16 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       if (P === 'analysis') check(`${tag}: elementFromPoint: View options' first and last control are on top`, m.vN > 0 && m.vFirst && m.vLast, JSON.stringify({ n: m.vN, first: m.vFirst, last: m.vLast }));
       check(`${tag}: elementFromPoint: the ${P === 'truss' ? 'Drawing' : 'Chart key'} window's first control (or, with none, its first item) is on top`, m.dN > 0 && m.dFirst, JSON.stringify({ n: m.dN, first: m.dFirst }));
     }
+    // BPD-28 (QA's note, TE-B-1066, WCAG 2.4.3): a cube key pressed with Enter or Space keeps focus (the keys are no longer rebuilt on each repaint)
+    for (const [k, key] of [['rr', 'Enter'], ['rl', 'Space']]) {
+      await u.evaluate(k => { const c = [...document.querySelectorAll('#stage .navcube')].find(c => c.getClientRects().length && !c.closest('[hidden]')); if (c) c.querySelector('.ncb.' + k).focus(); }, k);
+      await u.keyboard.press(key); await u.waitForTimeout(900);
+      const f = await u.evaluate(k => { const a = document.activeElement; return { ok: !!a && a.matches('.navcube .ncb.' + k), on: a ? a.tagName + '.' + a.className : null }; }, k);
+      check(`BPD-28: ${theme} ${w}x${h}: WCAG 2.4.3: the cube's ${k === 'rr' ? '↻' : '↺'} still has focus 900 ms after ${key}`, f.ok, JSON.stringify(f));
+    }
+    // BPD-28 (QA's note on TE-B-1061, WCAG 4.1.2): the cube's keys are named in words, not only by their glyphs
+    for (const name of ['Home view', 'Turn 90° left', 'Turn 90° right'])
+      check(`BPD-28: ${theme} ${w}x${h}: WCAG 4.1.2: a cube key's accessible name is '${name}'`, await u.locator('#stage .navcube').getByRole('button', { name, exact: true }).count() >= 1);
     check(`BPD-27: ${theme} ${w}x${h}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
     await u.close();
   }
