@@ -492,7 +492,7 @@ if (!SH_CLASSIC) {
       // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
       const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
       const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
-      Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, vw - M - leftKeep) + 'px', bottom: 'auto' });
+      Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, Math.min(640, Math.floor(vw * 0.4), vw - M - leftKeep)) + 'px', bottom: 'auto' });   // UI-W15: 640 px, 40 % of the stage
       if (shown('view')) vRB = Math.ceil(V.getBoundingClientRect().bottom);
       if (tabs.view) { tabs.view.style.top = vTop + 'px'; tabs.view.style.left = Math.max(M, vw - M - (tabs.view.offsetWidth || 0)) + 'px'; if (!tabs.view.hidden && tabs.view.getClientRects().length) vRB = Math.max(vRB, Math.ceil(tabs.view.getBoundingClientRect().bottom)); }
     }
@@ -675,7 +675,10 @@ if (!SH_CLASSIC) {
   window.addEventListener('resize', layoutSoon);
   if (window.ResizeObserver) { const ro = new ResizeObserver(layoutSoon); [wins.view, wins.sweep, card, nav].forEach(x => ro.observe(x));
     // BPD-27: a 3D box or its cube coming on screen (the 2D/3D switch, the cube turned on) places the cube at once
-    document.querySelectorAll('#stage .navcube').forEach(c => { ro.observe(c); ro.observe(c.parentElement); }); }
+    document.querySelectorAll('#stage .navcube').forEach(c => { ro.observe(c); ro.observe(c.parentElement); });
+    // BPD-27 fix (UI Designer's MUST on #610, UI-V7, UI-W19): Look from shown for the first time (the first switch to Truss 3D) lays out
+    // again, so placeCube() sets it at the cube's bottom-right and the Drawing window opens 8 px under it
+    const lfEl = document.getElementById('lookFrom'); if (lfEl) ro.observe(lfEl); }
 
   // ---------- places ----------
   H.setFs = key => { restore(); fsCore(key); if (key) fill(); };

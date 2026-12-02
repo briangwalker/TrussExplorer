@@ -689,13 +689,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       dWin: D.classList.contains('peek') ? null : box(D), dTab: box(document.querySelector('.tabE[data-tab="drawing"]')), dState: __shell.state.w[__shell.state.place].drawing,
       faces, lookHit: __shell.state.place === 'truss' ? hit(lb) : true, vN: vCtl.length, vFirst: hit(vCtl[0]), vLast: hit(vCtl[vCtl.length - 1]), dN: dCtl.length, dFirst: hit(dCtl[0]), errs: 0 };
   });
-  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[1366, 900], [1024, 768], [800, 700], [683, 450]]) {
+  // CI time (Dev Lead on #610): 1366x900 and 683x450 only until #591 (the 60-minute run-all) merges; 1024x768 and 800x700 come back then
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[1366, 900], [683, 450]]) {
     const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
     await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
     for (const fold of [false, true]) for (const P of ['truss', 'analysis']) {
       const tag = `BPD-27: ${theme} ${w}x${h} ${P} 3D bar ${fold ? 'folded' : 'open'}`;
       await u.evaluate(P => __shell.go(P), P); await u.waitForTimeout(400);
       if (!(await u.evaluate(P => P === 'truss' ? __dbg.S.anaMode === '3d' : __dbg.S.tab === 'c3', P))) { await u.click(`${fold ? '#navTabBox' : '#shellNav'} [data-sw="${P === 'truss' ? 't' : 'a'}:3"]`).catch(() => {}); await u.waitForTimeout(P === 'truss' ? 1200 : 700); }
+      // the UI Designer's MUST on #610: straight after the first switch to 3D, with the Drawing / Chart key left in its default state
+      // (nothing re-run by hand), Look from is at the cube's bottom-right and the Drawing window or its tab starts 8 px under the stack
+      if (!fold) {
+        await u.mouse.move(w / 2, h / 2); await u.waitForTimeout(400);
+        const f = await cubeM(u), fB = Math.max(f.cube ? f.cube.b : 0, f.look ? f.look.b : 0, f.view ? f.view.b : 0), fD = f.dWin || f.dTab;
+        if (P === 'truss') check(`${tag}: first switch, Drawing in its default ${f.dState}: UI-V7: Look from sits at the cube's bottom-right`, !!f.cube && !!f.look && Math.abs(f.look.r - f.cube.r) < 1.5, JSON.stringify({ cube: f.cube, look: f.look }));
+        check(`${tag}: first switch, Drawing in its default ${f.dState}: UI-W19: the ${P === 'truss' ? 'Drawing' : 'Chart key'} window or its tab starts at or below the stack + 8 px`, !!fD && fD.t >= fB + 8 - 0.5, JSON.stringify({ fB, fD, st: f.dState }));
+      }
       if (fold) for (let i = 0; i < 2 && await u.evaluate(() => __shell.state.bar !== 'T'); i++) { await u.click('#navFold'); await u.waitForTimeout(300); }
       // the Drawing / Chart key as words, then as its tab; the pointer off every tab, so nothing peeks
       await u.evaluate(() => __shell.setState('drawing', 'W')); await u.mouse.move(w / 2, h / 2); await u.waitForTimeout(400);
