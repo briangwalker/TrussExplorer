@@ -428,14 +428,28 @@ if (!SH_CLASSIC) {
     const r = ib.getBoundingClientRect();
     return r.width > 0 && r.right > x && r.top < vh ? Math.floor(r.top - 8) : vh - M;
   }
-  // The shown view cube's box (viewport px) in Truss 3D or Analysis 3D, or null when no cube is on screen (2D, the 2D chart).
-  function cubeBox() {
+  // BPD-27 (#449, UI-W19, UI-W16, UI-V7): the 3D view cube has the 2D pad's home in Truss 3D and Analysis 3D: first in the right-edge
+  // stack, its box 12 px under the top bar's band (the bar or its folded tab, and the results card wherever it is) and 12 px in from the
+  // right edge. Placed against its host (the 3D box, position: relative) like the pad. Look from (UI-V7) stays at the cube's bottom-right,
+  // where 80-view3d.js's placeLookFrom puts it (the same sums, so its next paint leaves it there). Returns the lowest bottom of the
+  // shown cube and Look from (viewport px), or 0 when no cube is on screen (2D, the 2D chart, the cube turned off).
+  function placeCube(band) {
+    let low = 0;
     for (const c of document.querySelectorAll('#stage .navcube')) {
+      const host = c.parentElement, h = host.getBoundingClientRect();
+      if (!(h.width > 0)) continue;   // the other place's 3D box, or 2D: not on screen
+      c.style.top = Math.round(band + 12 - h.top) + 'px'; c.style.right = Math.round(12 - (innerWidth - h.right)) + 'px';
       if (c.hidden || !c.getClientRects().length) continue;
-      const r = c.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth) return r;
+      let b = c.getBoundingClientRect().bottom;
+      const lf = document.getElementById('lookFrom');
+      if (lf && lf.parentElement === host && !lf.hidden) {
+        lf.style.top = (c.offsetTop + c.offsetHeight - 6) + 'px'; lf.style.right = Math.max(4, host.clientWidth - c.offsetLeft - c.offsetWidth) + 'px';
+        if (lf.getClientRects().length) b = Math.max(b, lf.getBoundingClientRect().bottom);
+      }
+      low = Math.max(low, Math.ceil(b));
+      const l = c.getBoundingClientRect().left; padLeft = padLeft ? Math.min(padLeft, l) : l;   // View options in Truss 3D stops 8 px left of it
     }
-    return null;
+    return low;
   }
   function layout() {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
@@ -451,23 +465,12 @@ if (!SH_CLASSIC) {
     // it (top0 below), as they do under the bar.
     card.classList.remove('res-wrap'); card.style.maxWidth = '';
     let cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46)), cTop = 10;
-    // BPD-26 (UI Designer's MUST on #607, TE-B-1018's 13:24 line; UI-W16, UI-W19): in Truss 3D and Analysis 3D the card never touches
-    // the view cube's box, in the top row or moved down. Read from the shown .navcube as it is now (so BPD-27's move of the cube needs
-    // no change here). In the top row the card ends 8 px left of the cube if it still starts 12 px right of the bar, else it moves down;
-    // moved down, it ends 8 px left of the cube when that leaves it M px in from the left edge, else its top is the cube's bottom + 8.
-    const cb = cubeBox(), hitsCube = (l, t, w, h) => !!cb && l < cb.right + 8 && l + w > cb.left - 8 && t < cb.bottom + 8 && t + h > cb.top - 8;
+    // BPD-26 (UI Designer's MUST on #607) with BPD-27 (#449): in Truss 3D and Analysis 3D the card never touches the view cube, because
+    // the cube's home is under the band the card makes (placeCube below), wherever the card is
     let cardDown = navR.right + 12 + cw > vw - M;
-    if (!cardDown && hitsCube(cl, cTop, cw, card.offsetHeight || 36)) {
-      const cl2 = Math.floor(cb.left - 8 - cw);
-      if (cl2 >= navR.right + 12) cl = cl2; else cardDown = true;
-    }
     if (cardDown) {
       if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
       cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
-      if (hitsCube(cl, cTop, cw, card.offsetHeight || 36)) {
-        const cl2 = Math.floor(cb.left - 8 - cw);
-        if (cl2 >= M) cl = cl2; else cTop = Math.ceil(cb.bottom + 8);
-      }
     }
     card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     const cardB = card.getBoundingClientRect().bottom || 46;
@@ -475,7 +478,27 @@ if (!SH_CLASSIC) {
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
     const top0 = Math.max(barB, cardB) + 8;
     // UI-W19: the 2D pad first, then the Drawing window (and its tab) 8 px below the pad's box; folding Drawing never moves the pad
-    padLeft = 0; const padB = placePad(top0 - 8), dTop = padB ? Math.max(top0, padB + 8) : top0;
+    padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
+    // inputs' width first: in Analysis 3D, View options on the right never reaches over it
+    const I = wins.inputs, iW = eff('inputs') === 'W' ? Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)) : 52;
+    const iShown = shown('inputs') && !inPage, leftUsed = iShown ? iW + 2 * M : 0;
+    // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
+    // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
+    // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
+    const V = wins.view, a3 = P === 'analysis' && S.tab === 'c3';
+    let vTop = top0, vRB = 0;
+    if (a3) {
+      vTop = cubeB ? cubeB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
+      // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
+      const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
+      const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
+      Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, vw - M - leftKeep) + 'px', bottom: 'auto' });
+      if (shown('view')) vRB = Math.ceil(V.getBoundingClientRect().bottom);
+      if (tabs.view) { tabs.view.style.top = vTop + 'px'; tabs.view.style.left = Math.max(M, vw - M - (tabs.view.offsetWidth || 0)) + 'px'; if (!tabs.view.hidden && tabs.view.getClientRects().length) vRB = Math.max(vRB, Math.ceil(tabs.view.getBoundingClientRect().bottom)); }
+    }
+    // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
+    // and, in Analysis 3D, View options
+    const stackB = Math.max(padB, cubeB, vRB), dTop = stackB ? Math.max(top0, stackB + 8) : top0;
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
     const dBot = padB ? infoTop(vw - M - dW) : vh - M, dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
@@ -483,23 +506,17 @@ if (!SH_CLASSIC) {
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });
     const dShown = shown('drawing'), rightUsed = dShown ? dW + 2 * M : 0;
-    // view options under the bar on the left
-    const V = wins.view;
-    // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad is on screen, View options also stops 8 px left of it
-    const vMax = Math.max(0, Math.min(vw - 2 * M - rightUsed, padB && padLeft ? Math.floor(padLeft - 8 - M) : Infinity));
-    // BPD-24 (#495, UI-W16, UI-W19): in Analysis 3D, View options (the ‹ › row and the four chart-type buttons) and its edge tab start
-    // 12 px below the top bar's band (the bar or its folded tab, and the results card in the same top row), the gap the view control
-    // has, whether the bar is open or folded; read from the boxes as they are now, so the window never sits under the bar or its tab
-    const a3 = P === 'analysis' && S.tab === 'c3', vTop = a3 ? Math.ceil(Math.max(barB, cardB) + 12) : top0;
-    Object.assign(V.style, { left: M + 'px', top: vTop + 'px', right: 'auto', width: eff('view') === 'W' ? 'auto' : 'auto', maxWidth: vMax + 'px', bottom: 'auto' });
-    const vB = shown('view') ? V.getBoundingClientRect().bottom + 8 : vTop;
+    // view options under the bar on the left (in Analysis 3D it is on the right, placed above)
+    // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad (or, BPD-27, the cube) is on screen, View options also
+    // stops 8 px left of it
+    const vMax = Math.max(0, Math.min(vw - 2 * M - rightUsed, (padB || cubeB) && padLeft ? Math.floor(padLeft - 8 - M) : Infinity));
+    if (!a3) Object.assign(V.style, { left: M + 'px', top: vTop + 'px', right: 'auto', width: 'auto', maxWidth: vMax + 'px', bottom: 'auto' });
+    const vB = !a3 && shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
     // inputs on the left edge, under the view options
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
-    const I = wins.inputs, iW = eff('inputs') === 'W' ? Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)) : 52;
     if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: 'none' });
     else Object.assign(I.style, { width: iW + 'px' });
     if (inPage) Object.assign(I.style, { left: M + 'px', top: top0 + 'px', bottom: M + 'px', width: (vw - 2 * M) + 'px', right: 'auto', maxHeight: 'none' });
-    const iShown = shown('inputs') && !inPage, leftUsed = iShown ? iW + 2 * M : 0;
     // sweep at the bottom, beside the inputs
     // UI-W15 (#534): the bar is up to 640 px AND never wider than 40 % of the stage; its count line ellipsises. Its floor is what the
     // words state needs (sweepNeed, measured with the theme's own frame), never past the stage's right edge (#532).
@@ -547,7 +564,7 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     if (tabs.drawing) { tabs.drawing.style.top = Math.max(dTop, vh * .35) + 'px'; }
-    if (tabs.view) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (a3 ? vTop : cardDown ? top0 : barB) + 'px'; }
+    if (tabs.view && !a3) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;
@@ -656,7 +673,9 @@ if (!SH_CLASSIC) {
   function layoutSoon() { cancelAnimationFrame(layT); layT = requestAnimationFrame(layout); }
   function redrawSoon() { clearTimeout(redT); redT = setTimeout(() => A.redraw(), 200); }
   window.addEventListener('resize', layoutSoon);
-  if (window.ResizeObserver) { const ro = new ResizeObserver(layoutSoon); [wins.view, wins.sweep, card, nav].forEach(x => ro.observe(x)); }
+  if (window.ResizeObserver) { const ro = new ResizeObserver(layoutSoon); [wins.view, wins.sweep, card, nav].forEach(x => ro.observe(x));
+    // BPD-27: a 3D box or its cube coming on screen (the 2D/3D switch, the cube turned on) places the cube at once
+    document.querySelectorAll('#stage .navcube').forEach(c => { ro.observe(c); ro.observe(c.parentElement); }); }
 
   // ---------- places ----------
   H.setFs = key => { restore(); fsCore(key); if (key) fill(); };

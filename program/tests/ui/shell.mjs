@@ -652,7 +652,7 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const hitIn = (x, y, e) => { const t = document.elementFromPoint(x, y); return !!t && !!e && e.contains(t); };
       return { vw: innerWidth, card: box(card), cube, st: __shell.state.bar, bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')),
         pill: !!pr && pr.width > 0 && hitIn(pr.left + pr.width / 2, pr.top + pr.height / 2, card),
-        // a 6 px grid over the cube's box (QA's measure on TE-B-1033): how many points are the card (the Drawing window over the cube is #449, BPD-27)
+        // a 6 px grid over the cube's box (QA's measure on TE-B-1033): how many points are the card (the Drawing window clears the cube since BPD-27, below)
         cardOnCube: (() => { if (!cube) return -1; let n = 0; for (let x = cube.l + 3; x < cube.r; x += 6) for (let y = cube.t + 3; y < cube.b; y += 6) if (hitIn(x, y, card)) n++; return n; })() };
     });
     const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
@@ -661,6 +661,65 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`${tag}: UI-W2: the card ends inside the stage less 12 px and never touches the bar`, !!m.card && m.card.r <= m.vw - 12 + 0.5 && m.card.l >= 0 && !ov(m.card, m.bar), JSON.stringify({ vw: m.vw, card: m.card, bar: m.bar }));
     check(`${tag}: elementFromPoint: no point of the cube's box is the card, and the pill is the card`, m.cardOnCube === 0 && m.pill, JSON.stringify({ cardOnCube: m.cardOnCube, pill: m.pill }));
     check(`${tag}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
+  // ---------- BPD-27 (#449, UI-W3, UI-W16, UI-W19, UI-V7): the view cube's home in Truss 3D and Analysis 3D ----------
+  // At 1366x900, 1024x768, 800x700 and 683x450, Wireframe and Notebook + Calculator, Truss 3D and Analysis 3D, the bar open and folded:
+  // the cube's box starts at or below the band (the bar or its tab, and the results card) + 12 px and ends 12 px in from the right edge;
+  // Look from sits at the cube's bottom-right; in Analysis 3D View options is on the right, at or below the cube's bottom + 8 px; the
+  // Drawing / Chart key window (words) and its tab start at or below the lowest of those + 8 px; the bar, the card, the cube, Look from,
+  // View options, Inputs (window or tab) and the Drawing window never overlap; elementFromPoint on each cube face, Look from, View options' first and last control
+  // and the Drawing / Chart key's first control returns that control.
+  const cubeM = u => u.evaluate(() => {
+    const box = e => { if (!e || e.hidden || e.closest('[hidden]') || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+    const cubeEl = [...document.querySelectorAll('#stage .navcube')].find(c => box(c)), D = document.getElementById('win-drawing'), V = document.getElementById('win-view');
+    const a3 = __shell.state.place === 'analysis' && __dbg.S.tab === 'c3';
+    const vis = e => e.offsetWidth > 0 && e.getClientRects().length && !e.closest('[hidden]') && getComputedStyle(e).visibility !== 'hidden';
+    const hit = e => { if (!e) return false; e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
+    const vCtl = a3 && box(V) ? [...V.querySelectorAll('button, select, input, summary')].filter(vis) : [];
+    // the window's first control; the Chart key in Analysis 3D holds only the key, so there its first shown item
+    const dCtl = box(D) && !D.classList.contains('peek') ? [...D.querySelectorAll('.s-bd button, .s-bd select, .s-bd input, .s-bd summary, .s-bd [role="switch"]')].filter(vis) : [];
+    if (box(D) && !dCtl.length) { const it = [...D.querySelectorAll('.s-bd *')].find(e => vis(e) && e.getBoundingClientRect().height > 4 && !e.children.length); if (it) dCtl.push(it); }
+    const faces = cubeEl ? [...cubeEl.querySelectorAll('.face')].map(f => { const r = f.querySelector('path').getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { f: f.dataset.f, ok: !!t && t.closest('.face') === f }; }) : [];
+    const lb = document.getElementById('lookBtn');
+    return { vw: innerWidth, a3, st: __shell.state.bar, bar: box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), card: box(document.getElementById('resCard')),
+      cube: box(cubeEl), look: __shell.state.place === 'truss' ? box(document.getElementById('lookFrom')) : null, view: a3 ? box(V) : null, vTab: a3 ? box(document.querySelector('.tabE[data-tab="view"]')) : null,
+      inp: (() => { const I = document.getElementById('win-inputs'); return I.classList.contains('peek') ? null : box(I) || box(document.querySelector('.tabE[data-tab="inputs"]')); })(),
+      dWin: D.classList.contains('peek') ? null : box(D), dTab: box(document.querySelector('.tabE[data-tab="drawing"]')), dState: __shell.state.w[__shell.state.place].drawing,
+      faces, lookHit: __shell.state.place === 'truss' ? hit(lb) : true, vN: vCtl.length, vFirst: hit(vCtl[0]), vLast: hit(vCtl[vCtl.length - 1]), dN: dCtl.length, dFirst: hit(dCtl[0]), errs: 0 };
+  });
+  for (const theme of ['wireframe', 'notebook-calc']) for (const [w, h] of [[1366, 900], [1024, 768], [800, 700], [683, 450]]) {
+    const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u); await u.waitForTimeout(500);
+    await u.evaluate(t => __shell.applyTheme(t), theme); await u.waitForTimeout(300);
+    for (const fold of [false, true]) for (const P of ['truss', 'analysis']) {
+      const tag = `BPD-27: ${theme} ${w}x${h} ${P} 3D bar ${fold ? 'folded' : 'open'}`;
+      await u.evaluate(P => __shell.go(P), P); await u.waitForTimeout(400);
+      if (!(await u.evaluate(P => P === 'truss' ? __dbg.S.anaMode === '3d' : __dbg.S.tab === 'c3', P))) { await u.click(`${fold ? '#navTabBox' : '#shellNav'} [data-sw="${P === 'truss' ? 't' : 'a'}:3"]`).catch(() => {}); await u.waitForTimeout(P === 'truss' ? 1200 : 700); }
+      if (fold) for (let i = 0; i < 2 && await u.evaluate(() => __shell.state.bar !== 'T'); i++) { await u.click('#navFold'); await u.waitForTimeout(300); }
+      // the Drawing / Chart key as words, then as its tab; the pointer off every tab, so nothing peeks
+      await u.evaluate(() => __shell.setState('drawing', 'W')); await u.mouse.move(w / 2, h / 2); await u.waitForTimeout(400);
+      const m = await cubeM(u);
+      await u.evaluate(() => __shell.setState('drawing', 'T')); await u.mouse.move(w / 2, h / 2); await u.waitForTimeout(400);
+      const mt = await cubeM(u);
+      await u.evaluate(() => __shell.setState('drawing', 'W')); await u.waitForTimeout(200);
+      const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+      const band = Math.max(m.bar ? m.bar.b : 0, m.card ? m.card.b : 0), stackB = Math.max(m.cube ? m.cube.b : 0, m.look ? m.look.b : 0, m.view ? m.view.b : 0);
+      const stackT = Math.max(mt.cube ? mt.cube.b : 0, mt.look ? mt.look.b : 0, mt.view ? mt.view.b : 0);
+      check(`${tag}: in 3D with the cube, the bar ${fold ? 'folded to its tab' : 'open'} and the Drawing / Chart key in words`, !!m.cube && !!m.bar && (m.st === 'T') === fold && m.a3 === (P === 'analysis') && !!m.dWin && m.dState === 'W', JSON.stringify(m));
+      check(`${tag}: UI-W19: the cube's box starts at or below the band + 12 px and ends 12 px in from the right edge`, !!m.cube && m.cube.t >= band + 12 - 0.5 && m.cube.t <= band + 12 + 1.5 && Math.abs(m.vw - m.cube.r - 12) < 0.6, JSON.stringify({ band, cube: m.cube, vw: m.vw }));
+      if (P === 'truss') check(`${tag}: UI-V7: Look from sits at the cube's bottom-right`, !!m.look && Math.abs(m.look.r - m.cube.r) < 1.5 && m.look.t >= m.cube.b - 8 && m.look.t <= m.cube.b, JSON.stringify({ cube: m.cube, look: m.look }));
+      if (P === 'analysis') check(`${tag}: UI-W3: View options is on the right, at or below the cube's bottom + 8 px`, !!m.view && Math.abs(m.vw - m.view.r - 12) < 0.6 && m.view.t >= m.cube.b + 8 - 0.5 && !ov(m.view, m.cube), JSON.stringify({ cube: m.cube, view: m.view }));
+      check(`${tag}: UI-W19: the Drawing / Chart key window starts at or below the lowest of the cube${P === 'truss' ? ', Look from' : ', View options'} + 8 px`, !!m.dWin && m.dWin.t >= stackB + 8 - 0.5, JSON.stringify({ stackB, dWin: m.dWin }));
+      check(`${tag}: UI-W19: as a tab it starts there too`, mt.dState === 'T' && !!mt.dTab && mt.dTab.t >= stackT + 8 - 0.5, JSON.stringify({ stackT, dTab: mt.dTab, st: mt.dState }));
+      const parts = { bar: m.bar, card: m.card, cube: m.cube, look: m.look, view: m.view, dWin: m.dWin, inputs: m.inp }, keys = Object.keys(parts).filter(k => parts[k]);
+      const clash = []; keys.forEach((k, i) => keys.slice(i + 1).forEach(k2 => { if (ov(parts[k], parts[k2]) && !(k === 'cube' && k2 === 'look')) clash.push(k + '/' + k2); }));
+      check(`${tag}: UI-W16: the bar, the card, the cube, Look from, View options, Inputs (window or tab) and the Drawing / Chart key window never overlap`, clash.length === 0, JSON.stringify({ clash, parts }));
+      check(`${tag}: elementFromPoint: each cube face is that face${P === 'truss' ? ', and Look from is Look from' : ''}`, m.faces.length >= 1 && m.faces.every(f => f.ok) && m.lookHit, JSON.stringify({ faces: m.faces, look: m.lookHit }));
+      if (P === 'analysis') check(`${tag}: elementFromPoint: View options' first and last control are on top`, m.vN > 0 && m.vFirst && m.vLast, JSON.stringify({ n: m.vN, first: m.vFirst, last: m.vLast }));
+      check(`${tag}: elementFromPoint: the ${P === 'truss' ? 'Drawing' : 'Chart key'} window's first control (or, with none, its first item) is on top`, m.dN > 0 && m.dFirst, JSON.stringify({ n: m.dN, first: m.dFirst }));
+    }
+    check(`BPD-27: ${theme} ${w}x${h}: no script errors`, u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
     await u.close();
   }
 
