@@ -229,6 +229,9 @@ function check(doc, savedAs) {
   } else if (det.kind === 'sweep') {
     if (!Array.isArray(doc.rows)) errors.push('no-rows');
     if ('bridge' in doc && !isObj(doc.bridge)) warnings.push('not-an-object:bridge');
+    // #222 sweep (RMA-39): the embedded bridge that 'Also load its bridge and sweep settings' applies. A panels that isn't a finite
+    // number would half-load there as it did for a bridge file; the sweep's results stay usable, so it's a warning and open() drops the key.
+    else if (isObj(doc.bridge) && 'panels' in doc.bridge && !numVal(doc.bridge.panels)) warnings.push('bad-number:bridge.panels');
     if ('ctx' in doc && doc.ctx != null && !isObj(doc.ctx)) warnings.push('not-an-object:ctx');
   } else if (det.kind === 'material') {
     const m = isObj(doc.material) ? doc.material : null;
@@ -305,6 +308,8 @@ function open(input, opts) {
   // a wrong autoName is dropped, never shown as a title (#256)
   if (up.doc.autoName != null && !okAutoName(up.doc.autoName)) delete up.doc.autoName;
   if (isObj(up.doc.bridge) && up.doc.bridge.autoName != null && !okAutoName(up.doc.bridge.autoName)) delete up.doc.bridge.autoName;
+  // a sweep's bad bridge.panels is left out, so its setup applies with the panels already on screen (#222 sweep, RMA-39)
+  if (det.kind === 'sweep' && c.warnings.includes('bad-number:bridge.panels')) delete up.doc.bridge.panels;
   if (det.kind === 'sweep' && Array.isArray(up.doc.rows)) {
     res.rowsIn = up.doc.rows.length; up.doc.rows = cleanRows(up.doc.rows); res.rowsDropped = res.rowsIn - up.doc.rows.length;
     if (!up.doc.rows.length) { res.ok = false; res.errors.push('no-usable-rows'); }
