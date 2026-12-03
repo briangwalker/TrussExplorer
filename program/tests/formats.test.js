@@ -452,3 +452,33 @@ test('#222: height and overall are unchanged (the app clamps any value, so they 
     const o = F.open(JSON.stringify(d)); assert.ok(o.ok, `${k} ${JSON.stringify(v)}`); assert.deepStrictEqual(o.warnings, ['bad-number:bridge.' + k]);
   }
 });
+
+// ---------- #222 sweep (RMA-39, TE-B-1150): a sweep file's embedded bridge, applied by 'Also load its bridge and sweep settings'.
+// Measured on 690abf7: panels '4); x', 'abc' or {} half-loaded the page there ('Invalid array length'). The sweep's results stay
+// usable, so the file still opens: the bad panels is a WARNING and open() leaves the key out, so the setup applies with the panels
+// already on screen (as when it is missing). A finite number, even out of range or fractional, is kept: the app clamps it.
+const s222 = (panels, fixture = 'v2-v61-height-panels.sweep.json') => {
+  const d = JSON.parse(fix(fixture));
+  if (panels === undefined) delete d.bridge.panels; else d.bridge.panels = panels;
+  return { d, o: F.open(JSON.stringify(d)) };
+};
+test('#222 sweep: a bridge.panels that is not a finite number warns and is left out; the sweep still opens', () => {
+  for (const fx of ['v2-v61-height-panels.sweep.json', 'v1-early.sweep.json']) for (const v of ['4); x', 'abc', '', ' ', 'NaN', 'Infinity', null, [4], [], {}, { n: 4 }, true]) {
+    const { d, o } = s222(v, fx), at = `${JSON.stringify(v)} ${fx}`;
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.errors, [], at);
+    assert.ok(o.warnings.includes('bad-number:bridge.panels'), at);
+    assert.ok(!('panels' in o.doc.bridge), at);
+    assert.strictEqual(o.doc.rows.length, d.rows.length, at);
+    assert.strictEqual(o.doc.bridge.height, d.bridge.height, at);   // only that one key goes
+  }
+});
+test('#222 sweep: a finite bridge.panels (negative, fractional, huge, a number as text) is kept with no warning', () => {
+  for (const v of [-3, 0, 4.5, 1e9, '6', 4]) {
+    const { o } = s222(v), at = JSON.stringify(v);
+    assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.includes('bad-number:bridge.panels'), at); assert.strictEqual(o.doc.bridge.panels, v, at);
+  }
+});
+test('#222 sweep: a missing bridge.panels opens as before, with no new warning', () => {
+  const { o } = s222(undefined), base = F.open(fix('v2-v61-height-panels.sweep.json'));
+  assert.strictEqual(o.ok, true); assert.ok(!('panels' in o.doc.bridge)); assert.deepStrictEqual(o.warnings, base.warnings);
+});
