@@ -522,3 +522,44 @@ test('#222 tsweep: a header with no explorer.bridge falls back to base, and a ba
   assert.strictEqual(o.ok, true); assert.ok(o.warnings.includes('bad-number:bridge.panels'), String(o.warnings));
   assert.ok(!('panels' in o.doc.bridge)); assert.strictEqual(o.header.base.panels, 'abc');
 });
+
+// ---------- SEC-011 (RMA-41, TE-B-1179): a bridge or sweep file's free-text fields that the app shows (the file's name, its
+// bridge's name, which becomes the design's name, and a sweep's message). Measured on 112c0bd: a number, true, {}, [] or any
+// other object came out of open() as given, with no warning. A value there that is present and not text is
+// now a WARNING 'not-text:<key>' (the file still opens) and open() leaves that one key out; text is untouched; null counts as absent.
+const NOT_TEXT = [123, 0, true, {}, [], ['a'], { a: 1 }];
+const TEXT_FIELDS = [['v2-v61-course-sample-2d.bridge.json', 'name'], ['v2-v61-course-sample-2d.bridge.json', 'bridge.name'], ['v1-no-version-field.bridge.json', 'bridge.name'],
+  ['v2-v61-height-panels.sweep.json', 'name'], ['v2-v61-height-panels.sweep.json', 'message'], ['v2-v61-height-panels.sweep.json', 'bridge.name'], ['v1-early.sweep.json', 'bridge.name']];
+const setAt = (d, key, v) => { const p = key.split('.'); (p.length === 2 ? d[p[0]] : d)[p[p.length - 1]] = v; };
+const getAt = (d, key) => { const p = key.split('.'), o = p.length === 2 ? d[p[0]] : d; return o == null ? { has: false } : { has: p[p.length - 1] in o, v: o[p[p.length - 1]] }; };
+test('SEC-011: a name or message that is not text warns not-text and is left out; the file still opens', () => {
+  for (const [fx, key] of TEXT_FIELDS) for (const v of NOT_TEXT) {
+    const d = JSON.parse(fix(fx)); setAt(d, key, v);
+    const o = F.open(JSON.stringify(d)), at = `${fx} ${key} ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.errors, [], at);
+    assert.ok(o.warnings.includes('not-text:' + key), at);
+    assert.strictEqual(getAt(o.doc, key).has, false, at);
+  }
+});
+test('SEC-011: only that one key goes; every other field of the file is as before', () => {
+  for (const [fx, key] of TEXT_FIELDS) {
+    const d = JSON.parse(fix(fx)); setAt(d, key, { a: 1 });
+    const o = F.open(JSON.stringify(d)), base = F.open(fix(fx));
+    const p = key.split('.'); delete (p.length === 2 ? base.doc[p[0]] : base.doc)[p[p.length - 1]];
+    assert.deepStrictEqual(o.doc, base.doc, `${fx} ${key}`);
+    assert.deepStrictEqual(o.warnings.filter(w => w !== 'not-text:' + key), base.warnings, `${fx} ${key}`);
+  }
+});
+test('SEC-011: text (empty, long, a number as text) and null are kept as they are, with no not-text warning', () => {
+  for (const [fx, key] of TEXT_FIELDS) for (const v of ['', ' ', 'My bridge', '123', 'x'.repeat(500), null]) {
+    const d = JSON.parse(fix(fx)); setAt(d, key, v);
+    const o = F.open(JSON.stringify(d)), at = `${fx} ${key} ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), at);
+    assert.deepStrictEqual(getAt(o.doc, key), { has: true, v }, at);
+  }
+});
+test('SEC-011: a bridge or sweep file the app saves today has every text field as text, so none of them warns', () => {
+  for (const f of fs.readdirSync(FIX).filter(f => /\.(bridge|sweep)\.json$/.test(f)).concat([path.join('..', '..', 'Partner_test.bridge.json')])) {
+    assert.ok(!F.open(fix(f)).warnings.some(w => w.startsWith('not-text:')), f);
+  }
+});

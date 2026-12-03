@@ -58,6 +58,11 @@ const numVal = x => (typeof x === 'number' || (typeof x === 'string' && x.trim()
 // #222 sweep: a sweep's embedded bridge (what 'Also load its bridge and sweep settings' applies) with a panels that isn't a finite
 // number. One rule for both sweep doors: check() for a .sweep.json (RMA-39) and openBytes() for a .tsweep header (RMA-42).
 const badSweepPanels = b => isObj(b) && 'panels' in b && !numVal(b.panels);
+// SEC-011 (RMA-41): the free-text fields of a bridge or sweep file that the app puts in an input or a message (the file's
+// name, its bridge's name, which becomes the design's name, and a sweep's message). A value there that is present and not
+// text can't be shown safely, so check() warns 'not-text:<key>' and open() leaves that key out. null counts as absent.
+const TEXT_KEYS = { bridge: ['name', 'bridge.name'], sweep: ['name', 'message', 'bridge.name'] };
+const notText = (doc, key) => { const p = key.split('.'), o = p.length === 2 ? (isObj(doc[p[0]]) ? doc[p[0]] : null) : doc, k = p[p.length - 1]; return !!o && o[k] != null && typeof o[k] !== 'string'; };
 
 function detect(doc) {
   if (!isObj(doc)) return { kind: null, reason: 'not-an-object' };
@@ -246,6 +251,7 @@ function check(doc, savedAs) {
     errors.push('binary-format');   // a .tsweep header is only valid inside its gzip, read by the bytes reader (#179)
   }
   if ((savedAs || det.version) >= 2 && (det.kind === 'bridge' || det.kind === 'sweep')) ['release', 'savedAt'].forEach(k => { if (!doc[k]) warnings.push('missing:' + k); });
+  if (TEXT_KEYS[det.kind]) TEXT_KEYS[det.kind].forEach(k => { if (notText(doc, k)) warnings.push('not-text:' + k); });
   if ((det.kind === 'bridge' || det.kind === 'sweep') && ((doc.autoName != null && !okAutoName(doc.autoName)) || (isObj(doc.bridge) && doc.bridge.autoName != null && !okAutoName(doc.bridge.autoName)))) warnings.push('bad-value:autoName');
   return { ok: errors.length === 0, det, errors, warnings };
 }
@@ -313,6 +319,8 @@ function open(input, opts) {
   if (isObj(up.doc.bridge) && up.doc.bridge.autoName != null && !okAutoName(up.doc.bridge.autoName)) delete up.doc.bridge.autoName;
   // a sweep's bad bridge.panels is left out, so its setup applies with the panels already on screen (#222 sweep, RMA-39)
   if (det.kind === 'sweep' && c.warnings.includes('bad-number:bridge.panels')) delete up.doc.bridge.panels;
+  // a name or message that isn't text is left out, so nothing that can't be shown reaches the page (SEC-011, RMA-41)
+  if (TEXT_KEYS[det.kind]) TEXT_KEYS[det.kind].forEach(k => { if (c.warnings.includes('not-text:' + k)) { const p = k.split('.'); delete (p.length === 2 ? up.doc[p[0]] : up.doc)[p[p.length - 1]]; } });
   if (det.kind === 'sweep' && Array.isArray(up.doc.rows)) {
     res.rowsIn = up.doc.rows.length; up.doc.rows = cleanRows(up.doc.rows); res.rowsDropped = res.rowsIn - up.doc.rows.length;
     if (!up.doc.rows.length) { res.ok = false; res.errors.push('no-usable-rows'); }

@@ -292,6 +292,7 @@ try {
     // sides the furthest changed pixel outside the key's box. For the measurement only, the ring is painted one probe colour (#f0f), so a
     // dark ring on a dark bezel still reads as changed pixels; its width, offset, style and everything that clips or covers it stay the
     // theme's. Each side must reach within 1 px of outline-width + outline-offset (Notebook + Calculator 3 + 4 = 7, the others 3 + 3 = 6).
+    // BPD-32 measures abOpen the same way, with the settings open.
     const ring = async (p, id) => {
       await p.evaluate(() => { document.activeElement && document.activeElement.blur(); const st = document.createElement('style'); st.id = 'bpd30probe';
         st.textContent = '#stage #win-sweep button:focus-visible{outline-color:#f0f!important}'; document.head.appendChild(st); });
@@ -341,6 +342,10 @@ try {
               const t30 = `BPD-30 ${th} ${scheme} ${w}x${h} settings ${open ? 'open' : 'closed'}`;
               for (const id of ['runSweep', 'sweepMore']) { const g = await ring(p, id);
                 check(`${t30}: ${id}'s focus ring reads whole on all four sides (UI-K4, ART-S5)`, g.ok, JSON.stringify(g)); }
+              // BPD-32 (TE-B-1168; UI-K4, WCAG 2.4.11): with the settings open, their first control (abOpen) sits at the top of the settings
+              // body, a scroll box; its ring must read whole there too (the Notebook looks showed 0 px of 7 at the top)
+              if (open) { const g = await ring(p, 'abOpen');
+                check(`BPD-32 ${th} ${scheme} ${w}x${h} settings open: abOpen's focus ring reads whole on all four sides, top included (UI-K4)`, g.ok, JSON.stringify(g)); }
               if (w === 1024) { const n = await noteCut(p);
                 check(`${t30}: the note still ends in an ellipsis inside a one-line row that is no scroll box (UI-W15)`, n.ell && n.cut && n.inRow && n.oneLine && !n.scrollBox, JSON.stringify(n)); }
             }
