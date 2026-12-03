@@ -501,7 +501,7 @@ body.hidesame table .samecol { display: none; }
 
   <div class="main" id="main">
     <!-- ================= CONTROLS ================= -->
-    <aside class="controls" aria-label="Design inputs" id="inputsPane"><div class="fsrow"><button type="button" class="btn ghost sm fsbtn" data-fs="#inputsPane" title="Show the inputs full screen (Esc to leave)">⛶ Full screen</button></div>
+    <aside class="controls" aria-label="Design inputs" id="inputsPane"><div class="fsrow"><button type="button" class="btn ghost sm fsbtn" data-level="quiet" data-fs="#inputsPane" title="Show the inputs full screen (Esc to leave)">⛶ Full screen</button></div>
       <details class="grp" id="g-design" open>
         <summary><h3>Design</h3></summary>
         <div class="in">
@@ -712,7 +712,7 @@ body.hidesame table .samecol { display: none; }
           </div>
           <label class="check"><input type="checkbox" id="crossTies"> Count deck cross-ties in wood and mass</label>
           <span class="hint">Defaults are the course values. The books press down evenly along their length; each deck joint takes the part of the book between it and the midpoints to its neighbours. The course script's M counts only the two side trusses; cross-ties are an estimate of one tie per deck joint across the bridge width.</span>
-          <button type="button" class="btn ghost" id="resetMat">Reset to course values</button>
+          <button type="button" class="btn ghost" data-level="quiet" id="resetMat">Reset to course values</button>
         </div>
       </details>
 <details class="grp" id="g-3d" open><summary><h3>4 · 3D bracing</h3></summary><div class="in">
@@ -729,13 +729,13 @@ body.hidesame table .samecol { display: none; }
           <div class="d3in">
             <div><b>Top plane (xy)</b> <span class="hint">lateral bracing per panel, left half; the right half mirrors</span>
               <div class="chips" id="d3Top"></div>
-              <div class="btns"><button type="button" class="btn ghost sm" data-pre="top:S">all single</button><button type="button" class="btn ghost sm" data-pre="top:X">all X</button><button type="button" class="btn ghost sm" data-pre="top:N">none</button></div></div>
+              <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:S">all single</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:X">all X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:N">none</button></div></div>
             <div><b>Bottom plane (xy)</b> <span class="hint">lateral bracing per panel</span>
               <div class="chips" id="d3Bot"></div>
-              <div class="btns"><button type="button" class="btn ghost sm" data-pre="bot:S">all single</button><button type="button" class="btn ghost sm" data-pre="bot:X">all X</button><button type="button" class="btn ghost sm" data-pre="bot:N">none</button></div></div>
+              <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:S">all single</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:X">all X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:N">none</button></div></div>
             <div><b>Cross-frames (zy)</b> <span class="hint">at each station, left half; click a frame to see it in the end view</span>
               <div class="chips" id="d3Frames"></div>
-              <div class="btns"><button type="button" class="btn ghost sm" data-pre="frame:ends">ends only</button><button type="button" class="btn ghost sm" data-pre="frame:D">every station</button><button type="button" class="btn ghost sm" data-pre="frame:X">every station X</button><button type="button" class="btn ghost sm" data-pre="frame:N">none</button></div></div>
+              <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:ends">ends only</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:D">every station</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:X">every station X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:N">none</button></div></div>
           </div>
           <span class="hint">Click a chip to change it. Lateral bracing: · none, ╱ single, ╲ the other way, ✕ both. Cross-frames: · none, ⟋ / ⟍ one diagonal, ✕ both, K a K-brace from mid-width of the top tie.</span>
           <div id="brace3Sweep"><label class="check"><input type="checkbox" id="swOnZ"> Sweep bracing sets (3D analysis only)</label> <div class="chips" id="swBrace3"></div>
@@ -751,7 +751,7 @@ body.hidesame table .samecol { display: none; }
         <div class="hd">
           <h2 id="viewTitle">Side view</h2>
           <span class="seg mini" id="topViewSeg" hidden title="What the drawing shows while the analysis is 3D"><button type="button" data-v="3d">3D bridge</button><button type="button" data-v="2d">2D side view</button></span>
-          <span id="statusPill"></span><button type="button" class="btn ghost sm fsbtn" data-fs="#sideSheet" title="Show the bridge drawing full screen (Esc to leave)">⛶ Full screen</button>
+          <span id="statusPill"></span><button type="button" class="btn ghost sm fsbtn" data-level="quiet" data-fs="#sideSheet" title="Show the bridge drawing full screen (Esc to leave)">⛶ Full screen</button>
         </div>
         <div class="bd">
           <div id="topD3Slot"></div><div id="d3Facts" class="note" style="line-height:1.6" hidden></div><div hidden><span id="d3Status"></span><button type="button" id="reset3d"></button></div><div id="d3BoxHome" hidden><div class="d3topnote note" id="d3TopNote" hidden>The 3D bridge is shown in the drawing at the top while the analysis switch is on 3D.</div><div class="chartbox" style="height:420px"><canvas id="c3d" style="height:420px;cursor:grab" aria-label="3D view of the bridge"></canvas><div class="tip" id="d3Tip" hidden></div><div class="d3views d3inset" id="d3Views"><div><b>Plan (xy, from above)</b><svg id="d3Plan"></svg></div><div><b>End view (zy) · <span id="d3SecLab"></span></b><svg id="d3Sec"></svg></div></div></div></div><div class="drawwrap" id="drawWrap"><svg class="draw" id="draw" role="img" aria-label="Truss side view with member forces"></svg><div class="dimpop" id="dimPop" hidden></div>
@@ -783,7 +783,7 @@ body.hidesame table .samecol { display: none; }
             <label class="check">Scale ×<input type="range" id="defScale" min="5" max="200" step="5"><span class="val" id="defScaleV"></span></label>
           </div>
         </div>
-        <div class="btns" style="padding:0 16px"><button type="button" class="btn ghost sm" id="hideStats">Hide results ▾</button></div>
+        <div class="btns" style="padding:0 16px"><button type="button" class="btn ghost sm" data-level="quiet" id="hideStats">Hide results ▾</button></div>
         <div class="status" id="stats"></div>
         <ul class="msgs" id="msgs"></ul>
       </section>
@@ -831,7 +831,7 @@ body.hidesame table .samecol { display: none; }
               <span class="hint tdata">Curve shape (parabola if Flat is selected), desk panels, desk ends, support mode, book length, load and material come from the current settings. Doubled-up members are not swept. Curve 0 means a flat bottom chord. The edge check (minimum overlap on each desk) counts as a check like any other.</span></div>
           </div>
           <div class="btns">
-            <button type="button" class="btn ghost" id="abOpen" title="Pick two bridges; everything that differs between them becomes the sweep">Sweep between two bridges…</button><button type="button" class="btn acc" id="runSweep">Run sweep</button>
+            <button type="button" class="btn ghost" id="abOpen" title="Pick two bridges; everything that differs between them becomes the sweep">Sweep between two bridges…</button><button type="button" class="btn acc" data-level="main" id="runSweep">Run sweep</button>
             <span class="note tdata" id="sweepMsg"></span><div class="nonepassmsg" id="nonePass" hidden>No design in this range passes every check. Try taller trusses, more panels, or turning verticals on.</div><div class="abdone" id="abDone" hidden></div>
           </div>
           <div class="staleMsg" hidden>Inputs changed since the last sweep, so the results and charts below are out of date. <button type="button" class="btn ghost sm staleRun">Re-run sweep</button></div>
@@ -839,18 +839,18 @@ body.hidesame table .samecol { display: none; }
           <div class="btns">
             <button type="button" class="btn ghost" id="bigSearch">Large search (pilot first)</button>
             <label class="note">Max designs per run <input type="number" id="bigCap" min="1000" step="10000" style="width:120px;display:inline-block"></label>
-            <button type="button" class="btn ghost sm" id="bigCancel" hidden>Cancel</button>
-            <button type="button" class="btn ghost sm" id="bigRestore">Load last large search</button>
-            <button type="button" class="btn ghost sm" id="saveSweepFile">Save sweep file</button>
-            <button type="button" class="btn ghost sm" id="loadSweepFile">Open sweep file…</button>
-            <button type="button" class="btn ghost sm" id="saveSweepTsweep" title="The same sweep in the compact .tsweep format: much smaller, opens in balsaPixel releases">Save compact sweep (.tsweep)</button>
+            <button type="button" class="btn ghost sm" data-level="quiet" id="bigCancel" hidden>Cancel</button>
+            <button type="button" class="btn ghost sm" data-level="quiet" id="bigRestore">Load last large search</button>
+            <button type="button" class="btn ghost sm" data-level="quiet" id="saveSweepFile">Save sweep file</button>
+            <button type="button" class="btn ghost sm" data-level="quiet" id="loadSweepFile">Open sweep file…</button>
+            <button type="button" class="btn ghost sm" data-level="quiet" id="saveSweepTsweep" title="The same sweep in the compact .tsweep format: much smaller, opens in balsaPixel releases">Save compact sweep (.tsweep)</button>
             <span class="note" id="bigMsg"></span>
           </div>
           <span class="hint tdata">For more than 60,000 designs. A pilot of 1,000 random designs runs first so you can check the numbers. The full run starts only after you confirm, keeps the page usable, and can be cancelled.</span>
           <div id="sweepFileBox" class="pilotBanner" hidden></div>
           <div id="bigBox" class="bigbox" hidden></div>
           <div id="docModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="docH"><div class="modalcard" style="max-width:980px">
-            <div class="docHead"><h3 id="docH" style="margin-top:0">Build documents</h3><button type="button" class="btn ghost sm docX" id="docX" aria-label="Close Build documents" title="Close Build documents (Esc)">✕</button></div>
+            <div class="docHead"><h3 id="docH" style="margin-top:0">Build documents</h3><button type="button" class="btn ghost sm docX" data-level="quiet" id="docX" aria-label="Close Build documents" title="Close Build documents (Esc)">✕</button></div>
             <div class="docMid"><p class="note" style="margin:0 0 8px">A printable document for building this design (in 3D analysis: the whole 3D bridge, with every tie and brace): an assembly drawing (dimensioned, with a parts list), a part drawing for every different cut, a cut list with angles, a cutting plan and the joints, numbered build steps, and full-size templates to lay the sticks on. Every sheet fits one US-letter landscape page. Open the downloaded file in a browser and print it (or save it as a PDF). Print the templates at 100%, actual size.</p>
             <div class="tradectl">
               <b>Joints by default:</b>
@@ -876,28 +876,28 @@ body.hidesame table .samecol { display: none; }
               <label class="check"><input type="checkbox" id="docTpl"> Full-size templates</label>
               <label class="check"><input type="checkbox" id="docColour"> Colour by part</label>
               <label class="check"><input type="checkbox" id="docDash"> Line pattern by part (for black-and-white printing)</label>
-              <button type="button" class="btn ghost sm" id="docResetJ">Clear joint overrides</button>
+              <button type="button" class="btn ghost sm" data-level="quiet" id="docResetJ">Clear joint overrides</button>
             </div>
             <div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px;align-items:start">
               <div><svg id="docView" style="width:100%;height:230px;background:#fff;border:1px solid var(--line);border-radius:6px"></svg><div id="docSum" class="note"></div><div class="tablewrap docParts" tabindex="0" role="region" aria-label="Parts list" style="max-height:260px;overflow:auto"><table id="docItems"></table></div></div>
               <div><span class="hint">Each joint: which member is on top (runs through or stays whole), and how the other ends are cut. A mitre splits the corner between two members; the % is the share of the angle taken by the lower-numbered member.</span><div class="tablewrap" style="max-height:420px;overflow:auto"><table id="docJoints"></table></div></div>
             </div></div>
-            <div class="btns docFoot"><button type="button" class="btn acc" id="docGo">Download build documents</button><button type="button" class="btn" id="docMini" title="Black and white: steps, a one-page cut guide, end-angle templates and the full-size templates">Download build set (black and white)</button><label class="check" title="Black-and-white set: pieces with the same end angle go back to back on the stick, so one cut makes two ends (saves offcuts, not bridge mass)"><input type="checkbox" id="docNest"> Nest like angles</label><button type="button" class="btn ghost" id="docNo">Close</button></div>
+            <div class="btns docFoot"><button type="button" class="btn acc" data-level="main" id="docGo">Download build documents</button><button type="button" class="btn" id="docMini" title="Black and white: steps, a one-page cut guide, end-angle templates and the full-size templates">Download build set (black and white)</button><label class="check" title="Black-and-white set: pieces with the same end angle go back to back on the stick, so one cut makes two ends (saves offcuts, not bridge mass)"><input type="checkbox" id="docNest"> Nest like angles</label><button type="button" class="btn ghost" data-level="quiet" id="docNo">Close</button></div>
           </div></div>
           <div id="saveModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="saveH"><div class="modalcard" style="max-width:460px">
             <h3 id="saveH" style="margin-top:0">Save as</h3>
             <label class="savename"><span>File name</span><span class="saverow"><input type="text" id="saveName" spellcheck="false"><b id="saveExt"></b></span></label>
             <label class="check" style="margin-top:8px"><input type="checkbox" id="saveAsDesign"> Also use this as the design name</label>
-            <div class="btns" style="margin-top:12px"><button type="button" class="btn acc" id="saveGo">Save</button><button type="button" class="btn ghost" id="saveNo">Cancel</button><span class="note">Enter saves · Esc cancels</span></div></div></div>
+            <div class="btns" style="margin-top:12px"><button type="button" class="btn acc" data-level="main" id="saveGo">Save</button><button type="button" class="btn ghost" data-level="quiet" id="saveNo">Cancel</button><span class="note">Enter saves · Esc cancels</span></div></div></div>
           <div id="saveFbModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="saveFbH"><div class="modalcard" style="max-width:520px">
             <h3 id="saveFbH" style="margin-top:0">No download?</h3>
             <p id="saveFbText"></p>
             <textarea id="saveFbArea" class="code" readonly hidden style="min-height:140px"></textarea>
-            <div class="btns" style="margin-top:12px"><button type="button" class="btn acc" id="saveFbCopy">Copy contents</button><button type="button" class="btn ghost" id="saveFbRetry">Try again</button><button type="button" class="btn ghost" id="saveFbClose">Close</button></div></div></div>
+            <div class="btns" style="margin-top:12px"><button type="button" class="btn acc" data-level="main" id="saveFbCopy">Copy contents</button><button type="button" class="btn ghost" id="saveFbRetry">Try again</button><button type="button" class="btn ghost" data-level="quiet" id="saveFbClose">Close</button></div></div></div>
           <div id="fixModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="fixH"><div class="modalcard" style="max-width:720px;max-height:92vh;overflow:auto">
             <h3 id="fixH" style="margin-top:0">Closest stable bridge</h3><p class="note" id="fixMsg" style="margin:0 0 8px"></p>
             <div class="tablewrap"><table id="fixTbl"></table></div>
-            <div class="btns" style="margin-top:10px"><button type="button" class="btn ghost" id="fixNo">Close</button></div></div></div>
+            <div class="btns" style="margin-top:10px"><button type="button" class="btn ghost" data-level="quiet" id="fixNo">Close</button></div></div></div>
           <div id="abModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="abH"><div class="modalcard" style="max-width:760px;max-height:92vh;overflow:auto">
             <h3 id="abH" style="margin-top:0">Sweep between two bridges</h3>
             <p class="note" style="margin:0 0 10px">Pick a Bridge A and a Bridge B. You can change any row's range below, or untick it to keep that input fixed. Everything that differs between them becomes the sweep, split into the same number of steps; everything they share stays fixed. Bridges that are close give a small, fine search; bridges far apart give a wide one.</p>
@@ -912,10 +912,10 @@ body.hidesame table .samecol { display: none; }
             </div>
             <div class="tablewrap"><table id="abTbl"></table></div>
             <p class="note" id="abTotal" style="margin:8px 0"></p>
-            <div class="btns"><button type="button" class="btn acc" id="abGo" title="Set your truss system to be the sweep">Set up this sweep</button><button type="button" class="btn ghost" id="abRun" title="Set your truss system to be the sweep, then run it">Set up and run</button><button type="button" class="btn ghost" id="abNo">Cancel</button></div>
+            <div class="btns"><button type="button" class="btn acc" data-level="main" id="abGo" title="Set your truss system to be the sweep">Set up this sweep</button><button type="button" class="btn ghost" id="abRun" title="Set your truss system to be the sweep, then run it">Set up and run</button><button type="button" class="btn ghost" data-level="quiet" id="abNo">Cancel</button></div>
             <input type="file" id="abFile" accept=".truss,.json,application/json" hidden>
           </div></div>
-          <div id="bigModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="bigModalH"><div class="modalcard"><h3 id="bigModalH" style="margin-top:0">Run the full search?</h3><p id="bigModalText"></p><div class="btns"><button type="button" class="btn acc" id="bigGo">Run full search</button><button type="button" class="btn ghost" id="bigNo">Cancel</button></div></div></div>
+          <div id="bigModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="bigModalH"><div class="modalcard"><h3 id="bigModalH" style="margin-top:0">Run the full search?</h3><p id="bigModalText"></p><div class="btns"><button type="button" class="btn acc" data-level="main" id="bigGo">Run full search</button><button type="button" class="btn ghost" data-level="quiet" id="bigNo">Cancel</button></div></div></div>
           <div class="progress" aria-hidden="true"><span id="sweepBar"></span></div>
           <div class="besthd"><h3 style="margin:0">Best results on top</h3><label class="note">show <select id="bestN"><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option></select></label><span class="note">the passing designs that use the least wood</span></div>
           <div class="tablewrap"><table id="sweepTbl"></table></div>
@@ -923,12 +923,12 @@ body.hidesame table .samecol { display: none; }
       </details>
 
       <details class="sheet" id="s-track" open>
-        <summary class="tabsum"><h2>Analysis</h2><button type="button" class="btn ghost sm datatgl" id="toggleData" aria-pressed="false">Show data and notes</button><div class="tabs" role="tablist" id="trackTabs">
+        <summary class="tabsum"><h2>Analysis</h2><button type="button" class="btn ghost sm datatgl" data-level="quiet" id="toggleData" aria-pressed="false">Show data and notes</button><div class="tabs" role="tablist" id="trackTabs">
             <span class="tabgrp"><button type="button" role="tab" data-t="trade" aria-selected="true">Trade-off chart</button><span class="seg mini tdim2" title="Flat 2D chart, or a 3D chart with a third axis"><button type="button" data-v="trade">2D</button><button type="button" data-v="c3">3D</button></span></span>
             <button type="button" role="tab" data-t="hist" aria-selected="false">Design history</button>
             <button type="button" role="tab" data-t="curve" aria-selected="false">Required-wood curve</button>
             <button type="button" role="tab" data-t="mem" aria-selected="false">Members</button>
-          </div><button type="button" class="btn ghost sm" id="logHere" title="Add the bridge on screen to the design history, to compare later">+ Log design</button><button type="button" class="btn ghost sm fsbtn" data-fs="#trackBody" title="Show the whole Analysis section full screen (Esc to leave)">⛶ Full screen</button></summary>
+          </div><button type="button" class="btn ghost sm" id="logHere" title="Add the bridge on screen to the design history, to compare later">+ Log design</button><button type="button" class="btn ghost sm fsbtn" data-level="quiet" data-fs="#trackBody" title="Show the whole Analysis section full screen (Esc to leave)">⛶ Full screen</button></summary>
         <div class="bd" style="display:grid;gap:12px" id="trackBody">
           <div class="btns">
             <label class="check">Group by
@@ -944,7 +944,7 @@ body.hidesame table .samecol { display: none; }
           <div id="savedList" class="chips"></div>
           <div class="anabox">
             <details id="sheetBox"><summary><b>Sweep data sheet</b> <span class="note">what was run, the ranges and steps</span></summary>
-              <div id="sheetBody"></div><div class="btns" style="margin-top:6px"><button type="button" class="btn ghost sm" id="sheetCsv">Download the sheet (CSV)</button></div></details>
+              <div id="sheetBody"></div><div class="btns" style="margin-top:6px"><button type="button" class="btn ghost sm" data-level="quiet" id="sheetCsv">Download the sheet (CSV)</button></div></details>
             <details id="rulesBox"><summary><b>Re-check the pass rules</b> <span class="note">change a limit and re-score these results, no re-run</span></summary>
               <div class="tradectl" style="margin-top:6px">
                 <label>FS <input type="number" id="rcFS" step="0.1" min="0.1" style="width:70px"></label>
@@ -952,7 +952,7 @@ body.hidesame table .samecol { display: none; }
                 <label>Deflection ≤ (mm) <input type="number" id="rcDefl" step="0.1" min="0.01" style="width:70px"></label>
                 <label>Overlap ≥ (mm) <input type="number" id="rcOv" step="1" min="0" style="width:64px"></label>
                 <label class="check"><input type="checkbox" id="rcInputs" checked> also set these as the project limits</label>
-                <button type="button" class="btn acc sm" id="rcGo" title="Score every design in these results again with the rules above">Re-check results</button>
+                <button type="button" class="btn acc sm" data-level="main" id="rcGo" title="Score every design in these results again with the rules above">Re-check results</button>
               </div>
               <span class="hint" style="margin:0">Exact and instant: member forces and deflection scale with the load, so a new FS or book mass, deflection limit or overlap minimum needs no new solve.</span>
               <p class="note" id="rcMsg" style="margin:4px 0 0"></p></details>
@@ -968,12 +968,12 @@ body.hidesame table .samecol { display: none; }
               <label>X <select id="axX"></select></label>
               <label>Y <select id="axY"></select></label>
               <label class="check" title="Colour failing designs by group too (as rings)"><input type="checkbox" id="colorFails"> Colour fails</label>
-              <button type="button" class="btn ghost sm tgl" id="refineTgl" aria-pressed="false" title="On: a click on a dot adds designs around it (instead of loading it), and clicks never move the view">＋ Add designs on click</button><select id="clickMode" hidden><option value="load">loads it</option><option value="refine">adds designs around it</option></select>
+              <button type="button" class="btn ghost sm tgl" data-level="quiet" id="refineTgl" aria-pressed="false" title="On: a click on a dot adds designs around it (instead of loading it), and clicks never move the view">＋ Add designs on click</button><select id="clickMode" hidden><option value="load">loads it</option><option value="refine">adds designs around it</option></select>
               <span id="refRow" class="tradectl" style="margin:0"><label>step (mm) <input type="number" id="refStep" list="refSteps" step="any" min="0.01" max="20" style="width:84px"></label>
                 <datalist id="refSteps"><option value="2"></option><option value="1"></option><option value="0.5"></option><option value="0.25"></option><option value="0.1"></option><option value="0.05"></option></datalist>
-                <button type="button" class="btn ghost sm" id="refClear">Clear refined</button></span>
-              <span class="seg mini" id="tradeDrag" title="What a drag on the chart does. The mouse wheel always zooms around the pointer."><button type="button" data-v="box" title="Drag a box to zoom">Box zoom</button><button type="button" data-v="pan" title="Drag to move the chart">Move</button></span><button type="button" class="btn ghost sm" id="zoomReset">Reset zoom</button>
-              <button type="button" class="btn ghost sm" id="tradeCsv" title="Download the chart data as a CSV file">CSV</button>
+                <button type="button" class="btn ghost sm" data-level="quiet" id="refClear">Clear refined</button></span>
+              <span class="seg mini" id="tradeDrag" title="What a drag on the chart does. The mouse wheel always zooms around the pointer."><button type="button" data-v="box" title="Drag a box to zoom">Box zoom</button><button type="button" data-v="pan" title="Drag to move the chart">Move</button></span><button type="button" class="btn ghost sm" data-level="quiet" id="zoomReset">Reset zoom</button>
+              <button type="button" class="btn ghost sm" data-level="quiet" id="tradeCsv" title="Download the chart data as a CSV file">CSV</button>
             </div>
             <span class="hint">Drag a box on the chart to zoom in. "Add designs around it" makes designs a few steps either side of the one you click (height, and any curve, overlap or support distance you are sweeping), in fractions of a mm. Pick a step or type your own.</span>
             <span class="note" id="refMsg"></span>
@@ -989,8 +989,8 @@ body.hidesame table .samecol { display: none; }
           <div data-panel="hist" hidden>
             <p class="note" style="margin:0 0 8px">Every bridge you have had, newest first. It fills itself: a copy is saved before every reset, preset or file load, and about 15 seconds after you stop changing things. Pick a row as the base (the radio button) to compare the others with it: how much wood changed for each 1% change in capacity. "Load" takes you back to that bridge.</p>
             <div class="btns" style="margin-bottom:10px">
-              <button type="button" class="btn acc sm" id="logDesign">Log current design</button>
-              <button type="button" class="btn ghost sm" id="clearLog">Clear history</button>
+              <button type="button" class="btn acc sm" data-level="main" id="logDesign">Log current design</button>
+              <button type="button" class="btn ghost sm" data-level="quiet" id="clearLog">Clear history</button>
               <span class="note" id="histMsg"></span>
             </div>
             <div class="tablewrap"><table id="histTbl"></table></div>
@@ -1002,7 +1002,7 @@ body.hidesame table .samecol { display: none; }
               <label>Y <select id="c3Y"></select></label>
               <label>Z <select id="c3Z"></select></label>
               <label class="check" title="Show designs that fail a check, in grey"><input type="checkbox" id="c3Fails"> Fails</label>
-              <button type="button" class="btn ghost sm" id="c3Reset">Reset view</button>
+              <button type="button" class="btn ghost sm" data-level="quiet" id="c3Reset">Reset view</button>
             </div>
             <span class="hint">Mouse as set in ☰ → Mouse and keys (left drag rotates, right drag pans, the wheel zooms by default); the cube snaps to views. Colour follows "Group by" above. Hover a point to see it; click to load it. Uses the designs from the last sweep or large search.</span>
             <div class="chartbox" style="height:440px"><canvas id="c3Canvas" style="height:440px;cursor:grab" aria-label="3D scatter of the swept designs"></canvas><div class="tip" id="c3Tip" hidden></div></div>
@@ -1036,16 +1036,16 @@ body.hidesame table .samecol { display: none; }
           <div data-xp="bridge"><h3>Bridge file</h3>
           <p class="note" style="margin:0">Save this design as a file to send to your partners. Opening it loads every setting: shape, desks and supports, loads, material, sticks and sweep settings.</p>
           <div class="btns">
-            <button type="button" class="btn acc" id="saveBridge">Save bridge file</button>
-            <button type="button" class="btn ghost" id="loadBridge">Open bridge file…</button>
+            <button type="button" class="btn acc" data-level="main" id="saveBridge">Save bridge file</button>
+            <button type="button" class="btn ghost" data-level="quiet" id="loadBridge">Open bridge file…</button>
             <span class="note" id="fileMsg"></span>
           </div>
           </div>
           <div data-xp="fea" hidden><h3>Course FEA script</h3>
           <p class="note" style="margin:0">This writes <b>TrussFEA_Bridge_SE310.py</b> with only Section 1 (the problem definition), the book masses, the material block and the plot title and limits filled in for the current design. The solver is the course code, unchanged. Supports that lift off are left out of DispCon and noted in a comment. Run it with Python to get the official table and plot for the report.</p>
           <div class="btns">
-            <button type="button" class="btn acc" id="dlPy">Download .py (zipped)</button>
-            <button type="button" class="btn ghost" id="copyPy">Copy .py text</button>
+            <button type="button" class="btn acc" data-level="main" id="dlPy">Download .py (zipped)</button>
+            <button type="button" class="btn ghost" data-level="quiet" id="copyPy">Copy .py text</button>
             
           </div>
           <details>
@@ -1056,7 +1056,7 @@ body.hidesame table .samecol { display: none; }
           <div data-xp="lp" hidden><h3 style="margin-top:8px">Data for a linear program</h3>
           <p class="note" style="margin:0">The current design's joints, members, loads, force limits and equilibrium coefficients as CSV files, with a README that explains every column. Setting up the LP from them is up to you.</p>
           <div class="btns">
-            <button type="button" class="btn acc" id="dlLp">Download LP data (zipped)</button>
+            <button type="button" class="btn acc" data-level="main" id="dlLp">Download LP data (zipped)</button>
             
           </div>
 </div>
@@ -1100,12 +1100,12 @@ body.hidesame table .samecol { display: none; }
     <div class="dsep"></div>
     <details class="dsec" open><summary class="dlab">Import and export</summary>
       <div class="dgrid">
-        <button type="button" class="btn ghost sm" data-click="saveBridge">Save bridge file</button><button type="button" class="btn ghost sm" data-click="loadBridge">Open bridge file…</button>
-        <button type="button" class="btn ghost sm" data-click="saveSweepFile">Save sweep file</button><button type="button" class="btn ghost sm" data-click="loadSweepFile">Open sweep file…</button>
-        <button type="button" class="btn ghost sm" data-click="saveSweepTsweep" style="grid-column:1/-1" title="The same sweep in the compact .tsweep format: much smaller, opens in balsaPixel releases">Save compact sweep (.tsweep)</button>
-        <button type="button" class="btn ghost sm" data-click="dlPy" title="The course TrussFEA script for this design">FEA script (.py)</button><button type="button" class="btn ghost sm" data-click="copyPy">Copy .py text</button>
-        <button type="button" class="btn ghost sm" data-click="dlLp" title="Joints, members, loads and limits as CSV files for a linear program">LP data (zip)</button><button type="button" class="btn ghost sm" data-click="dlCsv">Member forces (CSV)</button>
-        <button type="button" class="btn acc sm" data-click="openDocs" style="grid-column:1/-1" title="Assembly drawing, part drawings, cut list, build steps and full-size templates">Build documents…</button>
+        <button type="button" class="btn ghost sm" data-level="quiet" data-click="saveBridge">Save bridge file</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="loadBridge">Open bridge file…</button>
+        <button type="button" class="btn ghost sm" data-level="quiet" data-click="saveSweepFile">Save sweep file</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="loadSweepFile">Open sweep file…</button>
+        <button type="button" class="btn ghost sm" data-level="quiet" data-click="saveSweepTsweep" style="grid-column:1/-1" title="The same sweep in the compact .tsweep format: much smaller, opens in balsaPixel releases">Save compact sweep (.tsweep)</button>
+        <button type="button" class="btn ghost sm" data-level="quiet" data-click="dlPy" title="The course TrussFEA script for this design">FEA script (.py)</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="copyPy">Copy .py text</button>
+        <button type="button" class="btn ghost sm" data-level="quiet" data-click="dlLp" title="Joints, members, loads and limits as CSV files for a linear program">LP data (zip)</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="dlCsv">Member forces (CSV)</button>
+        <button type="button" class="btn acc sm" data-level="main" data-click="openDocs" style="grid-column:1/-1" title="Assembly drawing, part drawings, cut list, build steps and full-size templates">Build documents…</button>
       </div><span class="note" id="menuFileMsg"></span></details>
     <details class="dsec"><summary class="dlab">Mouse and keys</summary>
     
@@ -1114,7 +1114,7 @@ body.hidesame table .samecol { display: none; }
     <label class="kb">Pan <select id="kbPan"><option value="right">Right drag</option><option value="middle">Middle drag</option><option value="shiftleft">Shift + left drag</option><option value="left">Left drag</option></select></label>
     <label class="kb">Zoom <select id="kbWheel"><option value="normal">Wheel up = closer</option><option value="reverse">Wheel up = farther</option></select></label>
     <label class="tsw"><input type="checkbox" id="kbNav"><span class="track"></span>Show the view cube and pad</label>
-    <button type="button" class="btn ghost sm" id="kbReset">Reset to Inventor defaults</button>
+    <button type="button" class="btn ghost sm" data-level="quiet" id="kbReset">Reset to Inventor defaults</button>
     <span class="dnote">Always: Shift + middle drag orbits · Ctrl + middle drag zooms · double-click middle, F6 or Home = home view · arrow keys rotate (3D) or pan (2D) · Shift + arrows pan · + / − zoom. Click a view first so it gets the keys.</span>
     </details>
     <span hidden><button type="button" id="toggleCompact"></button><button type="button" id="toggleFirst"></button><button type="button" id="toggleHelp"></button><button type="button" id="toggleSide"></button></span>

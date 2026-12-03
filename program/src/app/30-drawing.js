@@ -18,7 +18,7 @@ function renderLoads() {
       ? `<label class="lf">at (mm)<input type="number" step="0.5" data-i="${i}" data-k="x" value="${(+L.x).toFixed(1)}"></label>`
       : `<label class="lf">from<input type="number" step="0.5" data-i="${i}" data-k="a" value="${(+L.a).toFixed(1)}"></label><label class="lf">to<input type="number" step="0.5" data-i="${i}" data-k="b" value="${(+L.b).toFixed(1)}"></label>`;
     const dir = L.type === 'ramp' ? `<label class="lf">rises<select data-i="${i}" data-k="dir"><option value="up" ${L.dir !== 'down' ? 'selected' : ''}>toward the end</option><option value="down" ${L.dir === 'down' ? 'selected' : ''}>toward the start</option></select></label>` : '';
-    return `<div class="loadrow"><select data-i="${i}" data-k="type" aria-label="Load ${i + 1} type">${opts}</select>${pos}${dir}<label class="lf">weight<input type="number" step="0.1" min="0" data-i="${i}" data-k="w" value="${(+L.w).toFixed(2)}"></label><button type="button" class="btn ghost sm" data-del="${i}" aria-label="Remove load ${i + 1}">×</button></div>`;
+    return `<div class="loadrow"><select data-i="${i}" data-k="type" aria-label="Load ${i + 1} type">${opts}</select>${pos}${dir}<label class="lf">weight<input type="number" step="0.1" min="0" data-i="${i}" data-k="w" value="${(+L.w).toFixed(2)}"></label><button type="button" class="btn ghost sm" data-level="quiet" data-del="${i}" aria-label="Remove load ${i + 1}">×</button></div>`;
   }).join('');
 }
 $('loadList').addEventListener('change', ev => {
@@ -211,7 +211,7 @@ function openDimPop(key) {
     ${F.chips ? `<div class="chips" id="dpChips">${Object.keys(SW.panels).map(k => `<button type="button" class="chip${SW.panels[k] ? ' on' : ''}" data-pc="${k}">${k}</button>`).join('')}</div><span class="hint" style="margin:0">Panel counts the sweep tries. Tick "Sweep this" to use them.</span>` : ''}
     <div class="dpjoy"><div class="joy" id="dpJoy" title="Pull the knob: up/down changes the value, left/right the sweep range. Further = faster."><div class="knob" id="dpKnob"></div></div>
       <label style="font-size:12px">change by <input type="number" id="dpUnit" list="dpUnits" step="any" min="0" style="width:70px"> ${v.unit}<datalist id="dpUnits">${UNIT_CHOICES[kindOf(key)].map(u => `<option value="${u}"></option>`).join('')}</datalist></label></div>
-    <div class="btns"><button type="button" class="btn ghost sm" id="dpShow">Show in the panel</button><button type="button" class="btn acc sm" id="dpClose">Done</button></div>`;
+    <div class="btns"><button type="button" class="btn ghost sm" id="dpShow">Show in the panel</button><button type="button" class="btn acc sm" data-level="main" id="dpClose">Done</button></div>`;
   pop.hidden = false; placePop(pop);
   $('dpGrip').addEventListener('pointerdown', ev => {
     ev.preventDefault(); ev.stopPropagation();
@@ -728,7 +728,7 @@ function renderStats() {
   if (!res.stable) {
     pill.innerHTML = '<span class="pill bad">Unstable</span>' + (S.anaMode === '3d' ? '<span class="mode3d">3D</span>' : '');
     if (res.unstable3D) {
-      li.unshift(['bad', '<button type="button" class="btn acc sm" data-findstable="1">Find the closest stable bridge</button> Stable as a flat 2D truss, but unstable in 3D: with pin joints the two trusses can sway or rack sideways. In the 3D section, brace the top and bottom planes (xy) and add cross-frames (zy), at least at the ends. Or switch the analysis back to 2D.']);
+      li.unshift(['bad', '<button type="button" class="btn acc sm" data-level="main" data-findstable="1">Find the closest stable bridge</button> Stable as a flat 2D truss, but unstable in 3D: with pin joints the two trusses can sway or rack sideways. In the 3D section, brace the top and bottom planes (xy) and add cross-frames (zy), at least at the ends. Or switch the analysis back to 2D.']);
       st.innerHTML = '<div class="stat"><span class="k">3D analysis</span><span class="v">—</span><span class="s">needs bracing</span></div>';
       msgs.innerHTML = li.map(([c, s]) => `<li class="${c}">${s}</li>`).join(''); return;
     }
@@ -736,7 +736,7 @@ function renderStats() {
       <div class="stat"><span class="k">D<sub>max</sub></span><span class="v">—</span></div><div class="stat"><span class="k">Capacity</span><span class="v">—</span></div>
       <div class="stat"><span class="k">Determinacy m + r vs 2j</span><span class="v">${res.m + res.r} vs ${2 * res.j}</span></div>`;
     const names = (res.loose || []).map(n => `${n} (${tr.keys[n]})`).join(', ');
-    li.unshift(['bad', '<button type="button" class="btn acc sm" data-findstable="1">Find the closest stable bridge</button> This truss is a mechanism: the stiffness matrix cannot be solved. ' + (names ? `Joint${res.loose.length > 1 ? 's' : ''} ${names} ${res.loose.length > 1 ? 'are' : 'is'} only held by members in one straight line, so nothing stops ${res.loose.length > 1 ? 'them' : 'it'} moving sideways. Add a vertical or a diagonal there.` : 'No single joint is loose, so a whole block of the truss can swing. Usually that is two parts joined at just one joint (for example where an arch touches the top chord, which makes a hinge) or a four-sided panel with no diagonal.')]);
+    li.unshift(['bad', '<button type="button" class="btn acc sm" data-level="main" data-findstable="1">Find the closest stable bridge</button> This truss is a mechanism: the stiffness matrix cannot be solved. ' + (names ? `Joint${res.loose.length > 1 ? 's' : ''} ${names} ${res.loose.length > 1 ? 'are' : 'is'} only held by members in one straight line, so nothing stops ${res.loose.length > 1 ? 'them' : 'it'} moving sideways. Add a vertical or a diagonal there.` : 'No single joint is loose, so a whole block of the truss can swing. Usually that is two parts joined at just one joint (for example where an arch touches the top chord, which makes a hinge) or a four-sided panel with no diagonal.')]);
     msgs.innerHTML = li.map(([c, s]) => `<li class="${c}">${s}</li>`).join('');
     return;
   }
@@ -803,7 +803,7 @@ function toggleFocus(k) {
 }
 function renderFocus() {
   const el = $('focusChips'); if (!el) return;
-  el.innerHTML = S.focus.length ? S.focus.map((f, i) => `<span class="chip on" style="display:inline-flex;gap:6px;align-items:center;padding:3px 8px">${f.label}<button type="button" class="btn ghost sm" data-unf="${i}" aria-label="Remove ${f.label} from focus" style="padding:0 6px">×</button></span>`).join('')
+  el.innerHTML = S.focus.length ? S.focus.map((f, i) => `<span class="chip on" style="display:inline-flex;gap:6px;align-items:center;padding:3px 8px">${f.label}<button type="button" class="btn ghost sm" data-level="quiet" data-unf="${i}" aria-label="Remove ${f.label} from focus" style="padding:0 6px">×</button></span>`).join('')
     : '<span class="note">None yet. Mark members with ◎ in Analysis › Members.</span>';
   el.querySelectorAll('[data-unf]').forEach(b => b.addEventListener('click', () => { S.focus.splice(+b.dataset.unf, 1); update(); }));
 }

@@ -61,7 +61,7 @@ function paintModes() {
 }
 $('toggleCompact').addEventListener('click', () => { S.compact = !S.compact; paintModes(); save(); drawTrackers(); });
 // the same switch sits in the Analysis and the Sweep title bars; clicking it must not fold the section
-(function () { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm datatgl'; b.id = 'toggleData2'; $('sweepBtns').appendChild(b); })();
+(function () { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost sm datatgl'; b.dataset.level = 'quiet'; b.id = 'toggleData2'; $('sweepBtns').appendChild(b); })();
 document.querySelectorAll('.datatgl').forEach(b => b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); S.showData = !S.showData; paintModes(); save(); drawTrackers(); }));
 paintModes(); paintLayout();
 window.addEventListener('resize', () => { clearTimeout(paintLayout.t); paintLayout.t = setTimeout(paintLayout, 150); });

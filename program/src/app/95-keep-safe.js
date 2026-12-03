@@ -23,7 +23,7 @@ function queueSweepSave() {
   // 2. a large search that was interrupted can carry on where it stopped
   try { ck = await idbGet('ckpt'); } catch (e) { ck = null; }
   if (ck && ck.k < ck.n) {
-    $('bigMsg').innerHTML = `A large search stopped at ${ck.k.toLocaleString()} of ${ck.n.toLocaleString()} designs (${new Date(ck.when).toLocaleString()}). <button type="button" class="btn acc sm" id="ckResume">Resume it</button> <button type="button" class="btn ghost sm" id="ckDrop">Discard</button>`;
+    $('bigMsg').innerHTML = `A large search stopped at ${ck.k.toLocaleString()} of ${ck.n.toLocaleString()} designs (${new Date(ck.when).toLocaleString()}). <button type="button" class="btn acc sm" data-level="main" id="ckResume">Resume it</button> <button type="button" class="btn ghost sm" data-level="quiet" id="ckDrop">Discard</button>`;
     $('ckResume').addEventListener('click', () => {
       if (sweepSig() !== ck.sig || sweepDims().total !== ck.total) { $('bigMsg').textContent = 'The inputs or sweep ranges have changed since that search, so resuming would mix two different searches. Set them back, or start a new search.'; return; }
       if (!ck.wv && ck.total > WALK_SPLIT_MAX && typeof ck.m === 'number') toast(`That search started before v59. For spaces past 137 billion designs its sampler favoured some designs and repeated others, so it carries on the same way. For a fair sample, start a new search.`, true);

@@ -711,7 +711,7 @@ function renderHistory() {
       <td>${r.wood.toFixed(0)}</td><td>${(+r.capKg).toFixed(1)}</td><td>${r.deflection != null ? (+r.deflection).toFixed(3) : '—'}</td><td>${r.passes ? 'yes' : 'no'}</td>
       <td class="${dW < 0 ? 'pos' : dW > 0 ? 'neg' : ''}">${i === bi ? '—' : (dW > 0 ? '+' : '') + dW.toFixed(0) + ' mm (' + (dWp > 0 ? '+' : '') + dWp.toFixed(1) + '%)'}</td>
       <td class="${dC > 0 ? 'pos' : dC < 0 ? 'neg' : ''}">${i === bi ? '—' : (dC > 0 ? '+' : '') + dC.toFixed(1) + '%'}</td><td>${ratio}</td>
-      <td><button type="button" class="btn ghost sm" data-h="${i}" title="Change your bridge back to this one">Load</button></td></tr>`;
+      <td><button type="button" class="btn ghost sm" data-level="quiet" data-h="${i}" title="Change your bridge back to this one">Load</button></td></tr>`;
     void f;
   });
   tb.innerHTML = t + '</tbody>';
