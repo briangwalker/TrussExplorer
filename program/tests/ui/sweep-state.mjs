@@ -148,7 +148,10 @@ try {
   const said = say.live.filter(Boolean), uniq = [...new Set(say.seen.filter(Boolean))];
   console.log(`  #bigLive through the pilot: ${JSON.stringify(said)}; #bigMsg progress samples: ${say.msg.filter(t => prog.test(t)).length}`);
   check('UIE-16: #bigLive is a polite status region, visually hidden but not display:none or hidden (so it is read)', !!say.el && say.el.role === 'status' && say.el.aria === 'polite' && say.el.shown && say.el.w <= 1, JSON.stringify(say.el));
-  check('UIE-16: through a keyboard pilot #bigLive is set twice, the start and the end, and never carries the per-step progress', said.length === 2 && /^Pilot started: [\d,]+ designs$/.test(said[0]) && /^Pilot done: [\d,]+ designs, [\d,]+ pass$/.test(said[1]) && !uniq.some(t => prog.test(t)), JSON.stringify({ said, uniq }));
+  // UIE-17 (TE-B-1091): count announcements, not writes. bigSay() joins a line that comes within 60 ms of the last with '; ' (UI-K4: none is
+  // dropped), so on a fast runner the start and the end of a short pilot can arrive in one write; split every write on '; ' before counting.
+  const anns = said.flatMap(t => t.split('; ')).filter(Boolean);
+  check('UIE-16: through a keyboard pilot #bigLive announces two lines, the start and the end (joined or not), and never carries the per-step progress', anns.length === 2 && /^Pilot started: [\d,]+ designs$/.test(anns[0]) && /^Pilot done: [\d,]+ designs, [\d,]+ pass$/.test(anns[1]) && !anns.some(t => prog.test(t)) && !uniq.some(t => prog.test(t)), JSON.stringify({ said, anns, uniq }));
   check('UIE-16: #bigMsg still shows the per-step progress (unchanged)', say.msg.some(t => prog.test(t)), JSON.stringify(say.msg.filter(Boolean).slice(0, 3)));
   // a second pilot, cancelled with Cancel search: #bigLive reads 'Pilot cancelled.'
   await p.evaluate(() => { document.getElementById('bigSearch').click(); const c = document.getElementById('bigCancel'); c.click(); });
