@@ -55,6 +55,9 @@ const okAutoName = x => typeof x === 'string' && AUTO_NAME.test(x);
 const num = x => x !== '' && x != null && Number.isFinite(+x);
 // a number, or text that is one: never blank text (+' ' is 0) or an array or object (num() lets [4] through)
 const numVal = x => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && num(x);
+// #222 sweep: a sweep's embedded bridge (what 'Also load its bridge and sweep settings' applies) with a panels that isn't a finite
+// number. One rule for both sweep doors: check() for a .sweep.json (RMA-39) and openBytes() for a .tsweep header (RMA-42).
+const badSweepPanels = b => isObj(b) && 'panels' in b && !numVal(b.panels);
 
 function detect(doc) {
   if (!isObj(doc)) return { kind: null, reason: 'not-an-object' };
@@ -231,7 +234,7 @@ function check(doc, savedAs) {
     if ('bridge' in doc && !isObj(doc.bridge)) warnings.push('not-an-object:bridge');
     // #222 sweep (RMA-39): the embedded bridge that 'Also load its bridge and sweep settings' applies. A panels that isn't a finite
     // number would half-load there as it did for a bridge file; the sweep's results stay usable, so it's a warning and open() drops the key.
-    else if (isObj(doc.bridge) && 'panels' in doc.bridge && !numVal(doc.bridge.panels)) warnings.push('bad-number:bridge.panels');
+    else if (badSweepPanels(doc.bridge)) warnings.push('bad-number:bridge.panels');
     if ('ctx' in doc && doc.ctx != null && !isObj(doc.ctx)) warnings.push('not-an-object:ctx');
   } else if (det.kind === 'material') {
     const m = isObj(doc.material) ? doc.material : null;
@@ -543,6 +546,9 @@ async function openBytes(input, opts) {
     savedAt: h.savedAt || null, model: h.model || null, bridgeCode: h.bridgeCode || null, rules: isObj(h.rules) ? h.rules : null, name: h.name || 'sweep',
     message: ex.message == null ? '' : ex.message, ctx: isObj(ex.ctx) ? ex.ctx : null, sheet: isObj(ex.sheet) ? ex.sheet : null, mode: ex.mode == null ? null : ex.mode,
     settings: isObj(ex.settings) ? ex.settings : null, bridge: isObj(ex.bridge) ? ex.bridge : Object.assign({}, isObj(h.base) ? h.base : {}, isObj(h.material) ? { mat: h.material } : {}), rows: ordered };
+  // #222 tsweep (RMA-42): the header's bridge never went through check(), so a bad panels half-loaded 'Also load' as it did for a
+  // .sweep.json before RMA-39. The same rule: a warning, and the key left out (from a copy, so the header stays as saved).
+  if (badSweepPanels(doc.bridge)) { warnings.push('bad-number:bridge.panels'); doc.bridge = Object.assign({}, doc.bridge); delete doc.bridge.panels; }
   const res = { ok: true, kind: 'sweep', binary: 'tsweep', doc, from: num(h.version) ? +h.version : 1, to: num(h.version) ? +h.version : 1, steps: [], tooNew: warnings.includes('newer-version'), errors: [], warnings, header: h };
   res.rowsIn = ordered.length; doc.rows = cleanRows(ordered); res.rowsDropped = res.rowsIn - doc.rows.length;
   if (!doc.rows.length) { res.ok = false; res.errors.push('no-usable-rows'); }
