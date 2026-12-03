@@ -697,23 +697,23 @@ $('clearLog').addEventListener('click', () => {
 // every bridge you have had: copies saved before resets, presets and file loads, after your changes settle, and any logged by hand
 function renderHistory() {
   const tb = $('histTbl'); if (!tb) return;
-  const list = readBackups().filter(q => q.sum && q.sum.wood);
-  if (!list.length) { tb.innerHTML = '<tbody><tr><td class="l">No bridges in the history yet. It fills itself as you work: a copy is saved before every reset, preset or file load, and after each change you make.</td></tr></tbody>'; return; }
-  const bi = Math.max(0, list.findIndex(q => q.when === S.histBase)), b = list[bi].sum;
-  const f = v => (Math.round(v * 10) / 10).toString();
-  let t = `<thead><tr><th>Base</th><th class="l">When</th><th class="l">Design</th><th class="l">Saved because</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>D (mm)</th><th>Passes</th><th>Δ wood</th><th>Δ capacity</th><th>Wood per 1% capacity</th><th></th></tr></thead><tbody>`;
-  list.forEach((q, i) => {
+  // one row per saved bridge; an entry whose row can't be shown is skipped, not thrown on (SEC-011, as #552 did for SEC-009)
+  const rowOf = (q, i, bi, b) => {
     const r = q.sum, dW = r.wood - b.wood, dWp = dW / b.wood * 100, dC = b.capKg ? (r.capKg - b.capKg) / b.capKg * 100 : 0;
     const ratio = i === bi || Math.abs(dC) < 1e-6 ? '—' : (dW / dC).toFixed(1) + ' mm';
     const tm = new Date(q.when);
-    t += `<tr class="${i === bi ? 'base' : ''}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one"></td>
+    return `<tr class="${i === bi ? 'base' : ''}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one"></td>
       <td class="l">${tm.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${tm.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td><td class="l">${escH(q.name)} · ${escH(bridgeLine(q.bridge))}</td><td class="l">${escH(q.why)}</td>
       <td>${r.wood.toFixed(0)}</td><td>${(+r.capKg).toFixed(1)}</td><td>${r.deflection != null ? (+r.deflection).toFixed(3) : '—'}</td><td>${r.passes ? 'yes' : 'no'}</td>
       <td class="${dW < 0 ? 'pos' : dW > 0 ? 'neg' : ''}">${i === bi ? '—' : (dW > 0 ? '+' : '') + dW.toFixed(0) + ' mm (' + (dWp > 0 ? '+' : '') + dWp.toFixed(1) + '%)'}</td>
       <td class="${dC > 0 ? 'pos' : dC < 0 ? 'neg' : ''}">${i === bi ? '—' : (dC > 0 ? '+' : '') + dC.toFixed(1) + '%'}</td><td>${ratio}</td>
       <td><button type="button" class="btn ghost sm" data-h="${i}" title="Change your bridge back to this one">Load</button></td></tr>`;
-    void f;
-  });
+  };
+  const list = readBackups().filter(q => { try { return !!(q.sum && q.sum.wood) && !!rowOf(q, 1, 0, q.sum); } catch (e) { return false; } });
+  if (!list.length) { tb.innerHTML = '<tbody><tr><td class="l">No bridges in the history yet. It fills itself as you work: a copy is saved before every reset, preset or file load, and after each change you make.</td></tr></tbody>'; return; }
+  const bi = Math.max(0, list.findIndex(q => q.when === S.histBase)), b = list[bi].sum;
+  let t = `<thead><tr><th>Base</th><th class="l">When</th><th class="l">Design</th><th class="l">Saved because</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>D (mm)</th><th>Passes</th><th>Δ wood</th><th>Δ capacity</th><th>Wood per 1% capacity</th><th></th></tr></thead><tbody>`;
+  list.forEach((q, i) => { try { t += rowOf(q, i, bi, b); } catch (e) {} });
   tb.innerHTML = t + '</tbody>';
   tb.querySelectorAll('input[data-b]').forEach(el => el.addEventListener('change', () => { S.histBase = list[+el.dataset.b].when; save(); renderHistory(); }));
   tb.querySelectorAll('button[data-h]').forEach(el => el.addEventListener('click', () => { const q = list[+el.dataset.h]; applyBridge(q.bridge, 'before loading a bridge from the history'); toast(`Loaded the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); window.scrollTo({ top: 0, behavior: 'smooth' }); }));

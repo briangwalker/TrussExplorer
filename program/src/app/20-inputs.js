@@ -199,7 +199,7 @@ function update() {
   save();
 }
 let res2d = null;
-function setVal(id, v) { const el = $(id); if (document.activeElement !== el) el.value = v; }
+function setVal(id, v) { const el = $(id); if (document.activeElement !== el) el.value = v !== null && typeof v === 'object' ? plainText(v) : v; }   // a box only ever gets text (SEC-011)
 
 // ---------- step 8 ahead (TE-B-494): the number rows on the limits table, OFF until step 8 (#215) turns the flag on ----------
 // ?limits=1 turns it on for the tests. The app's own boxes stay (hidden) and keep every handler above; see src/limitrows.js.
