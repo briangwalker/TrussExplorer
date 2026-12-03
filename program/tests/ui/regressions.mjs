@@ -338,6 +338,60 @@ try {
     await p.close();
   });
 
+  // SEC-011 app side (BPD-34, TE-B-1191): a design name that isn't plain text no longer stops the page. The files are
+  // made in the page (page.evaluate), not kept in the repo.
+  await section('SEC-011 a design name that is not plain text never stops the page', async () => {
+    const good = JSON.parse(fs.readFileSync(path.join(here, '..', 'Partner_test.bridge.json'), 'utf8'));
+    const notText = '{"toString":1}';   // JSON text for an object String() can't turn into text
+    const ctxOf = async () => { const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await c.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' })); return c; };
+    const pageOf = async c => { const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); return p; };
+    const alive = p => p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 }).then(() => true, () => false);
+    const openDoc = (p, text, name) => p.evaluate(([t, n]) => { const dt = new DataTransfer(); dt.items.add(new File([t], n, { type: 'application/json' })); const el = document.getElementById('filePick'); el.files = dt.files; el.dispatchEvent(new Event('change')); }, [text, name]).then(() => p.waitForTimeout(1500));
+    const withName = (field, raw) => { const d = JSON.parse(JSON.stringify(good)); const s = JSON.stringify(field === 'bridge' ? Object.assign(d, { bridge: Object.assign(d.bridge, { name: '@@' }) }) : Object.assign(d, { name: '@@' })); return s.replace('"@@"', raw); };
+    // (a) a history that already holds such an entry: the page starts, and the History view lists the good entries
+    {
+      const c = await ctxOf(), p = await pageOf(c);
+      await p.goto(srv.url, { waitUntil: 'load' }); await alive(p); await p.waitForTimeout(1200);
+      const n = await p.evaluate(raw => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k) || '[]'); if (!l.length) return 0;
+        const g = l[0], g2 = JSON.parse(JSON.stringify(g)); g2.when = new Date(Date.parse(g.when) - 60000).toISOString(); g2.name = 'Second good one';
+        const bad = JSON.stringify(Object.assign(JSON.parse(JSON.stringify(g)), { when: new Date(Date.parse(g.when) - 30000).toISOString(), name: '@@' })).replace('"@@"', raw);
+        localStorage.setItem(k, '[' + [JSON.stringify(g), bad, JSON.stringify(g2)].join(',') + ']'); return 2; }, notText);
+      check('SEC-011: a history entry was seeded next to 2 good ones', n === 2);
+      p.errs.length = 0;
+      await p.reload({ waitUntil: 'load' });
+      const up = await alive(p);
+      check('SEC-011: with a history entry whose name is not text, the page still starts (__dbg defined)', up);
+      check('SEC-011: ... and no page error at start-up', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      const h = up ? await p.evaluate(() => ({ rows: document.querySelectorAll('#histTbl button[data-h]').length, txt: document.getElementById('histTbl').textContent, opts: document.querySelectorAll('#backupSel option[value]:not([value=""])').length })) : { rows: 0, txt: '', opts: 0 };
+      check('SEC-011: the History view lists the 2 good entries, and skips the one it cannot show', h.rows === 2 && h.txt.includes('Second good one') && !h.txt.includes('[object'), JSON.stringify({ rows: h.rows }));
+      await c.close();
+    }
+    // (b) the sequence: a bridge whose name is not text, then a good bridge, then reload, then a new tab
+    {
+      const c = await ctxOf(), p = await pageOf(c);
+      await p.goto(srv.url, { waitUntil: 'load' }); await alive(p);
+      await openDoc(p, withName('bridge', notText), 'first.bridge.json');
+      const s1 = await p.evaluate(() => ({ name: typeof __dbg.S.name, box: document.getElementById('name').value }));
+      check('SEC-011: opening a bridge whose design name is not text gives no page error', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      check('SEC-011: ... the design name stays text, and so does the Name box', s1.name === 'string' && !s1.box.includes('[object'), JSON.stringify(s1));
+      await openDoc(p, JSON.stringify(good), 'second.bridge.json');
+      const ls = await p.evaluate(() => JSON.parse(localStorage.getItem('se310-truss-backups') || '[]').every(q => typeof q.name === 'string' && (q.bridge.name == null || typeof q.bridge.name === 'string')));
+      check('SEC-011: opening a second bridge writes only text names into the history', ls);
+      const r = []; for (let i = 0; i < 2; i++) { await p.reload({ waitUntil: 'load' }); r.push(await alive(p)); }
+      const p2 = await pageOf(c); await p2.goto(srv.url, { waitUntil: 'load' }); const up2 = await alive(p2);
+      check('SEC-011: after that sequence, every reload and a new tab still start', r.every(Boolean) && up2, JSON.stringify({ reloads: r, newTab: up2 }));
+      check('SEC-011: ... with no page error', p.errs.length === 0 && p2.errs.length === 0, p.errs.concat(p2.errs).slice(0, 2).join(' | '));
+      // (c) a file whose own name is not text: the open message names the file instead (Opened "x", never "undefined")
+      await openDoc(p2, withName('file', notText), 'third.bridge.json');
+      const m = await p2.evaluate(() => document.getElementById('fileMsg').textContent);
+      check('SEC-011: a file whose name is not text opens, and the message names the file ("third.bridge.json"), never "undefined"', m.startsWith('Opened "third.bridge.json"') && !/undefined|\[object/.test(m) && p2.errs.length === 0, m.slice(0, 80) + ' ' + p2.errs.slice(0, 1).join(''));
+      await openDoc(p2, JSON.stringify(good), 'fourth.bridge.json');
+      const m2 = await p2.evaluate(() => document.getElementById('fileMsg').textContent);
+      check('SEC-011: a good file\'s message is unchanged (its own name)', m2.startsWith(`Opened "${good.name}"`), m2.slice(0, 80));
+      await c.close();
+    }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {

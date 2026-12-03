@@ -189,7 +189,7 @@ $('filePick').addEventListener('change', async () => {
     if (nameCut) note += ` Its name was longer than ${NAME_MAX} characters, so it was shortened to ${NAME_MAX} characters or fewer.`;   // a problem marked, not a failure: the plain toast (UI-I10)
     const bad = fileBadNote();
     if (bad) note += ' ' + bad;
-    $('fileMsg').textContent = `Opened "${doc.name}" (saved ${new Date(doc.savedAt).toLocaleString()}${doc.release ? ` with ${doc.release}` : ''}).${note}`; toast(other + 'Bridge loaded.' + note, warn);
+    $('fileMsg').textContent = `Opened ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'the file'} (saved ${new Date(doc.savedAt).toLocaleString()}${doc.release ? ` with ${doc.release}` : ''}).${note}`; toast(other + 'Bridge loaded.' + note, warn);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
@@ -200,7 +200,7 @@ $('filePick').addEventListener('change', async () => {
   if (o.warnings && (o.warnings.includes('changed-data') || o.warnings.includes('changed-settings'))) toast('That .tsweep file was changed or damaged after it was saved' + (o.warnings.includes('changed-data') ? ' (its results)' : ' (its settings)') + ', so treat its numbers with care.', true);
   SweepState.set(doc.rows, { ctx: doc.ctx || SweepState.ctx(), mode: 'file', top: doc.rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) }); pendingSweep = doc;
   lastSig = null;
-  $('sweepMsg').textContent = `Opened the sweep "${doc.name}" (saved ${new Date(doc.savedAt).toLocaleString()}): ${doc.rows.length.toLocaleString()} designs. ${doc.message || ''}`;
+  $('sweepMsg').textContent = `Opened the sweep ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'from the file'} (saved ${new Date(doc.savedAt).toLocaleString()}): ${doc.rows.length.toLocaleString()} designs. ${plainText(doc.message)}`;
   $('sweepFileBox').hidden = false;
   $('sweepFileBox').innerHTML = `These results come from a sweep file. The inputs on the left are still your own. <button type="button" class="btn ghost sm" id="useSweepSetup">Also load its bridge and sweep settings</button>`;
   $('useSweepSetup').addEventListener('click', () => { const d = pendingSweep; if (!d) return; applyBridge(Object.assign({}, d.bridge, d.settings ? { swOn: d.settings.swOn, swVals: d.settings.swVals, swSel: d.settings.swSel, focus: d.settings.focus } : {})); lastSig = sweepSig(); checkStale(); $('sweepFileBox').hidden = true; toast('Bridge and sweep settings loaded.'); });

@@ -52,18 +52,27 @@ function starterSweep() {
   toast(`Building a starter sweep of ${n.toLocaleString()} designs in the background…`);
   setTimeout(() => { if (!sweepBusy && !big.running && !SweepState.rows().length) $('runSweep').click(); }, 1200);
 }
-function escH(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+// SEC-011 (BPD-34): a design name that isn't plain text no longer stops the page. plainText never throws: a string goes
+// through as it is, null/undefined give '', anything else is String()-ed, and '' if even that fails.
+function plainText(s) { if (typeof s === 'string') return s; if (s == null) return ''; try { return String(s); } catch (e) { return ''; } }
+function escH(s) { return plainText(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 // 3. ask before leaving while something is running
 window.addEventListener('beforeunload', ev => { if (sweepBusy || big.running) { ev.preventDefault(); ev.returnValue = ''; } });
 // 4. earlier bridges: a copy is kept before every reset, preset or file load, and every few minutes while you work
 const BKEY = 'se310-truss-backups';
-function readBackups() { try { const l = cleanData(JSON.parse(localStorage.getItem(BKEY) || '[]')); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
-function snapBridge() { const b = bridgeState(); b.swSel = JSON.parse(JSON.stringify(SW)); b.swVals = {}; SW_IDS.forEach(id => { b.swVals[id] = $(id).value; }); return b; }
+// an entry the page can't show (its name, reason or time isn't text, or it has no bridge) is skipped, not thrown on, so a
+// browser that already holds one works again on its next load; the next backup writes the list back without it (SEC-011)
+function showableBackup(q) {
+  return !!q && typeof q === 'object' && typeof q.name === 'string' && typeof q.why === 'string' && typeof q.when === 'string'
+  && !!q.bridge && typeof q.bridge === 'object' && !Array.isArray(q.bridge) && (q.sum == null || typeof q.sum === 'object');
+}
+function readBackups() { try { const l = cleanData(JSON.parse(localStorage.getItem(BKEY) || '[]')); return Array.isArray(l) ? l.filter(showableBackup) : []; } catch (e) { return []; } }
+function snapBridge() { const b = textNames(bridgeState()); b.swSel = JSON.parse(JSON.stringify(SW)); b.swVals = {}; SW_IDS.forEach(id => { b.swVals[id] = $(id).value; }); return b; }
 function backupBridge(why, force) {
   const b = snapBridge(), str = JSON.stringify(b), list = readBackups();
   if (list.length && JSON.stringify(list[0].bridge) === str) { if (force) { list[0].why = why; try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e) {} renderHistory(); } return; }
   let sum = {}; try { sum = bridgeSummary(); } catch (e) {}
-  list.unshift({ when: new Date().toISOString(), why, name: S.name || 'Design', sum, bridge: b });
+  list.unshift({ when: new Date().toISOString(), why: plainText(why), name: plainText(S.name) || 'Design', sum, bridge: b });   // only text is ever written (SEC-011)
   while (list.length > 40) list.pop();
   try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e) { list.pop(); try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e2) {} }
   paintBackups(); try { renderHistory(); } catch (e) {}
@@ -76,9 +85,14 @@ function paintBackups() {
     return `<option value="${i}">${t.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${escH(q.name)}${s.wood ? ` · ${Math.round(s.wood)} mm${s.passes ? ' · passes' : ''}` : ''} (${q.why})</option>`;
   }).join('');
 }
+// a bridge's name and generated name that aren't text are left out before it's applied, so S.name is always text (SEC-011)
+function textNames(b) {
+  if (!b || typeof b !== 'object' || ['name', 'autoName'].every(k => b[k] == null || typeof b[k] === 'string')) return b;
+  const o = Object.assign({}, b); ['name', 'autoName'].forEach(k => { if (o[k] != null && typeof o[k] !== 'string') delete o[k]; }); return o;
+}
 {
   const ab = applyBridge;
-  applyBridge = function (b, why) { backupBridge(why || 'before loading another bridge'); return ab(b); };
+  applyBridge = function (b, why) { backupBridge(why || 'before loading another bridge'); return ab(textNames(b)); };
 }
 $('backupSel').addEventListener('change', () => {
   const q = readBackups()[+$('backupSel').value]; if (!q) return;
