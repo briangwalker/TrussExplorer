@@ -359,3 +359,8 @@
 #stage[data-theme^="notebook-calc"] .nav .vp.on .swb button[aria-pressed="true"]:focus-visible{ outline-color:#fff8ec !important; outline-offset:-8px !important; border-radius:14px; }
 #stage[data-theme^="notebook-calc"] .nav .vp.on .swb button[aria-pressed="false"]:focus-visible{ outline-color:#5e3d14 !important; outline-offset:-6px !important; }
 #stage[data-theme="notebook-calc-calc"] :is(#win-inputs, #win-view, #win-drawing, #win-results) .s-ic.sm:focus-visible{ outline-offset:1px !important; }
+/* ART-S5 as written (QA's SHOULD on #633, TE-B-1163 follow-up): with Sweep settings closed, the sweep bar's Run sweep key sits a few px
+   above the sweep window's dark bezel, so the theme's offset-4 ring put the 2 outer rows of its bottom edge on the bezel (ring #1d2a1e on
+   about rgb(45,49,55), ~1.1 : 1), in all three Notebook looks. Like Sweep settings (#633) and the bar's icon keys, it takes the ring 1 px
+   out, so all four sides stay on the screen. Still a 3 px dashed ring in the screen ink. Nothing moves (UI-T2). */
+#stage[data-theme^="notebook-calc"] .te-sweepbar #runSweep:focus-visible{ outline-offset:1px !important; }
