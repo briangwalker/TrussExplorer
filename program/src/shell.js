@@ -533,15 +533,16 @@ if (!SH_CLASSIC) {
     // most 324 x 200, so the whole PIP stays inside the reserve. Its height is the same whatever it shows (UI-H8). A window the grip moved
     // (pipAt) stays where it was put, kept whole on the stage, and no longer holds the reserve. On a phone (UI-S8) it opens above the sweep bar.
     const PB = 40, pipSt = st.pip, pipOpen = pipSt === 'W' || PIP.classList.contains('peek'), phone = vw < 700;
-    const tabH = pipTab.offsetHeight || 96, tabTop = Math.round(vh - PB - tabH);
+    pipTab.classList.remove('pip-low');
+    const tabH = pipTab.offsetHeight || 96; let tabTop = Math.round(vh - PB - tabH);
     Object.assign(pipTab.style, { top: tabTop + 'px', bottom: 'auto', right: '0px', left: 'auto' });
     const pipWw = Math.max(0, Math.min(TABLE.windows.pip.w - 36, vw - 36 - M)), pipWh = Math.max(0, Math.min(TABLE.windows.pip.h - PB, vh - PB - (Math.max(barB, cardB) + 8)));
     PIP.style.width = pipSt === 'I' && !PIP.classList.contains('peek') ? 'auto' : pipWw + 'px';
     PIP.style.height = pipOpen ? pipWh + 'px' : 'auto';
     const pipHome = pipSt !== 'T' && !pipAt && !inPage;   // the window itself holds the reserve
     const pipBox = pipHome && !phone ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - PB - (pipOpen ? pipWh : (PIP.offsetHeight || 80)) } : null;
-    const pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
-    const pipKeep = Math.ceil(vw - M - (pipLeft - 8));   // what the sweep bar leaves free on the right for the PIP (sCap below)
+    let pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
+    let pipKeep = Math.ceil(vw - M - (pipLeft - 8));   // what the sweep bar leaves free on the right for the PIP (sCap below)
     // drawing / chart key on the right edge
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
     const top0 = Math.max(barB, cardB) + 8;
@@ -567,6 +568,14 @@ if (!SH_CLASSIC) {
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
     const stackB = Math.max(padB, cubeB, vRB), dTop = stackB ? Math.max(top0, stackB + 8) : top0;
+    // a short stage (UI-W16, UI-W15): when the tab above ⓘ would leave the right-edge window under 120 px, the tab of a folded PIP lies on
+    // the bottom edge instead, just left of ⓘ (8 px gap), so the Drawing / Chart key window keeps its room and the tab stays on screen
+    if (!pipBox && tabTop - 8 - dTop < 120) {
+      pipTab.classList.add('pip-low');
+      const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
+      Object.assign(pipTab.style, { top: tabTop + 'px', right: '40px', left: 'auto', bottom: 'auto' });
+      pipTop = tabTop; pipLeft = vw - 40 - tw; pipKeep = Math.ceil(vw - M - (pipLeft - 8));
+    }
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
     const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';

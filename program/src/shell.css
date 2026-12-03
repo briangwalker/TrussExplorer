@@ -232,3 +232,4 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage #win-pip[data-state="I"]:not(.peek)>.te-pip-inum{display:block}
 #stage #win-pip .s-ph .grip{cursor:grab;touch-action:none;user-select:none}
 #stage .tabE[data-tab="pip"]{width:28px;padding:14px 0;box-sizing:border-box;text-align:center}
+#stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
