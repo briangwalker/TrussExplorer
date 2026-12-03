@@ -483,6 +483,46 @@ test('#222 sweep: a missing bridge.panels opens as before, with no new warning',
   assert.strictEqual(o.ok, true); assert.ok(!('panels' in o.doc.bridge)); assert.deepStrictEqual(o.warnings, base.warnings);
 });
 
+// ---------- #222 tsweep (RMA-42, TE-B-1180): the same rule through the bytes door. openBytes() builds the sweep's bridge from the
+// .tsweep header (explorer.bridge, or base) without check(). Measured on ddf96ee: a header bridge.panels of '4); x', 'abc' or {}
+// half-loaded the page at 'Also load its bridge and sweep settings' ('Invalid array length'), as a .sweep.json did before RMA-39.
+const t222 = async panels => {
+  const d = F.open(fix('v2-v61-height-panels.sweep.json')).doc;
+  if (panels === undefined) delete d.bridge.panels; else d.bridge.panels = panels;
+  return { d, o: await F.openBytes((await F.toTsweep(d)).bytes) };
+};
+test('#222 tsweep: a header bridge.panels that is not a finite number warns and is left out; the sweep still opens', async () => {
+  for (const v of ['4); x', 'abc', '', ' ', 'NaN', 'Infinity', null, [4], [], {}, { n: 4 }, true]) {
+    const { d, o } = await t222(v), at = JSON.stringify(v);
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.errors, [], at);
+    assert.deepStrictEqual(o.warnings, ['bad-number:bridge.panels'], at);
+    assert.ok(!('panels' in o.doc.bridge), at);
+    assert.strictEqual(o.doc.rows.length, d.rows.length, at);
+    assert.strictEqual(o.doc.bridge.height, d.bridge.height, at);   // only that one key goes
+    assert.deepStrictEqual(o.header.explorer.bridge.panels, v, at);   // the header itself stays as saved
+  }
+});
+test('#222 tsweep: a finite header bridge.panels (negative, fractional, huge, a number as text) is kept with no warning', async () => {
+  for (const v of [-3, 0, 4.5, 1e9, '6', 4]) {
+    const { o } = await t222(v), at = JSON.stringify(v);
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.warnings, [], at); assert.strictEqual(o.doc.bridge.panels, v, at);
+  }
+});
+test('#222 tsweep: a missing header bridge.panels opens as before, with no new warning', async () => {
+  const { o } = await t222(undefined);
+  assert.strictEqual(o.ok, true); assert.ok(!('panels' in o.doc.bridge)); assert.deepStrictEqual(o.warnings, []);
+});
+test('#222 tsweep: a header with no explorer.bridge falls back to base, and a bad base.panels is left out the same way', async () => {
+  const t = await F.toTsweep(F.open(fix('v2-v61-height-panels.sweep.json')).doc);
+  const raw = await ungz(t.bytes), txt = new TextDecoder().decode(raw), nl1 = txt.indexOf('\n'), nl2 = txt.indexOf('\n', nl1 + 1);
+  const payload = raw.slice(new TextEncoder().encode(txt.slice(0, nl2 + 1)).length);
+  const h = JSON.parse(txt.slice(nl1 + 1, nl2)); delete h.explorer.bridge; h.base.panels = 'abc';
+  const hb = new TextEncoder().encode('TRUSS-EXPLORER-SWEEP 1\n' + JSON.stringify(h) + '\n'), all = new Uint8Array(hb.length + payload.length); all.set(hb); all.set(payload, hb.length);
+  const o = await F.openBytes(await regz(all));
+  assert.strictEqual(o.ok, true); assert.ok(o.warnings.includes('bad-number:bridge.panels'), String(o.warnings));
+  assert.ok(!('panels' in o.doc.bridge)); assert.strictEqual(o.header.base.panels, 'abc');
+});
+
 // ---------- SEC-011 (RMA-41, TE-B-1179): a bridge or sweep file's free-text fields that the app shows (the file's name, its
 // bridge's name, which becomes the design's name, and a sweep's message). Measured on 112c0bd: a number, true, {}, [] or any
 // other object came out of open() as given, with no warning. A value there that is present and not text is
