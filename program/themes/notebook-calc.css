@@ -346,6 +346,11 @@
 #stage[data-theme^="notebook-calc"] .res:focus-visible{ outline:3px dashed #fff8ec !important; outline-offset:1px !important; }
 #stage[data-theme^="notebook-calc"] section[aria-label^="Sweep"].s-pan button:focus-visible{ outline-color:#1d2a1e !important; }
 #stage[data-theme^="notebook-calc"] section[aria-label^="Sweep"].s-pan .s-ic:focus-visible{ outline-offset:1px !important; }
+/* ART-S5 as written (QA TE-B-1163 SHOULD): the sweep bar's Sweep settings key sits 4 px above the bezel, so the theme's offset-4
+   ring put its bottom edge on the dark bezel (ring #1d2a1e on about rgb(30,33,38), ~1.15 : 1, Calculator screen, settings closed).
+   Like the bar's icon keys above, it takes the ring 1 px out, so all four sides stay on the green screen. Run sweep keeps its own
+   ring (a pixel key on the Calculator screen; a stained stick elsewhere). Nothing moves (UI-T2). */
+#stage[data-theme^="notebook-calc"] .te-sweepbar #sweepMore:focus-visible{ outline-offset:1px !important; }
 #stage[data-theme="notebook-calc-calc"] .s-pan:not(.res) > * button:focus-visible{ outline-color:#1d2a1e !important; }
 /* ---------- 1.0.11 (UI Designer TE-B-866 SHOULD 1, QA TE-B-867 (1); ART-S5, WCAG 1.4.11; alpha.9 gate item 16) ----------
    (4) the lit place pill (.vp.on: Truss or Analysis and its 2D / 3D switch). The pill is only 2 px taller than its keys, so the
