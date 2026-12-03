@@ -71,13 +71,14 @@ function applyBridge(b) {
   paintSwBlocks(); update(); if (typeof render3D === 'function') try { render3D(); } catch (e) {}
 }
 // #450 (UI-I10, WH-I9): the Name box holds 40 characters (ui.html maxlength), but a file's name came in as the file had it
-// (up to the 2,000 formats.js keeps). A bridge file's name longer than 40 after trim is cut to 40 here, on open, and the
-// open note says so; a name of 40 or less is left exactly as it was. The design's name (bridge.name, which becomes S.name),
+// (up to the 2,000 formats.js keeps). A bridge file's name longer than 40 as the file has it (spaces count, so a padded
+// name can't fill the box past 40; QA MUST on #630) is trimmed and cut to 40 here, on open, and the open note says so; a
+// name of 40 or less is left exactly as it was. The design's name (bridge.name, which becomes S.name),
 // the file's own name (shown in the open message) and a generated name equal to the old name are cut alike.
 const NAME_MAX = 40;
 function cutLongNames(doc) {
   const cut = v => { const t = v.trim(); let c = t.slice(0, NAME_MAX); if (/[\uD800-\uDBFF]$/.test(c)) c = c.slice(0, -1); return c; };
-  const long = v => typeof v === 'string' && v.trim().length > NAME_MAX;
+  const long = v => typeof v === 'string' && v.length > NAME_MAX;
   let any = false;
   const b = doc.bridge || {}, was = b.name;
   if (long(b.name)) { b.name = cut(b.name); any = true; if (b.autoName === was) b.autoName = b.name; }
@@ -185,7 +186,7 @@ $('filePick').addEventListener('change', async () => {
     if (o.tooNew) note += ' It was made by a newer release of the Explorer, so some settings may be ignored.';
     note += tooLongNote(doc.release);
     const warn = !!note;   // a newer-release or too-long note keeps the err toast; a file's bad values alone get the plain one (UI-A18: magenta means fail, and nothing has failed yet; UI Designer SHOULD, TE-B-611)
-    if (nameCut) note += ` Its name was longer than ${NAME_MAX} characters, so it was cut to ${NAME_MAX}.`;   // a problem marked, not a failure: the plain toast (UI-I10)
+    if (nameCut) note += ` Its name was longer than ${NAME_MAX} characters, so it was shortened to ${NAME_MAX} characters or fewer.`;   // a problem marked, not a failure: the plain toast (UI-I10)
     const bad = fileBadNote();
     if (bad) note += ' ' + bad;
     $('fileMsg').textContent = `Opened "${doc.name}" (saved ${new Date(doc.savedAt).toLocaleString()}${doc.release ? ` with ${doc.release}` : ''}).${note}`; toast(other + 'Bridge loaded.' + note, warn);
