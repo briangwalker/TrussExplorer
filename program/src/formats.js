@@ -53,6 +53,8 @@ const isObj = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const AUTO_NAME = /^[A-Z][a-z]{1,15} [A-Za-z]{2,15} [0-9bcdfghjkmnpqrstvwxyz]{4}$/;
 const okAutoName = x => typeof x === 'string' && AUTO_NAME.test(x);
 const num = x => x !== '' && x != null && Number.isFinite(+x);
+// a number, or text that is one: never blank text (+' ' is 0) or an array or object (num() lets [4] through)
+const numVal = x => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && num(x);
 
 function detect(doc) {
   if (!isObj(doc)) return { kind: null, reason: 'not-an-object' };
@@ -217,7 +219,11 @@ function check(doc, savedAs) {
     if (!isObj(doc.bridge)) errors.push('no-bridge');
     else {
       const b = doc.bridge;
-      ['panels', 'height', 'overall'].forEach(k => { if (k in b && !num(b[k])) warnings.push('bad-number:bridge.' + k); });
+      // #222: a panels that isn't a finite number (text that isn't one, '', null, an array or an object) is refused: the app
+      // can't clamp it and half-loads (syncArrays: 'Invalid array length'). An out-of-range or fractional number stays: the app clamps it.
+      if ('panels' in b && !numVal(b.panels)) errors.push('bad-number:bridge.panels');
+      else if (!('panels' in b) && (savedAs || det.version) >= 2) warnings.push('missing:bridge.panels');
+      ['height', 'overall'].forEach(k => { if (k in b && !num(b[k])) warnings.push('bad-number:bridge.' + k); });
       ['mat', 'load', 'opts', 'd3', 'doc'].forEach(k => { if (k in b && !isObj(b[k])) warnings.push('not-an-object:bridge.' + k); });
     }
   } else if (det.kind === 'sweep') {
