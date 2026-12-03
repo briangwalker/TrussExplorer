@@ -70,6 +70,20 @@ function applyBridge(b) {
   if (b.anaMode === '3d' || b.anaMode === '2d') { S.anaMode = b.anaMode; paintAna(); }
   paintSwBlocks(); update(); if (typeof render3D === 'function') try { render3D(); } catch (e) {}
 }
+// #450 (UI-I10, WH-I9): the Name box holds 40 characters (ui.html maxlength), but a file's name came in as the file had it
+// (up to the 2,000 formats.js keeps). A bridge file's name longer than 40 after trim is cut to 40 here, on open, and the
+// open note says so; a name of 40 or less is left exactly as it was. The design's name (bridge.name, which becomes S.name),
+// the file's own name (shown in the open message) and a generated name equal to the old name are cut alike.
+const NAME_MAX = 40;
+function cutLongNames(doc) {
+  const cut = v => { const t = v.trim(); let c = t.slice(0, NAME_MAX); if (/[\uD800-\uDBFF]$/.test(c)) c = c.slice(0, -1); return c; };
+  const long = v => typeof v === 'string' && v.trim().length > NAME_MAX;
+  let any = false;
+  const b = doc.bridge || {}, was = b.name;
+  if (long(b.name)) { b.name = cut(b.name); any = true; if (b.autoName === was) b.autoName = b.name; }
+  if (long(doc.name)) { doc.name = cut(doc.name); any = true; }
+  return any;
+}
 // #247: a bridge saved before the outer-face rule (v61), or from v61's 300 mm starter, is a few mm too long outside to
 // outside. Say so when it opens, with the number to change, instead of only "Bridge loaded." and a red FAILS.
 function tooLongNote(release) {
@@ -132,7 +146,7 @@ $('filePick').addEventListener('change', async () => {
   // a .tsweep (gzip) goes through the bytes door; it comes back as the same sweep document a .sweep.json gives (#179)
   const buf = new Uint8Array(await f.arrayBuffer());
   const o = TrussFormats.isTsweepBytes(buf) ? await TrussFormats.openBytes(buf) : TrussFormats.open(new TextDecoder().decode(buf)), doc = o.doc, kind = o.kind;
-  const FILE_ERR = { 'not-json': 'That file is not a bridge or sweep file (it is not valid JSON).', 'not-an-object': 'That file is not a bridge or sweep file.', 'not-truss-explorer': 'That is not a bridge or sweep file from the Truss Explorer.', 'no-bridge': 'That bridge file has no bridge in it.', 'no-rows': 'That sweep file has no results in it.', 'no-usable-rows': 'That sweep file has no usable results.', 'not-tsweep': 'That file is not a bridge or sweep file from the Truss Explorer.', 'no-gzip': 'This browser can\'t open .tsweep files. Ask for the .sweep.json instead.', 'too-big': `That file is too big to open (a bridge file over ${TrussFormats.LIMITS.bridgeBytes / 1048576} MB, a theme or material file over ${TrussFormats.LIMITS.themeBytes / 1024} KB, any file over ${TrussFormats.LIMITS.fileBytes / 1048576} MB, or a .tsweep that unzips past ${TrussFormats.LIMITS.unzipped / 1048576} MB).`, 'too-many-rows': `That sweep file holds more than ${(TrussFormats.LIMITS.rows / 1e6).toLocaleString()} million designs, more than the Explorer opens.`, 'newer-layout': 'That .tsweep file was made by a newer release with a layout this one can\'t read.', 'damaged': 'That .tsweep file is damaged and could not be opened.' };
+  const FILE_ERR = { 'not-json': 'That file is not a bridge or sweep file (it is not valid JSON).', 'not-an-object': 'That file is not a bridge or sweep file.', 'not-truss-explorer': 'That is not a bridge or sweep file from the Truss Explorer.', 'no-bridge': 'That bridge file has no bridge in it.', 'no-rows': 'That sweep file has no results in it.', 'no-usable-rows': 'That sweep file has no usable results.', 'not-tsweep': 'That file is not a bridge or sweep file from the Truss Explorer.', 'no-gzip': 'This browser can\'t open .tsweep files. Ask for the .sweep.json instead.', 'too-big': `That file is too big to open (a bridge file over ${TrussFormats.LIMITS.bridgeBytes / 1048576} MB, a theme or material file over ${TrussFormats.LIMITS.themeBytes / 1024} KB, any file over ${TrussFormats.LIMITS.fileBytes / 1048576} MB, or a .tsweep that unzips past ${TrussFormats.LIMITS.unzipped / 1048576} MB).`, 'too-many-rows': `That sweep file holds more than ${(TrussFormats.LIMITS.rows / 1e6).toLocaleString()} million designs, more than the Explorer opens.`, 'newer-layout': 'That .tsweep file was made by a newer release with a layout this one can\'t read.', 'damaged': 'That .tsweep file is damaged and could not be opened.', 'bad-number:bridge.panels': 'That bridge file was not opened: the number of panels in it isn\'t a number.' };   // #222, TE-B-1136 (a)
   // either Open button takes either kind of file, and says which it was (#158); materials don't open here yet
   if (!o.ok) { toast(FILE_ERR[o.errors[0]] || 'That file could not be opened.', true); return; }
   // a theme file (#265): data only, already checked by formats.js; the shell checks its colour pairs and applies it, in memory only
@@ -156,6 +170,7 @@ $('filePick').addEventListener('change', async () => {
   if (kind !== 'bridge' && kind !== 'sweep') { toast('That is not a bridge or sweep file from the Truss Explorer.', true); return; }
   const other = pickFor === 'bridge' && kind === 'sweep' ? 'That was a sweep file, so it opened as a sweep. ' : pickFor === 'sweep' && kind === 'bridge' ? 'That was a bridge file, so it opened as a bridge. ' : '';
   if (kind === 'bridge') {
+    const nameCut = cutLongNames(doc);   // #450: before applyBridge, so the box, S.name, the view title and the save name all get the cut name
     applyBridge(doc.bridge);
     let note = '';
     if (!doc.bridge.anaMode) {
@@ -170,6 +185,7 @@ $('filePick').addEventListener('change', async () => {
     if (o.tooNew) note += ' It was made by a newer release of the Explorer, so some settings may be ignored.';
     note += tooLongNote(doc.release);
     const warn = !!note;   // a newer-release or too-long note keeps the err toast; a file's bad values alone get the plain one (UI-A18: magenta means fail, and nothing has failed yet; UI Designer SHOULD, TE-B-611)
+    if (nameCut) note += ` Its name was longer than ${NAME_MAX} characters, so it was cut to ${NAME_MAX}.`;   // a problem marked, not a failure: the plain toast (UI-I10)
     const bad = fileBadNote();
     if (bad) note += ' ' + bad;
     $('fileMsg').textContent = `Opened "${doc.name}" (saved ${new Date(doc.savedAt).toLocaleString()}${doc.release ? ` with ${doc.release}` : ''}).${note}`; toast(other + 'Bridge loaded.' + note, warn);

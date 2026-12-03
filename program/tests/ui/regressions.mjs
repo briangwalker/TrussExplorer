@@ -132,6 +132,43 @@ try {
     fs.rmSync(tmp, { recursive: true, force: true }); await p.close();
   });
 
+  // #450 (BPD-31, TE-B-1128; UI-I10, WH-I9): a bridge file's name over 40 characters is cut to 40 on open and the note says so;
+  // 40 or less is untouched with no note. Plus TE-B-1136 (a): a bridge file whose panels isn't a number gets its own toast.
+  await section('#450 long names cut to 40', async () => {
+    const t0 = Date.now();
+    const p = await openPage(b, srv.url);
+    const src = JSON.parse(fs.readFileSync(path.join(here, '..', 'Partner_test.bridge.json'), 'utf8'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'te450-'));
+    const nameOf = n => n === 40 ? 'Forty char name ' + 'x'.repeat(24) : ('Long ' + 'abcdefghij'.repeat(Math.ceil(n / 10))).slice(0, n);
+    const open = async (f, want) => { await p.evaluate(() => { document.getElementById('fileMsg').textContent = ''; document.getElementById('toast').textContent = ''; });
+      await p.setInputFiles('#filePick', f); await p.waitForFunction(w => (document.getElementById('fileMsg') || {}).textContent.includes(w), want, { timeout: 8000 }); await p.waitForTimeout(300);
+      return p.evaluate(() => ({ box: document.getElementById('name').value, S: __dbg.S.name, title: document.getElementById('viewTitle').textContent, msg: document.getElementById('fileMsg').textContent, toast: document.getElementById('toast').textContent, err: /\berr\b/.test(document.getElementById('toast').className) })); };
+    for (const n of [40, 41, 300, 100000]) {
+      const nm = nameOf(n), f = path.join(tmp, `n${n}.bridge.json`);
+      fs.writeFileSync(f, JSON.stringify(Object.assign({}, src, { name: nm, release: 'v62', bridge: Object.assign({}, src.bridge, { name: nm, deskMode: 'length', overlap: 48.4, anaMode: '2d' }) })));   // #247's 'Starter now': fits, so no other note
+      const want = nm.slice(0, 40), r = await open(f, want.slice(0, 20));
+      const agree = r.box === r.S && r.title.endsWith('· ' + r.S);
+      if (n === 40) check('#450: a 40-character name opens untouched, with no note', r.box === nm && agree && !/cut to 40/.test(r.msg + r.toast), JSON.stringify({ box: r.box, msg: r.msg.slice(0, 120) }));
+      else {
+        check(`#450: a ${n}-character name: the box holds 40 at most, cut from the file's name`, r.box.length <= 40 && r.box === want, `${r.box.length}: ${r.box.slice(0, 60)}`);
+        check(`#450: a ${n}-character name: S.name and the view title agree with the box`, agree, JSON.stringify({ S: r.S.slice(0, 60), title: r.title.slice(0, 80) }));
+        check(`#450: a ${n}-character name: the note and the toast say it was cut to 40 (the plain toast, read by the live region)`, /cut to 40/.test(r.msg) && /cut to 40/.test(r.toast) && !r.err, JSON.stringify({ msg: r.msg.slice(-160), toast: r.toast.slice(-120), err: r.err }));
+        const dl = p.waitForEvent('download'); await p.click('#dockBtn'); await p.click('#dockMenu [data-click="saveBridge"]'); await p.waitForSelector('#saveModal:not([hidden])'); await p.click('#saveGo');
+        const fn = (await dl).suggestedFilename();
+        check(`#450: a ${n}-character name: a Save after the open gives a file name under 100 characters`, fn.length < 100 && fn.endsWith('.truss'), `${fn.length}: ${fn.slice(0, 80)}`);
+      }
+    }
+    const bad = path.join(tmp, 'panels-abc.bridge.json');
+    fs.writeFileSync(bad, JSON.stringify(Object.assign({}, src, { name: 'Panels abc', bridge: Object.assign({}, src.bridge, { name: 'Panels abc', panels: 'abc' }) })));
+    await p.evaluate(() => { document.getElementById('toast').textContent = ''; });
+    await p.setInputFiles('#filePick', bad); await p.waitForFunction(() => document.getElementById('toast').textContent.length > 0, null, { timeout: 8000 });
+    const tb = await p.$eval('#toast', e => e.textContent);
+    check('TE-B-1136 (a): a bridge file with panels "abc" is refused with a toast that says why', /number of panels/.test(tb) && !/could not be opened/.test(tb), tb);
+    check('#450: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    fs.rmSync(tmp, { recursive: true, force: true }); await p.close();
+    console.log(`   (#450 block: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  });
+
   // t66 (v51): the bridge view is still on the page and moves only in full screen
   await section('t66 still bridge view', async () => {
     const p = await openPage(b, srv.url);
