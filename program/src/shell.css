@@ -169,7 +169,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 /* the sweep bar (UI-A2): one row; the settings fold under it; orange stripe when the results are out of date (UI-S5) */
 /* BPD-29 (TE-B-1083, Brian's bug TE-B-1080): the bar row never shrinks when Sweep settings opens. It clips sideways only (UI-W15),
    so as a flex item its min-height was 0 and the window's max-height squeezed it below its keys; the settings body scrolls instead */
-#stage .s-pan[data-win="sweep"] .s-sum.te-sweepbar{flex-wrap:nowrap;overflow:hidden;flex:0 0 auto}
+/* BPD-30 (TE-B-1127, UI-K4, ART-S5): the row clips sideways only. 'hidden' also clipped top and bottom, and Notebook + Calculator's
+   ring (3 px dashed, 4 px out: 7 px past the key) reaches past the row's 4 px padding, so Run sweep's and Sweep settings' rings were cut.
+   overflow-x:clip keeps the long note's sideways cut without turning overflow-y into 'auto' (no scrollbar, no new scroll box). With
+   Sweep settings open, the settings body (a scroll box) painted over the ring's bottom 2 px: the row sits one layer above it (z-index 1
+   inside the window's own stacking context; nothing moves) */
+#stage .s-pan[data-win="sweep"] .s-sum.te-sweepbar{flex-wrap:nowrap;overflow-x:clip;overflow-y:visible;flex:0 0 auto;position:relative;z-index:1}
 #stage .s-pan[data-win="sweep"] .s-sum .note{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto;margin:0}
 #stage .te-sweepprog{flex:1 1 90px;min-width:60px;max-width:200px}
 #stage .s-pan[data-win="sweep"] #sweepMore{margin-left:auto;flex:0 0 auto}

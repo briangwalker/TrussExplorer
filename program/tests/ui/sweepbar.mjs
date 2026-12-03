@@ -286,6 +286,41 @@ try {
       const shown = keys.filter(e => e && e.getBoundingClientRect().width > 0).length;
       return { words, shown, bad, rowH: +R.height.toFixed(1), over: W.scrollHeight - W.clientHeight };
     });
+    // BPD-30 (TE-B-1127; UI-K4, ART-S5, UI-W15): in the same pages, wherever the bar is in words (1366x900 and 1024x768), settings
+    // closed and open, light and dark: Tab-focus (keyboard modality) Run sweep and Sweep settings and measure the ring on the pixels,
+    // the way a11y.mjs check G does: a clip of the key plus 12 px with focus off, the same clip with focus on, and on each of the four
+    // sides the furthest changed pixel outside the key's box. For the measurement only, the ring is painted one probe colour (#f0f), so a
+    // dark ring on a dark bezel still reads as changed pixels; its width, offset, style and everything that clips or covers it stay the
+    // theme's. Each side must reach within 1 px of outline-width + outline-offset (Notebook + Calculator 3 + 4 = 7, the others 3 + 3 = 6).
+    const ring = async (p, id) => {
+      await p.evaluate(() => { document.activeElement && document.activeElement.blur(); const st = document.createElement('style'); st.id = 'bpd30probe';
+        st.textContent = '#stage #win-sweep button:focus-visible{outline-color:#f0f!important}'; document.head.appendChild(st); });
+      await p.waitForTimeout(80);
+      const r = await p.evaluate(id => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, t: q.top, w: q.width, h: q.height }; }, id);
+      const M = 12, clip = { x: Math.max(0, Math.floor(r.l) - M), y: Math.max(0, Math.floor(r.t) - M), width: Math.ceil(r.w) + 2 * M, height: Math.ceil(r.h) + 2 * M };
+      const shot = async () => (await p.screenshot({ clip, animations: 'disabled', caret: 'hide' })).toString('base64');
+      const off = await shot();
+      await p.keyboard.press('Shift'); await p.evaluate(id => document.getElementById(id).focus(), id); await p.waitForTimeout(80);
+      const ex = await p.evaluate(id => { const e = document.getElementById(id), cs = getComputedStyle(e); return { want: parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset), fv: e.matches(':focus-visible') }; }, id);
+      const on = await shot();
+      const o = await p.evaluate(async ([a, b2, r, clip]) => {
+        const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
+          const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return { d: x.getImageData(0, 0, bm.width, bm.height).data, w: bm.width, h: bm.height }; };
+        const A = await dec(a), B = await dec(b2), L = r.l - clip.x, T = r.t - clip.y, R = L + r.w, Bo = T + r.h, o = { top: 0, bottom: 0, left: 0, right: 0 };
+        for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const k = (y * A.w + x) * 4;
+          if (Math.abs(A.d[k] - B.d[k]) + Math.abs(A.d[k + 1] - B.d[k + 1]) + Math.abs(A.d[k + 2] - B.d[k + 2]) < 24) continue;
+          const cx = x + .5, cy = y + .5, inX = cx > L && cx < R, inY = cy > T && cy < Bo;
+          if (inX && cy < T) o.top = Math.max(o.top, T - y); if (inX && cy > Bo) o.bottom = Math.max(o.bottom, y + 1 - Bo);
+          if (inY && cx < L) o.left = Math.max(o.left, L - x); if (inY && cx > R) o.right = Math.max(o.right, x + 1 - R); }
+        for (const k in o) o[k] = +o[k].toFixed(1); return o; }, [off, on, r, clip]);
+      await p.evaluate(() => { document.activeElement && document.activeElement.blur(); document.getElementById('bpd30probe').remove(); });
+      return { ...o, ...ex, ok: ex.fv && ['top', 'bottom', 'left', 'right'].every(k => Math.abs(o[k] - ex.want) <= 1) };
+    };
+    // the long note still ends in an ellipsis inside the row, and the row is one line that never becomes a scroll box (UI-W15)
+    const noteCut = p => p.evaluate(() => { const row = document.querySelector('#win-sweep .s-sum'), n = row.querySelector('.note'), cs = getComputedStyle(n), rs = getComputedStyle(row);
+      const k = document.getElementById('runSweep').getBoundingClientRect(), R = row.getBoundingClientRect(), N = n.getBoundingClientRect();
+      return { ell: cs.textOverflow === 'ellipsis' && cs.overflowX === 'hidden' && cs.whiteSpace === 'nowrap', cut: n.scrollWidth > n.clientWidth + 1, inRow: N.left >= R.left - 1 && N.right <= R.right + 1,
+        oneLine: R.height < 2 * k.height, scrollBox: ['auto', 'scroll'].includes(rs.overflowY) || ['auto', 'scroll'].includes(rs.overflowX), sw: n.scrollWidth, cw: n.clientWidth }; });
     const p0 = await fresh(1366, 900)();
     const ids = await p0.evaluate(() => [...document.getElementById('themeSel').options].map(o => o.value).filter(v => v && v !== 'og')); await p0.close();
     check('BPD-29: the theme picker lists the built-in themes', ids.length >= 5, JSON.stringify(ids));
@@ -302,6 +337,13 @@ try {
             const tag = `BPD-29 ${th} ${scheme} ${w}x${h} settings ${open ? 'open' : 'closed'}`;
             check(`${tag}: every key of the bar is whole inside its row and on top (UI-A2, UI-W15, TE-B-1080)`, r.shown > 0 && r.bad.length === 0, JSON.stringify(r));
             check(`${tag}: the window's content stays inside the window (the settings body scrolls)`, r.over <= 1, JSON.stringify(r));
+            if (w >= 1024 && r.words) {
+              const t30 = `BPD-30 ${th} ${scheme} ${w}x${h} settings ${open ? 'open' : 'closed'}`;
+              for (const id of ['runSweep', 'sweepMore']) { const g = await ring(p, id);
+                check(`${t30}: ${id}'s focus ring reads whole on all four sides (UI-K4, ART-S5)`, g.ok, JSON.stringify(g)); }
+              if (w === 1024) { const n = await noteCut(p);
+                check(`${t30}: the note still ends in an ellipsis inside a one-line row that is no scroll box (UI-W15)`, n.ell && n.cut && n.inRow && n.oneLine && !n.scrollBox, JSON.stringify(n)); }
+            }
           }
         }
       }
