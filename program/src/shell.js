@@ -531,18 +531,26 @@ if (!SH_CLASSIC) {
     // UIE-18 (UI-W7, UI-W15, UI-W16): the PIP and its tab in the bottom-right reserve (360 x 240 from the stage's corner), above ⓘ (whose box
     // is the stage's bottom 8 + 24 px): the tab on the right edge, its bottom 40 px up; the window beside it (8 px gap), the same 40 px up, at
     // most 324 x 200, so the whole PIP stays inside the reserve. Its height is the same whatever it shows (UI-H8). A window the grip moved
-    // (pipAt) stays where it was put, kept whole on the stage, and no longer holds the reserve. On a phone (UI-S8) it opens above the sweep bar.
+    // (pipAt) stays where it was put, kept whole on the stage, and no longer holds the reserve. On a phone (UI-S8), and on a stage under
+    // 1100 px where the sweep bar reaches into the reserve's column, the open PIP docks above the sweep bar instead: there the bar keeps its
+    // words (UI-A2, UI-W15) and the PIP takes the room over it (where the bar was at the last layout; a second layout settles it).
     const PB = 40, pipSt = st.pip, pipOpen = pipSt === 'W' || PIP.classList.contains('peek'), phone = vw < 700;
     pipTab.classList.remove('pip-low');
-    const tabH = pipTab.offsetHeight || 96; let tabTop = Math.round(vh - PB - tabH);
-    Object.assign(pipTab.style, { top: tabTop + 'px', bottom: 'auto', right: '0px', left: 'auto' });
+    Object.assign(pipTab.style, { top: 'auto', bottom: PB + 'px', right: '0px', left: 'auto' });
+    const tabR = pipTab.getBoundingClientRect(); let tabTop = Math.floor(tabR.height > 0 ? tabR.top : vh - PB - 96);
     const pipWw = Math.max(0, Math.min(TABLE.windows.pip.w - 36, vw - 36 - M)), pipWh = Math.max(0, Math.min(TABLE.windows.pip.h - PB, vh - PB - (Math.max(barB, cardB) + 8)));
     PIP.style.width = pipSt === 'I' && !PIP.classList.contains('peek') ? 'auto' : pipWw + 'px';
     PIP.style.height = pipOpen ? pipWh + 'px' : 'auto';
     const pipHome = pipSt !== 'T' && !pipAt && !inPage;   // the window itself holds the reserve
-    const pipBox = pipHome && !phone ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - PB - (pipOpen ? pipWh : (PIP.offsetHeight || 80)) } : null;
+    const sw0 = wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
+    const dock = !!sw0 && (phone || (vw < 1100 && sw0.right > vw - 360 - 8));
+    const pipPB = dock ? Math.round(Math.max(PB, vh - sw0.top + 8)) : PB;
+    const pipH = pipOpen ? Math.max(0, Math.min(pipWh, vh - pipPB - (Math.max(barB, cardB) + 8))) : (PIP.offsetHeight || 80);
+    if (pipOpen) PIP.style.height = pipH + 'px';
+    const pipBox = pipHome ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH } : null;
     let pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
-    let pipKeep = Math.ceil(vw - M - (pipLeft - 8));   // what the sweep bar leaves free on the right for the PIP (sCap below)
+    // what the sweep bar leaves free on the right for the PIP (sCap below): under 1100 px only the tab (an open PIP docks above the bar)
+    let pipKeep = Math.ceil(vw - M - ((vw < 1100 ? vw - 28 : pipLeft) - 8));
     // drawing / chart key on the right edge
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
     const top0 = Math.max(barB, cardB) + 8;
@@ -568,13 +576,14 @@ if (!SH_CLASSIC) {
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
     const stackB = Math.max(padB, cubeB, vRB), dTop = stackB ? Math.max(top0, stackB + 8) : top0;
-    // a short stage (UI-W16, UI-W15): when the tab above ⓘ would leave the right-edge window under 120 px, the tab of a folded PIP lies on
-    // the bottom edge instead, just left of ⓘ (8 px gap), so the Drawing / Chart key window keeps its room and the tab stays on screen
-    if (!pipBox && tabTop - 8 - dTop < 120) {
+    // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
+    // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
+    // on the right edge above ⓘ
+    if (!pipBox) {
       pipTab.classList.add('pip-low');
       const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
-      Object.assign(pipTab.style, { top: tabTop + 'px', right: '40px', left: 'auto', bottom: 'auto' });
-      pipTop = tabTop; pipLeft = vw - 40 - tw; pipKeep = Math.ceil(vw - M - (pipLeft - 8));
+      Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
+      pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw; pipKeep = Math.ceil(vw - M - (pipLeft - 8));
     }
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
@@ -641,7 +650,7 @@ if (!SH_CLASSIC) {
       pipAt = { x: Math.max(0, Math.min(vw - w, pipAt.x)), y: Math.max(0, Math.min(vh - h, pipAt.y)) };
       Object.assign(PIP.style, { left: Math.round(pipAt.x) + 'px', top: Math.round(pipAt.y) + 'px', right: 'auto', bottom: 'auto' });
     } else {
-      const sr = phone && W.getClientRects().length ? W.getBoundingClientRect() : null;
+      const sr = dock && W.getClientRects().length ? W.getBoundingClientRect() : null;
       const pb = Math.round(sr ? Math.max(PB, vh - sr.top + 8) : PB);
       Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
       if (pipOpen && sr) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';

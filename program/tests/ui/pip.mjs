@@ -20,7 +20,7 @@ const measure = () => {
   const others = [];
   document.querySelectorAll('#stage .s-pan:not(#win-pip), #stage .tabE:not([data-tab="pip"]), #stage #shellNav, #stage #navTabBox, #stage #resCard, #stage .navpad, #stage .navcube, #infoBtn')
     .forEach(e => { const r = box(e); if (r) others.push({ name: e.id || e.className, ...r }); });
-  return { vw, vh, pipW, pipT, others, state: __shell.state.w[__shell.state.place].pip, place: __shell.state.place };
+  return { vw, vh, pipW, pipT, others, sweep: box(document.getElementById('win-sweep')), state: __shell.state.w[__shell.state.place].pip, place: __shell.state.place };
 };
 const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
 const inside = (a, c) => !!a && a.l >= c.l - 0.5 && a.r <= c.r + 0.5 && a.t >= c.t - 0.5 && a.b <= c.b + 0.5;
@@ -43,9 +43,11 @@ for (const [w, h] of SIZES) {
       check(`${tag} [${st}]: UI-W7: the ◂ ⧉ PIP tab is on screen`, !!m.pipT && inside(m.pipT, stage), JSON.stringify(m.pipT));
       check(`${tag} [${st}]: UI-W16: the tab sits inside the bottom-right reserve`, inside(m.pipT, res), JSON.stringify({ tab: m.pipT, res }));
       if (st === 'W') {
-        const phone = m.vw < 700;
-        // UI-S8: on a phone the PIP docks above the sweep bar, so it is checked against the stage there, against the reserve elsewhere
-        check(`${tag} [W]: the PIP window is shown${phone ? ' on the stage' : ', inside the reserve'}`, !!m.pipW && inside(m.pipW, phone ? stage : res), JSON.stringify({ pip: m.pipW, res }));
+        // UI-S8: on a phone, and under 1100 px where the sweep bar reaches into the reserve's column, the PIP docks above the sweep bar;
+        // everywhere else it sits inside the reserve
+        const docked = !!m.pipW && !!m.sweep && m.vw < 1100 && inside(m.pipW, stage) && m.pipW.b <= m.sweep.t - 8 + 0.5;
+        check(`${tag} [W]: the PIP window is shown inside the reserve, or (under 1100 px) docked 8 px above the sweep bar`, !!m.pipW && (inside(m.pipW, res) || docked), JSON.stringify({ pip: m.pipW, res, sweep: m.sweep }));
+        if (m.vw >= 1100) check(`${tag} [W]: at 1100 px and wider it is in the reserve`, inside(m.pipW, res), JSON.stringify({ pip: m.pipW, res }));
         check(`${tag} [W]: the window and its tab never overlap`, !ov(m.pipW, m.pipT), JSON.stringify({ pip: m.pipW, tab: m.pipT }));
       } else check(`${tag} [T]: folded, only the tab shows`, !m.pipW, JSON.stringify(m.pipW));
       const hit = m.others.filter(o => ov(o, m.pipT) || ov(o, m.pipW) || (m.vw >= 700 && st === 'W' && ov(o, { l: m.pipW.l, t: m.pipW.t, r: m.vw, b: m.pipW.b })));
