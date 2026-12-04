@@ -184,7 +184,7 @@ function abApply(run) {
   $('s-sweep') && ($('s-sweep').open = true);
   const what = P.rows.filter(r => !r.same).map(r => `${r.lab.split(' (')[0]} ${r.from === 'both' ? `${r.a} / ${r.b}` : `${+(+r.from).toFixed(3)} → ${+(+r.to).toFixed(3)}`}`).join(' · ');
   const box = $('abDone'); box.hidden = false;
-  box.innerHTML = `<span><b>Your truss system is now the sweep</b>: ${P.total.toLocaleString()} designs between Bridge A and Bridge B (${escH(what)}). The inputs on the left now hold Bridge ${$('abBase').value}, and only these sweep switches are on.</span>${run ? '' : '<button type="button" class="btn acc sm" id="abDoneRun">Run sweep now</button>'}<button type="button" class="btn ghost sm" id="abDoneUndo">Undo</button>`;
+  box.innerHTML = `<span><b>Your truss system is now the sweep</b>: ${P.total.toLocaleString()} designs between Bridge A and Bridge B (${escH(what)}). The inputs on the left now hold Bridge ${$('abBase').value}, and only these sweep switches are on.</span>${run ? '' : '<button type="button" class="btn acc sm" data-level="main" id="abDoneRun">Run sweep now</button>'}<button type="button" class="btn ghost sm" data-level="quiet" id="abDoneUndo">Undo</button>`;
   box.scrollIntoView({ behavior: 'smooth', block: 'center' }); box.classList.remove('flashbox'); void box.offsetWidth; box.classList.add('flashbox');
   if ($('abDoneRun')) $('abDoneRun').addEventListener('click', () => { box.hidden = true; $('runSweep').click(); });
   $('abDoneUndo').addEventListener('click', () => { const q = readBackups()[0]; if (q) { applyBridge(q.bridge, 'before undoing a two-bridge sweep'); toast('Back to the bridge and sweep you had before.'); } box.hidden = true; });

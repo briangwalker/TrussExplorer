@@ -87,7 +87,7 @@ function renderSaved() {
   const el = $('savedList'); el.innerHTML = '';
   saved.forEach((sv, i) => {
     const wrap = document.createElement('span'); wrap.className = 'chip on'; wrap.style.display = 'inline-flex'; wrap.style.gap = '6px'; wrap.style.alignItems = 'center'; wrap.style.padding = '4px 8px';
-    wrap.innerHTML = `<label class="check" style="font-size:12px"><input type="checkbox" ${sv.show !== false ? 'checked' : ''} data-sv="${i}"> <span class="swatch" style="background:${gcolor(i + 3)};opacity:.6"></span>${escH(sv.name)}</label><span class="note" style="font-size:11px">FS ${sv.FS} · ${sv.bookKg.toFixed(2)} kg</span><button type="button" class="btn ghost sm" data-del="${i}" aria-label="Delete saved sweep ${sv.name}" style="padding:0 6px">×</button>`;
+    wrap.innerHTML = `<label class="check" style="font-size:12px"><input type="checkbox" ${sv.show !== false ? 'checked' : ''} data-sv="${i}"> <span class="swatch" style="background:${gcolor(i + 3)};opacity:.6"></span>${escH(sv.name)}</label><span class="note" style="font-size:11px">FS ${sv.FS} · ${sv.bookKg.toFixed(2)} kg</span><button type="button" class="btn ghost sm" data-level="quiet" data-del="${i}" aria-label="Delete saved sweep ${sv.name}" style="padding:0 6px">×</button>`;
     el.appendChild(wrap);
   });
   el.querySelectorAll('input[data-sv]').forEach(c => c.addEventListener('change', () => { saved[+c.dataset.sv].show = c.checked; persistSaved(); drawTrackers(); }));
@@ -255,7 +255,7 @@ function paintChartState(cv, kind) {
   if (!el) {
     el = document.createElement('div'); el.className = 'chartstate ' + (kind === 'stale' ? 'cs-stale' : quick ? 'cs-quick' : 'cs-nosweep'); el.dataset.kind = kind;
     const p = document.createElement('p'); p.className = 'cs-msg';
-    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cs-run'; btn.dataset.part = 'note-button'; btn.dataset.slot = 'ctl'; btn.textContent = csT(quick ? 'chart.state.goFull' : 'chart.state.goRun');
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'cs-run'; btn.dataset.level = 'main'; btn.dataset.part = 'note-button'; btn.dataset.slot = 'ctl'; btn.textContent = csT(quick ? 'chart.state.goFull' : 'chart.state.goRun');
     btn.addEventListener('click', quick ? chartRunFull : focusRunSweep);
     el.append(p, btn); box.appendChild(el);
   }
@@ -325,7 +325,7 @@ function legendHTML(items) {
   const nG = items.filter(it => it.g != null).length;
   if ((S.groupBy || 'none') === 'none') return items.map(it => `<span><span class="swatch" style="background:${it.color}"></span>${escH(it.label)}</span>`).join('') + '<span class="lghint">To hide some kinds of design, pick "Group by" above (pattern, panels…), then click a group here to hide or show it.</span>';
   return items.map(it => `<span${it.g != null ? ` class="lg${it.off ? ' off' : ''}" data-g="${String(it.g).replace(/"/g, '&quot;')}" title="${String(it.tip || `Click to ${it.off ? 'show' : 'hide'} this group`).replace(/"/g, '&quot;')}"` : ''}><span class="swatch" style="background:${it.color};${it.dash ? 'opacity:.6;outline:1px dashed ' + it.color + ';outline-offset:1px' : ''}"></span>${escH(it.label)}</span>`).join('')
-    + (anyOff ? '<button type="button" class="btn ghost sm" data-showall="1">Show all groups</button>' : '') + (nG > 3 ? '<button type="button" class="btn ghost sm" data-hideall="1">Hide all</button>' : '') + (nG > 1 && !anyOff ? '<span class="lghint">Click a group to hide or show it. "Hide all", then click the few you want, to compare a handful.</span>' : '');
+    + (anyOff ? '<button type="button" class="btn ghost sm" data-showall="1">Show all groups</button>' : '') + (nG > 3 ? '<button type="button" class="btn ghost sm" data-level="quiet" data-hideall="1">Hide all</button>' : '') + (nG > 1 && !anyOff ? '<span class="lghint">Click a group to hide or show it. "Hide all", then click the few you want, to compare a handful.</span>' : '');
 }
 S.hideG = S.hideG || {};
 const hidKey = lab => (S.groupBy || 'none') + '|' + lab;
@@ -561,7 +561,7 @@ function renderBest() {
     if (dAt > S.opts.deflLimit) return;
     if (!light || r.wood < light.wood) light = r;
   });
-  const rowHtml = (r, i) => r ? `${summaryOf(r)} · wood ${r.wood.toFixed(0)} mm · capacity ${r.capKg.toFixed(1)} kg <button type="button" class="btn ghost sm" data-best="${i}">Load</button>` : 'none in this sweep';
+  const rowHtml = (r, i) => r ? `${summaryOf(r)} · wood ${r.wood.toFixed(0)} mm · capacity ${r.capKg.toFixed(1)} kg <button type="button" class="btn ghost sm" data-level="quiet" data-best="${i}">Load</button>` : 'none in this sweep';
   el.innerHTML = `<div><b>Strongest within ${budget > 0 ? budget.toFixed(0) + ' mm' : '—'} of wood:</b> ${budget > 0 ? rowHtml(strong, 0) : 'enter a budget'}</div>
     <div><b>Least wood that carries ${target > 0 ? target + ' kg' : '—'} of books (× FS ${FS}):</b> ${target > 0 ? rowHtml(light, 1) : 'enter a load'}</div>`;
   const pick = [strong, light];
