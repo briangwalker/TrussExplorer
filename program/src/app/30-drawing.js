@@ -652,7 +652,8 @@ function drawingSVG(design, opts) {
         + t(c.x + 3, top + 6.4 * kC, c.lab, cS, 'start') + t(c.x + 3, top + 14.4 * kC, c.val, vS, 'start', c.col) + '</g>');
     });
     // the wood pile: sticks end-on (square, end-grain ring), two twine loops; its size follows the wood used ΣL (240 mm sticks)
-    const nSt = Math.max(1, Math.round((res.wood || 0) / 240)), cols = Math.max(1, Math.ceil(Math.sqrt(nSt * 1.8))), rows = Math.ceil(nSt / cols), cell = 4.2, px = 208, pw = cols * cell, ph = rows * cell;
+    // (UI-D6, UIE-18: at a smaller Home fit the floored callouts grow wider; the pile then starts just past the last one instead of under it)
+    const nSt = Math.max(1, Math.round((res.wood || 0) / 240)), cols = Math.max(1, Math.ceil(Math.sqrt(nSt * 1.8))), rows = Math.ceil(nSt / cols), cell = 4.2, px = Math.max(208, cx0 + 2), pw = cols * cell, ph = rows * cell;
     let pile = '';
     for (let n = 0; n < nSt; n++) {
       const cxx = px + (n % cols) * cell, cyy = Y(FL) - ph + Math.floor(n / cols) * cell;
