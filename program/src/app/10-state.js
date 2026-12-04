@@ -69,10 +69,12 @@ if (!S.migOv5) { if (S.opts && +S.opts.minOverlap === 20) S.opts.minOverlap = 5;
 S.opts = Object.assign({ tieJoint: (S.doc && S.doc.tieJoint) || 'ontop' }, S.opts || {});
 delete S.opts.envMeasure;   // v61: the envelope is always measured on the outer faces
 // the options every 2D analysis gets: the bridge's own, plus the tilt (3D only) and whether ties sit on the top chords
-function anaOpts(extra) {
-  const o = Object.assign({}, S.opts, extra || {});
-  if (o.tilt == null) o.tilt = S.anaMode === '3d' ? (+S.d3.tilt || 0) : 0;
-  o.tiesOnTop = (S.anaMode === '3d' || !!o.crossTies) && o.tieJoint !== 'between';
+// BPD-36 part 1b (TE-B-1284): anaOpts, syncArrays and design take an optional settings object (default S), so a chart dot's
+// preview can be built from a copy (rowSettings / designFor, 60-sweep.js) without touching S. With no argument nothing changes.
+function anaOpts(extra, s = S) {
+  const o = Object.assign({}, s.opts, extra || {});
+  if (o.tilt == null) o.tilt = s.anaMode === '3d' ? (+s.d3.tilt || 0) : 0;
+  o.tiesOnTop = (s.anaMode === '3d' || !!o.crossTies) && o.tieJoint !== 'between';
   return o;
 }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
@@ -82,23 +84,23 @@ const hasApp = () => (tr ? tr.deskPanels : S.deskPanels) > 0;
 
 // ---------- state helpers
 function half() { return Math.floor(S.panels / 2); }
-function syncArrays() {
-  const h = half();
-  if (S.pattern !== 'custom') S.diagLeft = C.patternLeft(S.pattern, h);
-  while (S.diagLeft.length < h) S.diagLeft.push('P');
-  S.diagLeft.length = h;
-  if (S.vertPreset === 'all') S.vertLeft = Array(h).fill(true);
-  else if (S.vertPreset === 'none') S.vertLeft = Array(h).fill(false);
-  else if (S.vertPreset === 'alt') S.vertLeft = Array.from({ length: h }, (_, k) => k % 2 === 1);
-  while (S.vertLeft.length < h) S.vertLeft.push(true);
-  S.vertLeft.length = h;
-  if (S.vertPreset === 'all') { S.edgeVert = true; S.deskVert = true; } else if (S.vertPreset === 'none') { S.edgeVert = false; S.deskVert = false; }
+function syncArrays(s = S) {
+  const h = Math.floor(s.panels / 2);
+  if (s.pattern !== 'custom') s.diagLeft = C.patternLeft(s.pattern, h);
+  while (s.diagLeft.length < h) s.diagLeft.push('P');
+  s.diagLeft.length = h;
+  if (s.vertPreset === 'all') s.vertLeft = Array(h).fill(true);
+  else if (s.vertPreset === 'none') s.vertLeft = Array(h).fill(false);
+  else if (s.vertPreset === 'alt') s.vertLeft = Array.from({ length: h }, (_, k) => k % 2 === 1);
+  while (s.vertLeft.length < h) s.vertLeft.push(true);
+  s.vertLeft.length = h;
+  if (s.vertPreset === 'all') { s.edgeVert = true; s.deskVert = true; } else if (s.vertPreset === 'none') { s.edgeVert = false; s.deskVert = false; }
 }
-function design(over) {
-  return Object.assign({ family: S.family, span: 200, overall: +S.overall, height: +S.height, panels: +S.panels, ratio: +S.ratio,
-    diagLeft: S.diagLeft.slice(), diagMiddle: S.diagMiddle, vertLeft: S.vertLeft.slice(), approachDiag: S.approachDiag, edgeVert: S.edgeVert, deskVert: S.deskVert,
-    deskMode: S.deskMode, deskPanels: +S.deskPanels, overlap: +S.overlap, bottom: S.bottom, curve: +S.curve, deskEnds: S.deskEnds, supportMode: S.supportMode, topShape: S.topShape, topEnd: +S.topEnd, botEnd: +S.botEnd, edgeBear: !!S.edgeBear, bookContact: S.bookContact, claw: S.claw === 'on', brace: S.brace === 'on', tableThick: +S.tableThick, braceDepth: +S.braceDepth, fricK: +S.fricK, fricMu: +S.fricMu, supportOffset: +S.supportOffset, sticks: S.sticks,
-    sideAngle: +S.sideAngle, sideLean: S.sideLean, deck: 'top', bookLen: +S.bookLen, loads: S.loads ? S.loads.map(L => Object.assign({}, L)) : null }, over || {});
+function design(over, s = S) {
+  return Object.assign({ family: s.family, span: 200, overall: +s.overall, height: +s.height, panels: +s.panels, ratio: +s.ratio,
+    diagLeft: s.diagLeft.slice(), diagMiddle: s.diagMiddle, vertLeft: s.vertLeft.slice(), approachDiag: s.approachDiag, edgeVert: s.edgeVert, deskVert: s.deskVert,
+    deskMode: s.deskMode, deskPanels: +s.deskPanels, overlap: +s.overlap, bottom: s.bottom, curve: +s.curve, deskEnds: s.deskEnds, supportMode: s.supportMode, topShape: s.topShape, topEnd: +s.topEnd, botEnd: +s.botEnd, edgeBear: !!s.edgeBear, bookContact: s.bookContact, claw: s.claw === 'on', brace: s.brace === 'on', tableThick: +s.tableThick, braceDepth: +s.braceDepth, fricK: +s.fricK, fricMu: +s.fricMu, supportOffset: +s.supportOffset, sticks: s.sticks,
+    sideAngle: +s.sideAngle, sideLean: s.sideLean, deck: 'top', bookLen: +s.bookLen, loads: s.loads ? s.loads.map(L => Object.assign({}, L)) : null }, over || {});
 }
 const PNAME = { pratt: 'Pratt', howe: 'Howe', altP: 'Alt ↘↗', altH: 'Alt ↗↘', x: 'X', warren: 'Warren', custom: 'Custom' };
 function summaryOf(p) {

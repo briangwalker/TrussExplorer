@@ -2,7 +2,10 @@
 // channel (TrussPreview.load, src/preview.js); the app's one load listener (app/96-undo-toasts.js) puts the design on screen through the
 // existing load path and shows 'Loaded design … · Undo'; Undo puts back the bridge from before the click. A 'preview' message on the
 // channel changes nothing in the main view and writes no storage (the PIP draws it: list A part 2).
-// Part 1a only: hover previews and keyboard focus on a dot (UI-H1, UI-K3) are not built yet; see the PR.
+// Part 1b (TE-B-1284): hovering a dot, or the keyboard on a dot (UI-K3), sends TrussPreview.preview({ tr, res, S }, 'chart'), built
+// from a copy of the settings (rowSettings / designFor, 60-sweep.js): S, tr/res and storage stay as they are; off the dots it clears.
+// The preview equals the load: the same member count and capacity as clicking that dot. (The PIP's dashed NOT LOADED drawing is
+// tested in pip.mjs, UIE-19.)
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -67,6 +70,88 @@ try {
     const undo2 = await p.evaluate(() => { const fn = document.querySelector('.te-toast:not([hidden]) [data-undo]'); if (fn) fn.click(); return !!fn; });
     await p.waitForTimeout(500);
     check('once the app has changed the design since the load, that toast\'s Undo changes nothing', !undo2 || (await key(p)) === moved, `${await key(p)} vs ${moved}`);
+  }
+
+  // ---------- part 1b: hover and keyboard previews (UI-H1, UI-K3, UI-A10, UI-A11) ----------
+  // back to a known design, then every dot whose design differs (up to 6 distinct ones), by tooltip, as above
+  await p.evaluate(() => { const t = document.querySelector('.te-toast [data-undo]'); if (t) t.click(); });
+  await p.waitForTimeout(600);
+  const dots = await p.evaluate(() => {
+    const cv = document.getElementById('tradeCanvas'), r = cv.getBoundingClientRect(), tip = document.getElementById('tradeTip'), S = __dbg.S, out = [], seen = new Set();
+    for (let y = r.top + 24; y < r.bottom - 24 && out.length < 6; y += 4) for (let x = r.left + 24; x < r.right - 24 && out.length < 6; x += 4) {
+      cv.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true }));
+      if (tip.hidden || document.elementFromPoint(x, y) !== cv) continue;
+      const m = /(\d+) panels · h ([\d.]+)/.exec(tip.textContent); if (!m || !/click to load it/.test(tip.textContent)) continue;
+      const k = tip.textContent.split('wood')[0]; if (seen.has(k)) continue; seen.add(k);
+      if (+m[1] !== +S.panels || Math.abs(+m[2] - S.height) > 0.5) out.push({ x, y, panels: +m[1], height: +m[2] });
+    }
+    cv.dispatchEvent(new MouseEvent('mouseleave'));
+    return out;
+  });
+  check('part 1b: the Trade-off chart has dots to preview', dots.length >= 2, String(dots.length));
+  const lsNow = () => p.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
+  const cur = () => p.evaluate(() => { const c = TrussPreview.current(); if (!c) return null; const d = c.design || {};
+    return { kind: c.kind, from: c.from, v: c.version, hasAll: !!(d.tr && d.res && d.S), members: d.tr && d.tr.elems ? d.tr.elems.length : -1, capKg: d.res ? d.res.capKg : null, panels: d.S ? +d.S.panels : null, height: d.S ? +d.S.height : null, sameS: d.S === __dbg.S }; });
+  if (dots.length) {
+    const d0 = dots[0], before = await key(p), S0 = await p.evaluate(() => JSON.stringify(__dbg.S)), ls0 = await lsNow();
+    const tr0 = await p.evaluate(() => JSON.stringify([__dbg.tr.elems.length, __dbg.res.capKg]));
+    await p.mouse.move(d0.x, d0.y); await p.waitForTimeout(400);
+    const c0 = await cur();
+    check('hover: the channel holds a preview from "chart" with the { tr, res, S } snapshot (UI-H1)', !!c0 && c0.kind === 'preview' && c0.from === 'chart' && c0.hasAll && !c0.sameS, JSON.stringify(c0));
+    check('hover: the preview is the dot\'s design (panels and height)', !!c0 && c0.panels === d0.panels && Math.abs(c0.height - d0.height) < 0.51, JSON.stringify({ c0, d0 }));
+    check('hover: __dbg.S byte-identical while previewing (UI-A10)', (await p.evaluate(() => JSON.stringify(__dbg.S))) === S0);
+    check('hover: the main bridge and its result are unchanged (tr, res)', (await p.evaluate(() => JSON.stringify([__dbg.tr.elems.length, __dbg.res.capKg]))) === tr0);
+    check('hover: localStorage byte-identical while previewing (UI-A11)', (await lsNow()) === ls0);
+    check('hover: no toast, and the main view still holds the same design', (await key(p)) === before && !((await toast(p)) || { text: '' }).text.startsWith('Loaded design'));
+    // off the dots (a corner of the plot with no dot) and out of the chart: the preview is cleared
+    const empty = await p.evaluate(() => { const cv = document.getElementById('tradeCanvas'), r = cv.getBoundingClientRect(), tip = document.getElementById('tradeTip');
+      for (const [x, y] of [[r.right - 6, r.top + 6], [r.left + 6, r.top + 6], [r.right - 6, r.bottom - 6], [r.left + 6, r.bottom - 6]]) { cv.dispatchEvent(new MouseEvent('mousemove', { clientX: x, clientY: y, bubbles: true })); if (tip.hidden && document.elementFromPoint(x, y) === cv) return { x, y }; } return null; });
+    if (empty) { await p.mouse.move(empty.x, empty.y); await p.waitForTimeout(300); check('move-off: off every dot the preview is cleared', (await cur()) === null, JSON.stringify(await cur())); }
+    await p.mouse.move(d0.x, d0.y); await p.waitForTimeout(400);
+    await p.mouse.move(2, 2); await p.waitForTimeout(300);
+    check('move-off: leaving the chart clears the preview', (await cur()) === null, JSON.stringify(await cur()));
+
+    // the preview equals the load: for each dot, the same member count and capacity as clicking it (designFor(rowSettings(r)) vs loadParams(r))
+    const diffs = [];
+    for (const d of dots) {
+      await p.mouse.move(2, 2); await p.waitForTimeout(150);
+      await p.mouse.move(d.x, d.y); await p.waitForTimeout(350);
+      const c = await cur();
+      await p.mouse.click(d.x, d.y); await p.waitForTimeout(600);
+      const l = await p.evaluate(() => ({ members: __dbg.tr.elems.length, capKg: __dbg.res.capKg, panels: +__dbg.S.panels }));
+      if (!c || c.members !== l.members || Math.abs((c.capKg || 0) - (l.capKg || 0)) > 1e-9 || c.panels !== l.panels) diffs.push({ d, c, l });
+      await p.evaluate(() => { const t = document.querySelector('.te-toast [data-undo]'); if (t) t.click(); }); await p.waitForTimeout(500);
+    }
+    check(`the preview equals the load: same member count, capKg and panels for ${dots.length} dots`, diffs.length === 0, JSON.stringify(diffs.slice(0, 2)));
+    await p.mouse.move(2, 2); await p.waitForTimeout(200);
+
+    // UI-K3: the chart takes the keyboard; the dot it is on is previewed and the chart says so itself (QA, TE-B-1295)
+    const S1 = await p.evaluate(() => JSON.stringify(__dbg.S)), ls1 = await lsNow(), k1 = await key(p);
+    check('the Trade-off chart is one Tab stop (tabindex 0)', await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('tabindex') === '0'));
+    await p.focus('#tradeCanvas'); await p.keyboard.press('Home'); await p.waitForTimeout(150);
+    const kA = await cur();
+    check('keyboard: Home previews a dot (from "chart", with tr, res, S)', !!kA && kA.kind === 'preview' && kA.from === 'chart' && kA.hasAll, JSON.stringify(kA));
+    const said = await p.evaluate(() => ({ label: document.getElementById('tradeCanvas').getAttribute('aria-label'), live: (document.getElementById('tradeCanvas').parentElement.querySelector(':scope > .cs-live') || {}).textContent || '', tip: !document.getElementById('tradeTip').hidden }));
+    check('keyboard: the chart\'s name and its live line say the dot and "not loaded", and Enter loads it', /Dot 1 of \d+/.test(said.label) && /not loaded/.test(said.label) && /Enter loads it/.test(said.label) && said.live && /not loaded/.test(said.live), JSON.stringify(said));
+    check('keyboard: the dot\'s details show', said.tip);
+    await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
+    const kB = await cur();
+    check('keyboard: ArrowRight moves to the next dot and previews it', !!kB && kB.kind === 'preview' && kB.v > kA.v && /Dot 2 of/.test(await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('aria-label'))), JSON.stringify(kB));
+    await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('End'); await p.waitForTimeout(150);
+    check('keyboard: arrows, Home and End leave __dbg.S and localStorage byte-identical (UI-A10, UI-A11)', (await p.evaluate(() => JSON.stringify(__dbg.S))) === S1 && (await lsNow()) === ls1 && (await key(p)) === k1);
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    check('keyboard: Esc ends the preview', (await cur()) === null);
+    await p.keyboard.press('Home'); await p.waitForTimeout(150);
+    const kC = await cur();
+    await p.evaluate(() => { window.__msgs = []; });
+    await p.keyboard.press('Enter'); await p.waitForTimeout(700);
+    const msgs = await p.evaluate(() => window.__msgs);
+    const after = await p.evaluate(() => ({ panels: +__dbg.S.panels, height: +__dbg.S.height, members: __dbg.tr.elems.length }));
+    check('keyboard: Enter sends one load from "chart" and the main view takes the previewed design', msgs.length === 1 && msgs[0].kind === 'load' && !!kC && after.panels === kC.panels && Math.abs(after.height - kC.height) < 0.51 && after.members === kC.members, JSON.stringify({ msgs, kC, after }));
+    check('keyboard: Enter shows the "Loaded design …" toast with Undo', /^Loaded design/.test(((await toast(p)) || { text: '' }).text));
+    await p.evaluate(() => document.getElementById('tradeCanvas').blur()); await p.waitForTimeout(150);
+    check('keyboard: leaving the chart clears any preview and puts its name back', (await cur()) === null && (await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('aria-label'))) === 'Scatter of wood used against load capacity');
+    check('keyboard: the chart still has one live line, and it no longer holds the dot\'s words', await p.evaluate(() => { const l = document.getElementById('tradeCanvas').parentElement.querySelectorAll('[aria-live]'); return l.length === 1 && !/not loaded/.test(l[0].textContent); }));
   }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 } finally {
