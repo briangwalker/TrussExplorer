@@ -192,19 +192,36 @@ if (!SH_CLASSIC) {
   // state keys and the ⋮⋮ grip (UI-W20: a drag moves the window; in memory only, like a peek, so nothing new is saved).
   // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
   const PIP = wins.pip, pipTab = tabs.pip;
-  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><div class="te-pip-num" id="pipNum"></div>';
+  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
   { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
   let pipAt = null;   // { x, y }: where the grip put the window (viewport px), or null at home
   let pipFreeBox = null;   // { l, t, r, b }: the PIP's home box while it is open, for Home's free area (UI-D7), or null
   let pipT = 0;
-  function pipNumbers() {
+  // UIE-19 (#619 part 2a; UI-H1, UI-A10, UI-A11, UI-H5): the PIP is the one listener on the preview channel (TrussPreview, src/preview.js).
+  // 'preview' with a { tr, res, S } snapshot -> the PIP draws THAT design, dashed and taped on, with NOT LOADED (in the tape's words, which
+  // a screen reader reads, and in the drawing's name); its numbers are the preview's. 'clear' or 'load' -> back to the live other screen.
+  // A preview without tr, res and S is ignored (the PIP can't draw a params-only design). A preview reads the snapshot only: the main
+  // view, S, the history and storage are untouched (UI-A10, UI-A11), and the PIP keeps its size and place (UI-H8).
+  let pipPrev = null;   // the snapshot the PIP previews, or null: the live other screen
+  const drawable = d => !!d && typeof d === 'object' && !!d.tr && Array.isArray(d.tr.nodes) && !!d.res && typeof d.res === 'object' && !!d.S && typeof d.S === 'object';
+  if (window.TrussPreview) window.TrussPreview.on(msg => {
+    if (msg.kind === 'preview') { if (!drawable(msg.design)) return; pipPrev = msg.design; }
+    else pipPrev = null;   // 'clear' and 'load' both end the preview
+    pipSoon();
+  });
+  function pipNumbers(live) {
+    if (pipPrev && !live) { const r = pipPrev.res; return r.stable && isFinite(r.wood) && isFinite(r.capKg) ? `Σ ${(+r.wood).toFixed(0)} mm · ${(+r.capKg).toFixed(1)} kg` : '✕'; }
     const r = A.res; if (A.noResult) return '⟂';
     return r && r.stable ? `Σ ${r.wood.toFixed(0)} mm · ${r.capKg.toFixed(1)} kg` : '✕';
   }
   function paintPip() {
     const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
-    const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = t.replace(' · ', '\n');
-    if (open && !PIP.hidden) { try { A.drawInto($('pipDraw'), { plain: true }); } catch (e) {} }
+    const prev = !!pipPrev, tape = $('pipTape'), svg = $('pipDraw');
+    PIP.classList.toggle('pip-prev', prev); tape.hidden = !prev; tape.textContent = prev ? 'NOT LOADED' : '';
+    svg.setAttribute('aria-label', prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small');
+    // the icons state has no drawing and no tape, so its numbers stay the loaded bridge's: a preview never looks loaded (UI-A11)
+    const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
+    if (open && !PIP.hidden) { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
   }
   function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
   // the ⋮⋮ grip: drag the window anywhere on the stage (kept whole inside it); a double-click on the grip sends it home
