@@ -154,9 +154,25 @@ try {
         check(`#450: name ${n}: the box holds 40 at most, cut from the file's name (trimmed)`, r.box.length <= 40 && r.box === want, `${r.box.length}: ${r.box.slice(0, 60)}`);
         check(`#450: name ${n}: S.name and the view title agree with the box`, agree, JSON.stringify({ S: r.S.slice(0, 60), title: r.title.slice(0, 80) }));
         check(`#450: name ${n}: the note and the toast say it was shortened to 40 or fewer (the plain toast, read by the live region)`, /shortened to 40 characters or fewer/.test(r.msg) && /shortened to 40 characters or fewer/.test(r.toast) && !r.err, JSON.stringify({ msg: r.msg.slice(-160), toast: r.toast.slice(-120), err: r.err }));
-        const dl = p.waitForEvent('download'); await p.click('#dockBtn'); await p.click('#dockMenu [data-click="saveBridge"]'); await p.waitForSelector('#saveModal:not([hidden])'); await p.click('#saveGo');
-        const fn = (await dl).suggestedFilename();
-        check(`#450: name ${n}: a Save after the open gives a file name under 100 characters`, fn.length < 100 && fn.endsWith('.truss'), `${fn.length}: ${fn.slice(0, 80)}`);
+        // BPD-38 (TE-B-1267): each Save step has its own timeout; a stall is a named failed check with a screenshot, not an unhandled rejection.
+        const dl = p.waitForEvent('download', { timeout: 15000 }).catch(e => ({ stall: e }));
+        let step = '', stalled = null;
+        try {
+          step = '#dockBtn click'; await p.click('#dockBtn', { timeout: 8000 });
+          step = 'saveBridge click'; await p.click('#dockMenu [data-click="saveBridge"]', { timeout: 8000 });
+          step = '#saveModal shown'; await p.waitForSelector('#saveModal:not([hidden])', { timeout: 8000 });
+          step = '#saveGo click'; await p.click('#saveGo', { timeout: 8000 });
+          step = 'download'; const d = await dl; if (d.stall) throw d.stall;
+          const fn = d.suggestedFilename();
+          check(`#450: name ${n}: a Save after the open gives a file name under 100 characters`, fn.length < 100 && fn.endsWith('.truss'), `${fn.length}: ${fn.slice(0, 80)}`);
+        } catch (e) { stalled = e; }
+        if (stalled) {
+          const st = await p.evaluate(() => { const top = document.elementFromPoint(...(r => [r.x + r.width / 2, r.y + r.height / 2])((document.getElementById('dockBtn') || document.body).getBoundingClientRect())); const m = document.getElementById('saveModal');
+            return { toast: document.getElementById('toast').textContent.slice(0, 160), atDockBtn: top ? (top.id || top.tagName) + '.' + top.className : '', saveModal: m ? (m.hidden ? 'hidden' : 'shown') : 'none', menu: !!document.querySelector('#dockMenu:not([hidden])') }; }).catch(() => ({}));
+          await shot(p, `bpd38-450-save-stall-${n}.png`);
+          check(`#450: name ${n}: the Save did not stall (stalled at: ${step})`, false, `${stalled.message.split('\n')[0]} ${JSON.stringify(st)}`);
+          break;
+        }
       }
     }
     const bad = path.join(tmp, 'panels-abc.bridge.json');
