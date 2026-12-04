@@ -51,7 +51,7 @@ const typedName = () => !!S.name && S.name !== S.autoName && !TrussNames.looksGe
   menu.insertBefore(sep, hid); menu.insertBefore(row, hid);
   const md = document.createElement('div'); md.className = 'modal bugmodal'; md.id = 'bugModal'; md.hidden = true;
   md.innerHTML = `<div class="modalcard bugcard" role="dialog" aria-modal="true" aria-labelledby="bugTitle">
-    <div class="bughd"><h2 id="bugTitle">Report a bug</h2><button type="button" class="btn ghost sm" id="bugX" aria-label="Close">✕</button></div>
+    <div class="bughd"><h2 id="bugTitle">Report a bug</h2><button type="button" class="btn ghost sm" data-level="quiet" id="bugX" aria-label="Close">✕</button></div>
     <div class="bugbd">
       <p>TE saves this bridge as a file, then opens a short Google form in a new tab. Attach the file there.</p>
       <p>The form link carries only:</p>
@@ -59,7 +59,7 @@ const typedName = () => !!S.name && S.name !== S.autoName && !TrussNames.looksGe
       <p class="note">No name, email or files are sent by the link: only what's listed here. Google asks you to sign in to attach files; attaching is optional.</p>
             <label class="check" id="bugNamesRow" hidden><input type="checkbox" id="bugNames" checked> Leave names out (the design's name isn't saved in the file)</label>
     </div>
-    <div class="btns bugft"><a class="btn acc" id="bugGo" target="_blank" rel="noopener noreferrer">Save bridge and open form</a><button type="button" class="btn ghost" id="bugCancel">Cancel</button></div>
+    <div class="btns bugft"><a class="btn acc" data-level="main" id="bugGo" target="_blank" rel="noopener noreferrer">Save bridge and open form</a><button type="button" class="btn ghost" data-level="quiet" id="bugCancel">Cancel</button></div>
   </div>`;
   document.body.appendChild(md);
   let opener = null;

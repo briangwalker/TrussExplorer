@@ -707,7 +707,7 @@ function renderHistory() {
       <td>${r.wood.toFixed(0)}</td><td>${(+r.capKg).toFixed(1)}</td><td>${r.deflection != null ? (+r.deflection).toFixed(3) : '—'}</td><td>${r.passes ? 'yes' : 'no'}</td>
       <td class="${dW < 0 ? 'pos' : dW > 0 ? 'neg' : ''}">${i === bi ? '—' : (dW > 0 ? '+' : '') + dW.toFixed(0) + ' mm (' + (dWp > 0 ? '+' : '') + dWp.toFixed(1) + '%)'}</td>
       <td class="${dC > 0 ? 'pos' : dC < 0 ? 'neg' : ''}">${i === bi ? '—' : (dC > 0 ? '+' : '') + dC.toFixed(1) + '%'}</td><td>${ratio}</td>
-      <td><button type="button" class="btn ghost sm" data-h="${i}" title="Change your bridge back to this one">Load</button></td></tr>`;
+      <td><button type="button" class="btn ghost sm" data-level="quiet" data-h="${i}" title="Change your bridge back to this one">Load</button></td></tr>`;
   };
   const list = readBackups().filter(q => { try { return !!(q.sum && q.sum.wood) && !!rowOf(q, 1, 0, q.sum); } catch (e) { return false; } });
   if (!list.length) { tb.innerHTML = '<tbody><tr><td class="l">No bridges in the history yet. It fills itself as you work: a copy is saved before every reset, preset or file load, and after each change you make.</td></tr></tbody>'; return; }

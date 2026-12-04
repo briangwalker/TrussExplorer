@@ -300,6 +300,8 @@ function checkStale() {
     if (el.dataset.txt == null) el.dataset.txt = t.textContent;
     t.textContent = other ? (ana === '2d' ? 'These results are from a 2D sweep: their wood counts the two side trusses only, with no ties or bracing, so a design loaded in 3D shows more wood. Re-run the sweep in 3D to compare 3D wood. ' : 'These results are from a 3D sweep (wood includes ties and bracing). Re-run the sweep to compare in 2D. ') : el.dataset.txt;
   });
+  // UI-A22: the stale note's Re-run sweep is the main key only while the results are out of date; the code clears it otherwise
+  document.querySelectorAll('.staleRun').forEach(b => { if (stale) b.dataset.level = 'main'; else delete b.dataset.level; });
   if (!stale || sweepBusy || !S.autoRerun) return;
   const n = sweepProblems().length ? Infinity : sweepDims().total;
   if (n > S.autoLimit) return;
@@ -629,7 +631,7 @@ function renderPilot() {
       <tr><td>2D pre-screen (skip 3D when 2D fails clearly: over ${Math.round((SCREEN_UTIL - 1) * 100)}% over strength, envelope, overlap or slip)</td><td>would skip ${P.st.screened.toLocaleString()} of ${P.n.toLocaleString()} · <b style="color:${P.st.screenMiss ? 'var(--bad)' : 'var(--ok)'}">${P.st.screenMiss ? P.st.screenMiss + ' of those pass in 3D, so the pre-screen would lose them' : 'none of those pass in 3D, so it looks safe'}</b></td></tr>
     </tbody></table>` : ''}
     <p style="margin:8px 0">The chart below shows only this pilot. If the numbers look right, the full search will test ${n.toLocaleString()} designs${P.total > S.bigCap ? ` (a random ${n.toLocaleString()} of the ${P.total.toLocaleString()}, because "Max designs per run" is ${S.bigCap.toLocaleString()})` : ''}, ${fmtTime(n * P.msPer)}.</p>
-    <div class="btns"><button type="button" class="btn acc sm" id="bigFull">Looks right: run the full search…</button><button type="button" class="btn ghost sm" id="bigDiscard">Discard pilot</button></div>`;
+    <div class="btns"><button type="button" class="btn acc sm" data-level="main" id="bigFull">Looks right: run the full search…</button><button type="button" class="btn ghost sm" data-level="quiet" id="bigDiscard">Discard pilot</button></div>`;
   $('bigFull').addEventListener('click', openBigModal);
   $('bigDiscard').addEventListener('click', () => { big.pilot = null; sweepMode = 'none'; paintBigMode(); });
 }
