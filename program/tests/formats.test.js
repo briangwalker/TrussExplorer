@@ -628,3 +628,110 @@ test('SEC-011 tsweep: an old sweep whose summary analysis has no text form is an
   s.analysis = ['a']; assert.strictEqual(F.open(JSON.stringify(d)).ok, true);   // any value that has a text form opens as before
 });
 const isObjT = x => x != null && typeof x === 'object' && !Array.isArray(x);
+
+// ---------- SEC-011 header fields (RMA-47, TE-B-1280, TE-B-1291): release, savedAt, model, bridgeCode (bridge and sweep) and a
+// sweep's mode follow the same text rule, at both doors: a value that is present, not null and not text warns 'not-text:<key>'
+// and becomes null in the returned doc (the value a file that never recorded it has). solver is a number in our own files, so
+// it gets a type rule instead: text or a finite number passes; anything else warns 'bad-value:solver' and becomes null.
+const HEAD_KEYS = { 'v2-v61-course-sample-2d.bridge.json': ['release', 'savedAt', 'model', 'bridgeCode'], 'v2-v61-height-panels.sweep.json': ['release', 'savedAt', 'model', 'bridgeCode', 'mode'] };
+const HEAD_BAD = [{ a: 1 }, {}, ['a'], [], 123, 0, true, false];
+test('RMA-47: a header field that is not text warns not-text only, becomes null, and nothing else changes', () => {
+  for (const fx of Object.keys(HEAD_KEYS)) for (const key of HEAD_KEYS[fx]) for (const v of HEAD_BAD) {
+    const d = JSON.parse(fix(fx)); d[key] = v;
+    const o = F.open(JSON.stringify(d)), base = F.open(fix(fx)), at = `${fx} ${key} ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.errors, [], at);
+    assert.ok(o.warnings.includes('not-text:' + key), at);
+    assert.ok(!o.warnings.includes('missing:' + key), at + ': a present value is not-text only, not missing too');
+    assert.strictEqual(o.doc[key], null, at);
+    base.doc[key] = null;
+    assert.deepStrictEqual(o.doc, base.doc, at);
+    assert.deepStrictEqual(o.warnings.filter(w => w !== 'not-text:' + key), base.warnings, at);
+  }
+});
+test('RMA-47: header text passes unchanged; null and absent give no not-text warning; missing:release/savedAt keep their meaning', () => {
+  for (const fx of Object.keys(HEAD_KEYS)) for (const key of HEAD_KEYS[fx]) {
+    for (const v of ['x', '35', 'v61 alpha', null]) {
+      const d = JSON.parse(fix(fx)); d[key] = v;
+      const o = F.open(JSON.stringify(d)), at = `${fx} ${key} ${JSON.stringify(v)}`;
+      assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), at);
+      assert.strictEqual(o.doc[key], v, at);
+      if (key === 'release' || key === 'savedAt') assert.strictEqual(o.warnings.includes('missing:' + key), v == null, at);
+    }
+    const d = JSON.parse(fix(fx)); delete d[key];
+    const o = F.open(JSON.stringify(d));
+    assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), `${fx} ${key} absent`);
+    if (key === 'release' || key === 'savedAt') assert.ok(o.warnings.includes('missing:' + key), `${fx} ${key} absent`);
+    if (key === 'release' || key === 'savedAt') { const e = JSON.parse(fix(fx)); e[key] = ''; assert.ok(F.open(JSON.stringify(e)).warnings.includes('missing:' + key), `${fx} ${key} empty`); }
+  }
+});
+test('RMA-47: a solver that is neither text nor a finite number warns bad-value:solver and becomes null; 35 and "35" pass', () => {
+  for (const fx of Object.keys(HEAD_KEYS)) {
+    for (const v of [{ a: 1 }, {}, ['a'], [], true, false]) {
+      const d = JSON.parse(fix(fx)); d.solver = v;
+      const o = F.open(JSON.stringify(d)), base = F.open(fix(fx)), at = `${fx} solver ${JSON.stringify(v)}`;
+      assert.strictEqual(o.ok, true, at); assert.ok(o.warnings.includes('bad-value:solver'), at);
+      assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), at);
+      assert.strictEqual(o.doc.solver, null, at);
+      base.doc.solver = null; assert.deepStrictEqual(o.doc, base.doc, at);
+      assert.deepStrictEqual(o.warnings.filter(w => w !== 'bad-value:solver'), base.warnings, at);
+    }
+    for (const v of [35, '35', 0, null]) {
+      const d = JSON.parse(fix(fx)); d.solver = v;
+      const o = F.open(JSON.stringify(d)), at = `${fx} solver ${JSON.stringify(v)}`;
+      assert.ok(!o.warnings.includes('bad-value:solver'), at); assert.strictEqual(o.doc.solver, v, at);
+    }
+    const d = JSON.parse(fix(fx)); delete d.solver;
+    assert.ok(!F.open(JSON.stringify(d)).warnings.includes('bad-value:solver'), `${fx} solver absent`);
+  }
+});
+test('RMA-47: every saved fixture (the five with solver 35 too) opens with no not-text or bad-value:solver warning, and save -> open gives the same doc', () => {
+  const files = fs.readdirSync(FIX).filter(f => /\.(bridge|sweep)\.json$/.test(f)).concat([path.join('..', '..', 'Partner_test.bridge.json')]);
+  const with35 = files.filter(f => JSON.parse(fix(f)).solver === 35);
+  assert.ok(with35.length >= 5, 'the fixtures with solver 35: ' + with35);
+  for (const f of files) {
+    const o = F.open(fix(f));
+    assert.ok(!o.warnings.some(w => w.startsWith('not-text:') || w === 'bad-value:solver'), f + ': ' + o.warnings);
+    const again = F.open(JSON.stringify(o.doc));
+    assert.deepStrictEqual(again.doc, o.doc, f + ': round trip');
+  }
+});
+// the .tsweep door: where each header key lives in the header, as tsHead() above builds it
+const TS_HEAD = ['release', 'savedAt', 'model', 'bridgeCode'].map(k => [k, (h, v) => { h[k] = v; }, h => h[k]]).concat([['mode', (h, v) => { h.explorer.mode = v; }, h => h.explorer.mode]]);
+test('RMA-47 tsweep: a header field that is not text warns not-text, becomes null, and the header stays as saved', async () => {
+  const { h, build } = await tsHead(), base = await build(h);
+  for (const [key, set, get] of TS_HEAD) for (const v of HEAD_BAD) {
+    const hh = JSON.parse(JSON.stringify(h)); set(hh, v);
+    const o = await build(hh), at = `${key} ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.errors, [], at);
+    assert.ok(o.warnings.includes('not-text:' + key), at);
+    assert.strictEqual(o.doc[key], null, at);
+    assert.deepStrictEqual(get(o.header), v, at);
+    const want = JSON.parse(JSON.stringify(base.doc)); want[key] = null;
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(o.doc)), want, at);
+    assert.deepStrictEqual(o.warnings.filter(w => w !== 'not-text:' + key && w !== 'changed-settings'), base.warnings, at);
+  }
+  for (const [key, set] of TS_HEAD) for (const v of ['x', '35', null]) {
+    const hh = JSON.parse(JSON.stringify(h)); set(hh, v);
+    const o = await build(hh), at = `${key} ${JSON.stringify(v)}`;
+    assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), at); assert.strictEqual(o.doc[key], v, at);
+  }
+});
+test('RMA-47 tsweep: solver gets the type rule; a good .tsweep keeps its fingerprint and opens with no new warning', async () => {
+  const { h, build } = await tsHead(), base = await build(h);
+  assert.strictEqual(h.solver, 35); assert.ok(!base.warnings.includes('changed-settings'), String(base.warnings));
+  for (const v of [{ a: 1 }, {}, ['a'], [], true, false]) {
+    const hh = JSON.parse(JSON.stringify(h)); hh.solver = v;
+    const o = await build(hh), at = `solver ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.ok(o.warnings.includes('bad-value:solver'), at);
+    assert.strictEqual(o.doc.solver, null, at); assert.deepStrictEqual(o.header.solver, v, at);
+  }
+  for (const v of [35, '35']) {
+    const hh = JSON.parse(JSON.stringify(h)); hh.solver = v;
+    const o = await build(hh);
+    assert.ok(!o.warnings.includes('bad-value:solver'), String(v)); assert.strictEqual(o.doc.solver, v);
+  }
+  for (const f of fs.readdirSync(FIX).filter(f => /\.sweep\.json$/.test(f))) {
+    const o = await F.openBytes((await F.toTsweep(F.open(fix(f)).doc)).bytes);
+    assert.ok(!o.warnings.some(w => w.startsWith('not-text:') || w === 'bad-value:solver' || w === 'changed-settings'), f + ': ' + o.warnings);
+  }
+});
