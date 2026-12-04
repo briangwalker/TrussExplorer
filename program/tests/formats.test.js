@@ -563,3 +563,68 @@ test('SEC-011: a bridge or sweep file the app saves today has every text field a
     assert.ok(!F.open(fix(f)).warnings.some(w => w.startsWith('not-text:')), f);
   }
 });
+
+// ---------- SEC-011 tsweep (RMA-44, TE-B-1218): the same text rule through the bytes door. openBytes() builds the sweep from the
+// .tsweep header without check(). Measured on 667989c: a header name, explorer.message or bridge.name (explorer.bridge, or base)
+// that is a number, true, {}, [] or a value with no text form came out of openBytes() as given, with no warning.
+const tsHead = async () => {
+  const t = await F.toTsweep(F.open(fix('v2-v61-height-panels.sweep.json')).doc);
+  const raw = await ungz(t.bytes), txt = new TextDecoder().decode(raw), nl1 = txt.indexOf('\n'), nl2 = txt.indexOf('\n', nl1 + 1);
+  const payload = raw.slice(new TextEncoder().encode(txt.slice(0, nl2 + 1)).length);
+  const build = async h => { const hb = new TextEncoder().encode(txt.slice(0, nl1 + 1) + JSON.stringify(h) + '\n'), a = new Uint8Array(hb.length + payload.length); a.set(hb); a.set(payload, hb.length); return F.openBytes(await regz(a)); };
+  return { h: JSON.parse(txt.slice(nl1 + 1, nl2)), build };
+};
+// where each key lives in the header: [doc key, set it on a header copy, read it back from the header]
+const TS_TEXT = [
+  ['name', (h, v) => { h.name = v; }, h => h.name],
+  ['message', (h, v) => { h.explorer.message = v; }, h => h.explorer.message],
+  ['bridge.name', (h, v) => { h.explorer.bridge.name = v; }, h => h.explorer.bridge.name],
+  ['bridge.name', (h, v) => { delete h.explorer.bridge; h.base.name = v; }, h => h.base.name],
+];
+const TS_NOT_TEXT = [123, 0, false, true, {}, [], ['a'], { a: 1 }, { toString: 1, valueOf: 1 }];
+test('SEC-011 tsweep: a header name, message or bridge.name that is not text warns not-text and is left out; the sweep still opens', async () => {
+  const { h, build } = await tsHead();
+  for (const [key, set, get] of TS_TEXT) for (const v of TS_NOT_TEXT) {
+    const hh = JSON.parse(JSON.stringify(h)); set(hh, v);
+    const o = await build(hh), at = `${key} ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.deepStrictEqual(o.errors, [], at);
+    assert.ok(o.warnings.includes('not-text:' + key), at);
+    if (key === 'name') assert.strictEqual(o.doc.name, 'sweep', at);   // the default a missing name already gets
+    else assert.strictEqual(getAt(o.doc, key).has, false, at);
+    assert.deepStrictEqual(get(o.header), v, at);   // the header itself stays as saved
+  }
+});
+test('SEC-011 tsweep: only that one key goes; the rows and every other field are as before', async () => {
+  const { h, build } = await tsHead(), base = await build(h);
+  for (const [key, set] of TS_TEXT.slice(0, 3)) {
+    const hh = JSON.parse(JSON.stringify(h)); set(hh, { a: 1 });
+    const o = await build(hh), want = JSON.parse(JSON.stringify(base.doc));
+    if (key === 'name') want.name = 'sweep'; else { const p = key.split('.'); delete (p.length === 2 ? want[p[0]] : want)[p[p.length - 1]]; }
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(o.doc)), want, key);
+    assert.deepStrictEqual(o.warnings.filter(w => w !== 'not-text:' + key && w !== 'changed-settings'), base.warnings, key);
+  }
+});
+test('SEC-011 tsweep: text (empty, long, a number as text) and null keep today\'s result, with no not-text warning', async () => {
+  const { h, build } = await tsHead();
+  for (const [key, set] of TS_TEXT) for (const v of ['', ' ', 'My sweep', '123', 'x'.repeat(500), null]) {
+    const hh = JSON.parse(JSON.stringify(h)); set(hh, v);
+    const o = await build(hh), at = `${key} ${JSON.stringify(v)}`;
+    assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), at);
+    const want = key === 'name' ? (v || 'sweep') : key === 'message' ? (v == null ? '' : v) : v;
+    assert.deepStrictEqual(getAt(o.doc, key), { has: true, v: want }, at);
+  }
+});
+test('SEC-011 tsweep: a .tsweep the app saves today has every text field as text, so none of them warns', async () => {
+  for (const f of fs.readdirSync(FIX).filter(f => /\.sweep\.json$/.test(f))) {
+    const o = await F.openBytes((await F.toTsweep(F.open(fix(f)).doc)).bytes);
+    assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), f);
+  }
+});
+test('SEC-011 tsweep: an old sweep whose summary analysis has no text form is an error result from open(), not a throw', () => {
+  const d = JSON.parse(fix('v1-early.sweep.json')), s = isObjT(d.sheet) ? d.sheet : (d.ctx.sheet = isObjT(d.ctx.sheet) ? d.ctx.sheet : {});
+  s.analysis = { toString: 1, valueOf: 1 };
+  let o; assert.doesNotThrow(() => { o = F.open(JSON.stringify(d)); });
+  assert.strictEqual(o.ok, false); assert.deepStrictEqual(o.errors, ['cannot-upgrade']);
+  s.analysis = ['a']; assert.strictEqual(F.open(JSON.stringify(d)).ok, true);   // any value that has a text form opens as before
+});
+const isObjT = x => x != null && typeof x === 'object' && !Array.isArray(x);
