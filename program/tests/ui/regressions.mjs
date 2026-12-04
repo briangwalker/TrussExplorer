@@ -170,6 +170,39 @@ try {
     console.log(`   (#450 block: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
   });
 
+  // BPD-35 (TE-B-1192, #629, UI-I10): a sweep file whose saved bridge's panels isn't a number opens, formats.js leaves that one
+  // setting out, and the open note says so in the plain toast; 'Also load its bridge and sweep settings' keeps the panels on
+  // screen. A .tsweep gives the same note (RMA-42, #638). A good sweep file gives no such note.
+  await section('BPD-35 sweep panels note', async () => {
+    const p = await openPage(b, srv.url);
+    const src = JSON.parse(fs.readFileSync(path.join(here, '..', 'Partner_test.bridge.json'), 'utf8'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bpd35-'));
+    const row = h => ({ wood: 3000 + h, capKg: 9, util: 0.5, D: 0.1, overall: 300, side: 90, mass: 4, height: 70 + h, panels: 4, members: 21, passes: true, envOK: true, edgeOK: true, overlap: 50, pattern: 'pratt', family: 'grid' });
+    const sweep = (name, panels) => ({ format: 'se310-truss-sweep', version: 2, name, savedAt: new Date().toISOString(), message: 'Panels test.', bridge: Object.assign({}, src.bridge, { name, panels }), rows: [row(0), row(2)] });
+    const RE = /number of panels wasn't a number, so that one setting was left out/;
+    const open = async (f, name) => { await p.evaluate(() => { document.getElementById('sweepMsg').textContent = ''; document.getElementById('toast').textContent = ''; });
+      await p.setInputFiles('#filePick', f); await p.waitForFunction(w => (document.getElementById('sweepMsg') || {}).textContent.includes(w), name, { timeout: 8000 }); await p.waitForTimeout(300);
+      return p.evaluate(() => ({ msg: document.getElementById('sweepMsg').textContent, toast: document.getElementById('toast').textContent, err: /\berr\b/.test(document.getElementById('toast').className) })); };
+    const onScreen = await p.evaluate(() => __dbg.S.panels);
+    const bad = path.join(tmp, 'bad.sweep.json'); fs.writeFileSync(bad, JSON.stringify(sweep('Panels abc', 'abc')));
+    const r1 = await open(bad, 'Panels abc');
+    check('BPD-35: a sweep file whose bridge panels is "abc" opens, and the note says that setting was left out', RE.test(r1.msg), r1.msg.slice(-160));
+    check('BPD-35: the toast says it too, the plain toast (a problem marked, not a failure)', RE.test(r1.toast) && !r1.err, JSON.stringify(r1.toast) + ' err ' + r1.err);
+    await p.click('#useSweepSetup'); await p.waitForTimeout(400);
+    const after = await p.evaluate(() => __dbg.S.panels);
+    check('BPD-35: Also load its bridge and sweep settings keeps the panels on screen', after === onScreen && typeof after === 'number', `${onScreen} -> ${after}`);
+    const tsw = path.join(tmp, 'bad.tsweep');
+    const bytes = await p.evaluate(async d => Array.from((await TrussFormats.toTsweep(d)).bytes), sweep('Panels tsw', 'abc'));
+    fs.writeFileSync(tsw, Buffer.from(bytes));
+    const r2 = await open(tsw, 'Panels tsw');
+    check('BPD-35: a .tsweep whose bridge panels is "abc" gives the same note, plain toast', RE.test(r2.msg) && RE.test(r2.toast) && !r2.err, JSON.stringify({ msg: r2.msg.slice(-120), toast: r2.toast, err: r2.err }));
+    const good = path.join(tmp, 'good.sweep.json'); fs.writeFileSync(good, JSON.stringify(sweep('Panels good', 5)));
+    const r3 = await open(good, 'Panels good');
+    check('BPD-35: a good sweep file gives no panels note', !RE.test(r3.msg + r3.toast), r3.msg.slice(-120));
+    check('BPD-35: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    fs.rmSync(tmp, { recursive: true, force: true }); await p.close();
+  });
+
   // t66 (v51): the bridge view is still on the page and moves only in full screen
   await section('t66 still bridge view', async () => {
     const p = await openPage(b, srv.url);
