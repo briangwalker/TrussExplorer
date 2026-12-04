@@ -551,9 +551,9 @@ if (!SH_CLASSIC) {
     const pipBox = pipHome ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH } : null;
     let pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
     // UI-D7 with UI-A13 (UI Designer MUST on #644): Home's free area leaves out the PIP's home box while the PIP is open (W or I), also
-    // when the grip has moved it (Home frames the drawing for the default homes); folded, only its tab, which already sits under the sweep
+    // when the grip has moved it or the Inputs page covers it (Home frames the drawing for the default homes, UI-S3); folded, only its tab, which already sits under the sweep
     // allowance. Read by 30-drawing.js homeFree() through window.__shell.pipHome; viewport px. A change here never refits by itself (only Home).
-    pipFreeBox = pipSt !== 'T' && !inPage ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH, r: vw - 36, b: vh - pipPB } : null;
+    pipFreeBox = pipSt !== 'T' ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH, r: vw - 36, b: vh - pipPB } : null;
     // what the sweep bar leaves free on the right for the PIP (sCap below): under 1100 px only the tab (an open PIP docks above the bar)
     let pipKeep = Math.ceil(vw - M - ((vw < 1100 ? vw - 28 : pipLeft) - 8));
     // drawing / chart key on the right edge
