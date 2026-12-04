@@ -528,6 +528,10 @@ function drawTrade() {
   $('frontTbl').querySelectorAll('button[data-f]').forEach(b => b.addEventListener('click', () => loadParams(best[+b.dataset.f])));
   renderBest();
 }
+// BPD-36 (#620 part 1; UI-H2): a click on a Trade-off or 3D chart dot is a load request on the PIP preview channel (TrussPreview,
+// src/preview.js): the dots only send. The app's one load listener (96-undo-toasts.js) puts the design on screen through the
+// existing load path (loadParams) and shows the 'Loaded design … · Undo' toast. Without the channel the dot loads as before.
+function loadDot(p) { if (typeof TrussPreview !== 'undefined' && TrussPreview.load) TrussPreview.load(p, 'chart'); else loadParams(p); }
 function nearest(pts, ev, cv) {
   if (!pts) return null;
   const r = cv.getBoundingClientRect(), mx = ev.clientX - r.left, my = ev.clientY - r.top;
@@ -646,7 +650,7 @@ $('tradeCanvas').addEventListener('mousemove', ev => {
   showTip($('tradeTip'), $('tradeCanvas'), n, n ? `${summaryOf(n.q.p)}<br>wood ${n.q.p.wood.toFixed(0)} mm · ${hasResult(n.q.p) ? `capacity ${n.q.p.capKg.toFixed(1)} kg · ${n.q.p.passes ? 'passes' : 'fails a check'}` : noResText(n.q.p)}${n.q.p.refined ? ' · refined' : ''}<br><i>${act}</i>` : '');
 });
 window.addEventListener('mouseup', ev => {
-  if (panT) { const moved = panT.moved; panT = null; paintChartDrag(); if (moved || ev.target !== $('tradeCanvas')) return; const n = nearest(tradePts, ev, $('tradeCanvas')); if (n) { if (S.clickMode === 'refine' && !n.q.p.refined) refineAround(n.q.p); else loadParams(n.q.p); } return; }
+  if (panT) { const moved = panT.moved; panT = null; paintChartDrag(); if (moved || ev.target !== $('tradeCanvas')) return; const n = nearest(tradePts, ev, $('tradeCanvas')); if (n) { if (S.clickMode === 'refine' && !n.q.p.refined) refineAround(n.q.p); else loadDot(n.q.p); } return; }
   if (!dragBox) return;
   const b = dragBox; dragBox = null;
   if (b.moved && drawTrade.A) {
@@ -660,7 +664,7 @@ window.addEventListener('mouseup', ev => {
   if (ev.target !== $('tradeCanvas')) return;
   const n = nearest(tradePts, ev, $('tradeCanvas'));
   if (!n) { if (S.clickMode !== 'refine' && keys().click2d !== 'none' && tradeView) { tradeView = null; drawTrade(); } return; }
-  if (S.clickMode === 'refine' && !n.q.p.refined) refineAround(n.q.p); else loadParams(n.q.p);
+  if (S.clickMode === 'refine' && !n.q.p.refined) refineAround(n.q.p); else loadDot(n.q.p);
 });
 $('tradeCanvas').addEventListener('mouseleave', () => { $('tradeTip').hidden = true; });
 $('refClear').addEventListener('click', () => { SweepState.set(SweepState.rows().filter(q => !q.refined)); $('refMsg').textContent = ''; tradeView = null; drawTrackers(); });
@@ -745,7 +749,7 @@ function draw3() {
     + nrEntry(rows.filter(r => r.noResult).length) + nrLeftOut(nrLeft, [S.c3.x, S.c3.y, S.c3.z]);
 }
 attachOrbit($('c3Canvas'), c3v, () => { $('c3Tip').hidden = true; draw3(); }, { home: { yaw: -0.7, pitch: 0.45 },
-  click: ev => { const n = nearest(c3v.pts, ev, $('c3Canvas')); if (n) loadParams(n.q.p); } });
+  click: ev => { const n = nearest(c3v.pts, ev, $('c3Canvas')); if (n) loadDot(n.q.p); } });
 $('c3Canvas').addEventListener('mousemove', ev => {
   if (c3v.drag) return;
   const n = nearest(c3v.pts, ev, $('c3Canvas'));
