@@ -402,7 +402,8 @@ function paintResOverlay() {
 // Home (or on Home itself, nav2D), so a zoomed or panned view (UI-V8) is left alone when Inputs changes. Nothing is saved. The top bar and the results card sit above the drawing; the view
 // control doesn't move, so it is measured. A free box under 480 px wide (phone) gives null: the drawing then fits the whole stage.
 var HOMEFIT = { M: 12, margin: 16, minW: 480, sweepH: 96, tab: 28 };
-var homeIn = null;
+var homeIn = null, homePip = null;   // homePip: the PIP box (JSON) the Home box was last fitted to, kept like homeIn
+function homePipNow() { const sh = window.__shell; const b = sh && sh.pipHome; return b ? JSON.stringify([b.l, b.t, b.r, b.b].map(Math.round)) : ''; }
 function homeInputs() { const sh = window.__shell; const m = sh && typeof sh.inputsMode === 'function' ? sh.inputsMode() : 'W'; return 'WITP'.includes(m) && m ? m : 'W'; }
 function homeFree() {
   const stage = document.getElementById('stage'), svg = $('draw');
@@ -413,7 +414,7 @@ function homeFree() {
   // the default homes follow UI-W15 (ui-spec 1.5.12): Inputs up to 400 px and never over 40 % of the page, but on a stage under 1100 px
   // the side windows' default home is the icons state (52 px), so Inputs counts as icons there (#470 makes the shell open it that way)
   // Inputs as icons is its 52 px column; as its edge tab or behind the Inputs page only the 28 px tab's room is kept (UI-W15, ART-K8)
-  if (homeIn === null || (v2.zoom === 1 && !v2.px && !v2.py)) homeIn = homeInputs();
+  if (homeIn === null || (v2.zoom === 1 && !v2.px && !v2.py)) { homeIn = homeInputs(); homePip = homePipNow(); }
   const iW = homeIn === 'I' || (homeIn === 'W' && vw < 1100) ? 52 : homeIn === 'W' ? Math.floor(Math.min(400, vw - 2 * M, vw * 0.4)) : 0;
   let l = iW ? M + iW : HOMEFIT.tab, r = vw - M - 56, t = sr.top, bt = sr.bottom;
   const pad = box(document.querySelector('#drawWrap .navpad')); if (pad) r = Math.min(r, pad.left);
@@ -422,12 +423,23 @@ function homeFree() {
   bt = Math.min(bt, vh - M - HOMEFIT.sweepH);
   l = Math.max(l, sr.left); r = Math.min(r, sr.right);
   if (r - l < HOMEFIT.minW || bt - t < 120) return null;
-  return { l, t, r, b: bt, svg: sr, wide: vw >= 1024 };
+  const f = { l, t, r, b: bt, svg: sr, wide: vw >= 1024 };
+  // UIE-18 (UI Designer MUST on #644, UI-D7 with UI-A13): the open PIP is a window in its default home too (the bottom-right reserve), so
+  // the free area leaves out its box (window.__shell.pipHome, null while it is folded: its tab is already under the sweep allowance). One
+  // box can't be L-shaped, so there are two ways round it: stop above the PIP, or stop left of it. homeFit keeps the one with the bigger fit.
+  const pip = homePip ? (a => ({ l: a[0], t: a[1], r: a[2], b: a[3] }))(JSON.parse(homePip)) : null;
+  if (pip && pip.l < r && pip.r > l && pip.t < bt && pip.b > t) {
+    f.alts = [{ l, t, r, b: Math.min(bt, pip.t) }, { l, t, r: Math.min(r, pip.l), b: bt }].filter(a => a.r - a.l >= HOMEFIT.minW && a.b - a.t >= 120);
+    if (!f.alts.length) return null;
+  }
+  return f;
 }
 // the viewBox (whole svg) that puts the drawing's box b = [x, y, w, h] inside the free box, centred, with the 16 px margin
 function homeFit(b) {
-  const f = homeFree(); if (!f || !b) return null;
-  const m = HOMEFIT.margin, fw = f.r - f.l - 2 * m, fh = f.b - f.t - 2 * m; if (fw <= 0 || fh <= 0) return null;
+  const f0 = homeFree(); if (!f0 || !b) return null;
+  const m = HOMEFIT.margin, scale = a => Math.min((a.r - a.l - 2 * m) / b[2], (a.b - a.t - 2 * m) / b[3]);
+  const f = f0.alts ? Object.assign({}, f0, f0.alts.reduce((x, y) => scale(y) > scale(x) ? y : x)) : f0;
+  const fw = f.r - f.l - 2 * m, fh = f.b - f.t - 2 * m; if (fw <= 0 || fh <= 0) return null;
   const s = Math.min(fw / b[2], fh / b[3]), W = f.svg.width / s, H = f.svg.height / s;
   const cx = (f.l + f.r) / 2 - f.svg.left, cy = (f.t + f.b) / 2 - f.svg.top;
   const v = [b[0] + b[2] / 2 - cx / s, b[1] + b[3] / 2 - cy / s, W, H];
@@ -443,7 +455,7 @@ function applyV2() {
 }
 function nav2D(d) {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
-  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
+  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs() || homePip !== homePipNow()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
   else if (d === 'in') v2.zoom = Math.min(8, v2.zoom * 1.25); else if (d === 'out') v2.zoom = Math.max(0.5, v2.zoom / 1.25);
   else if (d === 'left') v2.px += 0.15 * w; else if (d === 'right') v2.px -= 0.15 * w; else if (d === 'up') v2.py += 0.15 * h; else if (d === 'down') v2.py -= 0.15 * h;
   applyV2();
@@ -640,7 +652,8 @@ function drawingSVG(design, opts) {
         + t(c.x + 3, top + 6.4 * kC, c.lab, cS, 'start') + t(c.x + 3, top + 14.4 * kC, c.val, vS, 'start', c.col) + '</g>');
     });
     // the wood pile: sticks end-on (square, end-grain ring), two twine loops; its size follows the wood used ΣL (240 mm sticks)
-    const nSt = Math.max(1, Math.round((res.wood || 0) / 240)), cols = Math.max(1, Math.ceil(Math.sqrt(nSt * 1.8))), rows = Math.ceil(nSt / cols), cell = 4.2, px = 208, pw = cols * cell, ph = rows * cell;
+    // (UI-D6, UIE-18: at a smaller Home fit the floored callouts grow wider; the pile then starts just past the last one instead of under it)
+    const nSt = Math.max(1, Math.round((res.wood || 0) / 240)), cols = Math.max(1, Math.ceil(Math.sqrt(nSt * 1.8))), rows = Math.ceil(nSt / cols), cell = 4.2, px = Math.max(208, cx0 + 2), pw = cols * cell, ph = rows * cell;
     let pile = '';
     for (let n = 0; n < nSt; n++) {
       const cxx = px + (n % cols) * cell, cyy = Y(FL) - ph + Math.floor(n / cols) * cell;

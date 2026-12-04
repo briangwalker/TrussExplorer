@@ -30,10 +30,13 @@ if (!SH_CLASSIC) {
       drawing: { home: 'right', title: () => place() === 'truss' ? 'Drawing' : 'Chart key', glyph: '▤', w: 340, movable: false },
       sweep: { home: 'bottom', title: () => 'Sweep', glyph: '▶', w: 640, movable: false },
       results: { home: 'res', title: () => 'Results', glyph: 'Σ', w: 540, movable: false },
+      // UIE-18 (#619 part 1; UI-W7, UI-W15, UI-W20): the PIP, the other screen live, in the bottom-right 360 x 240 reserve. It moves (⋮⋮ grip),
+      // and its ◂ ⧉ PIP tab is on screen in every state. w x h is the reserve; the window itself is the reserve less its tab and ⓘ (layout)
+      pip: { home: 'right', title: () => 'PIP', glyph: '⧉', w: 360, h: 240, movable: true },
     },
     // each place's window states (W words, I icons, T edge tab); a phone (under 700 px) starts with the picture
-    states: { truss: { inputs: 'W', view: 'W', drawing: 'I', sweep: 'W', results: 'T' }, analysis: { inputs: 'T', view: 'W', drawing: 'W', sweep: 'W', results: 'T' } },
-    phoneStates: { truss: { inputs: 'T', view: 'I', drawing: 'T', sweep: 'I', results: 'T' }, analysis: { inputs: 'T', view: 'I', drawing: 'T', sweep: 'I', results: 'T' } },
+    states: { truss: { inputs: 'W', view: 'W', drawing: 'I', sweep: 'W', results: 'T', pip: 'W' }, analysis: { inputs: 'T', view: 'W', drawing: 'W', sweep: 'W', results: 'T', pip: 'W' } },
+    phoneStates: { truss: { inputs: 'T', view: 'I', drawing: 'T', sweep: 'I', results: 'T', pip: 'T' }, analysis: { inputs: 'T', view: 'I', drawing: 'T', sweep: 'I', results: 'T', pip: 'T' } },
     // windows built from the window piece (#356), with the arrow their edge tab shows (UI-W4 ▸ INPUTS, UI-W5 ◂ DRAWING)
     pieceArrows: { drawing: '◂ ', inputs: '▸ ' },
     // the Drawing window's toggles: checkbox id -> [icon, label] (UI-W5)
@@ -50,7 +53,8 @@ if (!SH_CLASSIC) {
   // UI-W15 (#470): on a stage under 1100 px the side windows' default home is icons, so Inputs starts as icons there too
   // (Drawing already does). Only the defaults change: a saved layout (the person's own) wins, and a resize never moves a window.
   // BPD-19 (TE-B-701): the same in Analysis, where the right-edge window (Chart key) opened in words; Analysis' Inputs is already a tab.
-  else if (!sh0.w && innerWidth < 1100) { DEF.w = JSON.parse(JSON.stringify(TABLE.states)); DEF.w.truss.inputs = 'I'; DEF.w.analysis.drawing = 'I'; }
+  // UIE-18: there the PIP also starts as its tab (the ◂ ⧉ PIP tab is always on screen, UI-W7), so the sweep bar keeps its room
+  else if (!sh0.w && innerWidth < 1100) { DEF.w = JSON.parse(JSON.stringify(TABLE.states)); DEF.w.truss.inputs = 'I'; DEF.w.analysis.drawing = 'I'; DEF.w.truss.pip = 'T'; DEF.w.analysis.pip = 'T'; }
   S.shell = { place: PLACES.includes(sh0.place) ? sh0.place : DEF.place, bar: STATES.includes(sh0.bar) ? sh0.bar : DEF.bar,
     hist: Array.isArray(sh0.hist) ? sh0.hist.filter(p => PLACES.includes(p)).slice(-20) : [], theme: typeof sh0.theme === 'string' ? sh0.theme : DEF.theme, w: {},
     unlocks: window.TrussUnlocks ? window.TrussUnlocks.fresh() : null };
@@ -62,7 +66,8 @@ if (!SH_CLASSIC) {
   let useMs = 0, lastTick = null;
   const unlockState = () => { const u = UNL.note(S.shell.unlocks, 'none', 0); u.usedMs += useMs; return u; };
   const ogUnlocked = () => !UNL || UNL.unlocked(unlockState()).og;
-  PLACES.forEach(p => { S.shell.w[p] = {}; Object.keys(DEF.w[p]).forEach(k => { const v = sh0.w && sh0.w[p] && sh0.w[p][k]; S.shell.w[p][k] = STATES.includes(v) ? v : DEF.w[p][k]; }); });
+  PLACES.forEach(p => { S.shell.w[p] = {}; Object.keys(DEF.w[p]).forEach(k => { const v = sh0.w && sh0.w[p] && sh0.w[p][k]; S.shell.w[p][k] = STATES.includes(v) ? v : k === 'pip' && sh0.w && innerWidth < 1100 ? 'T' : DEF.w[p][k]; }); });
+  // (a layout saved before UIE-18 has no PIP state: the PIP opens as on a first visit at this stage width)
   S.wide = false; S.inputsFirst = false;   // the v61 view switch has no meaning here
 
   // ---------- the stage: everything on the page goes inside #stage[data-theme] ----------
@@ -152,7 +157,7 @@ if (!SH_CLASSIC) {
   card.addEventListener('click', () => { setState('results', S.shell.w[place()].results === 'W' ? 'T' : 'W'); });
   const H = A.hooks, keyCore = H.renderKey, sweepCore = H.renderSweep, fsCore = H.setFs;
   let togReady = false;   // the drawing toggles (below) follow every render once they exist
-  H.renderKey = () => { keyCore(); paintCard(); if (togReady) paintToggles(); };
+  H.renderKey = () => { keyCore(); paintCard(); if (togReady) paintToggles(); if (typeof pipSoon === 'function') pipSoon(); };
   H.renderSweep = () => { const r = sweepCore(); paintNav(); return r; };
 
   // ---------- windows: W (words and icons) → I (icons) → T (an edge tab) ----------
@@ -178,6 +183,44 @@ if (!SH_CLASSIC) {
   // UI-W15: a window is up to its width, then its content scrolls inside it. The Drawing window's body is a one-column grid, so
   // cap that column at the window's width (minmax(0, 1fr)); the wide member table then scrolls sideways in its own box.
   wins.drawing.querySelector('.s-bd').style.gridTemplateColumns = 'minmax(0, 1fr)';
+  // ---------- the PIP (UIE-18, #619 part 1; UI-W7, UI-H5, UI-W16, UI-W20, UI-K1) ----------
+  // The other screen, live: on Truss it shows the Analysis chart's current design, on Analysis the Truss drawing; both are the loaded
+  // design, drawn small through the app's one drawing code (TrussApp.drawInto -> renderDrawing(target, design, { plain: true }), UI-H5),
+  // which gives the PIP its own viewBox and never moves the main view. Numbers only, no words (UI-W7): Σ mm and kg under the drawing.
+  // Words state: the drawing at a constant height (UI-H8), whatever it shows; icons state: the numbers and ⧉; tab: ◂ ⧉ PIP. The tab is
+  // on screen in every state (UI-W7): it shows the PIP, or folds it back to the tab. Nothing in the window is a control but the tab, the
+  // state keys and the ⋮⋮ grip (UI-W20: a drag moves the window; in memory only, like a peek, so nothing new is saved).
+  // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
+  const PIP = wins.pip, pipTab = tabs.pip;
+  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><div class="te-pip-num" id="pipNum"></div>';
+  { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
+  let pipAt = null;   // { x, y }: where the grip put the window (viewport px), or null at home
+  let pipFreeBox = null;   // { l, t, r, b }: the PIP's home box while it is open, for Home's free area (UI-D7), or null
+  let pipT = 0;
+  function pipNumbers() {
+    const r = A.res; if (A.noResult) return '⟂';
+    return r && r.stable ? `Σ ${r.wood.toFixed(0)} mm · ${r.capKg.toFixed(1)} kg` : '✕';
+  }
+  function paintPip() {
+    const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
+    const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = t.replace(' · ', '\n');
+    if (open && !PIP.hidden) { try { A.drawInto($('pipDraw'), { plain: true }); } catch (e) {} }
+  }
+  function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
+  // the ⋮⋮ grip: drag the window anywhere on the stage (kept whole inside it); a double-click on the grip sends it home
+  const pipGrip = PIP.querySelector('.s-ph .grip');
+  if (pipGrip) {
+    pipGrip.title = 'Drag to move the PIP · double-click: back to its corner';
+    pipGrip.addEventListener('pointerdown', ev => {
+      if (ev.button !== 0) return;
+      ev.preventDefault(); const r = PIP.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+      try { pipGrip.setPointerCapture(ev.pointerId); } catch (e) {}
+      const mv = e => { pipAt = { x: e.clientX - dx, y: e.clientY - dy }; layout(); };
+      const up = () => { pipGrip.removeEventListener('pointermove', mv); pipGrip.removeEventListener('pointerup', up); pipGrip.removeEventListener('pointercancel', up); };
+      pipGrip.addEventListener('pointermove', mv); pipGrip.addEventListener('pointerup', up); pipGrip.addEventListener('pointercancel', up);
+    });
+    pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
+  }
   const pieceWin = {};
   Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
@@ -237,10 +280,17 @@ if (!SH_CLASSIC) {
     setState(id, order[Math.max(0, Math.min(2, order.indexOf(cur) + dir))]);
   }
   stage.addEventListener('click', ev => {
-    const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win; if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1); return; }
+    const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win; if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1);
+      if (id === 'pip' && S.shell.w[place()].pip === 'T') pipTab.focus({ preventScroll: true });   // folded to its tab: focus goes to the tab, never <body> (UI-K2)
+      return; }
     // UIE-14 (TE-B-901; UI-K2, WCAG 2.4.3): Enter, Space or a click on any edge tab restores its window (the window piece's own tab
     // handler has already run for its windows) and focus goes to the window's Shrink key, the first title-row control, never <body>
     const t = ev.target.closest('.tabE[data-tab]');
+    if (t && t.dataset.tab === 'pip') {
+      if (S.shell.w[place()].pip === 'T') { setState('pip', 'W'); const k = PIP.querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true}); }
+      else { setState('pip', 'T'); t.focus({ preventScroll: true }); }
+      return;
+    }
     if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); const k = wins[id].querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true }); return; }
     const i = ev.target.closest('.s-icons [data-ic]'); if (i) iconAct(i.closest('.s-pan').dataset.win, i.dataset.ic);
   });
@@ -345,7 +395,7 @@ if (!SH_CLASSIC) {
       const body = wins[id].querySelector('.s-bd'), nodes = contents(id).filter(Boolean);
       nodes.forEach(n => mv(n, body));
       if (id === 'sweep') fillSweepBar();
-      wins[id].dataset.empty = nodes.length ? '' : '1';
+      wins[id].dataset.empty = nodes.length || id === 'pip' ? '' : '1';   // the PIP's body is its own (above)
     });
     paintWins();
   }
@@ -366,6 +416,11 @@ if (!SH_CLASSIC) {
       if (tabs[id]) { tabs[id].hidden = empty || st !== 'T' || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
+    // UI-W7: the ◂ ⧉ PIP tab is on screen in every state; it shows the PIP, or folds it back to the tab
+    { const st = S.shell.w[P].pip; pipTab.hidden = false; pipTab.textContent = '◂ ⧉ PIP';
+      pipTab.setAttribute('aria-expanded', String(st !== 'T')); pipTab.setAttribute('aria-label', st === 'T' ? 'Show the PIP' : 'Fold the PIP to its tab');
+      pipTab.title = st === 'T' ? 'Show the PIP (hover to peek)' : 'Fold the PIP to its tab'; }
+    pipSoon();
     card.setAttribute('aria-expanded', String(S.shell.w[P].results === 'W'));
     tagAll(); layout();
   }
@@ -474,6 +529,33 @@ if (!SH_CLASSIC) {
     }
     card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     const cardB = card.getBoundingClientRect().bottom || 46;
+    // UIE-18 (UI-W7, UI-W15, UI-W16): the PIP and its tab in the bottom-right reserve (360 x 240 from the stage's corner), above ⓘ (whose box
+    // is the stage's bottom 8 + 24 px): the tab on the right edge, its bottom 40 px up; the window beside it (8 px gap), the same 40 px up, at
+    // most 324 x 200, so the whole PIP stays inside the reserve. Its height is the same whatever it shows (UI-H8). A window the grip moved
+    // (pipAt) stays where it was put, kept whole on the stage, and no longer holds the reserve. On a phone (UI-S8), and on a stage under
+    // 1100 px where the sweep bar reaches into the reserve's column, the open PIP docks above the sweep bar instead: there the bar keeps its
+    // words (UI-A2, UI-W15) and the PIP takes the room over it (where the bar was at the last layout; a second layout settles it).
+    const PB = 40, pipSt = st.pip, pipOpen = pipSt === 'W' || PIP.classList.contains('peek'), phone = vw < 700;
+    pipTab.classList.remove('pip-low');
+    Object.assign(pipTab.style, { top: 'auto', bottom: PB + 'px', right: '0px', left: 'auto' });
+    const tabR = pipTab.getBoundingClientRect(); let tabTop = Math.floor(tabR.height > 0 ? tabR.top : vh - PB - 96);
+    const pipWw = Math.max(0, Math.min(TABLE.windows.pip.w - 36, vw - 36 - M)), pipWh = Math.max(0, Math.min(TABLE.windows.pip.h - PB, vh - PB - (Math.max(barB, cardB) + 8)));
+    PIP.style.width = pipSt === 'I' && !PIP.classList.contains('peek') ? 'auto' : pipWw + 'px';
+    PIP.style.height = pipOpen ? pipWh + 'px' : 'auto';
+    const pipHome = pipSt !== 'T' && !pipAt && !inPage;   // the window itself holds the reserve
+    const sw0 = wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
+    const dock = !!sw0 && (phone || (vw < 1100 && sw0.right > vw - 360 - 8));
+    const pipPB = dock ? Math.round(Math.max(PB, vh - sw0.top + 8)) : PB;
+    const pipH = pipOpen ? Math.max(0, Math.min(pipWh, vh - pipPB - (Math.max(barB, cardB) + 8))) : (PIP.offsetHeight || 80);
+    if (pipOpen) PIP.style.height = pipH + 'px';
+    const pipBox = pipHome ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH } : null;
+    let pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
+    // UI-D7 with UI-A13 (UI Designer MUST on #644): Home's free area leaves out the PIP's home box while the PIP is open (W or I), also
+    // when the grip has moved it or the Inputs page covers it (Home frames the drawing for the default homes, UI-S3); folded, only its tab, which already sits under the sweep
+    // allowance. Read by 30-drawing.js homeFree() through window.__shell.pipHome; viewport px. A change here never refits by itself (only Home).
+    pipFreeBox = pipSt !== 'T' ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH, r: vw - 36, b: vh - pipPB } : null;
+    // what the sweep bar leaves free on the right for the PIP (sCap below): under 1100 px only the tab (an open PIP docks above the bar)
+    let pipKeep = Math.ceil(vw - M - ((vw < 1100 ? vw - 28 : pipLeft) - 8));
     // drawing / chart key on the right edge
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
     const top0 = Math.max(barB, cardB) + 8;
@@ -499,9 +581,18 @@ if (!SH_CLASSIC) {
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
     const stackB = Math.max(padB, cubeB, vRB), dTop = stackB ? Math.max(top0, stackB + 8) : top0;
+    // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
+    // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
+    // on the right edge above ⓘ
+    if (!pipBox) {
+      pipTab.classList.add('pip-low');
+      const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
+      Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
+      pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw; pipKeep = Math.ceil(vw - M - (pipLeft - 8));
+    }
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
-    const dBot = padB ? infoTop(vw - M - dW) : vh - M, dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
+    const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
     // a peeking Drawing window is placed by the window piece, beside its tab (UI-W17); its home is put back when the peek ends
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });
@@ -520,14 +611,14 @@ if (!SH_CLASSIC) {
     // sweep at the bottom, beside the inputs
     // UI-W15 (#534): the bar is up to 640 px AND never wider than 40 % of the stage; its count line ellipsises. Its floor is what the
     // words state needs (sweepNeed, measured with the theme's own frame), never past the stage's right edge (#532).
-    const W = wins.sweep, sl = leftUsed || M, sCap = Math.floor(Math.min(WIN.sweep.w, vw * 0.4, vw - sl - M - Math.max(rightUsed, vw >= 1100 ? 370 : 0)));
+    const W = wins.sweep, sl = leftUsed || M, sCap = Math.floor(Math.min(WIN.sweep.w, vw * 0.4, vw - sl - M - Math.max(rightUsed, vw >= 1100 ? 370 : 0, pipKeep)));
     // When the cap leaves less than the words state needs, the bar opens one state smaller (UI-W16): icons, as on a phone. Only what is
     // shown changes: the person's saved state stays 'W', so a wider stage gives the words back. If the person asks for the words (⋯ or ›),
     // the bar may use the room beside the windows past the 40 % cap. Measured in the words state, in this same frame.
     let fit = '', need = 0;
     if (st.sweep === 'W' && (sweepPeek || !W.classList.contains('peek'))) {
       W.dataset.state = 'W'; need = sweepNeed();
-      const room = sweepAsked ? Math.floor(vw - sl - M - rightUsed) : sCap;
+      const room = sweepAsked ? Math.floor(vw - sl - M - Math.max(rightUsed, pipKeep)) : sCap;
       if (sweepPeek && room >= need) { sweepPeek = 0; W.classList.remove('peek'); need = sweepNeed(); }   // a wider stage: the words, no peek
       // #532 (UI-A2, UI-W15): after the stage narrows, a peek whose words no longer fit between the bar's left edge and the stage's right
       // edge closes and the icons come back, the same rule a fresh load applies at that width; the saved state stays 'W'
@@ -558,6 +649,17 @@ if (!SH_CLASSIC) {
     let sB = M, sMax = Math.round(vh * .55);
     if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
+    // the PIP window: home in the reserve, or (phone) above the sweep bar, or where the grip put it
+    if (pipAt) {
+      const w = PIP.offsetWidth, h = PIP.offsetHeight;
+      pipAt = { x: Math.max(0, Math.min(vw - w, pipAt.x)), y: Math.max(0, Math.min(vh - h, pipAt.y)) };
+      Object.assign(PIP.style, { left: Math.round(pipAt.x) + 'px', top: Math.round(pipAt.y) + 'px', right: 'auto', bottom: 'auto' });
+    } else {
+      const sr = dock && W.getClientRects().length ? W.getBoundingClientRect() : null;
+      const pb = Math.round(sr ? Math.max(PB, vh - sr.top + 8) : PB);
+      Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
+      if (pipOpen && sr) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
+    }
     // the full results under the card
     const RS = wins.results;
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (cardB + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - cardB - 16) + 'px', bottom: 'auto', right: 'auto' });
@@ -809,10 +911,41 @@ if (!SH_CLASSIC) {
   // ---------- the view options' icons follow their boxes; Esc no longer leaves the place ----------
   R.drawopts.addEventListener('change', () => { if (S.shell.w[place()].view === 'I') paintIcons('view'); });
 
+  // ---------- F6 (UI-K2, UI-K1; UIE-18): window to window, in one order in every view ----------
+  // F6 goes to the next window, Shift+F6 to the one before, in UI-K1's order: top bar, results card, Inputs, the picture, the view control,
+  // View options, Drawing (Chart key), sweep bar, PIP, ⓘ. Each stop is the window (or its edge tab when it is folded) and focus lands on its
+  // first control. Skipped: anything not on screen, and everything while a dialog, sheet or the gallery has focus (they keep their keys).
+  // Taken in the capture phase, so F6 no longer runs the drawing's v61 Home view (UI-K2: Home view is Home, double-click middle or ⌂).
+  const F6_Q = 'button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea, summary, [tabindex]:not([tabindex="-1"])';
+  const onScreen = e => { if (!e || !e.isConnected || e.hidden || e.closest('[hidden]') || e.closest('[inert]') || !e.getClientRects().length) return false;
+    const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const c = getComputedStyle(e); return c.visibility !== 'hidden' && c.display !== 'none'; };
+  const winOrTab = id => wins[id] && onScreen(wins[id]) ? wins[id] : tabs[id] && onScreen(tabs[id]) ? tabs[id] : null;
+  function f6Stops() {
+    const pic = ['#drawWrap', '#c3d', '#tradeCanvas'].map(q => stage.querySelector(q)).concat([...stage.querySelectorAll('#fsFill canvas')]).find(onScreen) || null;
+    const ctl = [...stage.querySelectorAll('.navpad button, .navcube button')].find(onScreen) || null;
+    return [S.shell.bar === 'T' ? barTabBox : nav, card, winOrTab('inputs'), pic, ctl, place() === 'analysis' ? winOrTab('view') : null, winOrTab('drawing'),
+      winOrTab('sweep'), S.shell.w[place()].pip !== 'T' && onScreen(PIP) ? PIP : pipTab, $('infoBtn')].filter(onScreen);
+  }
+  function f6Target(stop) {
+    if (stop.matches(F6_Q) || stop === $('drawWrap') || stop.tagName === 'CANVAS') return stop;
+    return [...stop.querySelectorAll(F6_Q)].find(onScreen) || null;
+  }
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'F6' || ev.ctrlKey || ev.altKey || ev.metaKey || ev.defaultPrevented) return;
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('#gallery, dialog, [role="dialog"], .modal, #dockMenu, .te-sheet')) return;
+    const stops = f6Stops().filter(f6Target); if (!stops.length) return;
+    ev.preventDefault(); ev.stopPropagation();
+    // the innermost stop that holds the focus (the 2D pad sits inside the picture); the PIP's window and its tab are one stop
+    const cur = stops.findLastIndex(e => e.contains(a) || (e === PIP && pipTab.contains(a)) || (e === pipTab && PIP.contains(a)));
+    const n = stops.length, next = cur < 0 ? (ev.shiftKey ? n - 1 : 0) : (cur + (ev.shiftKey ? n - 1 : 1)) % n;
+    const t = f6Target(stops[next]); if (t) t.focus({ preventScroll: true });
+  }, true);
+
   // ---------- start ----------
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; } };
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; } };
 }
 })();
