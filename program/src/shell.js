@@ -195,6 +195,7 @@ if (!SH_CLASSIC) {
   PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><div class="te-pip-num" id="pipNum"></div>';
   { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
   let pipAt = null;   // { x, y }: where the grip put the window (viewport px), or null at home
+  let pipFreeBox = null;   // { l, t, r, b }: the PIP's home box while it is open, for Home's free area (UI-D7), or null
   let pipT = 0;
   function pipNumbers() {
     const r = A.res; if (A.noResult) return '⟂';
@@ -549,6 +550,10 @@ if (!SH_CLASSIC) {
     if (pipOpen) PIP.style.height = pipH + 'px';
     const pipBox = pipHome ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH } : null;
     let pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
+    // UI-D7 with UI-A13 (UI Designer MUST on #644): Home's free area leaves out the PIP's home box while the PIP is open (W or I), also
+    // when the grip has moved it (Home frames the drawing for the default homes); folded, only its tab, which already sits under the sweep
+    // allowance. Read by 30-drawing.js homeFree() through window.__shell.pipHome; viewport px. A change here never refits by itself (only Home).
+    pipFreeBox = pipSt !== 'T' && !inPage ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH, r: vw - 36, b: vh - pipPB } : null;
     // what the sweep bar leaves free on the right for the PIP (sCap below): under 1100 px only the tab (an open PIP docks above the bar)
     let pipKeep = Math.ceil(vw - M - ((vw < 1100 ? vw - 28 : pipLeft) - 8));
     // drawing / chart key on the right edge
@@ -941,6 +946,6 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; } };
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; } };
 }
 })();

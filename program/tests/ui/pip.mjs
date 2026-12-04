@@ -144,6 +144,55 @@ for (const [w, h] of SIZES) {
   await p.close();
 }
 
+// ---------- UI-D7 with UI-A13 (UI Designer MUST on #644 at 26e4f2c): Home leaves the open PIP's box out of its free area ----------
+// At 1100 px and wider the PIP opens in words by default, so the first view and Home (⌂) put the three result callouts and the wood pile
+// clear of it. Folded, only its tab is kept free. Also ART-T2 (Graphics MUST on #644): the PIP's numbers are 13 px or more in every theme.
+{
+  const clear = () => {
+    const W = document.getElementById('win-pip'), pr = W.getClientRects().length ? W.getBoundingClientRect() : null;
+    const T = document.querySelector('.tabE[data-tab="pip"]'), tr = T && T.getClientRects().length ? T.getBoundingClientRect() : null;
+    const items = [...document.querySelectorAll('#draw [data-callout] rect, #draw [data-pile]')].map(e => { const r = e.getBoundingClientRect(); return { k: e.closest('[data-callout]') ? 'callout ' + e.closest('[data-callout]').dataset.callout : 'pile', l: r.left, t: r.top, r: r.right, b: r.bottom }; }).filter(r => r.r > r.l);
+    const hit = (a, c) => !!c && a.l < c.right - 0.5 && c.left < a.r - 0.5 && a.t < c.bottom - 0.5 && c.top < a.b - 0.5;
+    return { n: items.length, onPip: items.filter(i => hit(i, pr)).map(i => i.k), onTab: items.filter(i => hit(i, tr)).map(i => i.k), state: W.dataset.state, vb: document.getElementById('draw').getAttribute('viewBox') };
+  };
+  for (const [w, h] of [[1366, 900], [1440, 900], [1280, 800]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    const tag = `UI-D7 ${w}x${h}`;
+    let c = await p.evaluate(clear);
+    check(`${tag}: the PIP opens in words by default`, c.state === 'W', c.state);
+    check(`${tag}: first view: the three callouts and the pile are drawn`, c.n >= 4, String(c.n));
+    check(`${tag}: first view: no callout and not the pile under the open PIP`, c.onPip.length === 0 && c.onTab.length === 0, JSON.stringify(c));
+    // zoom away, then ⌂ (the 2D pad's Home, or the Home key): the same fit, clear of the PIP
+    await p.evaluate(() => { const d = document.getElementById('drawWrap'); d.focus(); });
+    await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p);
+    const c2 = await p.evaluate(clear);
+    check(`${tag}: Home (⌂) gives the same fit, clear of the PIP`, c2.onPip.length === 0 && c2.vb === c.vb, JSON.stringify({ first: c.vb, home: c2.vb, on: c2.onPip }));
+    // folded: Home leaves out only its tab, so the fit is at least as big; opened again, Home is clear of it again
+    await p.evaluate(() => __shell.setState('pip', 'T')); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('Home'); await settle(p);
+    const cT = await p.evaluate(clear);
+    check(`${tag}: folded: Home keeps the callouts and the pile off the PIP's tab`, cT.onTab.length === 0, JSON.stringify(cT));
+    await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('Home'); await settle(p);
+    const cW = await p.evaluate(clear);
+    check(`${tag}: opened again, Home is clear of the PIP again`, cW.onPip.length === 0 && cW.vb === c.vb, JSON.stringify({ first: c.vb, now: cW.vb, on: cW.onPip }));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+  // ART-T2: UI text 13 px or more; the PIP's numbers line (W) and its I-state lines, in every built-in theme
+  const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await settle(p);
+  const ids = await p.evaluate(() => (__shell.themes || []).map(t => t.id || t).filter(x => typeof x === 'string'));
+  for (const id of ids.length ? ids : ['wireframe']) {
+    await p.evaluate(t => __shell.applyTheme(t), id); await settle(p);
+    const fs = {};
+    for (const st of ['W', 'I']) { await p.evaluate(s => __shell.setState('pip', s), st); await settle(p);
+      fs[st] = await p.evaluate(s => parseFloat(getComputedStyle(document.getElementById(s === 'W' ? 'pipNum' : 'pipINum')).fontSize), st); }
+    check(`ART-T2 ${id}: the PIP's numbers are 13 px or more (W ${fs.W}, I ${fs.I})`, fs.W >= 13 && fs.I >= 13, JSON.stringify(fs));
+  }
+  check('ART-T2: no page errors', p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
 // ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
