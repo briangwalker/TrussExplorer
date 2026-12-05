@@ -270,6 +270,61 @@ for (const [w, h] of SIZES) {
   await p.close();
 }
 
+// ---------- UI-K1 / UI-K2 in Analysis 2D (UI Designer HOLD TE-B-1337, QA HOLD TE-B-1342 on the alpha.12 gate 1a15d6e) ----------
+// The 2D chart (#tradeCanvas) is the picture stop there; it takes no focus, so F6 stuck on 'Show Inputs'. A full round both ways now.
+for (const [w, h] of [[1366, 900], [390, 844]]) {
+  const p = await openPage(b, srv.url, { width: w, height: h });
+  await settle(p);
+  await p.evaluate(() => { const s = document.querySelector('[data-sw="t:2"]'); if (s) s.click(); __shell.go('analysis'); }); await settle(p);
+  const where = () => { const a = document.activeElement; if (!a || a === document.body) return 'body';
+    return a.closest('#win-pip') || (a.dataset && a.dataset.tab === 'pip') ? 'pip' : a.closest('#win-sweep') ? 'sweep' : a.id === 'infoBtn' ? 'info' : a.closest('#shellNav, #navTabBox') ? 'bar' : a.closest('#resCard') ? 'card' : a.closest('.s-pan, .tabE') ? (a.closest('.s-pan') || a.closest('.tabE')).id || 'tab:' + a.closest('.tabE').dataset.tab : a.closest('.navpad, .navcube') ? 'ctl' : a.id || a.tagName; };
+  for (const dir of ['F6', 'Shift+F6']) {
+    await p.evaluate(() => document.activeElement && document.activeElement.blur());
+    const seen = [];
+    for (let k = 0; k < 16; k++) { await p.keyboard.press(dir); seen.push(await p.evaluate(where)); }
+    const tag = `${w}x${h} Analysis 2D ${dir}`;
+    check(`${tag}: never lands on <body>`, !seen.includes('body'), seen.join(' > '));
+    check(`${tag}: never stays put (each press moves to a new stop)`, seen.every((s, i) => i === 0 || s !== seen[i - 1]), seen.join(' > '));
+    // ⓘ belongs to the drawing and isn't on screen in Analysis 2D, so the round ends at the PIP
+    check(`${tag}: goes all the way round (the top bar, the Inputs, the view control, the sweep bar and the PIP are all reached)`, ['bar', 'card', 'tab:inputs', 'ctl', 'sweep', 'pip'].every(s => seen.includes(s)), seen.join(' > '));
+  }
+  check(`${w}x${h} Analysis 2D F6: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+// ---------- UI-S3 1.5.19 with the Inputs page open in Analysis 2D (the Trade-off chart) and Analysis 3D (Chaos Tester HOLD TE-B-1378, #668, on eed7ac0) ----------
+// F6 reached the chart's 'Zoom in (+)' key under the page: the chart host (#fsFill) wasn't in the covered set. Nothing under the page now.
+for (const [w, h] of [[1366, 900], [800, 700]]) {
+  for (const view of ['Analysis 2D', 'Analysis 3D']) {
+    const p = await openPage(b, srv.url, { width: w, height: h });
+    await settle(p);
+    await p.evaluate(() => { const s = document.querySelector('[data-sw="t:2"]'); if (s) s.click(); __shell.go('analysis'); }); await settle(p);
+    if (view === 'Analysis 3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="a:3"]'); if (s) s.click(); }); await settle(p); }
+    const opened = await p.evaluate(() => { if (__shell.state.w.analysis.inputs !== 'W') __shell.setState('inputs', 'W');
+      const btn = document.getElementById('inputsPageBtn'); if (btn && btn.offsetWidth > 0) btn.click(); return __shell.inputsPage; });
+    await settle(p);
+    const tag = `${w}x${h} ${view} Inputs page`;
+    check(`${tag}: the page is open`, opened === true, String(opened));
+    const under = () => { const a = document.activeElement; if (!a || a === document.body) return 'body';
+      const pg = document.getElementById('win-inputs');
+      if (a.closest('[inert], .under-page')) return 'UNDER:' + (a.id || a.className || a.tagName);
+      if (pg.contains(a)) return 'page'; if (a.closest('#shellNav, #navTabBox')) return 'bar'; if (a.closest('#resCard')) return 'card';
+      const r = a.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return t && (t === a || a.contains(t)) ? 'top:' + (a.id || a.className || a.tagName) : 'UNDER:' + (a.id || a.className || a.tagName); };
+    for (const dir of ['F6', 'Shift+F6']) {
+      const seen = [];
+      for (let k = 0; k < 20; k++) { await p.keyboard.press(dir); seen.push(await p.evaluate(under)); }
+      check(`${tag} ${dir} x20: focus never lands under the page`, !seen.some(s => s.startsWith('UNDER') || s === 'body'), [...new Set(seen)].join(' > '));
+      check(`${tag} ${dir} x20: never stays put`, seen.every((s, i) => i === 0 || s !== seen[i - 1] || s === 'page'), seen.slice(0, 8).join(' > '));
+      check(`${tag} ${dir}: reaches the page, the top bar and the results card`, ['page', 'bar', 'card'].every(s => seen.includes(s)), [...new Set(seen)].join(' > '));
+    }
+    await p.keyboard.press('Escape'); await settle(p);
+    check(`${tag}: closing the page gives the chart back (not inert, seen)`, await p.evaluate(() => { const f = document.getElementById('fsFill'); return !__shell.inputsPage && !f.inert && !f.classList.contains('under-page'); }));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);

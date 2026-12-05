@@ -259,9 +259,10 @@ if (!SH_CLASSIC) {
   // through the page's ground in Wireframe or Blueprint) and inert (so Tab and the pointer never land under the page, WCAG 2.4.11). The
   // top bar, ☰, the results card and the Inputs window stay; the full results (the card's own window) are lifted over the page so they
   // stay on top, as the card does. A class and the inert flag only, both taken off on close, so each comes back exactly as it was.
+  // #fsFill holds the Analysis and Trade-off charts with their zoom keys: covered too, or F6 reached the zoom key under the page (#668)
   function coverUnder(on) {
     const under = Object.keys(wins).filter(id => id !== 'inputs' && id !== 'results').map(id => wins[id])
-      .concat(Object.values(tabs), [document.getElementById('drawWrap')]).filter(Boolean);
+      .concat(Object.values(tabs), [document.getElementById('drawWrap'), document.getElementById('fsFill')]).filter(Boolean);
     under.forEach(e => { e.inert = on; e.classList.toggle('under-page', on); });
     if (wins.results) wins.results.classList.toggle('over-page', on);
   }
@@ -956,7 +957,12 @@ if (!SH_CLASSIC) {
     // the innermost stop that holds the focus (the 2D pad sits inside the picture); the PIP's window and its tab are one stop
     const cur = stops.findLastIndex(e => e.contains(a) || (e === PIP && pipTab.contains(a)) || (e === pipTab && PIP.contains(a)));
     const n = stops.length, next = cur < 0 ? (ev.shiftKey ? n - 1 : 0) : (cur + (ev.shiftKey ? n - 1 : 1)) % n;
-    const t = f6Target(stops[next]); if (t) t.focus({ preventScroll: true });
+    // a stop that can't take focus (e.g. a chart canvas with no tabindex, as #tradeCanvas in Analysis 2D) is passed over, so F6 never sticks
+    // (UI-K1, TE-B-1337: F6 stayed on 'Show Inputs' in Analysis 2D)
+    for (let k = 0, i = next; k < n; k++, i = (i + (ev.shiftKey ? n - 1 : 1)) % n) {
+      const t = f6Target(stops[i]); if (!t) continue;
+      t.focus({ preventScroll: true }); if (document.activeElement === t) break;
+    }
   }, true);
 
   // ---------- start ----------
