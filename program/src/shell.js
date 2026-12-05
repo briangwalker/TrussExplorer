@@ -259,9 +259,10 @@ if (!SH_CLASSIC) {
   // through the page's ground in Wireframe or Blueprint) and inert (so Tab and the pointer never land under the page, WCAG 2.4.11). The
   // top bar, ☰, the results card and the Inputs window stay; the full results (the card's own window) are lifted over the page so they
   // stay on top, as the card does. A class and the inert flag only, both taken off on close, so each comes back exactly as it was.
+  // #fsFill holds the Analysis and Trade-off charts with their zoom keys: covered too, or F6 reached the zoom key under the page (#668)
   function coverUnder(on) {
     const under = Object.keys(wins).filter(id => id !== 'inputs' && id !== 'results').map(id => wins[id])
-      .concat(Object.values(tabs), [document.getElementById('drawWrap')]).filter(Boolean);
+      .concat(Object.values(tabs), [document.getElementById('drawWrap'), document.getElementById('fsFill')]).filter(Boolean);
     under.forEach(e => { e.inert = on; e.classList.toggle('under-page', on); });
     if (wins.results) wins.results.classList.toggle('over-page', on);
   }
