@@ -5,6 +5,14 @@
 //   node tests/ui/gallery.mjs
 import { serve, browser, openPage, waitRows, checker, SHOTS } from './harness.mjs';
 import path from 'path';
+import fs from 'fs';
+import { fileURLToPath } from 'url';
+
+// UIE-20 (TE-B-1394): the two coverage maps as they are in the repo, counted here by a separate reading of the tables
+const DOCS = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'docs');
+const MAP_TEXT = { ui: fs.readFileSync(path.join(DOCS, 'ui-coverage.md'), 'utf-8'), art: fs.readFileSync(path.join(DOCS, 'art-coverage.md'), 'utf-8') };
+const mapRows = (md, pre) => md.split('\n').filter(l => new RegExp('^\\|\\s*' + pre + '-[A-Z]+\\d[^|]*\\|[^|]*\\|\\s*(not built|partly)\\s*\\|', 'i').test(l)).map(l => l.split('|')[1].trim());
+const WANT = { ui: mapRows(MAP_TEXT.ui, 'UI'), art: mapRows(MAP_TEXT.art, 'ART') };
 
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -92,6 +100,38 @@ try {
   check('every item names its rules (UI-G1)', await p.evaluate(() => [...document.querySelectorAll('#gallery .g-item')].every(f => /(UI|ART)-[A-Z]+\d/.test(f.querySelector('figcaption').textContent))));
   check('pieces not built yet show as cards naming their rules (UI-G3)', await p.evaluate(() => document.querySelectorAll('#gallery [data-g-notbuilt]').length >= 6 && [...document.querySelectorAll('#gallery [data-g-notbuilt]')].every(c => /(UI|ART)-[A-Z]+\d/.test(c.textContent))));
   check('the page ends with the coverage list (UI-G1)', await p.evaluate(() => /UI-A3/.test(document.querySelector('[data-g-shown]').textContent) && /UI-I8/.test(document.querySelector('[data-g-missing]').textContent)));
+  // ---------- UIE-20: the 'Not built yet' section from the two coverage maps (UI-G1, UI-G3; TE-B-1394) ----------
+  const nb = await p.evaluate(() => {
+    const cards = [...document.querySelectorAll('#gallery .g-nbs [data-g-nb-rule]')], g = document.getElementById('gallery');
+    const last = [...g.children].pop();
+    return { rules: cards.map(c => c.dataset.gNbRule), ui: [...document.querySelectorAll('#gallery [data-g-nb-map="ui"] [data-g-nb-rule]')].map(c => c.dataset.gNbRule),
+      art: [...document.querySelectorAll('#gallery [data-g-nb-map="art"] [data-g-nb-rule]')].map(c => c.dataset.gNbRule),
+      atEnd: !!last && last.classList.contains('g-nbs'), maps: TrussGallery.maps(),
+      cards: cards.map(c => ({ rule: c.dataset.gNbRule, status: c.dataset.gNbStatus, tag: (c.querySelector('.g-nbm-tag') || {}).textContent || '', text: c.textContent,
+        border: getComputedStyle(c).borderTopStyle, cls: c.className, tape: !!c.querySelector('.pip-tape, [class*="tape"]') })) };
+  });
+  check(`the section has one card per 'not built' or 'partly' row of the two maps (${WANT.ui.length} UI + ${WANT.art.length} ART)`, nb.rules.length === WANT.ui.length + WANT.art.length && JSON.stringify(nb.ui) === JSON.stringify(WANT.ui) && JSON.stringify(nb.art) === JSON.stringify(WANT.art), `${nb.ui.length} + ${nb.art.length}`);
+  check('the maps in the page are the repo\'s files as built (read at build time, never hand-copied)', nb.maps && nb.maps.ui === MAP_TEXT.ui && nb.maps.art === MAP_TEXT.art);
+  check('grouped by map, UI first then ART, and the section ends the gallery', nb.atEnd && nb.rules.join() === nb.ui.concat(nb.art).join());
+  const tagRe = /^NOT BUILT · (#\d+.*|no issue) · .+$/;
+  const badTag = nb.cards.filter(c => !tagRe.test(c.tag) || !c.text.includes(c.rule));
+  check("each card names its rule and says 'NOT BUILT · #issue · target'", badTag.length === 0, badTag.slice(0, 3).map(c => c.rule + ': ' + c.tag).join(' | '));
+  const rowOf = (md, rule) => md.split('\n').find(l => l.split('|')[1] && l.split('|')[1].trim() === rule).split('|').map(x => x.trim());
+  const badCell = nb.cards.filter(c => { const r = rowOf(c.rule.startsWith('UI') ? MAP_TEXT.ui : MAP_TEXT.art, c.rule); const iss = /^[—-]$/.test(r[4]) ? 'no issue' : r[4];
+    return !c.tag.includes(iss) || !c.tag.endsWith(/^[—-]$/.test(r[5]) ? 'no target' : r[5]) || (r[3].toLowerCase() === 'partly') !== (c.status === 'partly'); });
+  check('each card\'s issue and target are its map row\'s', badCell.length === 0, badCell.slice(0, 3).map(c => c.rule).join(', '));
+  check('a partly-built card says what part is missing', nb.cards.filter(c => c.status === 'partly').every(c => /Partly built\. Missing: \S/.test(c.text)));
+  check("the box is a plain dashed box, not the PIP's NOT LOADED tape (FVL, TE-B-1314)", nb.cards.every(c => c.border === 'dashed' && !c.tape && !/pip/.test(c.cls) && !/NOT LOADED/.test(c.tag)));   // the tag, not the note: a map note may quote the PIP's words (UI-A11)
+  // a map row that becomes 'built' takes its card away (a copied map, changed in the page only; nothing is saved)
+  const moved = await p.evaluate(() => {
+    const m = TrussGallery.maps(), first = TrussGallery.notBuilt(m).find(r => r.map === 'ui' && r.status === 'not built');
+    const copy = { ui: m.ui.split('\n').map(l => l.startsWith('| ' + first.rule + ' |') ? l.replace(/\|\s*not built\s*\|/, '| built |') : l).join('\n'), art: m.art };
+    const box = document.createElement('div'); box.innerHTML = TrussGallery.notBuiltHTML(copy);
+    const before = document.querySelectorAll('#gallery .g-nbs [data-g-nb-rule]').length, after = box.querySelectorAll('[data-g-nb-rule]').length;
+    return { rule: first.rule, before, after, gone: !box.querySelector(`[data-g-nb-rule="${first.rule}"]`) };
+  });
+  check('a map row changed to built makes its card disappear (copied map)', moved.after === moved.before - 1 && moved.gone, JSON.stringify(moved));
+  check('the section is a named region, its groups headed (screen reader)', await p.evaluate(() => { const s = document.querySelector('#gallery section.g-nbs'); return !!s && s.getAttribute('aria-label') === 'Not built yet, from the coverage maps' && s.querySelectorAll('h4').length === 2 && !s.querySelector('[tabindex]'); }));
   check('the contrast table is filled from this theme\'s tokens, focus pairs included (ART-C6)', await p.evaluate(() => document.querySelectorAll('[data-g-pairs] tbody tr').length >= 15 && /focus on hot/.test(document.querySelector('[data-g-pairs]').textContent)));
   await p.screenshot({ path: path.join(SHOTS, 'gallery-top.png') });
 
@@ -123,9 +163,11 @@ try {
   const door = await p.evaluate(() => TrussGallery.door);
   if (door) {
     const ids = await p.evaluate(() => __shell.themes.map(t => t.id));
-    const seen = [];
-    for (const id of ids) { await p.click(`#gallery [data-act="theme:${id}"]`); await p.waitForTimeout(250); seen.push(await p.evaluate(() => document.getElementById('stage').dataset.theme)); await p.screenshot({ path: path.join(SHOTS, `gallery-${id}.png`), fullPage: false }); }
+    const seen = [], nbLook = [];
+    for (const id of ids) { await p.click(`#gallery [data-act="theme:${id}"]`); await p.waitForTimeout(250); seen.push(await p.evaluate(() => document.getElementById('stage').dataset.theme));
+      nbLook.push(await p.evaluate(id => { const c = document.querySelector('#gallery .g-nbs [data-g-nb-rule]'); const cs = c && getComputedStyle(c); return { id, ok: !!c && cs.borderTopStyle === 'dashed' && parseFloat(cs.borderTopWidth) >= 1 && c.getBoundingClientRect().height > 0 }; }, id)); await p.screenshot({ path: path.join(SHOTS, `gallery-${id}.png`), fullPage: false }); }
     check('every built-in theme, OG included, through previewTheme (UI-G1, UI-G3)', ids.includes('og') && ids.every((id, i) => seen[i] === id), JSON.stringify(seen));
+    check("the 'Not built yet' boxes show dashed in every built-in theme (Graphics, TE-B-1316)", nbLook.length === ids.length && nbLook.every(x => x.ok), JSON.stringify(nbLook.filter(x => !x.ok)));
   } else {
     check('without the shell\'s no-save door, theme switching is a "not built yet" card (UI-G3; BPD-4 pending)', await p.evaluate(() => /Switching themes in the gallery/.test(document.getElementById('gallery').textContent) && !document.querySelector('#gallery [data-act^="theme:"]')));
   }
