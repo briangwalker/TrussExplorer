@@ -61,7 +61,13 @@ const badSweepPanels = b => isObj(b) && 'panels' in b && !numVal(b.panels);
 // SEC-011 (RMA-41): the free-text fields of a bridge or sweep file that the app puts in an input or a message (the file's
 // name, its bridge's name, which becomes the design's name, and a sweep's message). A value there that is present and not
 // text can't be shown safely, so check() warns 'not-text:<key>' and open() leaves that key out. null counts as absent.
-const TEXT_KEYS = { bridge: ['name', 'bridge.name'], sweep: ['name', 'message', 'bridge.name'] };
+// RMA-47: the header fields the page also turns into text (the file info line, Save's header) follow the same rule. They
+// default to null (upgrade(), the .tsweep writer), so a value there that isn't text becomes null rather than being left out.
+const NULL_TEXT_KEYS = { bridge: ['release', 'savedAt', 'model', 'bridgeCode'], sweep: ['release', 'savedAt', 'model', 'bridgeCode', 'mode'] };
+const TEXT_KEYS = { bridge: ['name', 'bridge.name'].concat(NULL_TEXT_KEYS.bridge), sweep: ['name', 'message', 'bridge.name'].concat(NULL_TEXT_KEYS.sweep) };
+// RMA-47 (TE-B-1291): solver is a number in the files the app saves (APP_VER) and in the .tsweep fingerprint, so it gets a type
+// rule, not the text rule: text or a finite number passes; anything else present warns 'bad-value:solver' and becomes null.
+const badSolver = d => isObj(d) && d.solver != null && typeof d.solver !== 'string' && !(typeof d.solver === 'number' && Number.isFinite(d.solver));
 const notText = (doc, key) => { const p = key.split('.'), o = p.length === 2 ? (isObj(doc[p[0]]) ? doc[p[0]] : null) : doc, k = p[p.length - 1]; return !!o && o[k] != null && typeof o[k] !== 'string'; };
 
 function detect(doc) {
@@ -250,8 +256,9 @@ function check(doc, savedAs) {
   } else if (det.kind === 'tsweep') {
     errors.push('binary-format');   // a .tsweep header is only valid inside its gzip, read by the bytes reader (#179)
   }
-  if ((savedAs || det.version) >= 2 && (det.kind === 'bridge' || det.kind === 'sweep')) ['release', 'savedAt'].forEach(k => { if (!doc[k]) warnings.push('missing:' + k); });
+  if ((savedAs || det.version) >= 2 && (det.kind === 'bridge' || det.kind === 'sweep')) ['release', 'savedAt'].forEach(k => { if (doc[k] == null || doc[k] === '') warnings.push('missing:' + k); });   // absent or empty; any other non-text value is not-text only (RMA-47)
   if (TEXT_KEYS[det.kind]) TEXT_KEYS[det.kind].forEach(k => { if (notText(doc, k)) warnings.push('not-text:' + k); });
+  if ((det.kind === 'bridge' || det.kind === 'sweep') && badSolver(doc)) warnings.push('bad-value:solver');
   if ((det.kind === 'bridge' || det.kind === 'sweep') && ((doc.autoName != null && !okAutoName(doc.autoName)) || (isObj(doc.bridge) && doc.bridge.autoName != null && !okAutoName(doc.bridge.autoName)))) warnings.push('bad-value:autoName');
   return { ok: errors.length === 0, det, errors, warnings };
 }
@@ -322,7 +329,9 @@ function open(input, opts) {
   // a sweep's bad bridge.panels is left out, so its setup applies with the panels already on screen (#222 sweep, RMA-39)
   if (det.kind === 'sweep' && c.warnings.includes('bad-number:bridge.panels')) delete up.doc.bridge.panels;
   // a name or message that isn't text is left out, so nothing that can't be shown reaches the page (SEC-011, RMA-41)
-  if (TEXT_KEYS[det.kind]) TEXT_KEYS[det.kind].forEach(k => { if (c.warnings.includes('not-text:' + k)) { const p = k.split('.'); delete (p.length === 2 ? up.doc[p[0]] : up.doc)[p[p.length - 1]]; } });
+  // a header field that isn't text becomes null, the value it has when a file never recorded it (RMA-47)
+  if (TEXT_KEYS[det.kind]) TEXT_KEYS[det.kind].forEach(k => { if (c.warnings.includes('not-text:' + k)) { if (NULL_TEXT_KEYS[det.kind].includes(k)) up.doc[k] = null; else { const p = k.split('.'); delete (p.length === 2 ? up.doc[p[0]] : up.doc)[p[p.length - 1]]; } } });
+  if (c.warnings.includes('bad-value:solver')) up.doc.solver = null;
   if (det.kind === 'sweep' && Array.isArray(up.doc.rows)) {
     res.rowsIn = up.doc.rows.length; up.doc.rows = cleanRows(up.doc.rows); res.rowsDropped = res.rowsIn - up.doc.rows.length;
     if (!up.doc.rows.length) { res.ok = false; res.errors.push('no-usable-rows'); }
@@ -561,15 +570,20 @@ async function openBytes(input, opts) {
   if (badSweepPanels(doc.bridge)) { warnings.push('bad-number:bridge.panels'); doc.bridge = Object.assign({}, doc.bridge); delete doc.bridge.panels; }
   // SEC-011 tsweep (RMA-44): the same text rule as check() and open() for a .sweep.json, from the same TEXT_KEYS list. A name,
   // message or bridge.name that is present and not text warns 'not-text:<key>' and is left out (from a copy, so the header stays
-  // as saved); the file's name falls back to 'sweep' as a missing one does. null counts as absent.
+  // as saved); the file's name falls back to 'sweep' as a missing one does. null counts as absent. The header fields (RMA-47) are
+  // read where the header keeps them (mode under explorer), before the doc's '|| null' defaults, and become null.
   TEXT_KEYS.sweep.forEach(k => {
-    if (!notText(k === 'name' ? h : doc, k)) return;
+    const nullKey = NULL_TEXT_KEYS.sweep.includes(k);
+    if (!notText(k === 'mode' ? ex : (k === 'name' || nullKey) ? h : doc, k)) return;
     warnings.push('not-text:' + k);
     const p = k.split('.');
     if (k === 'name') doc.name = 'sweep';
+    else if (nullKey) doc[k] = null;
     else if (p.length === 2) { doc[p[0]] = Object.assign({}, doc[p[0]]); delete doc[p[0]][p[1]]; }
     else delete doc[k];
   });
+  // RMA-47: the same solver type rule as check(); the fingerprint above was already checked on the header as saved
+  if (badSolver(h)) { warnings.push('bad-value:solver'); doc.solver = null; }
   const res = { ok: true, kind: 'sweep', binary: 'tsweep', doc, from: num(h.version) ? +h.version : 1, to: num(h.version) ? +h.version : 1, steps: [], tooNew: warnings.includes('newer-version'), errors: [], warnings, header: h };
   res.rowsIn = ordered.length; doc.rows = cleanRows(ordered); res.rowsDropped = res.rowsIn - doc.rows.length;
   if (!doc.rows.length) { res.ok = false; res.errors.push('no-usable-rows'); }
