@@ -60,7 +60,7 @@ Version 2 (v61, #154):
 
 - **`summary`**: what the app showed when the file was saved. `{ "model", "stable": false }` if the design was unstable. It's informational: the app always re-solves.
 - **`bridge`**: the app state `S` minus the screen-only settings (`UI_ONLY` in app.js), in the app's units (mm, N, MPa; **density in kg/mm³**). It holds the shape inputs (`family`, `panels`, `height`, `pattern`, `diagLeft`, `vertLeft`, chord shapes and ends, desks and supports, `sticks`, `loads`), `mat` (`b`, `h`, `E`, `sigT`, `sigC`, `rho`, `FS`, `K`), `load` (`mBook1`, `mBook2`, `g`, `nTruss`), `opts` (`deflLimit`, `width`, `crossTies`, `minOverlap`, `tieJoint`), `d3` (the 3D setup: tilt, ties, bracing patterns, sway, imperfections, sections), `doc` (build-document settings), `swOn` / `swVals` (the sweep setup), and **`anaMode`** (`"2d"` / `"3d"`). Unknown keys are ignored when applied (`applyBridge`).
-- **Known leak (harmless):** a few screen settings that aren't in `UI_ONLY` still travel in `bridge`: `bigHours`, `c3Drag`, `dragMode`, `dragUnit`, `tradeDrag`. Adding them to `UI_ONLY` is a follow-up for Dev Lead; nothing depends on them.
+- **Screen settings stay out (RMA-48):** `bigHours`, `c3Drag`, `dragMode`, `dragUnit` and `tradeDrag` are in `UI_ONLY` too, so a chart drag mode, a drag unit or the big run's time limit no longer changes a design's `bridgeCode`, and opening someone else's bridge no longer changes yours. Files saved before this still carry them in `bridge`; they are ignored on open, and the `bridgeCode` written in a file is read, never recomputed, so it stays as saved. A design saved again gets its new code once.
 
 | Version | Release | Change | Upgrade step |
 |---|---|---|---|
