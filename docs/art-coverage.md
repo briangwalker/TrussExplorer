@@ -1,0 +1,176 @@
+# Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
+
+**Version 1.0 · 2026-12-04 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f · art-spec 1.0.14**
+
+One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
+
+- **Status:**
+  - **built:** in the app on the tip above, in every theme it applies to.
+  - **partly:** some of it is in; the Note says what's missing.
+  - **not built:** nothing of it is in the app yet.
+  - **settled (record):** a decision record, with nothing to build.
+- **Target:** the alpha it is due in. "to set (PM)" means no alpha is scheduled yet; the Project Manager sets it (TE-B-1247). "—" means nothing is left to build.
+- **How this pass was made:** I searched `program/src`, `program/themes` and `build.py` on the tip for each rule's hook, token or file. I also used my looks on alpha.9 to alpha.11 and on #616, #636, #639, #644 and #647. Rows that say "not re-checked in this pass" are best guesses, to be confirmed on the next gate walk.
+- **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target alpha has passed, is a gate finding: a SHOULD, not a HOLD unless Brian has scheduled it.
+- **Changing it:** Graphics updates the map on an `art/` PR whenever a rule is built, changed or added, in the same PR as the art-spec change when there is one. It needs the FVL's creative A2.
+
+**Count on 8bb703f:** 95 rules. 52 built, 19 partly, 23 not built, 1 settled. ART-K6a was retired in 1.0.2 and isn't counted.
+
+## ART-P · Principles
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-P1 | Materials carry meaning | built | — | — | toasts and notes are paper in Notebook; windows wood |
+| ART-P2 | Heavy never sits on light | built | — | — | checked on every look review |
+| ART-P3 | A theme changes looks, never places, meaning or words | built | — | — | themes change tokens and looks only (UI-T2); gallery checks |
+| ART-P4 | Meaning is never colour alone | built | — | — | C/T/0, ✕, dashes |
+| ART-P5 | Real objects behave like real objects | partly | #221 | to set (PM) | sticks sink and lose the front face; paper tearing and ink wobble not built |
+| ART-P6 | Original art only | built | — | — |  |
+
+## ART-K · Tokens
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-K1 | `page`, `grid` | built | — | — | shell.css #stage tokens; themes override |
+| ART-K2 | `panel`, `panel-peek` | built | — | — |  |
+| ART-K3 | `surface`, `surface-2` | built | — | — |  |
+| ART-K4 | `line`, `line-soft` | built | — | — |  |
+| ART-K5 | `ink`, `muted` | built | — | — |  |
+| ART-K6 | `strong`, `on-strong` | built | — | — |  |
+| ART-K7 | `ctl-bg`, `ctl-line` | built | — | — | Wireframe #7f8893, Notebook #946832 |
+| ART-K8 | `tab` | built | — | — |  |
+| ART-K9 | `accent`, `accent-ink` | built | — | — |  |
+| ART-K10 | `hot` | built | — | — |  |
+| ART-K11 | `mem-hi`, `mem-hi-ink`, `mem-dim`, `mem-hi-flag` | built | — | — | halo 4.6 × in 30-drawing.js |
+| ART-K12 | `font-ui`, `font-head`, `font-mono`, `font-hand` | partly | #221 | to set (PM) | Notebook ships Barlow Semi Condensed, Kalam, VT323; Wireframe names Barlow and IBM Plex Mono but ships neither (system fallback) |
+| ART-K13 | Images (shared themes): `page`, `panel`, `control`, `control-pressed`,… | partly | #221 | to set (PM) | Notebook images are built in; shared-theme image slots not built |
+| ART-K14 | Never tokens | built | #258 | — | --bad is magenta #b0177a / #f07cc4 in ui.html; #258 can be checked and closed |
+| ART-K15 | OG is frozen | partly | #162 | to set (PM) | OG theme ships; v60 freeze not re-checked against the token sheet in this pass |
+| ART-K16 | Course-rule pink (UI-I2, UI-S3, UI-C1) is a meaning colour, like pass … | built | — | — | #c8288c in pieces.js, inputs.js |
+| ART-K17 | `focus` | built | #288 | — | --te-focus in shell.css, Blueprint, Notebook; OG dark #d6a764 (#647) |
+
+## ART-C · Colour and contrast
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-C1 | Text is at least 4.5 : 1 against what is directly behind it, measured … | built | #288 | — | gallery contrast table checks every theme |
+| ART-C2 | Lines, icons, focus rings and control edges are at least 3 : 1. | built | #288 | — |  |
+| ART-C3 | Help text on wood uses `--te-ink` (never `--te-muted`) and at least 14… | partly | #221 | to set (PM) | the wood Inputs tray (#215) is not built yet |
+| ART-C4 | Dark mode (`prefers-color-scheme: dark`, or the app's dark setting) us… | partly | #221 | to set (PM) | generated wood is its own theme (notebook-calc-gen); dark mode does not switch to it on its own |
+| ART-C5 | Group colours (isolation tools, #148) avoid the five meaning hues. | not built | #148 | to set (PM) | group isolation not built |
+| ART-C6 | Control edges per theme | built | #288 | — |  |
+| ART-C7 | No-result mark (UI-I10): a design the limits refuse is drawn, on an in… | built | — | — | ⟂ in 70-charts.js (RMA-25) |
+
+## ART-T · Type
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-T1 | Fonts are self-hosted, OFL-licensed, `.woff2`, subset to Latin plus th… | partly | #221 | to set (PM) | Notebook fonts self-hosted woff2; Wireframe Barlow / IBM Plex Mono not shipped |
+| ART-T2 | Minimum sizes: UI text 13 px, handwriting 15 px, LCD (VT323) 16 px | built | — | — | checked on each look review (PIP 13 px, #644) |
+| ART-T3 | Handwriting (Kalam) is for light, temporary things only: toasts, toolt… | built | — | — |  |
+
+## ART-S · Control states (sticks, keys, toggles)
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-S1 | Default: a balsa stick standing on the surface: top face lit, darker f… | built | — | — | labels on the lit top face (#616) |
+| ART-S2 | Hover: lifts 1–2 px with a longer shadow. | built | — | — |  |
+| ART-S3 | Pressed / on / picked: pushed in: 2–5 px lower, one even colour top to… | built | — | — |  |
+| ART-S4 | Disabled: 50 % opacity and desaturated; no hover lift. | built | — | — |  |
+| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | built | #218 | — | 3 px --te-focus, offset 3 px; Notebook dashed |
+| ART-S6 | Picked differs from unpicked by more than colour: height, shadow and s… | built | — | — |  |
+| ART-S7 | Glued groups: sticks in one bar share edges; only the outer corners ar… | built | — | — |  |
+| ART-S8 | The 2D/3D switch is an all-wood rocker cut from one stick: the current… | not built | #209 | to set (PM) | the 2D/3D switch is a segmented pair, not the one-stick rocker |
+| ART-S9 | Pixel wood keeps its grain when pressed | partly | #221 | to set (PM) | pixel-wood keys in the Calculator look; pressed-grain not re-checked in this pass |
+| ART-S10 | Wireframe stick states (Notebook has its own, ART-S1–S3): hover lifts … | built | — | — |  |
+| ART-S11 | Key levels: main, normal, quiet (UI-A22, Brian 208 option A with 2a an… | partly | #221 | alpha.12 | hook and Wireframe looks built (#639); Notebook, Calculator and Blueprint looks are my themes/ PR, not opened |
+
+## ART-W · Window looks and their controls
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-W1 | Wood tray (default) | partly | #215 | to set (PM) | tray look for the sweep bar; the Inputs tray waits on #215 |
+| ART-W2 | Paper labels | not built | #221 | after Brian picks | option |
+| ART-W3 | Calculator | partly | #210 | to set (PM) | Calculator screen look in Notebook; calculator window look (ART-O2) not built |
+| ART-W4 | Tape labels | not built | #221 | after Brian picks | option |
+| ART-W5 | Every slider option keeps three different handle shapes (two range end… | partly | #215 | to set (PM) | gallery sliders show the handles and zones; the Inputs sliders wait on #215 |
+| ART-W6 | The slider look is its own setting, picked by the person and not tied … | not built | #215 | to set (PM) | slider look setting not built |
+| ART-W7 | Sweep window, icons state: a square ▶ key (36 px), the count, and the … | built | — | — | sweep bar icons state |
+| ART-W8 | Re-check sheet: a thick paper block; both choices on one torn scrap wi… | not built | #210 | to set (PM) | re-check sheet look exists only in the Motion Lab kit |
+| ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | — | — | value editor in the gallery (pieces 0.2); the full calculator pop-up look not re-checked in this pass |
+| ART-W10 | Walkthrough card (UI-K6) | not built | #220 | to set (PM) | tour not built |
+| ART-W11 | ⓘ help button (UI-K6 says where it goes): the round end of a balsa dow… | built | — | — | dowel end in notebook-calc.css |
+| ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | built | — | — |  |
+| ART-W13 | Tabs (UI-S6) | built | — | — |  |
+| ART-W14 | Data table (the Members tab, UI-S6 / UI-W21; any later table) | built | — | — |  |
+| ART-W15 | Model-values note (UI-W24, beside the Material inputs) | not built | #215 | to set (PM) | model-values note (UI-W24) not found in the app |
+
+## ART-D · The drawing
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-D1 | Member colours, widths and the C/T/0 labels come from the app; a theme… | built | — | — |  |
+| ART-D2 | Picked member: a halo in `--te-mem-hi` 4.6 × the line width, an ink ou… | built | — | — |  |
+| ART-D3 | Books are drawn as hardback books (cover colour, page edges, spine ban… | built | — | — | pile.js, 30-drawing.js |
+| ART-D4 | No label is drawn twice: when UI's ✎ tag names the load, `books.svg` c… | built | — | — |  |
+| ART-D5 | Value tags on the drawing are small balsa tags (current) or, when edit… | built | — | — |  |
+
+## ART-H · Pictures and hooks
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-H1 | Each category picture is `pictures/<category id>.svg`, viewBox `0 0 30… | not built | #215 | to set (PM) | no pictures/ in themes/ yet |
+| ART-H2 | Every part that belongs to an input is a group `<g data-in="key …">` h… | not built | #215 | to set (PM) |  |
+| ART-H3 | Books in `load.svg` are groups `book1`, `book2`; for more books the pa… | not built | #215 | to set (PM) |  |
+| ART-H4 | Tilt in `d3.svg` is a shear, not a rotation | not built | #215 | to set (PM) |  |
+| ART-H5 | Drawing pictures: `pictures/woodpile.svg` and `pictures/books.svg`, cl… | partly | #215 | to set (PM) | drawpic hook in 30-drawing.js; built-in shapes used, no theme picture files |
+| ART-H6 | SVG pictures contain no script, no `on*` attributes, no `foreignObject… | built | — | — | build.py refuses script and outside loads |
+
+## ART-I · Icons
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-I1 | One SVG sprite per theme (`icons.svg`), symbols `i-<name>`, 24 × 24 vi… | not built | #221 | to set (PM) | no icons.svg sprite; icons are inline |
+| ART-I2 | An icon is never the only label for a control a screen reader reaches:… | built | #218 | — |  |
+| ART-I3 | Icons on pixel wood or an LCD are drawn on the LCD pixel grid (no anti… | partly | #221 | to set (PM) | not re-checked in this pass |
+
+## ART-X · Textures and image assets
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-X1 | Formats: photos and painted textures `.webp` (quality 80, no alpha unl… | built | — | — |  |
+| ART-X2 | Sizes: tiles are powers of two or the size they're drawn at (paper 512… | built | — | — |  |
+| ART-X3 | Every tile is seamless in the direction it repeats; a stick texture re… | built | — | — |  |
+| ART-X4 | Budget: a whole built-in theme (CSS, images, pictures, icons, fonts ex… | partly | #221 | — | notebook-calc.css is 409 KB with its fonts inlined; the budget excludes fonts, so it needs a measured check |
+| ART-X5 | Names: lower-case, hyphens, what it is then a variant: `photo-balsa.we… | built | — | — |  |
+| ART-X6 | Images are referenced only by relative file names inside the theme fol… | built | — | — | no @import or http(s) in themes/ |
+| ART-X7 | Photo wood is the default in light mode (Brian's photos of real balsa) | built | — | — | photo wood is the default Notebook |
+| ART-X8 | Higher-quality photos of the stick side, top face and the TE cut end r… | not built | #134 | blocked (Brian's photos) |  |
+
+## ART-M · Motion
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | after the PIP (decision 210) | scene transition not built |
+| ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | not built | #143 | after the PIP (decision 210) |  |
+| ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | not built | #144 | to set (PM) | restless bridge not built |
+| ART-M4 | Value tags put away (when the view changes): tags fly to the Drawing w… | not built | #143 | to set (PM) |  |
+| ART-M5 | Press: 120 ms ease-out | partly | #143 | to set (PM) | press timing in pieces.js; panel open/fold not checked in this pass |
+| ART-M6 | Chart dots plot right to left like a TI-84, in LCD cells; the dot size… | partly | #211 | alpha.12 (chart look, decision 210) | LCD cells in Notebook; right-to-left plotting not built |
+| ART-M7 | Undo mark: a hand-drawn red circle, redrawn with a new random wobble o… | not built | #209 | to set (PM) | undo mark not built |
+| ART-M8 | Settled: the scene transition lasts 1000 ms in both directions (ART-M1) | settled (record) | — | — | decision record |
+
+## ART-O · Theme options (settings inside one theme)
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| ART-O1 | Wood | partly | #221 | to set (PM) | photo and generated wood are two themes, not an option inside one |
+| ART-O2 | Window look | not built | #221 | to set (PM) | window look setting not built |
+| ART-O3 | Favicon | built | — | — | build.py favicon(), four icons at random |
+| ART-O4 | LCD pixel size; chart dot size | not built | #211 | to set (PM) | LCD pixel and dot size settings not built |
+| ART-O5 | Motion tuning (ART-M1–M4 numbers), with Reset to defaults | not built | #143 | to set (PM) | motion tuning not built |
+| ART-O6 | Slider look (ART-W6) | not built | #215 | to set (PM) | slider look setting not built |
+
+## Change log
+
+- **1.0 · 2026-12-04** First pass (TE-B-1247), on balsaPixel-1.0 at 8bb703f. Graphics Designer.

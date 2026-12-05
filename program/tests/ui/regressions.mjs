@@ -154,11 +154,36 @@ try {
         check(`#450: name ${n}: the box holds 40 at most, cut from the file's name (trimmed)`, r.box.length <= 40 && r.box === want, `${r.box.length}: ${r.box.slice(0, 60)}`);
         check(`#450: name ${n}: S.name and the view title agree with the box`, agree, JSON.stringify({ S: r.S.slice(0, 60), title: r.title.slice(0, 80) }));
         check(`#450: name ${n}: the note and the toast say it was shortened to 40 or fewer (the plain toast, read by the live region)`, /shortened to 40 characters or fewer/.test(r.msg) && /shortened to 40 characters or fewer/.test(r.toast) && !r.err, JSON.stringify({ msg: r.msg.slice(-160), toast: r.toast.slice(-120), err: r.err }));
-        const dl = p.waitForEvent('download'); await p.click('#dockBtn'); await p.click('#dockMenu [data-click="saveBridge"]'); await p.waitForSelector('#saveModal:not([hidden])'); await p.click('#saveGo');
-        const fn = (await dl).suggestedFilename();
-        check(`#450: name ${n}: a Save after the open gives a file name under 100 characters`, fn.length < 100 && fn.endsWith('.truss'), `${fn.length}: ${fn.slice(0, 80)}`);
+        // BPD-38 (TE-B-1267): each Save step has its own timeout; a stall is a named failed check with a screenshot, not an unhandled rejection.
+        const dl = p.waitForEvent('download', { timeout: 15000 }).catch(e => ({ stall: e }));
+        let step = '', stalled = null;
+        try {
+          step = '#dockBtn click'; await p.click('#dockBtn', { timeout: 8000 });
+          step = 'saveBridge click'; await p.click('#dockMenu [data-click="saveBridge"]', { timeout: 8000 });
+          step = '#saveModal shown'; await p.waitForSelector('#saveModal:not([hidden])', { timeout: 8000 });
+          step = '#saveGo click'; await p.click('#saveGo', { timeout: 8000 });
+          step = 'download'; const d = await dl; if (d.stall) throw d.stall;
+          const fn = d.suggestedFilename();
+          check(`#450: name ${n}: a Save after the open gives a file name under 100 characters`, fn.length < 100 && fn.endsWith('.truss'), `${fn.length}: ${fn.slice(0, 80)}`);
+        } catch (e) { stalled = e; }
+        if (stalled) {
+          const st = await p.evaluate(() => { const top = document.elementFromPoint(...(r => [r.x + r.width / 2, r.y + r.height / 2])((document.getElementById('dockBtn') || document.body).getBoundingClientRect())); const m = document.getElementById('saveModal');
+            return { toast: document.getElementById('toast').textContent.slice(0, 160), atDockBtn: top ? (top.id || top.tagName) + '.' + top.className : '', saveModal: m ? (m.hidden ? 'hidden' : 'shown') : 'none', menu: !!document.querySelector('#dockMenu:not([hidden])') }; }).catch(() => ({}));
+          await shot(p, `bpd38-450-save-stall-${n}.png`);
+          check(`#450: name ${n}: the Save did not stall (stalled at: ${step})`, false, `${stalled.message.split('\n')[0]} ${JSON.stringify(st)}`);
+          break;
+        }
       }
     }
+    // BPD-39 (TE-B-1278): the ☰ menu stayed shut now and then because the app's own $('runSweep').click() (the auto sweep, 700 ms
+    // after an open) bubbled to the 'click outside closes the menu' handler. Only a person's click outside closes it now.
+    await p.click('#dockBtn'); await p.waitForSelector('#dockMenu:not([hidden])');
+    await p.evaluate(() => { document.getElementById('fileMsg').click(); document.body.click(); });
+    const kept = await p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded') }));
+    check('BPD-39: a click the app makes itself (not a person\'s) leaves an open ☰ menu open', !kept.hidden && kept.exp === 'true', JSON.stringify(kept));
+    await p.click('#viewTitle'); await p.waitForTimeout(50);
+    const shut = await p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded') }));
+    check('BPD-39: a person\'s click outside still closes the ☰ menu', shut.hidden && shut.exp === 'false', JSON.stringify(shut));
     const bad = path.join(tmp, 'panels-abc.bridge.json');
     fs.writeFileSync(bad, JSON.stringify(Object.assign({}, src, { name: 'Panels abc', bridge: Object.assign({}, src.bridge, { name: 'Panels abc', panels: 'abc' }) })));
     await p.evaluate(() => { document.getElementById('toast').textContent = ''; });
@@ -168,6 +193,39 @@ try {
     check('#450: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     fs.rmSync(tmp, { recursive: true, force: true }); await p.close();
     console.log(`   (#450 block: ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+  });
+
+  // BPD-35 (TE-B-1192, #629, UI-I10): a sweep file whose saved bridge's panels isn't a number opens, formats.js leaves that one
+  // setting out, and the open note says so in the plain toast; 'Also load its bridge and sweep settings' keeps the panels on
+  // screen. A .tsweep gives the same note (RMA-42, #638). A good sweep file gives no such note.
+  await section('BPD-35 sweep panels note', async () => {
+    const p = await openPage(b, srv.url);
+    const src = JSON.parse(fs.readFileSync(path.join(here, '..', 'Partner_test.bridge.json'), 'utf8'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bpd35-'));
+    const row = h => ({ wood: 3000 + h, capKg: 9, util: 0.5, D: 0.1, overall: 300, side: 90, mass: 4, height: 70 + h, panels: 4, members: 21, passes: true, envOK: true, edgeOK: true, overlap: 50, pattern: 'pratt', family: 'grid' });
+    const sweep = (name, panels) => ({ format: 'se310-truss-sweep', version: 2, name, savedAt: new Date().toISOString(), message: 'Panels test.', bridge: Object.assign({}, src.bridge, { name, panels }), rows: [row(0), row(2)] });
+    const RE = /number of panels wasn't a number, so that one setting was left out/;
+    const open = async (f, name) => { await p.evaluate(() => { document.getElementById('sweepMsg').textContent = ''; document.getElementById('toast').textContent = ''; });
+      await p.setInputFiles('#filePick', f); await p.waitForFunction(w => (document.getElementById('sweepMsg') || {}).textContent.includes(w), name, { timeout: 8000 }); await p.waitForTimeout(300);
+      return p.evaluate(() => ({ msg: document.getElementById('sweepMsg').textContent, toast: document.getElementById('toast').textContent, err: /\berr\b/.test(document.getElementById('toast').className) })); };
+    const onScreen = await p.evaluate(() => __dbg.S.panels);
+    const bad = path.join(tmp, 'bad.sweep.json'); fs.writeFileSync(bad, JSON.stringify(sweep('Panels abc', 'abc')));
+    const r1 = await open(bad, 'Panels abc');
+    check('BPD-35: a sweep file whose bridge panels is "abc" opens, and the note says that setting was left out', RE.test(r1.msg), r1.msg.slice(-160));
+    check('BPD-35: the toast says it too, the plain toast (a problem marked, not a failure)', RE.test(r1.toast) && !r1.err, JSON.stringify(r1.toast) + ' err ' + r1.err);
+    await p.click('#useSweepSetup'); await p.waitForTimeout(400);
+    const after = await p.evaluate(() => __dbg.S.panels);
+    check('BPD-35: Also load its bridge and sweep settings keeps the panels on screen', after === onScreen && typeof after === 'number', `${onScreen} -> ${after}`);
+    const tsw = path.join(tmp, 'bad.tsweep');
+    const bytes = await p.evaluate(async d => Array.from((await TrussFormats.toTsweep(d)).bytes), sweep('Panels tsw', 'abc'));
+    fs.writeFileSync(tsw, Buffer.from(bytes));
+    const r2 = await open(tsw, 'Panels tsw');
+    check('BPD-35: a .tsweep whose bridge panels is "abc" gives the same note, plain toast', RE.test(r2.msg) && RE.test(r2.toast) && !r2.err, JSON.stringify({ msg: r2.msg.slice(-120), toast: r2.toast, err: r2.err }));
+    const good = path.join(tmp, 'good.sweep.json'); fs.writeFileSync(good, JSON.stringify(sweep('Panels good', 5)));
+    const r3 = await open(good, 'Panels good');
+    check('BPD-35: a good sweep file gives no panels note', !RE.test(r3.msg + r3.toast), r3.msg.slice(-120));
+    check('BPD-35: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    fs.rmSync(tmp, { recursive: true, force: true }); await p.close();
   });
 
   // t66 (v51): the bridge view is still on the page and moves only in full screen
