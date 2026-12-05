@@ -4,8 +4,8 @@
 //   node program/tests/bench/suite-times.mjs [--only <glob>] [--repeat N] [--json out.json]
 // --only matches the suite names in the table ('ui/sweep*', 'cmp.py'; * and ? only).
 // The suite list is read from run_all.sh as text, not copied: each top-level step block there is one suite, run as bash with the
-// same variables run_all sets (here, root, slow="", pub="", step, mark), except the loop over tests/ui/*.mjs, which becomes one
-// suite per file (the files its 'case ... continue' line skips are left out, as run_all leaves them out). A block it can't run
+// same variables run_all sets (here, root, slow="", pub="", step, mark; in_part always says yes), except the loop over
+// tests/ui/*.mjs, which becomes one suite per file (the files its 'case ... continue' line skips are left out, as run_all leaves them out). A block it can't run
 // on its own (the --published compare) is listed as 'not timed: <title>'. Exit code: 0, or 2 for a bad argument; a failing suite
 // is reported in the table (exit column), not in this script's exit code. - RedMangoArch
 import { spawnSync } from 'node:child_process';
@@ -43,8 +43,10 @@ if (start <= 0) { console.error('run_all.sh: could not find where step() and mar
 const segs = []; let cur = null;
 for (let i = start; i < lines.length; i++) {
   const l = lines[i];
-  // a block starts at a top-level step line, or at the top-level if/for that wraps one (the --published compare, the ui/ loop)
-  if (/^step "/.test(l) || /^(if|for) .*(\$pub|\/ui\/\*\.mjs)/.test(l)) { cur = { lines: [l] }; segs.push(cur); }
+  // a block starts at a top-level step line, or at the top-level if/for that wraps one (the --published compare, the ui/ loop,
+  // and the 'if in_part <suite>; then' that wraps each suite since --part N/M, RMA-49)
+  const wrapped = cur && cur.lines.length === 1 && /^if in_part /.test(cur.lines[0]);   // its step line stays inside it
+  if (!wrapped && (/^step "/.test(l) || /^(if|for) .*(\$pub|\/ui\/\*\.mjs)/.test(l) || /^if in_part /.test(l))) { cur = { lines: [l] }; segs.push(cur); }
   else if (cur) cur.lines.push(l);
 }
 const titleOf = s => { const m = s.match(/step "([^"]*)"/); return m ? m[1] : null; };
@@ -63,7 +65,7 @@ for (const seg of segs) {
     }
     continue;
   }
-  if (/^(if|for) /.test(seg.lines[0])) {
+  if (/^(if|for) /.test(seg.lines[0]) && !/^if in_part /.test(seg.lines[0])) {
     notTimed.push(`${title || seg.lines[0].trim()} (it runs only with a run_all.sh option)`); continue;
   }
   // name it by what it runs, so the table reads like the files
@@ -75,7 +77,7 @@ for (const seg of segs) {
     : (title || 'step').split(':')[0].trim();
   // the prelude gives the block what run_all.sh gives it; output goes nowhere, only the exit code counts
   const prelude = `set -u\nhere=${JSON.stringify(here)}; root=${JSON.stringify(root)}; slow=""; pub=""\n` +
-    `fail=0; step() { :; }\nmark() { if [ "$1" -ne 0 ]; then fail=1; fi; }\n`;
+    `fail=0; step() { :; }\nmark() { if [ "$1" -ne 0 ]; then fail=1; fi; }\nin_part() { return 0; }\n`;
   suites.push({ name, cmd: 'bash', args: ['-c', prelude + body + '\nexit $fail\n'], title });
 }
 
