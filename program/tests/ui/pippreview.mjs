@@ -11,6 +11,55 @@ const srv = await serve(undefined, { shell: true });
 const b = await browser();
 const check = checker();
 const toast = p => p.evaluate(() => { const t = document.querySelector('.te-toast'); return t && !t.hidden ? { text: t.textContent, undo: !!t.querySelector('[data-undo]') } : null; });
+// where the keyboard's ring is, whether all of it is seen (the chart is the top thing at its centre and four edges), whether the
+// details box keeps clear of it, and its pixels along the four axes (the ring is centred on a pixel's centre, so these are whole
+// pixels): the 3 px --te-focus band (r 8, 9, 10), the ground-coloured halos inside (r 7) and outside (r 11), and the contrast between
+// them (UI-K4, WCAG 1.4.11, 2.4.11)
+const ringAt = p => p.evaluate(() => {
+  const cv = document.getElementById('tradeCanvas'), k = (cv.dataset.kbDot || '').split(',').map(Number); if (k.length !== 2 || !k.every(Number.isFinite)) return null;
+  const r = cv.getBoundingClientRect(), e = 12, tip = document.getElementById('tradeTip'), t = tip.getBoundingClientRect();
+  const seen = [[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].every(([dx, dy]) => document.elementFromPoint(r.left + k[0] + dx, r.top + k[1] + dy) === cv);
+  const tipOver = !tip.hidden && t.left < r.left + k[0] + e && t.right > r.left + k[0] - e && t.top < r.top + k[1] + e && t.bottom > r.top + k[1] - e;
+  const dpr = cv.width / cv.clientWidth, ctx = cv.getContext('2d');
+  const px = (rad, a) => { const d = ctx.getImageData(Math.floor((k[0] + Math.round(rad * Math.cos(a))) * dpr), Math.floor((k[1] + Math.round(rad * Math.sin(a))) * dpr), 1, 1).data; return [d[0], d[1], d[2]]; };
+  const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
+  const cr = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  let minCr = Infinity, wide = true;
+  for (const a of [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2]) {
+    const f = px(9, a), hin = px(7, a), hout = px(11, a), d2 = (c, o) => c.reduce((t, v, i) => t + (v - o[i]) ** 2, 0);
+    // the band's width on the pixels: how many of r 6 to 13 are nearer the focus colour than the ground (at least half covered)
+    const band = [6, 7, 8, 9, 10, 11, 12, 13].filter(r => { const c = px(r, a); return d2(c, f) < d2(c, hout); }).length;
+    if (band < 3) wide = false;
+    minCr = Math.min(minCr, cr(f, hin), cr(f, hout));
+  }
+  return { seen, tipOver, minCr: +minCr.toFixed(2), wide, label: cv.getAttribute('aria-label').slice(43, 70) };
+});
+async function kbWalk(p, at) {
+  await p.focus('#tradeCanvas');
+  const bad = [];
+  for (const k of ['Home', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'End', 'ArrowLeft']) {
+    await p.keyboard.press(k); await p.waitForTimeout(80);
+    const r = await ringAt(p); if (!r || !r.seen || r.tipOver) bad.push({ k, r });
+  }
+  check(`UI-K3 at ${at}: Home, End and the arrows land only on dots that are seen, and the details box never covers the ring (QA MUST 1)`, bad.length === 0, JSON.stringify(bad.slice(0, 2)));
+  const low = [];
+  for (const t of await p.evaluate(() => __shell.themes.filter(t => !t.file).map(t => t.id))) {
+    await p.evaluate(id => __shell.previewTheme(id), t); await p.waitForTimeout(120);
+    await p.keyboard.press('Home'); await p.waitForTimeout(80);
+    const r = await ringAt(p); if (!r || !r.wide || !(r.minCr >= 3)) low.push({ t, r });
+  }
+  await p.evaluate(() => __shell.applyTheme(__dbg.S.shell && __dbg.S.shell.theme || 'wireframe', { save: false }));
+  check(`UI-K4 at ${at}: in every theme the ring is a 3 px --te-focus band with ground-coloured halos, at least 3:1 on both sides (QA MUST 2, UI Designer MUST 2)`, low.length === 0, JSON.stringify(low.slice(0, 3)));
+  await p.keyboard.press('Escape'); await p.evaluate(() => document.getElementById('tradeCanvas').blur()); await p.waitForTimeout(100);
+}
+const toastClear = p => p.evaluate(() => {
+  const t = document.querySelector('.te-toast:not([hidden])'); if (!t) return [false, 'no toast'];
+  const a = t.getBoundingClientRect(), hit = n => { const c = n.getBoundingClientRect(); return c.width > 0 && a.left < c.right && a.right > c.left && a.top < c.bottom && a.bottom > c.top; };
+  const notes = [...document.querySelectorAll('#stage .chartstate')].filter(n => n.getClientRects().length), over = notes.filter(hit).length;
+  const btn = notes.map(n => n.querySelector('.cs-run')).find(Boolean); let press = true;
+  if (btn) { const c = btn.getBoundingClientRect(), e = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); press = !!e && (e === btn || btn.contains(e)); }
+  return [notes.length > 0 && over === 0 && press, JSON.stringify({ notes: notes.length, over, press, toast: [a.left, a.top, a.width].map(Math.round) })];
+});
 const key = p => p.evaluate(() => JSON.stringify({ family: __dbg.S.family, panels: +__dbg.S.panels, height: +__dbg.S.height, ratio: +__dbg.S.ratio, curve: +__dbg.S.curve }));
 try {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
@@ -132,11 +181,11 @@ try {
     const kA = await cur();
     check('keyboard: Home previews a dot (from "chart", with tr, res, S)', !!kA && kA.kind === 'preview' && kA.from === 'chart' && kA.hasAll, JSON.stringify(kA));
     const said = await p.evaluate(() => ({ label: document.getElementById('tradeCanvas').getAttribute('aria-label'), live: (document.getElementById('tradeCanvas').parentElement.querySelector(':scope > .cs-live') || {}).textContent || '', tip: !document.getElementById('tradeTip').hidden }));
-    check('keyboard: the chart\'s name and its live line say the dot and "not loaded", and Enter loads it', /Dot 1 of \d+/.test(said.label) && /not loaded/.test(said.label) && /Enter loads it/.test(said.label) && said.live && /not loaded/.test(said.live), JSON.stringify(said));
+    check('keyboard: the chart\'s name and its live line say the dot and "not loaded", and Enter loads it', /Dot \d+ of \d+/.test(said.label) && /not loaded/.test(said.label) && /Enter loads it/.test(said.label) && said.live && /not loaded/.test(said.live), JSON.stringify(said));
     check('keyboard: the dot\'s details show', said.tip);
     await p.keyboard.press('ArrowRight'); await p.waitForTimeout(150);
     const kB = await cur();
-    check('keyboard: ArrowRight moves to the next dot and previews it', !!kB && kB.kind === 'preview' && kB.v > kA.v && /Dot 2 of/.test(await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('aria-label'))), JSON.stringify(kB));
+    check('keyboard: ArrowRight moves to the next dot and previews it', !!kB && kB.kind === 'preview' && kB.v > kA.v && (await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('aria-label'))) !== said.label, JSON.stringify(kB));
     await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowDown'); await p.keyboard.press('End'); await p.waitForTimeout(150);
     check('keyboard: arrows, Home and End leave __dbg.S and localStorage byte-identical (UI-A10, UI-A11)', (await p.evaluate(() => JSON.stringify(__dbg.S))) === S1 && (await lsNow()) === ls1 && (await key(p)) === k1);
     await p.keyboard.press('Escape'); await p.waitForTimeout(150);
@@ -149,9 +198,22 @@ try {
     const after = await p.evaluate(() => ({ panels: +__dbg.S.panels, height: +__dbg.S.height, members: __dbg.tr.elems.length }));
     check('keyboard: Enter sends one load from "chart" and the main view takes the previewed design', msgs.length === 1 && msgs[0].kind === 'load' && !!kC && after.panels === kC.panels && Math.abs(after.height - kC.height) < 0.51 && after.members === kC.members, JSON.stringify({ msgs, kC, after }));
     check('keyboard: Enter shows the "Loaded design …" toast with Undo', /^Loaded design/.test(((await toast(p)) || { text: '' }).text));
+    // UI-W10 (UI Designer's MUST on #648, TE-B-1347): the load makes the chart out of date; its note and 'Go to Run sweep' stay clear of the toast
+    check('UI-W10: after a load the toast covers no chart note, and "Go to Run sweep" can be pressed', ...(await toastClear(p)));
     await p.evaluate(() => document.getElementById('tradeCanvas').blur()); await p.waitForTimeout(150);
     check('keyboard: leaving the chart clears any preview and puts its name back', (await cur()) === null && (await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('aria-label'))) === 'Scatter of wood used against load capacity');
     check('keyboard: the chart still has one live line, and it no longer holds the dot\'s words', await p.evaluate(() => { const l = document.getElementById('tradeCanvas').parentElement.querySelectorAll('[aria-live]'); return l.length === 1 && !/not loaded/.test(l[0].textContent); }));
+  }
+  // ---------- #648 MUSTs (QA TE-B-1341, UI Designer TE-B-1347): the keyboard's dot is never hidden, its ring is 3 px and two-tone ----------
+  await p.evaluate(() => document.getElementById('tradeCanvas').blur());
+  await kbWalk(p, '1366×900');
+  for (const [w, h] of [[1024, 768], [1920, 1080]]) {
+    const q = await openPage(b, srv.url, { width: w, height: h }); q.on('pageerror', e => errs.push(String(e)));
+    await waitRows(q); await q.click('#shellNav [data-go="analysis"]'); await q.waitForTimeout(900);
+    await kbWalk(q, `${w}×${h}`);
+    await q.focus('#tradeCanvas'); await q.keyboard.press('Home'); await q.waitForTimeout(150); await q.keyboard.press('Enter'); await q.waitForTimeout(800);
+    check(`UI-W10 at ${w}×${h}: after a keyboard load the toast covers no chart note, and "Go to Run sweep" can be pressed`, ...(await toastClear(q)));
+    await q.close();
   }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 } finally {

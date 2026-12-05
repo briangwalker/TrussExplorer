@@ -562,15 +562,63 @@ function previewDot(p, now) {
 // it while adding is on); Esc ends the preview. The chart says it itself (QA, TE-B-1295): its name and its own live line carry
 // the dot's details and 'previewed, not loaded', since the PIP's change of name isn't announced. Mouse focus previews nothing.
 var dotKb = { cv: null, p: null };
+// UI-K4 (UI Designer's and QA's MUSTs on #648, TE-B-1341, TE-B-1347): the ring is a 3 px --te-focus stroke between two 1.5 px halos
+// in the chart's own ground colour, so it reaches 3:1 on what it is drawn on: on the paper and on the dots around it alike.
+const DOT_RING = { r: 9, w: 3, halo: 1.5 };
+function chartGround(cv) {
+  for (let e = cv; e && e.nodeType === 1; e = e.parentElement) {
+    const c = getComputedStyle(e).backgroundColor;
+    if (c && c !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(c)) return c;
+  }
+  return cssv('--te-page') || cssv('--paper') || '#fff';
+}
 function paintDotRing(cv, pts) {
   if (!dotKb || dotKb.cv !== cv || !dotKb.p || !pts) return;
   const q = pts.find(o => o.p === dotKb.p); if (!q) return;
-  const ctx = cv.getContext('2d'), dpr = cv.width / (cv.clientWidth || cv.width) || 1;
-  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1;
-  ctx.strokeStyle = cssv('--te-focus') || cssv('--accent') || cssv('--ink'); ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(q.x, q.y, 8, 0, 7); ctx.stroke(); ctx.restore();
+  const ctx = cv.getContext('2d'), dpr = cv.width / (cv.clientWidth || cv.width) || 1, R = DOT_RING;
+  ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; ctx.shadowBlur = 0; ctx.setLineDash([]);
+  // centred on a device pixel's centre (at most half a pixel from the dot), so the band and the halos land on whole pixels, crisp
+  const x = (Math.floor(q.x * dpr) + 0.5) / dpr, y = (Math.floor(q.y * dpr) + 0.5) / dpr;
+  ctx.strokeStyle = chartGround(cv); ctx.lineWidth = R.w + 2 * R.halo;
+  ctx.beginPath(); ctx.arc(x, y, R.r, 0, 7); ctx.stroke();
+  ctx.strokeStyle = cssv('--te-focus') || cssv('--accent') || cssv('--ink'); ctx.lineWidth = R.w;
+  ctx.beginPath(); ctx.arc(x, y, R.r, 0, 7); ctx.stroke(); ctx.restore();
+  cv.dataset.kbDot = `${x},${y}`;   // for the tests: the ring's centre, in the canvas's CSS px
 }
-function dotKeys(cv, getPts, redraw, tip, tipHtml) {
+// QA MUST 1 / UI Designer (UI-K3, WCAG 2.4.11): the keyboard goes only to dots a person can see. A dot counts as seen when its
+// whole ring (centre and four edges) is on screen and the chart itself is the top thing there: not under a window, the results
+// card, the sweep bar or a chart note. The details box is not part of this (it moves out of the ring's way, below).
+function dotSeen(cv, q) {
+  const r = cv.getBoundingClientRect(), e = DOT_RING.r + DOT_RING.w / 2 + DOT_RING.halo + 1;
+  return [[0, 0], [e, 0], [-e, 0], [0, e], [0, -e]].every(([dx, dy]) => {
+    const x = r.left + q.x + dx, y = r.top + q.y + dy;
+    return x >= 0 && y >= 0 && x < innerWidth && y < innerHeight && document.elementFromPoint(x, y) === cv;
+  });
+}
+// the nearest place on the chart where a ring would be seen, in the canvas's px (null if there is none)
+function freeSpot(cv, from, box) {
+  const W = cv.clientWidth, H = cv.clientHeight, b = box || { l: 16, t: 16, r: 16, b: 16 };
+  let best = null, bd = Infinity;
+  for (let y = b.t + 12; y <= H - b.b - 12; y += 16) for (let x = b.l + 12; x <= W - b.r - 12; x += 16) {
+    const d = (x - from.x) ** 2 + (y - from.y) ** 2; if (d >= bd) continue;
+    if (dotSeen(cv, { x, y })) { bd = d; best = { x, y }; }
+  }
+  return best;
+}
+// UI Designer MUST 2 / QA: the details box never covers the ring. Where it would, it moves to the first of: left of the dot,
+// below it, above it, then the chart's corners, that keeps clear of the ring and stays on the chart.
+function tipClear(tip, cv, q) {
+  if (!tip || tip.hidden) return;
+  const e = DOT_RING.r + DOT_RING.w / 2 + DOT_RING.halo + 2, W = cv.clientWidth, H = cv.clientHeight, tw = tip.offsetWidth, th = tip.offsetHeight;
+  const hit = (l, t) => l < q.x + e && l + tw > q.x - e && t < q.y + e && t + th > q.y - e;
+  const l0 = parseFloat(tip.style.left) || 0, t0 = parseFloat(tip.style.top) || 0;
+  if (!hit(l0, t0)) return;
+  const tries = [[q.x - e - 4 - tw, q.y - th / 2], [q.x - tw / 2, q.y + e + 4], [q.x - tw / 2, q.y - e - 4 - th], [8, 8], [W - tw - 8, 8], [8, H - th - 8], [W - tw - 8, H - th - 8]]
+    .map(([l, t]) => [Math.max(0, Math.min(W - tw, l)), Math.max(0, Math.min(H - th, t))]);
+  const ok = tries.find(([l, t]) => !hit(l, t));
+  if (ok) { tip.style.left = ok[0] + 'px'; tip.style.top = ok[1] + 'px'; }
+}
+function dotKeys(cv, getPts, redraw, tip, tipHtml, pan) {
   const base = cv.getAttribute('aria-label') || 'Chart';
   cv.setAttribute('tabindex', '0');
   // the chart's one live line (csLive, the same one its state banner uses): the dot's words while the keyboard is on a dot,
@@ -581,34 +629,53 @@ function dotKeys(cv, getPts, redraw, tip, tipHtml) {
   const show = (q, all) => {
     dotKb.cv = cv; dotKb.p = q.p; redraw();
     const at = (getPts() || []).find(o => o.p === q.p) || q;
-    showTip(tip, cv, { q: at }, tipHtml(q.p, actOf(q.p).toLowerCase()));
+    showTip(tip, cv, { q: at }, tipHtml(q.p, actOf(q.p).toLowerCase())); tipClear(tip, cv, at);
     const i = all.indexOf(q) + 1, words = `Dot ${i} of ${all.length}: ${plain(tipHtml(q.p, null))}. Previewed in the small window, not loaded. ${actOf(q.p)}.`.replace(/ · \./, '.').replace(/\.\s*\./g, '.');
     cv.setAttribute('aria-label', `${base}. ${words}`); if (lv) lv.textContent = words;
     previewDot(q.p, true);
   };
   const leave = () => {
     if (dotKb.cv !== cv) return;
-    dotKb.cv = null; dotKb.p = null; tip.hidden = true; cv.setAttribute('aria-label', base); if (lv) lv.textContent = '';
+    dotKb.cv = null; dotKb.p = null; tip.hidden = true; delete cv.dataset.kbDot; cv.setAttribute('aria-label', base); if (lv) lv.textContent = '';
     previewDot(null); redraw();
   };
-  const sorted = () => (getPts() || []).filter(q => q && q.p).slice().sort((a, b) => a.x - b.x || a.y - b.y);
-  cv.addEventListener('focus', () => { if (!cv.matches(':focus-visible')) return; const all = sorted(); if (all.length) show(all.find(q => q.p === dotKb.p) || all[0], all); });
+  const every = () => (getPts() || []).filter(q => q && q.p).slice().sort((a, b) => a.x - b.x || a.y - b.y);
+  // the keyboard goes only to dots a person can see (dotSeen). A sweep can have tens of thousands of dots, so they are checked
+  // lazily, in the order the key walks them, and the first one seen is the one it lands on. 'Dot i of n' keeps its place in the
+  // whole cloud. If no dot can be seen at all, the chart pans so its first dot sits at the nearest free place (UI Designer, TE-B-1347).
+  const firstSeen = (list, from, step) => { for (let i = from; i >= 0 && i < list.length; i += step) if (dotSeen(cv, list[i])) return list[i]; return null; };
+  const panToFirst = all => {
+    if (!pan || !all.length) return null;
+    const A = cv.id === 'tradeCanvas' && drawTrade.A, spot = freeSpot(cv, all[0], A ? { l: A.P.l, t: A.P.t, r: A.P.r, b: A.P.b } : null); if (!spot) return null;
+    const p0 = all[0].p; pan(spot.x - all[0].x, spot.y - all[0].y);
+    return every().find(q => q.p === p0) || null;
+  };
+  const start = all => firstSeen(all, 0, 1) || panToFirst(all);
+  cv.addEventListener('focus', () => { if (!cv.matches(':focus-visible')) return; const all = every(); if (!all.length) return;
+    const was = all.find(q => q.p === dotKb.p), q = was && dotSeen(cv, was) ? was : start(all); if (!q) return; const now = every(); show(now.find(o => o.p === q.p) || q, now); });
   cv.addEventListener('blur', leave);
   cv.addEventListener('keydown', ev => {
-    const all = sorted(); if (!all.length) return;
-    const cur = all.find(q => q.p === dotKb.p && dotKb.cv === cv);
+    let all = every(); if (!all.length) return;
+    const cur = dotKb.cv === cv ? all.find(q => q.p === dotKb.p) : null;
     let nx = null;
-    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') { const i = cur ? all.indexOf(cur) : -1; nx = all[Math.max(0, Math.min(all.length - 1, i < 0 ? 0 : i + (ev.key === 'ArrowRight' ? 1 : -1)))]; }
-    else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
-      if (!cur) nx = all[0];
-      else { const up = ev.key === 'ArrowUp'; let bd = Infinity; all.forEach(q => { const dy = q.y - cur.y; if (up ? dy >= -0.5 : dy <= 0.5) return; const d = dy * dy + 4 * (q.x - cur.x) ** 2; if (d < bd) { bd = d; nx = q; } }); nx = nx || cur; }
+    if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+      const st = ev.key === 'ArrowRight' ? 1 : -1;
+      nx = cur ? firstSeen(all, all.indexOf(cur) + st, st) || cur : start(all);
     }
-    else if (ev.key === 'Home') nx = all[0];
-    else if (ev.key === 'End') nx = all[all.length - 1];
+    else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      if (!cur) nx = start(all);
+      else {
+        const up = ev.key === 'ArrowUp';
+        const c = all.filter(q => { const dy = q.y - cur.y; return up ? dy < -0.5 : dy > 0.5; }).map(q => [(q.y - cur.y) ** 2 + 4 * (q.x - cur.x) ** 2, q]).sort((a, b) => a[0] - b[0]);
+        nx = (c.find(([, q]) => dotSeen(cv, q)) || [0, cur])[1];
+      }
+    }
+    else if (ev.key === 'Home') nx = start(all);
+    else if (ev.key === 'End') nx = firstSeen(all, all.length - 1, -1) || start(all);
     else if (ev.key === 'Enter' && cur) { ev.preventDefault(); if (cv.id === 'tradeCanvas' && S.clickMode === 'refine' && !cur.p.refined) refineAround(cur.p); else loadDot(cur.p); return; }
     else if (ev.key === 'Escape' && cur) { ev.preventDefault(); leave(); return; }
     if (!nx) return;
-    ev.preventDefault(); show(nx, all);
+    ev.preventDefault(); all = every(); show(all.find(q => q.p === nx.p) || nx, all);
   });
 }
 function nearest(pts, ev, cv) {
@@ -845,6 +912,10 @@ function c3TipHtml(p, act) {
   return `${summaryOf(p)}<br>${AXES[S.c3.x][0]}: ${f('x')}<br>${AXES[S.c3.y][0]}: ${f('y')}<br>${AXES[S.c3.z][0]}: ${f('z')}<br>${hasResult(p) ? (p.passes ? 'passes' : 'fails a check') : noResText(p)}${act === null ? '' : ` · ${act || 'click to load'}`}`;
 }
 $('c3Canvas').addEventListener('mouseleave', () => { $('c3Tip').hidden = true; if (!dotKb.cv) previewDot(null); });
-dotKeys($('c3Canvas'), () => c3v.pts, draw3, $('c3Tip'), (p, act) => c3TipHtml(p, act));
-dotKeys($('tradeCanvas'), () => tradePts, drawTrade, $('tradeTip'), (p, act) => tradeTipHtml(p, act));
+dotKeys($('c3Canvas'), () => c3v.pts, draw3, $('c3Tip'), (p, act) => c3TipHtml(p, act), (dx, dy) => { c3v.px = (c3v.px || 0) + dx; c3v.py = (c3v.py || 0) + dy; draw3(); });
+dotKeys($('tradeCanvas'), () => tradePts, drawTrade, $('tradeTip'), (p, act) => tradeTipHtml(p, act), (dx, dy) => {
+  const A = drawTrade.A, R = drawTrade.ranges, cv = $('tradeCanvas'); if (!A || !R) return;
+  const ux = dx / (cv.clientWidth - A.P.l - A.P.r) * (R.xr[1] - R.xr[0]), uy = dy / (cv.clientHeight - A.P.t - A.P.b) * (R.yr[1] - R.yr[0]);
+  tradeView = { x: [R.xr[0] - ux, R.xr[1] - ux], y: [R.yr[0] + uy, R.yr[1] + uy] }; drawTrade();
+});
 

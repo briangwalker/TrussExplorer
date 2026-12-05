@@ -135,5 +135,24 @@
     const after = JSON.stringify(snap());
     let name = ''; try { name = summaryOf(d); } catch (e) { name = ''; }
     T.show({ text: name ? `Loaded design ${name}` : 'Loaded design', undo: () => { if (JSON.stringify(snap()) === after) applyBridge(before, 'before undoing a design loaded from the chart'); } });
+    keepClearOfNotes();
   });
+  // UI-W10 (UI Designer's MUST on #648, TE-B-1347): the load makes the charts out of date, and their note ('Out of date … · Go to
+  // Run sweep') is drawn after the toast was placed. The shell already counts a chart's note as something a toast keeps clear of
+  // (.chartstate), so while the toast is up, a note that appears or changes lays the stage out again and the toast moves clear of it.
+  let mo = null, moT = 0;
+  function keepClearOfNotes() {
+    const stage = document.getElementById('stage'), sh = window.__shell;
+    if (!stage || !sh || typeof sh.layout !== 'function' || typeof MutationObserver === 'undefined') return;
+    const up = () => [...stage.querySelectorAll('.te-toast')].some(t => !t.hidden && t.textContent.trim() !== '');
+    const stop = () => { if (mo) mo.disconnect(); mo = null; clearTimeout(moT); };
+    stop();
+    mo = new MutationObserver(ms => {
+      if (!up()) { stop(); return; }
+      const note = n => n.nodeType === 1 && (n.classList.contains('chartstate') || (n.closest && n.closest('.chartstate')));
+      if (ms.some(m => note(m.target) || [...m.addedNodes].some(note))) sh.layout();
+    });
+    mo.observe(stage, { childList: true, subtree: true, characterData: true });
+    moT = setTimeout(stop, 15000);   // a toast is gone well before this
+  }
 })();
