@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.1 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.23**
+**Version 1.0.2 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.23**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue'.
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51:** 138 rules. 80 built, 37 partly, 21 not built. (1.0.1 adds UI-T8, new in ui-spec 1.5.23.)
+**Count on da4bf51:** 138 rules. 80 built, 37 partly, 21 not built. (1.0.2 adds UI-T8, new in ui-spec 1.5.23.)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -43,7 +43,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-A19 | Help text says how to use it, not how it works | partly | #217 | to set (PM) | Show help text exists; the wording of every hint has not been walked |
 | UI-A20 | Easy reset | partly | #217 | to set (PM) | Go back to an earlier version is built (BPD-40 fixes which backup loads); no item is named Start from a simple example |
 | UI-A21 | The next step is always visible | partly | #411 | to set (PM) | sheets and dialogs pass (tests); the tour does not exist yet |
-| UI-A22 | Three key levels: main, normal, quiet | partly | #639 (merged); none for the rest | alpha.12 | levels set on some keys; not every key yet (Brian 208) |
+| UI-A22 | Three key levels: main, normal, quiet | partly | #221 | to set (PM) | levels set on some keys by #639 (merged); not every key yet (Brian 208). It was due in alpha.12, which ships without the rest, so the PM sets the new target |
 
 ## UI-W · Windows and where they sit
 
@@ -108,7 +108,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-H3 | P | not built | #213 | to set (PM) |  |
 | UI-H4 | In Members, hovering a row lights the member on the bridge in the PIP | partly | #620 | to set (PM) | Members row and member lighting exist in the main view; in the PIP: not re-checked in this pass |
 | UI-H5 | The PIP and the main view use the same drawing code | built | — | — | drawInto (#644, #651) |
-| UI-H6 | PIP to main. | not built | #620 | beta.1 |  |
+| UI-H6 | A dot in a PIP chart opens as a preview in the main view | not built | #620 | beta.1 |  |
 | UI-H7 | No PIP inside a PIP. | not built | #619 | beta.1 |  |
 | UI-H8 | The PIP ▾ picks what it shows | partly | #619 | beta.1 | constant height built (#644); the ▾ picker and ⛶ swap not built |
 
@@ -129,7 +129,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | UI-V1 | One view system per mode. | built | — | — |  |
-| UI-V2 | The cube has **26 click targets | partly | #33 | to set (PM) | 6 faces only; no edges or corners (20 of the 26 targets missing) |
+| UI-V2 | The cube has 26 click targets | partly | #33 | to set (PM) | 6 faces only; no edges or corners (20 of the 26 targets missing) |
 | UI-V3 | Click jumps, drag orbits. | built | — | — | not re-checked in this pass |
 | UI-V4 | Rotate ring | partly | #33 | to set (PM) | compass letters are drawn; the ring drag and the Always / On hover / Off setting: not re-checked in this pass |
 | UI-V5 | Straight-on views: | built | — | — | not re-checked in this pass |
@@ -157,11 +157,11 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| UI-C1 | Fails are **magenta ✕** marks; passes are dots | built | — | — | not re-checked in this pass |
-| UI-C2 | Group select (#148). | not built | #148 | to set (PM) |  |
+| UI-C1 | Fails are magenta ✕ marks; passes are dots | built | — | — | not re-checked in this pass |
+| UI-C2 | Group select on the charts | not built | #148 | to set (PM) |  |
 | UI-C3 | What do these share? | not built | #148 | to set (PM) |  |
 | UI-C4 | The chart fills the stage | built | — | — |  |
-| UI-C5 |  | not built | #230, #231 | to set (PM) |  |
+| UI-C5 | Chart axes: edge numbers and titles when zoomed | not built | #230, #231 | to set (PM) |  |
 | UI-C6 | 2D zoom: | partly | #211 | to set (PM) | the wheel zoom is built; the switch and Reset zoom on the pad: not re-checked in this pass |
 | UI-C7 | New results reset the view: | built | — | — |  |
 | UI-C8 | The 3D chart fits its box: | built | — | — | not re-checked in this pass |
@@ -203,7 +203,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | UI-M1 | Restless bridge | not built | #144, #220 | to set (PM) |  |
-| UI-M2 | What it does,** in order | not built | #144, #220 | to set (PM) |  |
+| UI-M2 | What the restless bridge does, in order | not built | #144, #220 | to set (PM) |  |
 | UI-M3 | What stops it, for good | not built | #144, #220 | to set (PM) |  |
 | UI-M4 | "That's my bridge" lives in the state badge | not built | #144, #220 | to set (PM) |  |
 | UI-M5 | Scene transitions | not built | #143, #221 | to set (PM) |  |
@@ -219,14 +219,14 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-B2 | Same names everywhere | built | — | — | not re-checked in this pass |
 | UI-B3 | The picture is next to its step | built | — | — | not re-checked in this pass |
 | UI-B4 | Nothing hidden or clipped | partly | #186 | to set (PM) | the v61 title block covers part cards |
-| UI-B5 | Every number has its unit**, and lengths say what they measure | built | — | — | not re-checked in this pass |
+| UI-B5 | Every number has its unit, and lengths say what they measure | built | — | — | not re-checked in this pass |
 
 ## UI-G · The gallery page
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| UI-G1 | What it shows | partly | TE-B-1310 | to set (PM) | pieces in some states; every state in every theme is the test bench work |
+| UI-G1 | What the gallery shows | partly | #354 | to set (PM) | pieces in some states; every state in every theme is the test bench work |
 | UI-G2 | How it's reached | built | — | — |  |
 | UI-G3 | Built only from the program's pieces | built | — | — |  |
 | UI-G4 | It changes nothing | built | — | — |  |
-| UI-G5 | Its words** are the Terminology doc's | built | — | — | not re-checked in this pass |
+| UI-G5 | The gallery's words are the Terminology doc's | built | — | — | not re-checked in this pass |
