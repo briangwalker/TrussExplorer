@@ -1,0 +1,232 @@
+# Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
+
+**Version 1.0.2 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.23**
+
+This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
+
+- **Status:**
+  - **built:** in the app on the tip above.
+  - **partly:** some of it is in. The Note says what's missing.
+  - **not built:** none of it is in the app yet.
+- **Target:** the release it's due in. "to set (PM)" means no release is scheduled for it yet, and the Project Manager sets it (TE-B-1247). "beta.1" is the PIP lists A and B (#619, #620). "—" means nothing is left to build.
+- **How this pass was made:** for each rule I searched `program/src`, `program/themes` and `program/tests/ui` on the tip for its rule number and its hook (an id, a key handler, a string or a token). I added what I saw in my walks of alpha.9 to alpha.11 and of #644, #645, #651 and #652. Rows marked "not re-checked in this pass" (28 of them) are best guesses. The next gate walk confirms them.
+- **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target has passed, is a gate finding. It's a SHOULD, not a HOLD, unless Brian has scheduled it.
+- **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue'.
+- **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
+
+**Count on da4bf51:** 138 rules. 80 built, 37 partly, 21 not built. (1.0.2 adds UI-T8, new in ui-spec 1.5.23.)
+
+**Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
+
+## UI-A · Core rules
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-A1 | Like things have like abilities | partly | #211, #214 | to set (PM) | 2D and 3D share the windows; some 3D tools have no 2D twin; not re-checked in this pass |
+| UI-A2 | Same thing, same place | built | — | — |  |
+| UI-A3 | The picture is the base layer | built | — | — | 11 UI test files check it |
+| UI-A4 | Every window has three states | built | — | — | the PIP too since #644 |
+| UI-A5 | ☰ is always visible | built | — | — |  |
+| UI-A6 | The top bar is where people go | built | — | — |  |
+| UI-A7 | One 2D/3D switch per place | partly | #211 | to set (PM) | the 3D chart window may still hold its own 2D/3D choice; not re-checked in this pass |
+| UI-A8 | You can always get where you'd expect | built | — | — | #navLast and #navBack (shell.js) |
+| UI-A9 | Each view remembers itself | built | — | — | S.shell.w per place |
+| UI-A10 | Hover previews, click loads | partly | #620, #212 | beta.1 | chart dot click loads and hover previews in #648 (in review); History and Winners rows not yet; P pin not built |
+| UI-A11 | A preview never looks loaded | partly | #620, #212 | beta.1 | the PIP preview is dashed and taped with NOT LOADED (#651, in review); the state badge under the results strip is not built |
+| UI-A12 | Inputs live on the drawing | built | — | — |  |
+| UI-A13 | Results live on the drawing | built | — | — |  |
+| UI-A14 | Never a blank screen | built | — | — |  |
+| UI-A15 | Start small | partly | #218 | to set (PM) | windows open small and peek works; H (clear the screen) is not built |
+| UI-A16 | Rare things live in ☰ | built | — | — |  |
+| UI-A17 | Meaning is never colour alone | built | — | — |  |
+| UI-A18 | Meaning colours never change | built | — | — |  |
+| UI-A19 | Help text says how to use it, not how it works | partly | #217 | to set (PM) | Show help text exists; the wording of every hint has not been walked |
+| UI-A20 | Easy reset | partly | #217 | to set (PM) | Go back to an earlier version is built (BPD-40 fixes which backup loads); no item is named Start from a simple example |
+| UI-A21 | The next step is always visible | partly | #411 | to set (PM) | sheets and dialogs pass (tests); the tour does not exist yet |
+| UI-A22 | Three key levels: main, normal, quiet | partly | #221 | to set (PM) | levels set on some keys by #639 (merged); not every key yet (Brian 208). It was due in alpha.12, which ships without the rest, so the PM sets the new target |
+
+## UI-W · Windows and where they sit
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-W1 | Top bar | built | — | — |  |
+| UI-W2 | Results card | built | — | — |  |
+| UI-W3 | View options | built | — | — |  |
+| UI-W4 | Inputs | built | — | — |  |
+| UI-W5 | Drawing | built | — | — |  |
+| UI-W6 | Sweep bar | built | — | — |  |
+| UI-W7 | PIP | built | — | — | #644; preview listener in #651; the ▾ picker is UI-H8 |
+| UI-W8 | Pop-ups close on an outside click | partly | #217 | to set (PM) | closes on a click, not a pointer-down, and the outside click still reaches the picture |
+| UI-W9 | Peek | built | — | — |  |
+| UI-W10 | Toasts | partly | #558 | to set (PM) | the starter-sweep toast can cover Run sweep |
+| UI-W11 | Chart key / legend | partly | #211 | to set (PM) | groups can be hidden; folded-to-icons opening and the crossed-out swatch: not re-checked in this pass |
+| UI-W12 | Project facts stay visible | partly | #210 | to set (PM) | not re-checked in this pass |
+| UI-W13 | Dialogs say what they'll do | built | — | — |  |
+| UI-W14 | Report a bug | built | #115 | — | 92-report.js; #115 asks for more (screenshot) |
+| UI-W15 | Window sizes | partly | #470, #534 | to set (PM) | under 1100 px the windows still open full width |
+| UI-W16 | Windows that share an edge stack, never overlap | built | — | — |  |
+| UI-W17 | Where a peek sits | built | — | — |  |
+| UI-W18 | The results card's full view | built | — | — | not re-checked in this pass |
+| UI-W19 | The view control's home | built | — | — |  |
+| UI-W20 | The ⋮⋮ grip shows only on what can be moved | built | — | — |  |
+| UI-W21 | What lives on the view control, and what stays in View options | partly | #211 | to set (PM) | pan, zoom and ⌂ are on the control; the Drag: zoom box / move switch on the pad: not re-checked in this pass |
+| UI-W22 | Sheets and dialogs on an outside click | built | #410 | — | tests pass; #410 can be closed once checked |
+| UI-W23 | A sheet's or dialog's buttons never scroll away | built | #411 | — | tests pass |
+| UI-W24 | The model-limits line | not built | #215, #217, #220 | to set (PM) | the model-limits sentence is not in the program |
+
+## UI-S · Screens
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-S1 | Truss · 2D | built | — | — |  |
+| UI-S2 | Truss · 3D | partly | #214 | to set (PM) | Look from draws figures under the view; not re-checked in this pass |
+| UI-S3 | Inputs screen | built | — | — |  |
+| UI-S4 | Analysis · chart | built | — | — |  |
+| UI-S5 | Chart data states | built | — | — |  |
+| UI-S6 | Analysis · tabs | built | — | — |  |
+| UI-S7 | Compare | not built | #213 | to set (PM) |  |
+| UI-S8 | Phone | partly | #219, #532 | to set (PM) | a phone starts with the picture; options as a bottom sheet and the PIP docked above the sweep bar are not built |
+| UI-S9 | Long jobs | built | — | — | Resume and the pilot are in the sweep bar |
+| UI-S10 | What the Members tab also sets | built | — | — |  |
+
+## UI-N · Navigation
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-N1 | The Truss and Analysis switches go to that view in that setting | built | — | — |  |
+| UI-N2 | The word Analysis goes back to wherever you last were in Analysis | built | — | — |  |
+| UI-N3 | The last-tab icon sits next to the Analysis switch, so Members → Truss | built | — | — |  |
+| UI-N4 | ← undoes each trip and is also the browser's Back | partly | #217 | to set (PM) | ← undoes the trip; the browser Back does not |
+| UI-N5 | H clears the screen to tabs; T and A switch views | not built | #218 | to set (PM) | no H, T or A keys |
+
+## UI-H · Hover, click, pin, PIP
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-H1 | Hovering a dot, a History row or a Winners row previews it in the PIP | partly | #620 | beta.1 | chart dots (#648) and the PIP (#651) in review; History and Winners rows not yet |
+| UI-H2 | Clicking loads it, with an Undo toast | partly | #620 | beta.1 | #648 (in review): load with the Undo toast |
+| UI-H3 | P | not built | #213 | to set (PM) |  |
+| UI-H4 | In Members, hovering a row lights the member on the bridge in the PIP | partly | #620 | to set (PM) | Members row and member lighting exist in the main view; in the PIP: not re-checked in this pass |
+| UI-H5 | The PIP and the main view use the same drawing code | built | — | — | drawInto (#644, #651) |
+| UI-H6 | A dot in a PIP chart opens as a preview in the main view | not built | #620 | beta.1 |  |
+| UI-H7 | No PIP inside a PIP. | not built | #619 | beta.1 |  |
+| UI-H8 | The PIP ▾ picks what it shows | partly | #619 | beta.1 | constant height built (#644); the ▾ picker and ⛶ swap not built |
+
+## UI-D · The drawing
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-D1 | Every input is a ✎ value tag on its dimension | built | — | — |  |
+| UI-D2 | Tables run to both edges and end in break lines | built | — | — |  |
+| UI-D3 | Results on the drawing | built | — | — |  |
+| UI-D4 | An unstable bridge turns grey | built | — | — | not re-checked in this pass |
+| UI-D5 | Picked member: | partly | #209 | to set (PM) | the tokens exist in Notebook only; not re-checked in this pass |
+| UI-D6 | Text never overlaps text | partly | #539, #503 | to set (PM) | "lifts off" sits on node numbers at Home |
+| UI-D7 | The Home view frames the drawing in the free part of the stage. | built | #503 | — | tests at 1366 and 1024 |
+
+## UI-V · 3D view controls
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-V1 | One view system per mode. | built | — | — |  |
+| UI-V2 | The cube has 26 click targets | partly | #33 | to set (PM) | 6 faces only; no edges or corners (20 of the 26 targets missing) |
+| UI-V3 | Click jumps, drag orbits. | built | — | — | not re-checked in this pass |
+| UI-V4 | Rotate ring | partly | #33 | to set (PM) | compass letters are drawn; the ring drag and the Always / On hover / Off setting: not re-checked in this pass |
+| UI-V5 | Straight-on views: | built | — | — | not re-checked in this pass |
+| UI-V6 | Home ⌂ | partly | #214 | to set (PM) | ⌂ is built; Set this view as Home and Reset Home: not re-checked in this pass |
+| UI-V7 | Look from | built | — | — |  |
+| UI-V8 | In 2D, the round pad pans | built | — | — |  |
+| UI-V9 | The mouse works like Inventor, in every 2D and 3D view | built | — | — | 90-controls.js |
+
+## UI-I · Inputs and limits
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-I1 | The ⇄ sweep chip sits on the input's own line | built | — | — |  |
+| UI-I2 | Course rule | built | — | — |  |
+| UI-I3 | Model limit | built | — | — |  |
+| UI-I4 | Software cap | partly | #131 | to set (PM) | not re-checked in this pass |
+| UI-I5 | A swept range shows `asked → run` when the two differ, and ⓘ lists the | partly | #131 | to set (PM) | asked → run shows; the ⓘ reasons with counts: not re-checked in this pass |
+| UI-I6 | Each category picture lights the input you hover | partly | #215 | to set (PM) | no data-in hooks yet; the theme pictures do not light the input |
+| UI-I7 | Inputs content | built | — | — | not re-checked in this pass |
+| UI-I8 | Value editor | built | — | — |  |
+| UI-I9 | An input box is only as wide as it needs: | built | — | — |  |
+| UI-I10 | Invalid geometry | built | — | — |  |
+
+## UI-C · Charts
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-C1 | Fails are magenta ✕ marks; passes are dots | built | — | — | not re-checked in this pass |
+| UI-C2 | Group select on the charts | not built | #148 | to set (PM) |  |
+| UI-C3 | What do these share? | not built | #148 | to set (PM) |  |
+| UI-C4 | The chart fills the stage | built | — | — |  |
+| UI-C5 | Chart axes: edge numbers and titles when zoomed | not built | #230, #231 | to set (PM) |  |
+| UI-C6 | 2D zoom: | partly | #211 | to set (PM) | the wheel zoom is built; the switch and Reset zoom on the pad: not re-checked in this pass |
+| UI-C7 | New results reset the view: | built | — | — |  |
+| UI-C8 | The 3D chart fits its box: | built | — | — | not re-checked in this pass |
+
+## UI-T · Themes
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-T1 | Every part of the screen belongs to one of three slots | built | — | — |  |
+| UI-T2 | A theme changes looks, never places, meaning or words. | built | — | — |  |
+| UI-T3 | Shared themes are data only | built | — | — |  |
+| UI-T4 | Picture hooks | partly | #221 | to set (PM) | no pictures/ hooks in any theme yet |
+| UI-T5 | Calculator screens: | built | — | — | not re-checked in this pass |
+| UI-T6 | OG | built | — | — |  |
+| UI-T7 | The default theme is Notebook + Calculator | built | — | — | not re-checked in this pass |
+| UI-T8 | Member lines in the Notebook looks: Pencil or Pen + highlighter | not built | #221 | alpha.13 | new in ui-spec 1.5.23 (TE-B-1306); the build Task row comes from the Dev Lead after this PR and #656 |
+
+## UI-K · Keyboard and screen readers
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-K1 | The focus order is the same in every view | built | — | — | F6 order; not re-checked in this pass |
+| UI-K2 | F6 jumps window to window, Tab moves inside a window, and Esc returns  | built | — | — |  |
+| UI-K3 | Arrow keys move between chart dots | partly | #218, #620 | to set (PM) | dot focus previews in #648 (in review); Enter loads and P pins not built |
+| UI-K4 | Each window is a named region, and the drawing has a text twin | partly | #218 | to set (PM) | named regions and polite toasts built; the drawing has no text twin |
+| UI-K5 | Every binding can be changed | partly | #218 | to set (PM) | mouse buttons can be changed; keys cannot |
+| UI-K6 | Keys and mouse walkthrough | not built | #220 | to set (PM) |  |
+| UI-K7 | Tabs and other groups of choices use one Tab stop | built | — | — |  |
+
+## UI-F · First-time tour
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-F1 | Four steps, one at a time | not built | #220 | to set (PM) |  |
+| UI-F2 | The bridge wiggles and changes one setting every 6 s while the tour ru | not built | #220 | to set (PM) |  |
+
+## UI-M · Motion
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-M1 | Restless bridge | not built | #144, #220 | to set (PM) |  |
+| UI-M2 | What the restless bridge does, in order | not built | #144, #220 | to set (PM) |  |
+| UI-M3 | What stops it, for good | not built | #144, #220 | to set (PM) |  |
+| UI-M4 | "That's my bridge" lives in the state badge | not built | #144, #220 | to set (PM) |  |
+| UI-M5 | Scene transitions | not built | #143, #221 | to set (PM) |  |
+| UI-M6 | Reduced motion and off switches | not built | #143, #221 | to set (PM) |  |
+| UI-M7 | The tour reuses the restless bridge | not built | #144, #220 | to set (PM) |  |
+| UI-M8 | How each restless moment ends | not built | #144, #220 | to set (PM) |  |
+
+## UI-B · Build documents
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-B1 | One action per step | built | — | — | not re-checked in this pass |
+| UI-B2 | Same names everywhere | built | — | — | not re-checked in this pass |
+| UI-B3 | The picture is next to its step | built | — | — | not re-checked in this pass |
+| UI-B4 | Nothing hidden or clipped | partly | #186 | to set (PM) | the v61 title block covers part cards |
+| UI-B5 | Every number has its unit, and lengths say what they measure | built | — | — | not re-checked in this pass |
+
+## UI-G · The gallery page
+
+| Rule | What | Status | Issue | Target | Note |
+|---|---|---|---|---|---|
+| UI-G1 | What the gallery shows | partly | #354 | to set (PM) | pieces in some states; every state in every theme is the test bench work |
+| UI-G2 | How it's reached | built | — | — |  |
+| UI-G3 | Built only from the program's pieces | built | — | — |  |
+| UI-G4 | It changes nothing | built | — | — |  |
+| UI-G5 | The gallery's words are the Terminology doc's | built | — | — | not re-checked in this pass |
