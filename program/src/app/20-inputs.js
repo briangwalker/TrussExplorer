@@ -197,9 +197,9 @@ const TABLE_CLAMP = [['height', '', 'height'], ['ratio', '', 'ratio'], ['sideAng
 const numOrNull = v => (typeof v === 'number' || (typeof v === 'string' && v.trim() !== '')) && Number.isFinite(+v) ? +v : null;
 // With the limits boxes on (?limits=1, step 8 ahead), a file's out-of-range value is kept and marked instead (UI-I10, filebad.mjs),
 // so this clamp is for the page as it ships today; step 8 must keep the same guard for that path (TE-B-762 note).
-function clampToTable() {
+function clampToTable(s = S) {
   const L = window.TrussLimits; if (!L || !L.rowFor || !L.bound || (window.TE_FLAGS && window.TE_FLAGS.limitsBoxes)) return;
-  const own = o => o ? (S[o] && typeof S[o] === 'object' ? S[o] : null) : S;
+  const own = o => o ? (s[o] && typeof s[o] === 'object' ? s[o] : null) : s;
   const vals = {};
   TABLE_CLAMP.forEach(([id, o, k, sc]) => { const t = own(o), v = t ? numOrNull(t[k]) : null; if (v !== null) vals[id] = v * (sc || 1); });
   TABLE_CLAMP.forEach(([id, o, k, sc]) => {
@@ -212,16 +212,21 @@ function clampToTable() {
     vals[id] = w; t[k] = w / (sc || 1);
   });
 }
-function update() {
-  clampToTable();
-  S.panels = Math.max(2, Math.min(12, Math.round(S.panels)));
-  S.overall = Math.max(200, Math.min(300, +S.overall || 200));
-  S.height = Math.max(0, +S.height || 0); const faceMax = Math.min(+S.tableThick || 0, 50); S.topEnd = Math.max(-faceMax, Math.min(S.height, +S.topEnd || 0)); S.botEnd = Math.max(-faceMax, Math.min(S.height, +S.botEnd || 0)); S.curve = Math.max(-60, Math.min(120, +S.curve || 0));
+// BPD-36 part 1b (TE-B-1284): update()'s clamps in one place, on a given settings object (default S), so a chart dot's preview
+// (rowSettings / designFor, 60-sweep.js) gets the same limits as a load without touching S. update() calls it first, as before.
+function normalize(s = S) {
+  clampToTable(s);
+  s.panels = Math.max(2, Math.min(12, Math.round(s.panels)));
+  s.overall = Math.max(200, Math.min(300, +s.overall || 200));
+  s.height = Math.max(0, +s.height || 0); const faceMax = Math.min(+s.tableThick || 0, 50); s.topEnd = Math.max(-faceMax, Math.min(s.height, +s.topEnd || 0)); s.botEnd = Math.max(-faceMax, Math.min(s.height, +s.botEnd || 0)); s.curve = Math.max(-60, Math.min(120, +s.curve || 0));
   // Trusses is a count on the limits table (1 to 4, limits.js): every path (typed, opened file, saved state, backups) passes here
   // before anything is computed or saved, so an out-of-table count can't reach the results, the drawings or the saved state
-  if (!S.load || typeof S.load !== 'object') S.load = Object.assign({}, COURSE.load);
-  { const n = numOrNull(S.load.nTruss); S.load.nTruss = n === null ? 2 : Math.max(1, Math.min(4, Math.round(n))); }   // under 1 is 1; 2 only for a non-number (Physics, TE-B-755)
-  S.deskPanels = Math.max(0, Math.min(6, Math.round(+S.deskPanels || 0))); S.supportOffset = Math.max(0, Math.min(50, +S.supportOffset || 0)); S.overlap = Math.max(0, Math.min(50, +S.overlap || 0));
+  if (!s.load || typeof s.load !== 'object') s.load = Object.assign({}, COURSE.load);
+  { const n = numOrNull(s.load.nTruss); s.load.nTruss = n === null ? 2 : Math.max(1, Math.min(4, Math.round(n))); }   // under 1 is 1; 2 only for a non-number (Physics, TE-B-755)
+  s.deskPanels = Math.max(0, Math.min(6, Math.round(+s.deskPanels || 0))); s.supportOffset = Math.max(0, Math.min(50, +s.supportOffset || 0)); s.overlap = Math.max(0, Math.min(50, +s.overlap || 0));
+}
+function update() {
+  normalize(S);
   syncArrays();
   tr = C.buildTruss(design());
   res2d = C.analyze(tr, S.mat, S.load, anaOpts());

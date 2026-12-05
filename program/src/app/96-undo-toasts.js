@@ -85,6 +85,12 @@
     const ab = applyBridge;
     applyBridge = function () { try { return ab.apply(this, arguments); } finally { landed(); } };
   }
+  // BPD-36 (UI-H2, UI-W10): a design loaded from a chart dot or a Load button (loadParams, 60-sweep.js) is a whole bridge too:
+  // the same new baseline, and an open change toast closes as it lands. This wrapper changes nothing loadParams does.
+  if (typeof loadParams === 'function') {
+    const lp = loadParams;
+    loadParams = function () { try { return lp.apply(this, arguments); } finally { landed(); } };
+  }
   pane.addEventListener('change', ev => {
     const el = ev.target; if (!isBox(el)) return;
     const box = boxFor(el), id = box.id, now = val(box);
@@ -110,4 +116,43 @@
     // after the click's own handler has repainted the pressed state
     setTimeout(() => { if (b.getAttribute('aria-pressed') !== 'true') return; show(name, prev.textContent.trim(), b.textContent.trim(), () => { undoing = true; try { prev.click(); } finally { undoing = false; } }, () => b.isConnected && b.getAttribute('aria-pressed') === 'true'); }, 0);
   }, true);
+})();
+// ---------- BPD-36 (#620 part 1; UI-H2, UI-W10): the app's one load listener on the PIP preview channel (TrussPreview) ----------
+// A chart dot (70-charts.js) sends TrussPreview.load(params, 'chart'). Here the design goes on screen through the existing load path
+// (loadParams), and the toast says 'Loaded design <summary>' with Undo. Undo puts back the bridge from just before the load
+// (snapBridge / applyBridge, the history's own path), and only while the main view still holds the loaded design; once anything
+// has changed it since, Undo does nothing (as a change toast's Undo). 'preview' and 'clear' are the PIP's to draw (list A / part 2):
+// this listener never reads them, so a preview changes no main-view state and saves nothing (UI-A10, UI-A11).
+(() => {
+  if (typeof TrussPreview === 'undefined' || typeof TrussPreview.on !== 'function' || typeof loadParams !== 'function') return;
+  const sh = () => (window.__shell && window.__shell.toasts) || null;
+  const snap = () => { try { return typeof snapBridge === 'function' ? snapBridge() : null; } catch (e) { return null; } };
+  TrussPreview.on(msg => {
+    if (!msg || msg.kind !== 'load' || !msg.design) return;
+    const d = msg.design, before = snap();
+    loadParams(d);
+    const T = sh(); if (!T || !before) return;
+    const after = JSON.stringify(snap());
+    let name = ''; try { name = summaryOf(d); } catch (e) { name = ''; }
+    T.show({ text: name ? `Loaded design ${name}` : 'Loaded design', undo: () => { if (JSON.stringify(snap()) === after) applyBridge(before, 'before undoing a design loaded from the chart'); } });
+    keepClearOfNotes();
+  });
+  // UI-W10 (UI Designer's MUST on #648, TE-B-1347): the load makes the charts out of date, and their note ('Out of date … · Go to
+  // Run sweep') is drawn after the toast was placed. The shell already counts a chart's note as something a toast keeps clear of
+  // (.chartstate), so while the toast is up, a note that appears or changes lays the stage out again and the toast moves clear of it.
+  let mo = null, moT = 0;
+  function keepClearOfNotes() {
+    const stage = document.getElementById('stage'), sh = window.__shell;
+    if (!stage || !sh || typeof sh.layout !== 'function' || typeof MutationObserver === 'undefined') return;
+    const up = () => [...stage.querySelectorAll('.te-toast')].some(t => !t.hidden && t.textContent.trim() !== '');
+    const stop = () => { if (mo) mo.disconnect(); mo = null; clearTimeout(moT); };
+    stop();
+    mo = new MutationObserver(ms => {
+      if (!up()) { stop(); return; }
+      const note = n => n.nodeType === 1 && (n.classList.contains('chartstate') || (n.closest && n.closest('.chartstate')));
+      if (ms.some(m => note(m.target) || [...m.addedNodes].some(note))) sh.layout();
+    });
+    mo.observe(stage, { childList: true, subtree: true, characterData: true });
+    moT = setTimeout(stop, 15000);   // a toast is gone well before this
+  }
 })();

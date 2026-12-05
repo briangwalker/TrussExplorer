@@ -70,9 +70,9 @@ const BRACE_SETS = {
   full: { name: 'Full: X top and bottom, X frames everywhere', top: ['X'], bot: ['X'], frame: ['X'] },
 };
 S.anaMode = S.anaMode === '3d' ? '3d' : '2d';
-function d3opts(c) {
+function d3opts(c, s = S) {
   const b = c && c.brace3 && c.brace3 !== 'current' ? BRACE_SETS[c.brace3] : null;
-  return { width: c && c.width3 != null ? +c.width3 : (+S.opts.width || 60), tilt: c && c.tilt3 != null ? +c.tilt3 : +S.d3.tilt, bottomTies: c && c.ties3 != null ? !!c.ties3 : S.d3.botTies, topPat: b ? b.top : S.d3.topPat, botPat: b ? b.bot : S.d3.botPat, framePat: b ? b.frame : S.d3.framePat };
+  return { width: c && c.width3 != null ? +c.width3 : (+s.opts.width || 60), tilt: c && c.tilt3 != null ? +c.tilt3 : +s.d3.tilt, bottomTies: c && c.ties3 != null ? !!c.ties3 : s.d3.botTies, topPat: b ? b.top : s.d3.topPat, botPat: b ? b.bot : s.d3.botPat, framePat: b ? b.frame : s.d3.framePat };
 }
 function apply3D(t2, r2, load, o) {
   if (!r2.stable || !window.Truss3D) return r2;

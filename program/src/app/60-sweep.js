@@ -20,15 +20,15 @@ const SW = { panels: { 2: false, 3: true, 4: true, 5: true, 6: true, 7: false, 8
 const LOAD_SHAPES = { current: 'Loads as set', book: 'Book (uniform)', point: 'Point', partial: 'Partial (half the book)', rampUp: 'Ramp rising →', rampDown: 'Ramp falling →' };
 const STICK_GROUPS = { top: 'Top chord', bot: 'Bottom chord', diag: 'Diagonals', vert: 'Verticals', end: 'End posts' };
 // the loads used by one sweep design: a shape, centred at x for a point or partial load
-function loadsFor(shape, x) {
-  const Lb = +S.bookLen, cx = x == null ? SPAN_MID : +x;
+function loadsFor(shape, x, s = S) {
+  const Lb = +s.bookLen, cx = x == null ? SPAN_MID : +x;
   switch (shape) {
     case 'book': return null;
     case 'point': return [{ type: 'point', x: cx, w: 1 }];
     case 'partial': return [{ type: 'partial', a: cx - Lb / 4, b: cx + Lb / 4, w: 1 }];
     case 'rampUp': return [{ type: 'ramp', a: SPAN_MID - Lb / 2, b: SPAN_MID + Lb / 2, w: 1, dir: 'up' }];
     case 'rampDown': return [{ type: 'ramp', a: SPAN_MID - Lb / 2, b: SPAN_MID + Lb / 2, w: 1, dir: 'down' }];
-    default: return S.loads ? S.loads.map(L => Object.assign({}, L)) : null;
+    default: return s.loads ? s.loads.map(L => Object.assign({}, L)) : null;
   }
 }
 S.focus = Array.isArray(S.focus) ? S.focus : [];
@@ -794,26 +794,48 @@ $('bigRestore').addEventListener('click', async () => {
   $('sweepMsg').textContent = `Loaded the large search from ${new Date(v.when).toLocaleString()}. ${v.msg}`;
   renderSweep(); drawTrackers(); paintBigMode(); checkStale();
 });
-function loadParams(r) {
-  if (r.loadShape && r.loadShape !== 'current') S.loads = loadsFor(r.loadShape, r.loadX);
-  if (r.bookKg != null) { const old = S.load.mBook1 + S.load.mBook2, f1 = old > 0 ? S.load.mBook1 / old : 0.6; S.load.mBook1 = +(r.bookKg * f1).toFixed(3); S.load.mBook2 = +(r.bookKg - S.load.mBook1).toFixed(3); }
+// BPD-36 part 1b (TE-B-1284, the Dev Lead's answer): a sweep row's settings, worked out on a deep copy of base; S is never written.
+// loadParams puts the result on screen; designFor draws it for a preview (a chart dot's hover or keyboard focus, UI-H1, UI-K3).
+function rowSettings(r, base = S) {
+  const s = JSON.parse(JSON.stringify(base));   // S is plain JSON (save() stores it as such), so this is a full copy
+  if (r.loadShape && r.loadShape !== 'current') s.loads = loadsFor(r.loadShape, r.loadX, s);
+  if (r.bookKg != null) { const old = s.load.mBook1 + s.load.mBook2, f1 = old > 0 ? s.load.mBook1 / old : 0.6; s.load.mBook1 = +(r.bookKg * f1).toFixed(3); s.load.mBook2 = +(r.bookKg - s.load.mBook1).toFixed(3); }
   const stickRow = Object.keys(r).some(k => /^st_|^fc_/.test(k));
-  CHOICES.forEach(ch => { const v = r['c_' + ch.key]; if (v != null) S[ch.key] = choiceVal(ch, v); });
-  if (r.c_bottom && r.c_bottom !== 'flat' && !r.curve && !+S.curve) S.curve = -20;
-  if (r.tilt3 != null) S.d3.tilt = +r.tilt3; if (r.width3 != null) S.opts.width = +r.width3; if (r.ties3 != null) S.d3.botTies = !!r.ties3;
-  if (r.brace3 && r.brace3 !== 'current' && BRACE_SETS[r.brace3]) { const b = BRACE_SETS[r.brace3]; S.d3.topPat = b.top.slice(); S.d3.botPat = b.bot.slice(); S.d3.framePat = b.frame.slice(); }
-  Object.assign(S, { family: r.family, panels: r.panels, height: r.height, topEnd: r.topEnd != null ? r.topEnd : S.topEnd, botEnd: r.botEnd != null ? r.botEnd : S.botEnd, ratio: r.ratio, sideAngle: r.sideAngle, sideLean: swOn('A') ? 'in' : S.sideLean,
-    curve: r.curve || 0, bottom: r.curve ? (S.bottom === 'flat' ? 'parabola' : S.bottom) : 'flat', supportOffset: r.supportOffset || 0, sticks: {},
-    ...(r.swOv ? { deskMode: 'length', overlap: r.overlap } : {}), claw: r.claw || S.claw, brace: r.brace || S.brace,
-    pattern: r.family === 'grid' && r.pattern !== 'custom' ? r.pattern : S.pattern, vertPreset: r.vert === 'current' ? S.vertPreset : (r.vert === 'none' ? 'none' : 'all'),
-    diagMiddle: (!swOn('P') && r.panels === +S.panels) ? S.diagMiddle : 'X' });
-  update();
-  if (stickRow) {   // rebuild the member-table stick counts for this design
-    const st = {};
-    tr.elems.forEach(e => { const n = r['st_' + e.type]; if (n > 1) st[e.key] = { n, bundle: 'row' }; });
-    S.focus.forEach((f, i) => { const n = r['fc_' + i]; if (n) [f.key, f.mkey].forEach(k => { if (k) { if (n === 1) delete st[k]; else st[k] = { n, bundle: 'row' }; } }); });
-    S.sticks = st; update();
+  CHOICES.forEach(ch => { const v = r['c_' + ch.key]; if (v != null) s[ch.key] = choiceVal(ch, v); });
+  if (r.c_bottom && r.c_bottom !== 'flat' && !r.curve && !+s.curve) s.curve = -20;
+  if (r.tilt3 != null) s.d3.tilt = +r.tilt3; if (r.width3 != null) s.opts.width = +r.width3; if (r.ties3 != null) s.d3.botTies = !!r.ties3;
+  if (r.brace3 && r.brace3 !== 'current' && BRACE_SETS[r.brace3]) { const b = BRACE_SETS[r.brace3]; s.d3.topPat = b.top.slice(); s.d3.botPat = b.bot.slice(); s.d3.framePat = b.frame.slice(); }
+  Object.assign(s, { family: r.family, panels: r.panels, height: r.height, topEnd: r.topEnd != null ? r.topEnd : s.topEnd, botEnd: r.botEnd != null ? r.botEnd : s.botEnd, ratio: r.ratio, sideAngle: r.sideAngle, sideLean: swOn('A') ? 'in' : s.sideLean,
+    curve: r.curve || 0, bottom: r.curve ? (s.bottom === 'flat' ? 'parabola' : s.bottom) : 'flat', supportOffset: r.supportOffset || 0, sticks: {},
+    ...(r.swOv ? { deskMode: 'length', overlap: r.overlap } : {}), claw: r.claw || s.claw, brace: r.brace || s.brace,
+    pattern: r.family === 'grid' && r.pattern !== 'custom' ? r.pattern : s.pattern, vertPreset: r.vert === 'current' ? s.vertPreset : (r.vert === 'none' ? 'none' : 'all'),
+    diagMiddle: (!swOn('P') && r.panels === +s.panels) ? s.diagMiddle : 'X' });
+  normalize(s); syncArrays(s);   // what update() does before it builds the bridge
+  if (stickRow) {   // the member-table stick counts for this design, from the bridge these settings build
+    const t = C.buildTruss(design(null, s)), st = {};
+    t.elems.forEach(e => { const n = r['st_' + e.type]; if (n > 1) st[e.key] = { n, bundle: 'row' }; });
+    s.focus.forEach((f, i) => { const n = r['fc_' + i]; if (n) [f.key, f.mkey].forEach(k => { if (k) { if (n === 1) delete st[k]; else st[k] = { n, bundle: 'row' }; } }); });
+    s.sticks = st; normalize(s); syncArrays(s);
   }
+  return s;
+}
+// the { tr, res, S } snapshot renderDrawing(target, design, { plain: true }) draws (the PIP's preview), for settings from rowSettings;
+// the same build and analysis update() runs, on the given settings only. Nothing is written: not S, not tr/res, not storage.
+function designFor(settings) {
+  const s = settings, t = C.buildTruss(design(null, s)), r2 = C.analyze(t, s.mat, s.load, anaOpts(null, s));
+  return { tr: t, res: s.anaMode === '3d' ? apply3D(t, r2, s.load, d3opts(null, s)) : r2, S: s };
+}
+function loadParams(r) {
+  const s = rowSettings(r, S);
+  // onto S IN PLACE (shell.js holds S as A.state; never reassign it). Only keys that changed; the load, 3D and options
+  // objects keep their identity and take the new values, as the old in-place writes did.
+  Object.keys(s).forEach(k => {
+    const a = S[k], b = s[k];
+    if (JSON.stringify(a) === JSON.stringify(b)) return;
+    if ((k === 'load' || k === 'd3' || k === 'opts') && a && b && typeof a === 'object' && typeof b === 'object' && !Array.isArray(a)) Object.assign(a, b);
+    else S[k] = b;
+  });
+  update();
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 (function () {
