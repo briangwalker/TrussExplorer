@@ -108,6 +108,14 @@ function revealFocus(el) {
   for (let d = el.parentElement && el.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) if (!d.open) d.open = true;
   el.focus();
 }
+// RMA-50 (#660): a file's savedAt as words for the open messages; '' when it isn't a string that Date reads as a time
+// (null, missing, a number, an array, '9999-99-99'), so the message leaves 'saved ...' out instead of 1970 or Invalid Date.
+// Only a FILE's savedAt comes here; the app's own stamp() is always valid.
+function savedWhen(v) {
+  if (typeof v !== 'string' || !v) return '';
+  const t = new Date(v);
+  return Number.isFinite(t.getTime()) ? t.toLocaleString() : '';
+}
 function fileBadNote() {
   const old = document.getElementById('fileBad'); if (old) old.remove();
   if (!limitRows || !window.TrussLimits || !TrussLimits.fileReport) return '';
@@ -190,7 +198,7 @@ $('filePick').addEventListener('change', async () => {
     if (nameCut) note += ` Its name was longer than ${NAME_MAX} characters, so it was shortened to ${NAME_MAX} characters or fewer.`;   // a problem marked, not a failure: the plain toast (UI-I10)
     const bad = fileBadNote();
     if (bad) note += ' ' + bad;
-    $('fileMsg').textContent = `Opened ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'the file'} (saved ${new Date(doc.savedAt).toLocaleString()}${doc.release ? ` with ${doc.release}` : ''}).${note}`; toast(other + 'Bridge loaded.' + note, warn);
+    $('fileMsg').textContent = `Opened ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'the file'}${savedWhen(doc.savedAt) ? ` (saved ${savedWhen(doc.savedAt)}${doc.release ? ` with ${doc.release}` : ''})` : doc.release ? ` (with ${doc.release})` : ''}.${note}`; toast(other + 'Bridge loaded.' + note, warn);
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
@@ -204,7 +212,7 @@ $('filePick').addEventListener('change', async () => {
   const panelsNote = o.warnings && o.warnings.includes('bad-number:bridge.panels') ? 'Its saved bridge\'s number of panels wasn\'t a number, so that one setting was left out.' : '';
   SweepState.set(doc.rows, { ctx: doc.ctx || SweepState.ctx(), mode: 'file', top: doc.rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) }); pendingSweep = doc;
   lastSig = null;
-  $('sweepMsg').textContent = `Opened the sweep ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'from the file'} (saved ${new Date(doc.savedAt).toLocaleString()}): ${doc.rows.length.toLocaleString()} designs. ${plainText(doc.message)}${panelsNote ? ' ' + panelsNote : ''}`;
+  $('sweepMsg').textContent = `Opened the sweep ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'from the file'}${savedWhen(doc.savedAt) ? ` (saved ${savedWhen(doc.savedAt)})` : ''}: ${doc.rows.length.toLocaleString()} designs. ${plainText(doc.message)}${panelsNote ? ' ' + panelsNote : ''}`;
   $('sweepFileBox').hidden = false;
   $('sweepFileBox').innerHTML = `These results come from a sweep file. The inputs on the left are still your own. <button type="button" class="btn ghost sm" id="useSweepSetup">Also load its bridge and sweep settings</button>`;
   $('useSweepSetup').addEventListener('click', () => { const d = pendingSweep; if (!d) return; applyBridge(Object.assign({}, d.bridge, d.settings ? { swOn: d.settings.swOn, swVals: d.settings.swVals, swSel: d.settings.swSel, focus: d.settings.focus } : {})); lastSig = sweepSig(); checkStale(); $('sweepFileBox').hidden = true; toast('Bridge and sweep settings loaded.'); });

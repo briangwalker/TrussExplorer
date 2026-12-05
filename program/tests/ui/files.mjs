@@ -230,6 +230,24 @@ try {
     check('#179: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // ---------- RMA-50 (#660): a file with no usable savedAt opens without 'saved 1/1/1970' or 'saved Invalid Date'
+  {
+    const p = await openPage(b, srv.url); await waitRows(p);
+    const fx = n => JSON.parse(fs.readFileSync(new URL('../formats/fixtures/' + n, import.meta.url), 'utf8'));
+    const kinds = { bridge: ['v2-v61-course-sample-2d.bridge.json', '#fileMsg', /^Opened "Design A"/], sweep: ['v2-v61-height-panels.sweep.json', '#sweepMsg', /^Opened the sweep "Design A sweep"( \(saved [^)]*\))?: \d/] };
+    const cases = [['null', null], ['missing', undefined], ['[1, 2]', [1, 2]], ['7', 7], ["'9999-99-99T99:99'", '9999-99-99T99:99'], ['good', '2026-10-27T17:07:56.828Z']];
+    let k = 0;
+    for (const [kind, [fixture, sel, opened]] of Object.entries(kinds)) for (const [label, v] of cases) {
+      const doc = fx(fixture); if (v === undefined) delete doc.savedAt; else doc.savedAt = v;
+      await p.evaluate(s => { document.querySelector(s).textContent = ''; }, sel);
+      await open(p, kind, write(`rma50-${k++}.${kind}.json`, doc));
+      const msg = await p.evaluate(s => document.querySelector(s).textContent, sel);
+      if (label === 'good') check(`RMA-50: a ${kind} with a good savedAt still says when it was saved`, opened.test(msg) && /\(saved \S/.test(msg) && !/1970|Invalid/.test(msg) && (kind === 'sweep' || / with v61\)\./.test(msg)), msg.slice(0, 120));
+      else check(`RMA-50: a ${kind} with savedAt ${label} opens, and its message leaves the date out`, opened.test(msg) && !/1970|Invalid|saved \(|\(saved\)|\(\)/.test(msg) && !/saved/.test(msg.slice(0, 60)) && (kind === 'sweep' || /^Opened "Design A" \(with v61\)\./.test(msg)), msg.slice(0, 120));
+    }
+    check('RMA-50: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally {
   await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }
