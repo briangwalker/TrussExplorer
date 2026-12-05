@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.21**
+**Version 1.0.1 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.23**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue'.
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51:** 137 rules. 80 built, 37 partly, 20 not built.
+**Count on da4bf51:** 138 rules. 80 built, 37 partly, 21 not built. (1.0.1 adds UI-T8, new in ui-spec 1.5.23.)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -177,6 +177,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-T5 | Calculator screens: | built | — | — | not re-checked in this pass |
 | UI-T6 | OG | built | — | — |  |
 | UI-T7 | The default theme is Notebook + Calculator | built | — | — | not re-checked in this pass |
+| UI-T8 | Member lines in the Notebook looks: Pencil or Pen + highlighter | not built | #221 | alpha.13 | new in ui-spec 1.5.23 (TE-B-1306); the build Task row comes from the Dev Lead after this PR and #656 |
 
 ## UI-K · Keyboard and screen readers
 
