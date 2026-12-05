@@ -1,6 +1,6 @@
 # Truss Explorer Art Standard (themes and art assets)
 
-**Version 1.0.14 · 2026-12-04 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
+**Version 1.0.15 · 2026-12-05 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel **looks and moves**: themes, tokens, materials, pictures, icons, textures and motion. Every rule has a number (`ART-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -117,11 +117,12 @@ A theme option chooses one window look; the controls inside a window are made of
 
 | # | Rule | Values | Source | Status |
 |---|---|---|---|---|
-| ART-D1 | Member colours, widths and the C/T/0 labels come from the app; a theme may change the page, grid, joint symbols, supports, dimension lines and value tags only. | | ART-K14, UI-T2 | live |
+| ART-D1 | Member colours, widths and the C/T/0 labels come from the app; a theme may change the page, grid, joint symbols, supports, dimension lines and value tags only. The one exception is ART-D6 (Notebook's pencil strokes), which the **app** draws when the theme asks for it, so a shared theme file still can't touch members. | | ART-K14, UI-T2 | live |
 | ART-D2 | **Picked member:** a halo in `--te-mem-hi` 4.6 × the line width, an ink outline 2.1 ×, the member colour 1.3 ×, ink rings (r = 2.2 × width) on both joints and its number in an ink flag; other members fade to `--te-mem-dim`. | Notebook + Calculator: yellow highlighter `#ffe14d`, ink `#2b1a0a`, others at 85 %. Comparison: Motion Lab `pip-art.html`. | Click-Through notes 2026-10-27; UI-D5 | live in the Click-Through |
 | ART-D3 | **Books** are drawn as hardback books (cover colour, page edges, spine band). **The wood pile** is a bundle of square sticks seen end-on with end-grain rings and two twine loops. They never look alike. | `books.svg`, `woodpile.svg` | UI-D3 | live in the Click-Through |
 | ART-D4 | No label is drawn twice: when UI's ✎ tag names the load, `books.svg` carries no text. | | UI-D6 | live |
 | ART-D5 | **Value tags** on the drawing are small balsa tags (current) or, when edited, the calculator pop-up (ART-W9). | `data-part="value-tag"` | | live |
+| ART-D6 | **Pencil member lines (Notebook looks only).** On the paper drawing of the three Notebook looks (photo wood, generated wood, Calculator screen), members are drawn by hand in one of two strokes, **the person's choice** (ART-O7): **D · ruled coloured pencil** (default) or **C · pen + highlighter** (Brian 12-04, TE-B-1306; mock-ups TE-B-1229/1242). Both keep the meaning hues (red compression, blue tension, grey zero; ART-K14, UI-A18), the C/T/0 letters, joints, callouts and the picked-member look (ART-D2) unchanged. Neither may leave a gap along the line that reads as a dash (UI-A17). Only the 2D paper drawing: never the 3D view, the PIP's own state icons, a chart or the Calculator screen's LCD. Wireframe, OG and Blueprint keep solid lines. Same in light and dark (Notebook draws the same paper in both). Reduced motion changes nothing (the strokes don't move). **Zero-force grey on Notebook paper** is darkened slightly to `#848f99` (3.11 : 1 on `#fbf8f1`, was `#9aa5af` 2.36 : 1) so it meets ART-C2 (Brian 12-04 1a, TE-B-1310); other themes keep `#9aa5af`. **Contrast:** each stroke's members, measured on the real pixels at 1x (median along the member centre), stay at least 3 : 1 (ART-C2) on the paper; the build PR gives the numbers for red, blue and grey in both strokes. | **D:** three passes per member, offset across the line by −0.75, +0.1 and +0.8 px (±0.15 px per member so no two match), each 0.82 × today's width, round caps, opacity .78, a small wobble (displacement 1.1 at frequency 0.02) and a grain mask (frequency 1.4 × 0.55) so the paper shows through inside the line; the original line is kept for hit-testing and drawn transparent. If the 1x walk shows three passes too busy, two passes (−0.4, +0.4) is the agreed fallback (TE-B-1242 2b), an FVL A2 call. **C:** today's line as a ruled pen at 1.7 px with butt caps, under it a highlighter band of the same hue, 1.75 × today's width, opacity .55, `mix-blend-mode: multiply`, overshooting each end by 2–4 px and slipping ±0.8 px sideways per member, with a soft streak mask. Reference script: [30] Art Assets, 'TE-B-1229 pencil A-D mock-up script (draw.mjs).txt'. | Brian 12-04 (TE-B-1306, TE-B-1242), TE-B-1161, TE-B-1310 | planned (Dev Lead build row after the spec PRs, TE-B-1306) |
 
 ## ART-H · Pictures and hooks
 
@@ -184,6 +185,7 @@ All live under ☰ › Look and controls › Theme (UI-A16). They change looks o
 | ART-O4 | LCD pixel size; chart dot size | 2–8 px; 2–12 px | 3 px; 6 px | live in kit |
 | ART-O5 | Motion tuning (ART-M1–M4 numbers), with Reset to defaults. Values are clamped to 100–6000 ms, and anything missing or not a number falls back to 1000 ms (White Hat; UI review of #272). Ships to users under ☰ > Look and controls > Theme; 1000 ms is the default, and a click or key during a transition jumps to its end (UI-M5). (Future Vision Lead A2, TE-B-102; Brian can overrule at sign-off.) | | Brian's picks | live in the Motion Lab |
 | ART-O6 | Slider look (ART-W6) | A stick in a tray · B calculator · C paper ruler | A | planned #215 |
+| ART-O7 | Member stroke on the paper drawing (ART-D6), Notebook looks only. Where the switch lives and its words are UI's rule (ui-spec, the UI Designer's PR for TE-B-1306); this rule sets only the two looks and the default. The choice is saved with the other theme options, not in a bridge file. | D · ruled coloured pencil · C · pen + highlighter | D (PM and FVL suggestion, TE-B-1306; the FVL confirms or brings it to Brian) | planned (TE-B-1306) |
 
 ## ART-A · Asset register
 
@@ -221,7 +223,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 | 8 · Inputs screen | #215 | ART-H1–H4, ART-H6, ART-W5, ART-W6, ART-O6, ART-K16, ART-W15 |
 | 11 · Keyboard and screen readers | #218 | ART-S5, ART-I2 |
 | 13 · First-time tour | #220 | ART-M3, ART-W10 |
-| 14 · Themes and OG | #221 | ART-P1–P6, ART-K1–K17, ART-C1–C4, ART-C6, ART-S11, ART-T1–T3, ART-W1–W9, ART-W11–W15, ART-X1–X7, ART-O1–O6, ART-H5 |
+| 14 · Themes and OG | #221 | ART-P1–P6, ART-K1–K17, ART-C1–C4, ART-C6, ART-S11, ART-T1–T3, ART-W1–W9, ART-W11–W15, ART-X1–X7, ART-O1–O7, ART-D6, ART-H5 |
 | Transitions | #143 | ART-M1, ART-M2, ART-M4, ART-M5 |
 | Restless bridge | #144 | ART-M3 |
 
@@ -241,6 +243,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 
 ## Change log
 
+- **1.0.15 · 2026-12-05** New ART-D6 and ART-O7: Notebook's pencil member lines, two strokes the person picks between, D · ruled coloured pencil (default) and C · pen + highlighter (Brian 12-04, TE-B-1306; mock-ups TE-B-1229, TE-B-1242). Paper drawing only, meaning hues kept, nothing dash-like (UI-A17). The zero-force grey on Notebook paper is darkened slightly to `#848f99` (3.11 : 1, meets ART-C2; Brian 1a, TE-B-1310). ART-D1 names ART-D6 as its one exception. Where the switch lives is UI's rule (ui-spec). The build is a Dev Lead Task row after the spec PRs.
 - **1.0.14 · 2026-12-04** New companion doc [art-coverage.md](art-coverage.md): the coverage map for every ART- rule, first pass on balsaPixel-1.0 at 8bb703f (TE-B-1247, Brian 12-03 1a). No rule changed.
 - **1.0.13 · 2026-12-03** New ART-S11: the looks for ui-spec's UI-A22 key levels (Brian 208, option A with 2a and 3a; TE-B-1141, TE-B-1158; the hook TE-B-1157). Themes style `.btn[data-level="main"]` and `[data-level="quiet"]` only; no `data-level` is normal and unchanged. Main: dark-stained standing stick with bold cream words in the Notebook looks (`#5e3d14`, `#fff8ec`, 9.24 : 1), the stained pixel-wood key on the Calculator screen, `strong` with an under-edge and bold words in Wireframe (7.09 : 1) and Blueprint (10.02 : 1). Quiet: flat, a 1 px `ctl-line` outline and `ink` words, no texture, shadow or lift. A level never changes a key's box (UI-T2) and keeps the ring (ART-S5), hover, pressed (ART-S3) and disabled (ART-S4) looks. Build step 14 and Coverage add ART-S11. No rule removed.
 - **1.0.12 · 2026-12-02** ART-S1: a stick's words sit on its lit top face (Brian's look bug TE-B-1077: in the ☰ menu the words were centred on the whole stick and ran onto the dark front face). Notebook + Calculator (photo, generated and Calculator screen): text sticks `.s-b` get padding 0 / 12 px (32 px stick) and `.s-b.sm` 0 / 11 px (28 px stick); the joined option sticks (`.seg`) go from 7 / 9 to 2 / 14 px. Measured at 1366x900 on the real pixels: the menu's 28 px sticks had the label's middle 5.6 px below the top face's middle and its bottom 5.2 px into the front face; now 8.5-9.5 px from the top, ending 16.5-17.5 px (the front face starts at 16.8). Pushed-in sticks (`.dark`, `aria-pressed`, `.seg .on`) and the pixel keys (the sweep bar's screen, the Calculator screen's windows) are left as they are. Every button's box is the same size and in the same place in all three themes, light and dark (UI-T2), so the focus ring (ART-S5) and the pressed state are unchanged. Not changed: the 40 px top-bar icon keys (☰ ← ‹), whose glyphs sit 3.5 px low; that is a smaller follow-up. Spec rules met: ART-S1, ART-S3, ART-S5, ART-P4.
