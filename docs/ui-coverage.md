@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.3 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.24**
+**Version 1.0.4 · 2026-12-05 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.25**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue · target', or 'PARTLY BUILT · #issue · target' on a **partly** row, so a card never says both (QA and UI on #669).
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51:** 138 rules. 79 built, 38 partly, 21 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24.)
+**Count on da4bf51:** 139 rules. 79 built, 38 partly, 22 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25.)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -44,6 +44,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-A20 | Easy reset | partly | #217 | to set (PM) | Go back to an earlier version is built (BPD-40 fixes which backup loads); no item is named Start from a simple example |
 | UI-A21 | The next step is always visible | partly | #411 | to set (PM) | sheets and dialogs pass (tests); the tour does not exist yet |
 | UI-A22 | Three key levels: main, normal, quiet | partly | #221 | to set (PM) | levels set on some keys by #639 (merged); not every key yet (Brian 208). It was due in alpha.12, which ships without the rest, so the PM sets the new target |
+| UI-A23 | Only content can be highlighted, and a highlight clears without doing anything | not built | TE-B-1417 (issue to open, Dev Lead) | beta.1 | new in ui-spec 1.5.25 (TE-B-1419); today every word can be highlighted, and only a blank spot clears it; the build waits for Brian's look through the FVL |
 
 ## UI-W · Windows and where they sit
 
