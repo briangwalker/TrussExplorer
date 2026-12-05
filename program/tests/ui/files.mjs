@@ -180,6 +180,34 @@ try {
     check('exports: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // ---------- RMA-48 (CODE-F4, #154): the five screen settings stay out of the bridge file and its bridge code
+  {
+    const FIVE = ['bigHours', 'c3Drag', 'dragMode', 'dragUnit', 'tradeDrag'];
+    const p = await openPage(b, srv.url); await waitRows(p);
+    const saveB = async tag => { const dl = p.waitForEvent('download'); await p.click('#dockBtn'); await p.click('#dockMenu [data-click="saveBridge"]');
+      await p.waitForSelector('#saveModal:not([hidden])'); await p.uncheck('#saveAsDesign'); await p.click('#saveGo'); const f = path.join(tmp, 'rma48-' + tag + '.bridge.json'); await (await dl).saveAs(f);
+      await p.evaluate(() => document.querySelectorAll('.modal').forEach(m => { m.hidden = true; })); await p.waitForTimeout(300); return JSON.parse(fs.readFileSync(f, 'utf8')); };
+    const first = await saveB('a');
+    check('RMA-48: a saved bridge file carries none of the five screen settings', FIVE.every(k => !(k in first.bridge)), FIVE.filter(k => k in first.bridge).join(', '));
+    const mine = { bigHours: 2.5, c3Drag: 'pan', dragMode: 'shift', dragUnit: { mm: 5, ratio: 0.1, deg: 2, count: 2 }, tradeDrag: 'pan' };
+    for (const k of FIVE) {
+      await p.evaluate(([k, v]) => { __dbg.S[k] = JSON.parse(JSON.stringify(v)); }, [k, mine[k]]);
+      const again = await saveB(k);
+      check(`RMA-48: changing only ${k} keeps the same bridge code`, again.bridgeCode === first.bridgeCode && !(k in again.bridge), `${first.bridgeCode} -> ${again.bridgeCode}`);
+    }
+    const theirs = Object.assign(JSON.parse(JSON.stringify(first)), { name: 'Theirs' });
+    Object.assign(theirs.bridge, { bigHours: 9, c3Drag: 'rot', dragMode: 'to', dragUnit: { mm: 9, ratio: 0.5, deg: 9, count: 9 }, tradeDrag: 'box' });
+    await open(p, 'bridge', write('rma48-theirs.bridge.json', theirs)); await p.waitForTimeout(400);
+    const after = await p.evaluate(F => { const o = {}; F.forEach(k => { o[k] = __dbg.S[k]; }); return JSON.parse(JSON.stringify(o)); }, FIVE);
+    check('RMA-48: opening a bridge file that has the five leaves this page\'s settings as they were', JSON.stringify(after) === JSON.stringify(mine), JSON.stringify(after));
+    // they are still this browser's settings: a reload keeps them (save() writes all of S)
+    await p.evaluate(() => { __dbg.S.tradeDrag = 'pan'; }); await p.click('#tradeDrag [data-v="pan"]').catch(() => {});
+    await p.reload(); await waitRows(p);
+    const kept = await p.evaluate(() => ({ tradeDrag: __dbg.S.tradeDrag, dragMode: __dbg.S.dragMode, mm: __dbg.S.dragUnit.mm }));
+    check('RMA-48: the five still come back on a reload', kept.tradeDrag === 'pan' && kept.dragMode === 'shift' && kept.mm === 5, JSON.stringify(kept));
+    check('RMA-48: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
   // ---------- #179: a sweep saved from ☰ as .tsweep opens again with the same rows and message, through the same Open button
   {
     const p = await openPage(b, srv.url); await waitRows(p);
