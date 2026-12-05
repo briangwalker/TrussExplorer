@@ -194,18 +194,22 @@ $('filePick').addEventListener('change', async () => {
     return;
   }
   // every result row needs its numbers: rows with a missing or non-numeric one were left out by formats.js, and that is said
-  if (o.rowsDropped) toast(`${o.rowsDropped.toLocaleString()} of ${o.rowsIn.toLocaleString()} rows in that file were incomplete and were left out.`, true);
-  if (o.tooNew) toast('That sweep file was made by a newer release of the Explorer, so some settings may be ignored.', true);
+  let errNote = '';   // the last magenta toast this open gave, so the panels note below joins it instead of replacing it
+  if (o.rowsDropped) toast(errNote = `${o.rowsDropped.toLocaleString()} of ${o.rowsIn.toLocaleString()} rows in that file were incomplete and were left out.`, true);
+  if (o.tooNew) toast(errNote = 'That sweep file was made by a newer release of the Explorer, so some settings may be ignored.', true);
   // the spec's checks: the numbers or the settings were changed after saving (it still opens; sweep results are read-only)
-  if (o.warnings && (o.warnings.includes('changed-data') || o.warnings.includes('changed-settings'))) toast('That .tsweep file was changed or damaged after it was saved' + (o.warnings.includes('changed-data') ? ' (its results)' : ' (its settings)') + ', so treat its numbers with care.', true);
+  if (o.warnings && (o.warnings.includes('changed-data') || o.warnings.includes('changed-settings'))) toast(errNote = 'That .tsweep file was changed or damaged after it was saved' + (o.warnings.includes('changed-data') ? ' (its results)' : ' (its settings)') + ', so treat its numbers with care.', true);
+  // BPD-35 (TE-B-1192, #629): formats.js left out a saved bridge's panels that isn't a number; say so, as a problem marked, not a failure (UI-I10: the plain toast)
+  const panelsNote = o.warnings && o.warnings.includes('bad-number:bridge.panels') ? 'Its saved bridge\'s number of panels wasn\'t a number, so that one setting was left out.' : '';
   SweepState.set(doc.rows, { ctx: doc.ctx || SweepState.ctx(), mode: 'file', top: doc.rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) }); pendingSweep = doc;
   lastSig = null;
-  $('sweepMsg').textContent = `Opened the sweep ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'from the file'} (saved ${new Date(doc.savedAt).toLocaleString()}): ${doc.rows.length.toLocaleString()} designs. ${plainText(doc.message)}`;
+  $('sweepMsg').textContent = `Opened the sweep ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'from the file'} (saved ${new Date(doc.savedAt).toLocaleString()}): ${doc.rows.length.toLocaleString()} designs. ${plainText(doc.message)}${panelsNote ? ' ' + panelsNote : ''}`;
   $('sweepFileBox').hidden = false;
   $('sweepFileBox').innerHTML = `These results come from a sweep file. The inputs on the left are still your own. <button type="button" class="btn ghost sm" id="useSweepSetup">Also load its bridge and sweep settings</button>`;
   $('useSweepSetup').addEventListener('click', () => { const d = pendingSweep; if (!d) return; applyBridge(Object.assign({}, d.bridge, d.settings ? { swOn: d.settings.swOn, swVals: d.settings.swVals, swSel: d.settings.swSel, focus: d.settings.focus } : {})); lastSig = sweepSig(); checkStale(); $('sweepFileBox').hidden = true; toast('Bridge and sweep settings loaded.'); });
   renderSweep(); drawTrackers(); paintBigMode(); checkStale();
-  if (other) toast(other + `${doc.rows.length.toLocaleString()} designs loaded.`);
+  if (other) toast(other + `${doc.rows.length.toLocaleString()} designs loaded.` + (panelsNote ? ' ' + panelsNote : ''));
+  else if (panelsNote) toast(errNote ? errNote + ' ' + panelsNote : panelsNote, !!errNote);
 });
 // ---------- the floating View switch and menu, and simple bridges to start again from
 function closeDock() { $('dockMenu').hidden = true; $('dockBtn').setAttribute('aria-expanded', 'false'); }
