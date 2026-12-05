@@ -89,7 +89,7 @@ for (const [w, h] of SIZES) {
   await p.evaluate(() => __shell.go('analysis')); await settle(p);
   const iA = await pipInfo();
   await p.evaluate(() => __shell.go('truss')); await settle(p);
-  await p.evaluate(() => { const s = __dbg.S; __dbg.load({ ...JSON.parse(JSON.stringify(s)), nPanels: (+s.nPanels || 4) === 6 ? 4 : 6 }); }); await settle(p);
+  await p.evaluate(() => { const s = __dbg.S; __dbg.load({ ...JSON.parse(JSON.stringify(s)), panels: (+s.panels || 4) === 6 ? 4 : 6 }); }); await settle(p);
   const iL = await pipInfo();
   check('UI-H8: the PIP keeps its height on Truss, on Analysis and after the design changes', hT > 0 && iA.h === hT && iL.h === hT && !iA.hidden, JSON.stringify({ truss: hT, analysis: iA.h, loaded: iL.h }));
   check('the PIP follows a new design live (member count = the main view\'s)', iL.mem > 0 && iL.mem === iL.mainMem, JSON.stringify({ pip: iL.mem, main: iL.mainMem }));
@@ -204,6 +204,69 @@ for (const [w, h] of SIZES) {
     check('an older saved layout gets the PIP\'s default state', st[0] === 'W' && st[1] === 'W', JSON.stringify(st));
   } else check('an older saved layout gets the PIP\'s default state (no saved layout found to edit)', false, 'no key');
   check('no page errors after the reload', p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+// ---------- UIE-19 (#619 part 2a; UI-H1, UI-A10, UI-A11, UI-H5): the PIP listens to the preview channel TrussPreview ----------
+// A preview of another design draws THAT design in the PIP, dashed and taped, NOT LOADED; nothing in the main view, S or storage changes;
+// clear and load put the live drawing back; a preview without tr / res / S is ignored with no page error. The PIP keeps its size and place.
+{
+  const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await settle(p);
+  await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+  // a snapshot of a different design (another panel count), taken through the app's own load, then the first design loaded back
+  const snapN = await p.evaluate(() => {
+    const s0 = JSON.parse(JSON.stringify(__dbg.S)), n0 = +s0.panels || 4;
+    __dbg.load({ ...JSON.parse(JSON.stringify(s0)), panels: n0 === 6 ? 4 : 6 });
+    window.__snap = { tr: __dbg.tr, res: __dbg.res, S: JSON.parse(JSON.stringify(__dbg.S)) };
+    const n = window.__snap.tr.elems.length;
+    __dbg.load(s0);
+    return { n, live: __dbg.tr.elems.length };
+  }); await settle(p);
+  check('UIE-19 setup: the snapshot is a different design (another member count)', snapN.n > 0 && snapN.n !== snapN.live, JSON.stringify(snapN));
+  const look = () => p.evaluate(() => {
+    const W = document.getElementById('win-pip'), svg = document.getElementById('pipDraw'), tape = document.getElementById('pipTape'), r = W.getBoundingClientRect();
+    const mem = [...svg.querySelectorAll('.mem')];
+    return { mem: mem.length, dashed: mem.length > 0 && mem.every(m => getComputedStyle(m).strokeDasharray !== 'none'), prev: W.classList.contains('pip-prev'),
+      tape: !!tape && !tape.hidden && tape.getClientRects().length > 0 ? tape.textContent : '', label: svg.getAttribute('aria-label'),
+      num: document.getElementById('pipNum').textContent, inum: document.getElementById('pipINum').textContent, box: [r.left, r.top, r.width, r.height].map(Math.round),
+      S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), main: document.getElementById('draw').getAttribute('viewBox'),
+      mainMem: document.querySelectorAll('#draw .mem').length, tabs: [...document.querySelectorAll('#win-pip [tabindex], #win-pip a, #win-pip button, #win-pip input')].filter(e => e.tabIndex >= 0).length };
+  });
+  const before = await look();
+  check('UIE-19: before any preview the PIP is solid, no tape', !before.prev && !before.dashed && before.tape === '' && before.mem === before.mainMem, JSON.stringify({ prev: before.prev, dashed: before.dashed, tape: before.tape }));
+  await p.evaluate(() => TrussPreview.preview(window.__snap, 'test')); await settle(p);
+  const pv = await look();
+  check('UI-H1: a preview draws THAT design in the PIP (member count = the snapshot\'s)', pv.mem === snapN.n && pv.mem !== pv.mainMem, JSON.stringify({ pip: pv.mem, snap: snapN.n, main: pv.mainMem }));
+  check('UI-H1 / UI-A11: the preview is dashed, taped and says NOT LOADED', pv.prev && pv.dashed && pv.tape === 'NOT LOADED', JSON.stringify({ prev: pv.prev, dashed: pv.dashed, tape: pv.tape }));
+  check('QA: NOT LOADED reaches a screen reader (the drawing\'s name and the tape\'s words)', /NOT LOADED/.test(pv.label) && pv.tape === 'NOT LOADED', pv.label);
+  check('QA: a preview adds no tab stop to the PIP', pv.tabs === before.tabs, JSON.stringify({ before: before.tabs, now: pv.tabs }));
+  check('UI-A10 / UI-A11: a preview changes nothing: __dbg.S byte-identical', pv.S === before.S);
+  check('UI-A11: ...and localStorage byte-identical (nothing saved)', pv.ls === before.ls);
+  check('UI-H5: ...and the main view\'s viewBox and drawing unchanged', pv.main === before.main && pv.mainMem === before.mainMem, JSON.stringify({ before: before.main, now: pv.main }));
+  check('UI-H8: the PIP keeps its size and place while previewing', JSON.stringify(pv.box) === JSON.stringify(before.box), JSON.stringify({ before: before.box, now: pv.box }));
+  check('UI-W7: the numbers line stays numbers only during a preview', /^(Σ \d+ mm · [\d.]+ kg|✕)$/.test(pv.num), pv.num);
+  check('UI-A11: the icons-state numbers stay the loaded bridge\'s during a preview', pv.inum === before.inum, JSON.stringify({ before: before.inum, now: pv.inum }));
+  await p.evaluate(() => TrussPreview.clear('test')); await settle(p);
+  const cl = await look();
+  check('UI-H1: clear puts the live drawing back (solid, no tape, the loaded member count)', !cl.prev && !cl.dashed && cl.tape === '' && cl.mem === cl.mainMem && /loaded bridge/.test(cl.label), JSON.stringify({ prev: cl.prev, tape: cl.tape, mem: cl.mem, main: cl.mainMem }));
+  check('UIE-19: after a preview and a clear, S and storage are still byte-identical', cl.S === before.S && cl.ls === before.ls);
+  await p.evaluate(() => TrussPreview.preview(window.__snap, 'test')); await settle(p);
+  const pv2 = await look();
+  await p.evaluate(() => TrussPreview.load(window.__snap, 'test')); await settle(p);
+  const ld = await look();
+  check('UIE-19: load also ends the preview: back to the live drawing', pv2.prev && !ld.prev && ld.tape === '' && ld.mem === ld.mainMem, JSON.stringify({ was: pv2.prev, now: ld.prev, mem: ld.mem, main: ld.mainMem }));
+  // a preview the PIP can't draw (no tr, or a params-only design) is ignored, with no page error
+  await p.evaluate(() => { TrussPreview.preview({ res: {}, S: {} }, 'test'); TrussPreview.preview({ panels: 5 }, 'test'); TrussPreview.preview({ tr: {}, res: {}, S: {} }, 'test'); }); await settle(p);
+  const ig = await look();
+  check('UIE-19: a preview without tr / res / S is ignored (still the live drawing)', !ig.prev && ig.tape === '' && ig.mem === ig.mainMem, JSON.stringify({ prev: ig.prev, tape: ig.tape }));
+  // folded to the tab, a preview draws nothing and opening the PIP shows it; a clear while folded leaves it live
+  await p.evaluate(() => __shell.setState('pip', 'T')); await settle(p);
+  await p.evaluate(() => TrussPreview.preview(window.__snap, 'test')); await settle(p);
+  await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+  const op = await look();
+  check('UIE-19: a preview sent while the PIP is folded shows when it opens', op.prev && op.mem === snapN.n && op.tape === 'NOT LOADED', JSON.stringify({ prev: op.prev, mem: op.mem }));
+  await p.evaluate(() => TrussPreview.clear('test')); await settle(p);
+  check('UIE-19: no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }
 

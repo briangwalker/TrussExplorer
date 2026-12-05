@@ -235,6 +235,14 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage #win-pip>.te-pip-inum{display:none;white-space:pre-line;padding:0 6px 6px;font-size:13px;line-height:1.35}
 #stage #win-pip[data-state="I"]:not(.peek)>.te-pip-inum{display:block}
 #stage #win-pip .s-ph .grip{cursor:grab;touch-action:none;user-select:none}
+/* UIE-19 (UI-H1, UI-A11): a preview in the PIP never looks loaded. The drawing is dashed and paler, a masking-tape strip
+   across its top-left corner says NOT LOADED (ART-P1: tape is light, it comes and goes); the loaded bridge stays solid. Theme tokens only. */
+#stage #win-pip>.s-bd{position:relative}
+#stage #win-pip.pip-prev .te-pip-draw{opacity:.85}
+#stage #win-pip.pip-prev .te-pip-draw .mem{stroke-dasharray:7 5}
+#stage #win-pip .te-pip-tape{position:absolute;top:8px;left:6px;z-index:1;padding:2px 10px;transform:rotate(-4deg);pointer-events:none;
+  font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
+#stage #win-pip .te-pip-tape[hidden]{display:none}
 #stage .tabE[data-tab="pip"]{width:28px;padding:14px 0;box-sizing:border-box;text-align:center}
 #stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
 
