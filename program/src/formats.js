@@ -311,7 +311,9 @@ function open(input, opts) {
   const clean = cleanData(raw);
   const det = detect(clean);
   if (!det.kind) return { ok: false, det, errors: [isObj(clean) ? 'not-truss-explorer' : 'not-an-object'], warnings: [] };
-  const up = upgrade(clean), c = check(up.doc, up.from);
+  // an old file whose upgrade step can't read it (a value with no text form where the step reads text) is an error result, not a throw (RMA-44)
+  let up; try { up = upgrade(clean); } catch (e) { return { ok: false, kind: det.kind, errors: ['cannot-upgrade'], warnings: [] }; }
+  const c = check(up.doc, up.from);
   const res = { ok: c.ok, kind: det.kind, doc: up.doc, from: up.from, to: up.to, steps: up.steps, tooNew: det.tooNew, errors: c.errors, warnings: c.warnings };
   if (det.kind === 'sweep' && Array.isArray(up.doc.rows) && up.doc.rows.length > L.rows) return { ok: false, kind: det.kind, errors: ['too-many-rows'], warnings: [] };
   // a wrong autoName is dropped, never shown as a title (#256)
@@ -557,6 +559,17 @@ async function openBytes(input, opts) {
   // #222 tsweep (RMA-42): the header's bridge never went through check(), so a bad panels half-loaded 'Also load' as it did for a
   // .sweep.json before RMA-39. The same rule: a warning, and the key left out (from a copy, so the header stays as saved).
   if (badSweepPanels(doc.bridge)) { warnings.push('bad-number:bridge.panels'); doc.bridge = Object.assign({}, doc.bridge); delete doc.bridge.panels; }
+  // SEC-011 tsweep (RMA-44): the same text rule as check() and open() for a .sweep.json, from the same TEXT_KEYS list. A name,
+  // message or bridge.name that is present and not text warns 'not-text:<key>' and is left out (from a copy, so the header stays
+  // as saved); the file's name falls back to 'sweep' as a missing one does. null counts as absent.
+  TEXT_KEYS.sweep.forEach(k => {
+    if (!notText(k === 'name' ? h : doc, k)) return;
+    warnings.push('not-text:' + k);
+    const p = k.split('.');
+    if (k === 'name') doc.name = 'sweep';
+    else if (p.length === 2) { doc[p[0]] = Object.assign({}, doc[p[0]]); delete doc[p[0]][p[1]]; }
+    else delete doc[k];
+  });
   const res = { ok: true, kind: 'sweep', binary: 'tsweep', doc, from: num(h.version) ? +h.version : 1, to: num(h.version) ? +h.version : 1, steps: [], tooNew: warnings.includes('newer-version'), errors: [], warnings, header: h };
   res.rowsIn = ordered.length; doc.rows = cleanRows(ordered); res.rowsDropped = res.rowsIn - doc.rows.length;
   if (!doc.rows.length) { res.ok = false; res.errors.push('no-usable-rows'); }

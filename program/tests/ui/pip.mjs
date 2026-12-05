@@ -1,0 +1,213 @@
+// UIE-18 (#619 part 1, TE-B-1231): the PIP window in the bottom-right reserve.
+// UI-W7 (the ◂ ⧉ PIP tab always on screen, three states, the other screen live, numbers only), UI-H5 (one drawing code: the PIP draws
+// through TrussApp.drawInto -> renderDrawing and never moves the main view), UI-W16 (the 360 x 240 reserve: the PIP sits inside it and
+// nothing else covers it), UI-W20 (the ⋮⋮ grip on the PIP, which moves; on no other window), UI-K1 / UI-K2 (F6 reaches it), UI-H8 (a
+// constant height when its content changes).
+// Run: python3 build.py && node tests/ui/pip.mjs
+import { serve, browser, openPage, checker } from './harness.mjs';
+
+const check = checker();
+const srv = await serve(undefined, { shell: true });
+const b = await browser();
+const SIZES = [[1366, 900], [1024, 768], [390, 844]];
+
+// every box on the stage that is on screen, with its name (the PIP's own window and tab are returned apart)
+const measure = () => {
+  const vw = innerWidth, vh = innerHeight;
+  const box = e => { if (!e || e.hidden || e.closest('[hidden]') || !e.getClientRects().length) return null; const c = getComputedStyle(e);
+    if (c.display === 'none' || c.visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+  const pipW = box(document.getElementById('win-pip')), pipT = box(document.querySelector('.tabE[data-tab="pip"]'));
+  const others = [];
+  document.querySelectorAll('#stage .s-pan:not(#win-pip), #stage .tabE:not([data-tab="pip"]), #stage #shellNav, #stage #navTabBox, #stage #resCard, #stage .navpad, #stage .navcube, #infoBtn')
+    .forEach(e => { const r = box(e); if (r) others.push({ name: e.id || e.className, ...r }); });
+  return { vw, vh, pipW, pipT, others, sweep: box(document.getElementById('win-sweep')), state: __shell.state.w[__shell.state.place].pip, place: __shell.state.place };
+};
+const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+const inside = (a, c) => !!a && a.l >= c.l - 0.5 && a.r <= c.r + 0.5 && a.t >= c.t - 0.5 && a.b <= c.b + 0.5;
+const settle = p => p.waitForTimeout(350);
+
+for (const [w, h] of SIZES) {
+  const tag0 = `${w}x${h}`;
+  const p = await openPage(b, srv.url, { width: w, height: h });
+  await settle(p);
+  for (const view of ['Truss 2D', 'Truss 3D', 'Analysis']) {
+    if (view === 'Truss 3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:3"]'); if (s) s.click(); }); }
+    if (view === 'Analysis') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:2"]'); if (s) s.click(); __shell.go('analysis'); }); }
+    await settle(p);
+    const tag = `${tag0} ${view}`;
+    // open the PIP so its window is measured too (a phone and a stage under 1100 px start with the tab only)
+    for (const st of ['W', 'T']) {
+      await p.evaluate(s => __shell.setState('pip', s), st); await settle(p);
+      const m = await p.evaluate(measure);
+      const res = { l: m.vw - 360, t: m.vh - 240, r: m.vw, b: m.vh }, stage = { l: 0, t: 0, r: m.vw, b: m.vh };
+      check(`${tag} [${st}]: UI-W7: the ◂ ⧉ PIP tab is on screen`, !!m.pipT && inside(m.pipT, stage), JSON.stringify(m.pipT));
+      check(`${tag} [${st}]: UI-W16: the tab sits inside the bottom-right reserve`, inside(m.pipT, res), JSON.stringify({ tab: m.pipT, res }));
+      if (st === 'W') {
+        // UI-S8: on a phone, and under 1100 px where the sweep bar reaches into the reserve's column, the PIP docks above the sweep bar;
+        // everywhere else it sits inside the reserve
+        const docked = !!m.pipW && !!m.sweep && m.vw < 1100 && inside(m.pipW, stage) && m.pipW.b <= m.sweep.t - 8 + 0.5;
+        check(`${tag} [W]: the PIP window is shown inside the reserve, or (under 1100 px) docked 8 px above the sweep bar`, !!m.pipW && (inside(m.pipW, res) || docked), JSON.stringify({ pip: m.pipW, res, sweep: m.sweep }));
+        if (m.vw >= 1100) check(`${tag} [W]: at 1100 px and wider it is in the reserve`, inside(m.pipW, res), JSON.stringify({ pip: m.pipW, res }));
+        check(`${tag} [W]: the window and its tab never overlap`, !ov(m.pipW, m.pipT), JSON.stringify({ pip: m.pipW, tab: m.pipT }));
+      } else check(`${tag} [T]: folded, only the tab shows`, !m.pipW, JSON.stringify(m.pipW));
+      const hit = m.others.filter(o => ov(o, m.pipT) || ov(o, m.pipW) || (m.vw >= 700 && st === 'W' && ov(o, { l: m.pipW.l, t: m.pipW.t, r: m.vw, b: m.pipW.b })));
+      check(`${tag} [${st}]: UI-W16: nothing else covers the PIP or its tab`, hit.length === 0, JSON.stringify(hit));
+    }
+  }
+  check(`${tag0}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+// ---------- the states, the drawing, the main view, the height, the grip, F6 (1366 x 900) ----------
+{
+  const p = await openPage(b, srv.url, { width: 1366, height: 900 });
+  await settle(p);
+  const pipInfo = () => p.evaluate(() => {
+    const W = document.getElementById('win-pip'), svg = document.getElementById('pipDraw');
+    const r = W.getBoundingClientRect();
+    return { state: W.dataset.state, hidden: W.hidden || !W.getClientRects().length, h: Math.round(r.height), w: Math.round(r.width),
+      mem: svg ? svg.querySelectorAll('.mem').length : -1, mainMem: document.querySelectorAll('#draw .mem').length,
+      nodes: __dbg.tr && __dbg.tr.elems ? __dbg.tr.elems.length : null, vb: svg && svg.getAttribute('viewBox'), num: document.getElementById('pipNum').textContent,
+      inum: document.getElementById('pipINum'), main: document.getElementById('draw').getAttribute('viewBox') };
+  });
+  await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+  let i = await pipInfo();
+  check('W: the PIP shows a drawing of the loaded design (same member count as the main view)', i.mem > 0 && i.mem === i.mainMem, JSON.stringify({ pip: i.mem, main: i.mainMem }));
+  if (i.nodes != null) check('W: ...and as the loaded truss (__dbg.tr)', i.mem === i.nodes, JSON.stringify({ pip: i.mem, tr: i.nodes }));
+  check('W: the numbers line is numbers only (Σ mm · kg), no words', /^Σ \d+ mm · [\d.]+ kg$/.test(i.num), i.num);
+  const word = await p.evaluate(() => { const W = document.getElementById('win-pip'); const t = [...W.querySelectorAll('.s-bd *')].filter(e => !e.closest('svg')).map(e => e.textContent).join(' ');
+    return /[A-Za-z]{3,}/.test(t.replace(/\b(mm|kg)\b/g, '')) ? t : ''; });
+  check('W: UI-W7: no words in the PIP\'s body outside the drawing', word === '', word);
+  // the main view's viewBox never changes when the PIP draws (UI-H5: drawInto gives the PIP its own viewBox)
+  const vb0 = i.main;
+  await p.evaluate(() => { __shell.setState('pip', 'T'); __shell.setState('pip', 'W'); TrussApp.drawInto(document.getElementById('pipDraw'), { plain: true }); }); await settle(p);
+  i = await pipInfo();
+  check('UI-H5: the main drawing\'s viewBox is the same after the PIP draws', i.main === vb0, JSON.stringify({ before: vb0, after: i.main }));
+  check('UI-H5: the PIP has its own viewBox', !!i.vb && i.vb !== i.main, JSON.stringify({ pip: i.vb, main: i.main }));
+  // a constant height when the content changes: on Truss, on Analysis (the other screen), and after another design loads
+  const hT = i.h;
+  await p.evaluate(() => __shell.go('analysis')); await settle(p);
+  const iA = await pipInfo();
+  await p.evaluate(() => __shell.go('truss')); await settle(p);
+  await p.evaluate(() => { const s = __dbg.S; __dbg.load({ ...JSON.parse(JSON.stringify(s)), nPanels: (+s.nPanels || 4) === 6 ? 4 : 6 }); }); await settle(p);
+  const iL = await pipInfo();
+  check('UI-H8: the PIP keeps its height on Truss, on Analysis and after the design changes', hT > 0 && iA.h === hT && iL.h === hT && !iA.hidden, JSON.stringify({ truss: hT, analysis: iA.h, loaded: iL.h }));
+  check('the PIP follows a new design live (member count = the main view\'s)', iL.mem > 0 && iL.mem === iL.mainMem, JSON.stringify({ pip: iL.mem, main: iL.mainMem }));
+  check('in Analysis the PIP shows the Truss drawing (members drawn)', iA.mem > 0, String(iA.mem));
+
+  // the three states with the keys: W -> I (numbers, no drawing) -> T (tab only, focus on the tab) -> tab -> W (focus on Shrink)
+  await p.click('#win-pip [data-step="shrink"]'); await settle(p);
+  const sI = await p.evaluate(() => { const W = document.getElementById('win-pip'); const n = document.getElementById('pipINum'); const bd = W.querySelector('.s-bd');
+    return { st: W.dataset.state, shown: !!W.getClientRects().length, num: n.getClientRects().length > 0 && /Σ \d+ mm/.test(n.textContent), body: getComputedStyle(bd).display }; });
+  check('I: Shrink gives the icons state: numbers only, no drawing', sI.st === 'I' && sI.shown && sI.num && sI.body === 'none', JSON.stringify(sI));
+  await p.click('#win-pip [data-step="shrink"]'); await settle(p);
+  const sT = await p.evaluate(() => ({ st: document.getElementById('win-pip').dataset.state, shown: !!document.getElementById('win-pip').getClientRects().length,
+    tab: !!document.querySelector('.tabE[data-tab="pip"]').getClientRects().length, foc: document.activeElement && document.activeElement.dataset.tab, exp: document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-expanded') }));
+  check('T: Hide folds it to the tab, focus on the tab (never <body>)', sT.st === 'T' && !sT.shown && sT.tab && sT.foc === 'pip' && sT.exp === 'false', JSON.stringify(sT));
+  await p.keyboard.press('Enter'); await settle(p);
+  const sW = await p.evaluate(() => ({ st: document.getElementById('win-pip').dataset.state, foc: document.activeElement && document.activeElement.dataset.step, tab: !!document.querySelector('.tabE[data-tab="pip"]').getClientRects().length,
+    exp: document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-expanded'), saved: JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /truss/i.test(k)) || 'null') || '{}') }));
+  check('the tab (Enter) opens the words state, focus on Shrink, and the tab stays', sW.st === 'W' && sW.foc === 'shrink' && sW.tab && sW.exp === 'true', JSON.stringify({ st: sW.st, foc: sW.foc, tab: sW.tab, exp: sW.exp }));
+  await p.click('.tabE[data-tab="pip"]'); await settle(p);
+  check('a click on the tab while the PIP is open folds it back', await p.evaluate(() => document.getElementById('win-pip').dataset.state === 'T'));
+  await p.click('.tabE[data-tab="pip"]'); await settle(p);
+  check('the tab\'s name says what it does', await p.evaluate(() => /^(Show the PIP|Fold the PIP to its tab)$/.test(document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-label'))));
+
+  // UI-W20: the grip shows on the PIP (it moves) and on no other window
+  const grips = await p.evaluate(() => [...document.querySelectorAll('#stage .s-pan .s-ph .grip')].filter(g => g.getClientRects().length).map(g => g.closest('.s-pan').id));
+  check('UI-W20: the ⋮⋮ grip shows on the PIP and on no other window', grips.length === 1 && grips[0] === 'win-pip', JSON.stringify(grips));
+  const g = await p.evaluate(() => { const r = document.querySelector('#win-pip .grip').getBoundingClientRect(); const w = document.getElementById('win-pip').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, l: w.left, t: w.top }; });
+  await p.mouse.move(g.x, g.y); await p.mouse.down(); await p.mouse.move(g.x - 300, g.y - 200, { steps: 5 }); await p.mouse.up(); await settle(p);
+  const moved = await p.evaluate(() => { const w = document.getElementById('win-pip').getBoundingClientRect(); return { l: w.left, t: w.top, r: w.right, b: w.bottom, vw: innerWidth, vh: innerHeight }; });
+  check('UI-W20: dragging the grip moves the PIP, kept on the stage', Math.abs(moved.l - (g.l - 300)) <= 2 && Math.abs(moved.t - (g.t - 200)) <= 2 && moved.l >= 0 && moved.r <= moved.vw && moved.b <= moved.vh, JSON.stringify({ from: g, to: moved }));
+  await p.dblclick('#win-pip .grip'); await settle(p);
+  check('a double-click on the grip sends it home', await p.evaluate(() => __shell.pipAt === null && Math.abs(document.getElementById('win-pip').getBoundingClientRect().right - (innerWidth - 36)) <= 1));
+
+  // UI-K1 / UI-K2: F6 reaches the PIP, in order after the sweep bar and before ⓘ, and Shift+F6 comes back; F6 never moves the main view
+  const vbF = await p.evaluate(() => document.getElementById('draw').getAttribute('viewBox'));
+  await p.evaluate(() => document.activeElement && document.activeElement.blur());
+  const seen = [];
+  for (let k = 0; k < 14; k++) {
+    await p.keyboard.press('F6');
+    seen.push(await p.evaluate(() => { const a = document.activeElement; if (!a || a === document.body) return 'body';
+      return a.closest('#win-pip') || (a.dataset && a.dataset.tab === 'pip') ? 'pip' : a.closest('#win-sweep') ? 'sweep' : a.id === 'infoBtn' ? 'info' : a.closest('#shellNav, #navTabBox') ? 'bar' : a.closest('.s-pan') ? a.closest('.s-pan').id : a.id || a.tagName; }));
+  }
+  const iP = seen.indexOf('pip');
+  check('UI-K1: F6 reaches the PIP', iP >= 0, seen.join(' > '));
+  check('UI-K1: ...after the sweep bar and before ⓘ', iP > 0 && seen[iP - 1] === 'sweep' && seen[iP + 1] === 'info', seen.join(' > '));
+  check('UI-K2: F6 never lands on <body> and wraps back to the top bar', !seen.includes('body') && seen.indexOf('bar') === 0 && seen.lastIndexOf('bar') > 0, seen.join(' > '));
+  await p.evaluate(() => document.querySelector('#win-pip [data-step="shrink"]').focus());
+  await p.keyboard.press('Shift+F6');
+  check('Shift+F6 from the PIP goes back to the sweep bar', await p.evaluate(() => !!document.activeElement.closest('#win-sweep')));
+  check('UI-K2: F6 no longer runs the drawing\'s Home view (the main viewBox is unchanged)', await p.evaluate(v => document.getElementById('draw').getAttribute('viewBox') === v, vbF));
+  check('no page errors', p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+// ---------- UI-D7 with UI-A13 (UI Designer MUST on #644 at 26e4f2c): Home leaves the open PIP's box out of its free area ----------
+// At 1100 px and wider the PIP opens in words by default, so the first view and Home (⌂) put the three result callouts and the wood pile
+// clear of it. Folded, only its tab is kept free. Also ART-T2 (Graphics MUST on #644): the PIP's numbers are 13 px or more in every theme.
+{
+  const clear = () => {
+    const W = document.getElementById('win-pip'), pr = W.getClientRects().length ? W.getBoundingClientRect() : null;
+    const T = document.querySelector('.tabE[data-tab="pip"]'), tr = T && T.getClientRects().length ? T.getBoundingClientRect() : null;
+    const items = [...document.querySelectorAll('#draw [data-callout] rect, #draw [data-pile]')].map(e => { const r = e.getBoundingClientRect(); return { k: e.closest('[data-callout]') ? 'callout ' + e.closest('[data-callout]').dataset.callout : 'pile', l: r.left, t: r.top, r: r.right, b: r.bottom }; }).filter(r => r.r > r.l);
+    const hit = (a, c) => !!c && a.l < c.right - 0.5 && c.left < a.r - 0.5 && a.t < c.bottom - 0.5 && c.top < a.b - 0.5;
+    return { n: items.length, onPip: items.filter(i => hit(i, pr)).map(i => i.k), onTab: items.filter(i => hit(i, tr)).map(i => i.k), state: W.dataset.state, vb: document.getElementById('draw').getAttribute('viewBox') };
+  };
+  for (const [w, h] of [[1366, 900], [1440, 900], [1280, 800]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    const tag = `UI-D7 ${w}x${h}`;
+    let c = await p.evaluate(clear);
+    check(`${tag}: the PIP opens in words by default`, c.state === 'W', c.state);
+    check(`${tag}: first view: the three callouts and the pile are drawn`, c.n >= 4, String(c.n));
+    check(`${tag}: first view: no callout and not the pile under the open PIP`, c.onPip.length === 0 && c.onTab.length === 0, JSON.stringify(c));
+    // zoom away, then ⌂ (the 2D pad's Home, or the Home key): the same fit, clear of the PIP
+    await p.evaluate(() => { const d = document.getElementById('drawWrap'); d.focus(); });
+    await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p);
+    const c2 = await p.evaluate(clear);
+    check(`${tag}: Home (⌂) gives the same fit, clear of the PIP`, c2.onPip.length === 0 && c2.vb === c.vb, JSON.stringify({ first: c.vb, home: c2.vb, on: c2.onPip }));
+    // folded: Home leaves out only its tab, so the fit is at least as big; opened again, Home is clear of it again
+    await p.evaluate(() => __shell.setState('pip', 'T')); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('Home'); await settle(p);
+    const cT = await p.evaluate(clear);
+    check(`${tag}: folded: Home keeps the callouts and the pile off the PIP's tab`, cT.onTab.length === 0, JSON.stringify(cT));
+    await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('Home'); await settle(p);
+    const cW = await p.evaluate(clear);
+    check(`${tag}: opened again, Home is clear of the PIP again`, cW.onPip.length === 0 && cW.vb === c.vb, JSON.stringify({ first: c.vb, now: cW.vb, on: cW.onPip }));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+  // ART-T2: UI text 13 px or more; the PIP's numbers line (W) and its I-state lines, in every built-in theme
+  const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await settle(p);
+  const ids = await p.evaluate(() => (__shell.themes || []).map(t => t.id || t).filter(x => typeof x === 'string'));
+  for (const id of ids.length ? ids : ['wireframe']) {
+    await p.evaluate(t => __shell.applyTheme(t), id); await settle(p);
+    const fs = {};
+    for (const st of ['W', 'I']) { await p.evaluate(s => __shell.setState('pip', s), st); await settle(p);
+      fs[st] = await p.evaluate(s => parseFloat(getComputedStyle(document.getElementById(s === 'W' ? 'pipNum' : 'pipINum')).fontSize), st); }
+    check(`ART-T2 ${id}: the PIP's numbers are 13 px or more (W ${fs.W}, I ${fs.I})`, fs.W >= 13 && fs.I >= 13, JSON.stringify(fs));
+  }
+  check('ART-T2: no page errors', p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+// ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
+{
+  const p = await openPage(b, srv.url, { width: 1366, height: 900 });
+  const key = await p.evaluate(() => Object.keys(localStorage).find(k => { try { const v = JSON.parse(localStorage.getItem(k)); return v && v.shell && v.shell.w; } catch (e) { return false; } }));
+  if (key) {
+    await p.evaluate(k => { const v = JSON.parse(localStorage.getItem(k)); delete v.shell.w.truss.pip; delete v.shell.w.analysis.pip; localStorage.setItem(k, JSON.stringify(v)); }, key);
+    await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(p);
+    const st = await p.evaluate(() => [__shell.state.w.truss.pip, __shell.state.w.analysis.pip]);
+    check('an older saved layout gets the PIP\'s default state', st[0] === 'W' && st[1] === 'W', JSON.stringify(st));
+  } else check('an older saved layout gets the PIP\'s default state (no saved layout found to edit)', false, 'no key');
+  check('no page errors after the reload', p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+await b.close(); srv.close();
+const bad = check.results.filter(r => !r.ok);
+console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);
+process.exit(bad.length ? 1 : 0);

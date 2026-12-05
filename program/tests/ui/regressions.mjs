@@ -175,6 +175,15 @@ try {
         }
       }
     }
+    // BPD-39 (TE-B-1278): the ☰ menu stayed shut now and then because the app's own $('runSweep').click() (the auto sweep, 700 ms
+    // after an open) bubbled to the 'click outside closes the menu' handler. Only a person's click outside closes it now.
+    await p.click('#dockBtn'); await p.waitForSelector('#dockMenu:not([hidden])');
+    await p.evaluate(() => { document.getElementById('fileMsg').click(); document.body.click(); });
+    const kept = await p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded') }));
+    check('BPD-39: a click the app makes itself (not a person\'s) leaves an open ☰ menu open', !kept.hidden && kept.exp === 'true', JSON.stringify(kept));
+    await p.click('#viewTitle'); await p.waitForTimeout(50);
+    const shut = await p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded') }));
+    check('BPD-39: a person\'s click outside still closes the ☰ menu', shut.hidden && shut.exp === 'false', JSON.stringify(shut));
     const bad = path.join(tmp, 'panels-abc.bridge.json');
     fs.writeFileSync(bad, JSON.stringify(Object.assign({}, src, { name: 'Panels abc', bridge: Object.assign({}, src.bridge, { name: 'Panels abc', panels: 'abc' }) })));
     await p.evaluate(() => { document.getElementById('toast').textContent = ''; });

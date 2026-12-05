@@ -11,7 +11,7 @@ Everything the Explorer saves, to a file or in the browser, is listed here with 
 3. **Upgrades don't guess.** A value an old file never recorded is set to `null`, not invented. (Example: a v1 bridge doesn't say 2D or 3D; the upgrade leaves it unknown and the app works it out from the saved wood, as it did before.)
 4. **Newer files open with a warning.** A file whose version is higher than the app knows opens as far as possible, says "made by a newer release", and keeps fields it doesn't understand. (The binary `.tsweep` is the exception; see below.)
 5. **Unknown fields are kept.** Upgrading copies everything and only adds or renames what the step names.
-6. **Everything from outside goes through one door:** `TrussFormats.open(text)`: parse, clean (text can't become markup, every string is one line with control characters turned into spaces, prototype keys dropped, string length capped), detect, upgrade, check. Nothing in `app.js` parses a file itself. White Hat reviews this door (#125).
+6. **Everything from outside goes through one door:** `TrussFormats.open(text)`: parse, clean (text can't become markup, every string is one line with control characters turned into spaces, prototype keys dropped, string length capped), detect, upgrade, check. Nothing in `app.js` parses a file itself. White Hat reviews this door (#125). Every code the door gives back is in [What the door says](#what-the-door-says-warnings-and-errors).
 7. **Stored keys are never renamed.** Browser storage keys and IndexedDB stores (table at the end) keep their names forever; old contents are converted on load instead.
 8. **No personal details in any file** (Standing Instructions rule 8): no user names, emails or grades. `name` is the design's or sweep's own name.
 9. **Bumping a version:** add the upgrade step and a fixture of the old version, raise `KINDS[kind].current` in `formats.js` (app.js reads `FILE_VER` from it), run `node tests/formats/make-fixtures.mjs` to make the new current-version fixtures, update this page, and bump `APP_VER` too if saved results change meaning.
@@ -196,6 +196,49 @@ Two kinds of theme, with different rules (White Hat, board TE-B-014):
 | | key `ckpt` | Large-search checkpoint (typed arrays, BigInts) `{ ver, wv, sig, total, n, k, … }`. | `ver` = APP_VER; `wv` = 2 since v59 (the fair sampler; a checkpoint without `wv` continues the old way and says so). |
 
 **Follow-up (not in this change):** move those load-time conversions into `formats.js` as a `state` kind with its own version, so every stored record has a version and one upgrade path. Nothing is renamed; the record gains a `version` field the first time it's saved.
+
+## What the door says (warnings and errors)
+
+*RMA-46 (TE-B-1271). Taken from `program/src/formats.js` at `8bb703f`; a PR that adds, removes or renames a code in `formats.js` changes this table in the same PR.*
+
+`TrussFormats.open()` (text, the JSON kinds) and `TrussFormats.openBytes()` (a gzip `.tsweep`) return `{ ok, errors, warnings, … }`. An **error** means the file isn't used (`ok` is false); a **warning** means it opens, with a gap. `open()` gets its kind's errors and warnings from `check()`. Codes with `<key>` carry the key after the colon; the keys are listed in the row. The page's sentences for errors are `FILE_ERR` in `src/app/50-files.js`; an error not in `FILE_ERR` gets "That file could not be opened." A theme the door accepts is then checked again by the shell (colour pairs, its name); those codes are the shell's, not the door's, and aren't listed here.
+
+| Code | Error or warning | Kind, door | What it means | What the page does |
+|---|---|---|---|---|
+| `too-big` | error | any, both | The file is over its size cap: 2 MB for a bridge, 64 KB for a theme or material, 512 MB for anything, or a `.tsweep` that unzips past 512 MB (`LIMITS`). | Refuses it, saying which cap. |
+| `not-json` | error | any, open | The text isn't JSON. | Refuses it ("not valid JSON"). |
+| `not-an-object` | error | any, open | The JSON is a list, number, text or null, not an object. | Refuses it. |
+| `not-truss-explorer` | error | any, open | The object has no `format` the app knows (table above). | Refuses it. |
+| `cannot-upgrade` | error | bridge, sweep, open | An older file holds a value its upgrade step can't read, so it can't be brought to the current version (RMA-44). | Refuses it ("could not be opened"). |
+| `newer-version` | warning | any, both | The file's version is higher than this release knows (rule 4). | Opens it; a bridge or sweep gets "made by a newer release, so some settings may be ignored". |
+| `binary-format` | error | `.tsweep` header, open | A compact-sweep header arrived as plain JSON; it is only valid inside its gzip, through `openBytes()`. | Refuses it. |
+| `no-bridge` | error | bridge, open | A bridge file with no `bridge` object. | Refuses it ("has no bridge in it"). |
+| `bad-number:bridge.panels` | error for a bridge; warning for a sweep | bridge: open; sweep: both | The bridge's `panels` isn't a finite number, so the app can't clamp it (#222). | Bridge: refuses it ("the number of panels in it isn't a number"). Sweep: opens it and leaves `panels` out of the bridge that "Also load its bridge and sweep settings" applies, which then keeps the panels on screen (RMA-39, RMA-42). |
+| `missing:bridge.panels`, `missing:<key>` | warning | bridge, sweep, open | A version 2 file lacks a field a version 2 file always has. Keys: `bridge.panels` (bridge), `release` and `savedAt` (bridge and sweep). | Opens it; no note. |
+| `bad-number:bridge.<key>` | warning | bridge, open | A bridge size that isn't a number. Keys: `height`, `overall`. | Opens it; the door adds no note. |
+| `not-an-object:bridge.<key>` | warning | bridge, open | A part of the bridge that should be an object isn't one. Keys: `mat`, `load`, `opts`, `d3`, `doc`. | Opens it; the door adds no note. |
+| `not-an-object:bridge`, `not-an-object:ctx` | warning | sweep, open | The sweep's saved bridge, or its sweep context, isn't an object. | Opens the results; the door adds no note. |
+| `not-text:<key>` | warning | bridge: open; sweep: both | A name or message that must be text is some other value (SEC-011). Keys: `name`, `bridge.name` (bridge); `name`, `message`, `bridge.name` (sweep). | Opens it and leaves the key out, so nothing that can't be shown reaches the page; a `.tsweep` with no usable name is called "sweep" (RMA-41, RMA-44). |
+| `bad-value:autoName` | warning | bridge, sweep, open | The generated name the file carries isn't one the app could have made (#256). | Opens it and drops `autoName`; it is never shown as a title. |
+| `no-rows` | error | sweep, open | A sweep file with no `rows` list. | Refuses it ("has no results in it"). |
+| `no-usable-rows` | error | sweep, both | Every row lacked a number the app needs, so none was kept. | Refuses it ("has no usable results"). When only some rows are left out, the file opens and the page says how many (`rowsDropped`). |
+| `too-many-rows` | error | sweep, both | More rows than the 8 million the app opens (`LIMITS.rows`). | Refuses it, giving the cap. |
+| `not-tsweep` | error | `.tsweep`, openBytes | The bytes aren't a compact sweep: not gzip, no magic line, or a header that isn't ours. | Refuses it ("not a bridge or sweep file"). |
+| `no-gzip` | error | `.tsweep`, openBytes | This browser has no gzip reader. | Refuses it and asks for the `.sweep.json` instead. |
+| `newer-layout` | error | `.tsweep`, openBytes | The magic line names a layout newer than this release reads. | Refuses it ("a layout this one can't read"). |
+| `damaged` | error | `.tsweep`, openBytes | The header or the columns don't hold together (a column outside the data, the wrong length, a missing column, a bad index). | Refuses it ("damaged"). |
+| `changed-data` | warning | `.tsweep`, openBytes | The results don't match the hash saved with them. | Opens it, with "changed or damaged after it was saved (its results), so treat its numbers with care". |
+| `changed-settings` | warning | `.tsweep`, openBytes | The settings don't match the fingerprint saved with them. | Opens it, with the same note ending "(its settings)". |
+| `no-material` | error | material, open | A material file with no `material` object. | Material files don't open in the page yet (#150); an Open button refuses any material file. |
+| `bad-number:material.<key>` | error | material, open | A material number that must be above zero isn't. Keys: `E`, `sigT`, `sigC`, `rho` (always); `sigTult`, `sigCperp`, `sigPL` (when given). | As `no-material`. |
+| `bad-value:material.behaviour`, `bad-value:material.sizes`, `bad-value:material.estimated`, `bad-value:material.sources`, `bad-value:material.creep`, `bad-value:material.joints`, `bad-value:material.variability` | error | material, open | That part of the material record isn't in the form the spec above gives it. | As `no-material`. |
+| `no-source` | warning | material, open | The material doesn't say where its numbers came from. | As `no-material`. |
+| `polymer-without-creep` | warning | material, open | A polymer material gives no creep factor. | As `no-material`. |
+| `bad-value:id`, `bad-value:tokens`, `bad-value:images`, `bad-value:fonts` | error | theme, open | The theme's `id` isn't a short lower-case id or is a built-in theme's; or its `tokens`, `images` or `fonts` aren't in the form the theme spec above allows. | Refuses it ("could not be opened"); nothing is applied. |
+| `not-allowed:<key>` | error | theme, open | The theme has a top-level key outside the theme file's own list (`THEME_KEYS`). Key: the key found. | Refuses it; nothing is applied. |
+| `bad-token:<key>` | error | theme, open | A token name the theme spec doesn't have, or a token value with characters a token never uses. Key: the token. | Refuses it; nothing is applied. |
+| `dropped:<key>` | warning | theme, open | A known token whose value isn't text, or doesn't fit its kind (colour, size, font). Key: the token. | Applies the theme without that token and says some values were left out. |
+| `empty-theme` | warning | theme, open | The theme named tokens, and none was kept. | Applies nothing and says the file sets nothing the Explorer understands. |
 
 ## What is tested
 
