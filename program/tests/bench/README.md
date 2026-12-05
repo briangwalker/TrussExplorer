@@ -82,3 +82,72 @@ RedMangoArch
 All 18 runs exit 0. The 3-page overlap needs the cores: on a 2-core machine expect less of a cut.
 
 RedMangoArch
+
+### 2026-12-05: every suite on the balsaPixel-1.0 tip, and the parts for `run_all.sh --part N/M` (RMA-49, TE-B-1323)
+
+- **Commit:** balsaPixel-1.0 at `5851c56`. Same cloud machine (4 cores), Node v22.23.5, `CI=1 MPLBACKEND=Agg node tests/bench/suite-times.mjs`, one run, 06:38-07:27 UTC; nothing else ran except two 25-second cmp.py checks of mine during files.mjs and shell.mjs. All 47 suites exit 0.
+- **Total: 3105.0 s (51.8 min).** CI's run-all job on `e3e06aa` (the commit before) took 47.9 min in its "Run every check" step, so CI runs about as fast as this machine; the job's limit is 60 min.
+- `ui/shell.mjs` alone is 1099.5 s (35%), so no split into 3 parts can get a part under 18 min; the 1/3 part is shell.mjs and a few short suites.
+- **Does any suite need another to have run first?** No. Each part runs `build.py` (twice) and the syntax check itself, so `index.html` and `index.csp.txt` (read by `ui/csp.mjs`) are always this part's own build. The browser suites write only to their own `mkdtemp` folders and to `tests/shots/` (screenshots, written, never read back by another suite); `cmp.py` writes its own temp folder and run_all's `/tmp/te-cmp.out`, which only the cmp step reads.
+
+| suite | seconds | 2 parts | 3 parts |
+|---|---|---|---|
+| `ui/shell.mjs` | 1099.5 | 1/2 | 1/3 |
+| `ui/regressions.mjs` | 264.8 | 1/2 | 2/3 |
+| `ui/sweepbar.mjs` | 247.7 | 2/2 | 2/3 |
+| `ui/sweeplimits.mjs` | 217.2 | 2/2 | 3/3 |
+| `ui/reloadstate.mjs` | 124.9 | 2/2 | 2/3 |
+| `ui/files.mjs` | 121.0 | 1/2 | 2/3 |
+| `ui/chartstates.mjs` | 99.4 | 2/2 | 2/3 |
+| `ui/undotoast.mjs` | 98.4 | 2/2 | 2/3 |
+| `ui/sweep-state.mjs` | 86.4 | 2/2 | 3/3 |
+| `ui/keylevels.mjs` | 83.9 | 2/2 | 3/3 |
+| `ui/docsdialog.mjs` | 80.6 | 2/2 | 3/3 |
+| `ui/lookfrom.mjs` | 52.0 | 2/2 | 3/3 |
+| `ui/saving.mjs` | 49.6 | 1/2 | 2/3 |
+| `ui/gallery.mjs` | 47.5 | 2/2 | 3/3 |
+| `ui/pip.mjs` | 46.3 | 2/2 | 3/3 |
+| `ui/savedclamp.mjs` | 37.3 | 2/2 | 3/3 |
+| `ui/reportbug.mjs` | 29.8 | 2/2 | 3/3 |
+| `ui/bigsweep.mjs` | 26.8 | 2/2 | 3/3 |
+| `cmp.py` | 23.2 | 1/2 | 1/3 |
+| `ui/memsticks.mjs` | 20.4 | 2/2 | 3/3 |
+| `ui/noresult.mjs` | 20.2 | 2/2 | 3/3 |
+| `ui/sheets.mjs` | 19.9 | 2/2 | 3/3 |
+| `ui/csp.mjs` | 19.0 | 2/2 | 3/3 |
+| `ui/resdraw.mjs` | 18.7 | 2/2 | 3/3 |
+| `ui/smoke.mjs` | 16.3 | 1/2 | 1/3 |
+| `ui/viewswitch.mjs` | 16.0 | 2/2 | 3/3 |
+| `ui/filebad.mjs` | 15.2 | 2/2 | 3/3 |
+| `ui/pieces.mjs` | 14.4 | 2/2 | 3/3 |
+| `ui/theme-meaning.mjs` | 13.8 | 2/2 | 3/3 |
+| `ui/darkmode.mjs` | 13.7 | 2/2 | 3/3 |
+| `ui/c3fit.mjs` | 13.3 | 2/2 | 3/3 |
+| `ui/ogunlock.mjs` | 11.3 | 2/2 | 3/3 |
+| `ui/pickload.mjs` | 10.8 | 2/2 | 3/3 |
+| `node --test tests/*.test.js` | 8.0 | 1/2 | 1/3 |
+| `ui/tabicon.mjs` | 7.4 | 2/2 | 3/3 |
+| `ui/memberstab.mjs` | 7.0 | 2/2 | 3/3 |
+| `ui/valueeditor.mjs` | 6.7 | 2/2 | 3/3 |
+| `ui/limitsboxes.mjs` | 6.0 | 2/2 | 3/3 |
+| `ui/members.mjs` | 2.0 | 2/2 | 3/3 |
+| `ui/autoname.mjs` | 1.9 | 2/2 | 3/3 |
+| `ui/documents.mjs` | 1.8 | 1/2 | 1/3 |
+| `ui/ntruss.mjs` | 1.6 | 2/2 | 3/3 |
+| `ui/inputs.mjs` | 1.3 | 2/2 | 3/3 |
+| `ui/drawing.mjs` | 0.7 | 2/2 | 3/3 |
+| `ui/gridedit.mjs` | 0.6 | 2/2 | 3/3 |
+| `syntax` | 0.5 | every part | every part |
+| `build.py (twice)` | 0.1 | every part | every part |
+
+| part | suites | seconds (with build and syntax) | minutes |
+|---|---|---|---|
+| 1/2 | 8 | 1584.8 | 26.4 |
+| 2/2 | 37 | 1520.8 | 25.3 |
+| 1/3 | 5 | 1149.4 | 19.2 |
+| 2/3 | 7 | 1006.4 | 16.8 |
+| 3/3 | 33 | 950.5 | 15.8 |
+
+Part 1/2 is the steps run_all.sh names one by one (node, cmp.py, smoke, saving, documents, files, shell, regressions); part 2/2 is the loop over the other `tests/ui/*.mjs` files, which is also where a new file lands. The 3-part lists put shell.mjs on its own with the short named steps, regressions, files and saving with four slower loop suites (sweepbar, reloadstate, chartstates, undotoast) in 2/3, and the rest in 3/3, the lightest, where a new file lands. Times are for this machine: re-time with `suite-times.mjs` and move a file between lists when a part grows past the others.
+
+RedMangoArch

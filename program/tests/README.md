@@ -1,10 +1,13 @@
 # Tests
 
-    bash tests/run_all.sh            # build + every check (about 6 minutes)
+    bash tests/run_all.sh            # build + every check (about 50 minutes, on CI and locally, 2026-12-05)
     bash tests/run_all.sh --slow     # also t71: a huge space, pilot and time-limited run
     bash tests/run_all.sh --published saved-live-page.html   # also check the build against the live page
+    bash tests/run_all.sh --part 1/2 # the build, the syntax check and only part 1 of 2's suites (also 2/2, 1/3, 2/3, 3/3)
 
 run_all.sh builds index.html first, twice, and checks both builds are byte-identical; on balsaPixel-1.0 the page isn't committed. To run one browser test on its own, run `python3 build.py` first. New `tests/*.test.js` and `tests/ui/*.mjs` files are picked up without editing run_all.sh.
+
+`--part N/M` (RMA-49) splits the suites into 2 or 3 parts, so CI can run run-all as jobs side by side instead of one job near its 60-minute limit. Each part builds its own page and runs the syntax check, then only its own suites; no suite needs another to have run first. The parts are fixed lists at the top of run_all.sh, balanced by `tests/bench/suite-times.mjs` (times in tests/bench/README.md). A new `tests/ui/*.mjs` that no list names runs in the last part (2/2 and 3/3); move it into a list if that part gets too slow. Every part together runs every suite exactly once; with no `--part` nothing changes. `--slow` and `--published` work with `--part`; an unknown part exits 2.
 
 You need Node 22 and Python 3.12 (the versions CI uses). From the app folder: `npm ci --ignore-scripts` (the pinned Playwright and axe-core; no install scripts needed), `npx playwright install chromium`, and `pip install --require-hashes -r tests/requirements.txt`. Run the suite the way CI does, `CI=1 bash tests/run_all.sh`, after rebasing on the branch you're targeting, so a green local run means a green CI run.
 
