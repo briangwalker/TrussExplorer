@@ -956,7 +956,12 @@ if (!SH_CLASSIC) {
     // the innermost stop that holds the focus (the 2D pad sits inside the picture); the PIP's window and its tab are one stop
     const cur = stops.findLastIndex(e => e.contains(a) || (e === PIP && pipTab.contains(a)) || (e === pipTab && PIP.contains(a)));
     const n = stops.length, next = cur < 0 ? (ev.shiftKey ? n - 1 : 0) : (cur + (ev.shiftKey ? n - 1 : 1)) % n;
-    const t = f6Target(stops[next]); if (t) t.focus({ preventScroll: true });
+    // a stop that can't take focus (e.g. a chart canvas with no tabindex, as #tradeCanvas in Analysis 2D) is passed over, so F6 never sticks
+    // (UI-K1, TE-B-1337: F6 stayed on 'Show Inputs' in Analysis 2D)
+    for (let k = 0, i = next; k < n; k++, i = (i + (ev.shiftKey ? n - 1 : 1)) % n) {
+      const t = f6Target(stops[i]); if (!t) continue;
+      t.focus({ preventScroll: true }); if (document.activeElement === t) break;
+    }
   }, true);
 
   // ---------- start ----------
