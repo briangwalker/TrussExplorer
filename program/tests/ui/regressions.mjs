@@ -450,6 +450,44 @@ try {
     }
   });
 
+  // BPD-40 (TE-B-1308, Black Hat's NOTE on #652): 'Go back to an earlier bridge' picks a backup by its time, not its place
+  // in the list. A backup written while the ☰ menu is open (here: from code, as another tab would, with no repaint) used to
+  // move every index, so the entry showing the older name loaded a different bridge.
+  await section('BPD-40 an earlier bridge is picked by its time, not its place', async () => {
+    const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await c.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    await p.goto(srv.url, { waitUntil: 'load' }); await p.waitForFunction(() => window.__dbg && __dbg.res, null, { timeout: 15000 }); await p.waitForTimeout(1200);
+    const good = JSON.parse(fs.readFileSync(path.join(here, '..', 'Partner_test.bridge.json'), 'utf8'));
+    const doc = (name, panels, diag, vert) => JSON.stringify(Object.assign(JSON.parse(JSON.stringify(good)), { name }, { bridge: Object.assign(JSON.parse(JSON.stringify(good.bridge)), { name, panels, diagLeft: diag, vertLeft: vert }) }));
+    // each file open keeps a copy of the bridge before it, so after three opens the list holds "Newer one", then "Older one"
+    const open = async (t, n) => { await p.evaluate(([t, n]) => { const dt = new DataTransfer(); dt.items.add(new File([t], n, { type: 'application/json' })); const el = document.getElementById('filePick'); el.files = dt.files; el.dispatchEvent(new Event('change')); }, [t, n]); await p.waitForTimeout(1500); return p.evaluate(() => ({ name: __dbg.S.name, members: __dbg.tr.elems.length })); };
+    const older = await open(doc('Older one', 4, ['P', 'P'], [true, true]), 'older.bridge.json');
+    const newer = await open(doc('Newer one', 6, ['P', 'P', 'P'], [true, true, true]), 'newer.bridge.json');
+    await open(doc('Third one', 8, ['P', 'P', 'P', 'P'], [true, true, true, true]), 'third.bridge.json');
+    check('BPD-40: the two bridges differ in name and member count', older.name !== newer.name && older.members !== newer.members, JSON.stringify({ older, newer }));
+    await p.click('#dockBtn'); await p.waitForSelector('#dockMenu:not([hidden])');
+    const label = await p.evaluate(() => [...document.querySelectorAll('#backupSel option')].map(o => o.textContent).find(t => t.includes('Older one')));
+    // written from code while the list is open, the way another tab writes it: the newest entry gets a fresh time, no repaint
+    await p.evaluate(() => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)); const q = JSON.parse(JSON.stringify(l[0])); q.when = new Date(Date.now() + 1000).toISOString(); q.name = 'Written while open'; l.unshift(q); localStorage.setItem(k, JSON.stringify(l)); });
+    await p.selectOption('#backupSel', { label }); await p.waitForTimeout(900);
+    const got = await p.evaluate(() => ({ name: __dbg.S.name, members: __dbg.tr.elems.length }));
+    check('BPD-40: picking the entry that shows "Older one" loads that bridge (its name and member count)', got.name === older.name && got.members === older.members, JSON.stringify({ label, got, older }));
+    // another tab's write: the storage event repaints the list
+    await p.evaluate(() => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)); const q = JSON.parse(JSON.stringify(l[0])); q.when = new Date(Date.now() + 2000).toISOString(); q.name = 'From another tab'; l.unshift(q); localStorage.setItem(k, JSON.stringify(l));
+      window.dispatchEvent(new StorageEvent('storage', { key: k })); });
+    check('BPD-40: another tab\'s write repaints the list', await p.evaluate(() => [...document.querySelectorAll('#backupSel option')].some(o => o.textContent.includes('From another tab'))));
+    // an entry gone from the list since it was painted: a toast says so and nothing loads
+    await p.click('#dockBtn').catch(() => {}); await p.waitForTimeout(200);
+    const gone = await p.evaluate(() => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)); const o = [...document.querySelectorAll('#backupSel option')].find(x => x.textContent.includes('Newer one'));
+      const w = l.find(q => q.name === 'Newer one').when; localStorage.setItem(k, JSON.stringify(l.filter(q => q.when !== w))); return o ? o.textContent : ''; });
+    const before = await p.evaluate(() => __dbg.S.name);
+    await p.selectOption('#backupSel', { label: gone }); await p.waitForTimeout(600);
+    const after = await p.evaluate(() => ({ name: __dbg.S.name, toast: document.getElementById('toast').textContent }));
+    check('BPD-40: an entry no longer in the list loads nothing and says "That earlier bridge is no longer in the list."', !!gone && after.name === before && after.toast === 'That earlier bridge is no longer in the list.', JSON.stringify({ gone: gone.slice(0, 40), before, after }));
+    check('BPD-40: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await c.close();
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {
