@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.21 · 2026-12-02 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.22 · 2026-12-05 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -308,7 +308,7 @@ The gallery is where UI, Graphics, the Future Vision Lead and Brian review the r
 
 ## Coverage: rules that aren't in a build step yet
 
-Every rule above must be cited by a build issue. These weren't, until now:
+Every rule above must be cited by a build issue. These weren't, until now. Whether each rule is built, partly built or not built yet, with its issue and target, is in [ui-coverage.md](ui-coverage.md) (TE-B-1247, TE-B-1310).
 
 | Rules | Issue that builds them | Note |
 |---|---|---|
@@ -351,6 +351,7 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 
 ## Change log
 
+- **1.5.22 · 2026-12-05** No rule changes. The Coverage section links to the new docs/ui-coverage.md (first pass on da4bf51: 137 rules, 80 built, 37 partly, 20 not built). TE-B-1247 (1a), brought forward by Brian 12-04 3a (TE-B-1310).
 - **1.5.21 · 2026-12-02** Brian's decision 208 (button hierarchy option A, with 2a and 3a; TE-B-1118, TE-B-1141). New UI-A22: every action key is main, normal or quiet; at most one main key in each group; main stands out by more than colour, quiet keys are flat; a level changes the look only (UI-T2), never place, size, hit area or words, and keeps the focus ring, the pressed and the disabled looks; a stale note's Re-run sweep is main while the results are out of date; the hook is `data-level="main"` / `"quiet"` on the key, none = normal (Graphics, TE-B-1157). New table **Key levels** (which key gets which level, by place). Coverage and step 14 add UI-A22. No rule removed.
 - **1.5.20 · 2026-11-30** From the walk of #600 (UIE-16, TE-B-963) at 316d1eb. UI-K4: a search's status lines (start, end, cancelled, error) are read politely when they happen and aren't held to the 5 s limit, which is for toasts; the per-step progress is shown, never read; the region that reads them stays rendered in both layouts and with the sweep settings folded (QA's two SHOULDs on c4a9389, TE-B-990). No rule added or removed.
 - **1.5.19 · 2026-11-29** From the walk of #586 (BPD-23) at fcbfc8d and its three MUSTs (UI Designer, QA TE-B-895, FVL TE-B-896; the Dev Lead's one-push fix, TE-B-893), and Math's wording nit on #583 (TE-B-885). UI-W10: while the full-screen Inputs page is open, a toast sits in the page's title row between *Inputs* and ⤢, never on the page's controls. UI-S3: while the page is open, the windows, edge tabs and 2D pad it covers are hidden and inert, and come back as they were when it closes. UI-I10: the key entry is there when the chart has no-result marks, shown or hidden. No rule is added or removed.
