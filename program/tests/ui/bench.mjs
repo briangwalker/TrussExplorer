@@ -22,6 +22,10 @@
 // no random input anywhere (the 'generated' Notebook pictures are committed files). NOT FIXED: the machine's own fallback
 // fonts and its text smoothing (only text in a font the theme doesn't carry), and Chromium's version (the one installed
 // here); those move a number by a few hundredths, which the ±0.2 allows.
+// The greyscale flag (TE-B-1459, second step): one cut at 0.5 % flipped on CI for a state a few pixels from it, so it has
+// three bands (SAME AS under 0.25 %, NEAR, differs from 0.75 %) and NEAR matches either side. The baseline is the CI
+// machine's (the pinned Playwright's Chromium, npm ci): a mismatch keeps the run's files in tests/shots/bench/, which the
+// bench job uploads when it fails, and those are what the baseline is taken from when only the machine differs.
 // When a change is meant to move the numbers: BENCH_UPDATE=1 node tests/ui/bench.mjs writes the baseline; commit it with
 // the change, so the PR's diff shows exactly what moved. The results pieces from a real solve are part 2 (UIE-22).
 //   node tests/ui/bench.mjs        (run_all.sh: --part bench; it is never inside the parts that always run, TE-B-1313)
@@ -87,7 +91,10 @@ await dp.evaluate(() => {
       if (!r0) out.grey = '–';
       else { const w = Math.min(r0.w, gr.w), h = Math.min(r0.h, gr.h); let n = 0;   // over the box both have, from the top left
         for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(gr.g[y * gr.w + x] - r0.g[y * r0.w + x]) > 24) n++;
-        out.grey = n / Math.max(1, w * h) >= 0.005 ? `differs from ${ref.st}` : `SAME AS ${ref.st}`; } }
+        // three bands, not one cut at 0.5 %: a state a few pixels from the line reads either way on another Chromium or
+        // another machine's text smoothing (blueprint's switch hover: 0.43 % here, over 0.5 % in CI), so 0.25-0.75 % is NEAR
+        const fr = n / Math.max(1, w * h);
+        out.grey = fr >= 0.0075 ? `differs from ${ref.st}` : fr < 0.0025 ? `SAME AS ${ref.st}` : `NEAR ${ref.st}`; } }
     return out;
   };
 });
@@ -117,7 +124,13 @@ const check = checker('bench: ');
 // a line matches the baseline when it is the same with every contrast number taken out (so its band, and every other
 // column, are exactly the same) and each number is within TOL of the baseline's (TE-B-1459)
 const TOL = 0.2, NUM = /(\d+\.\d):1/g;
-const sameLine = (a, c) => { if (a.replace(NUM, '#:1') !== c.replace(NUM, '#:1')) return false;
+// The greyscale column: 'NEAR x' (0.25-0.75 % of the box differs, see grey above) matches 'SAME AS x' and 'differs from x'
+// on the other side; SAME AS against differs never matches.
+const GREY = /grey (?:SAME AS|differs from|NEAR) /;
+const greyOk = (a, c) => { const g = s => (s.match(/grey (SAME AS|differs from|NEAR) /) || [])[1];
+  const x = g(a), y = g(c); return x === y || x === 'NEAR' || y === 'NEAR'; };
+const sameLine = (a, c) => { if (!greyOk(a, c)) return false;
+  if (a.replace(NUM, '#:1').replace(GREY, 'grey ~ ') !== c.replace(NUM, '#:1').replace(GREY, 'grey ~ ')) return false;
   const x = [...a.matchAll(NUM)].map(m => +m[1]), y = [...c.matchAll(NUM)].map(m => +m[1]);
   return x.every((v, i) => Math.abs(v - y[i]) <= TOL + 1e-9); };
 const base = srv.url.replace(/\?.*$/, '');
@@ -270,8 +283,8 @@ try {
   const update = process.env.BENCH_UPDATE === '1';
   if (update) fs.mkdirSync(BASE, { recursive: true });
   for (const theme of Object.keys(lines)) {
-    const txt = [`# Test bench measurements, theme ${theme} (UIE-21, TE-B-1395; QA TE-B-1317). Made by tests/ui/bench.mjs; don't edit by hand. Every running transition is finished before a cell is read; a contrast may move ±0.2 inside its band (TE-B-1459).`,
-      '# scheme | piece:state | aria (role "name" [state]) | text: worst contrast on real pixels (its band: 4.5+, 3-4.5, UNDER 3) | focus ring on real pixels (3+ or UNDER 3) | greyscale vs the row\'s first state | Tab no. | 200 % zoom | 360 px']
+    const txt = [`# Test bench measurements, theme ${theme} (UIE-21, TE-B-1395; QA TE-B-1317). Made by tests/ui/bench.mjs; don't edit by hand. Every running transition is finished before a cell is read; a contrast may move ±0.2 inside its band (TE-B-1459); greyscale NEAR (0.25-0.75 %) matches either side.`,
+      '# scheme | piece:state | aria (role "name" [state]) | text: worst contrast on real pixels (its band: 4.5+, 3-4.5, UNDER 3) | focus ring on real pixels (3+ or UNDER 3) | greyscale vs the row\'s first state (SAME AS under 0.25 %, NEAR, differs from 0.75 %) | Tab no. | 200 % zoom | 360 px']
       .concat(...['light', 'dark'].filter(sc => lines[theme][sc]).map(sc => lines[theme][sc].map(r => {
         const f = fit[`${theme}|${sc}|${r.key}`] || {};
         return [sc, r.key, ...r.cols, 'tab ' + (tabNo[r.key] || '–'), '200% ' + (f['200%'] || '?'), '360px ' + (f['360px'] || '?')].join(' | ');
@@ -283,6 +296,9 @@ try {
     const wl = was === null ? [] : was.split('\n'), nl = txt.split('\n');
     const diff = was === null ? ['no baseline: run BENCH_UPDATE=1 node tests/ui/bench.mjs'] : (wl.length !== nl.length ? [`${wl.length} lines in the baseline, ${nl.length} now`] : [])
       .concat(wl.map((l, i) => [l, nl[i]]).filter(([a, c]) => c !== undefined && !sameLine(a, c)).map(([a, c]) => `was: ${a} / now: ${c}`));
+    // a mismatch keeps this machine's file in tests/shots/bench/, which CI uploads when the job fails, so the baseline
+    // can be compared with (or taken from) the CI machine's own run
+    if (diff.length) { const kept = path.join(BENCH, '..', 'shots', 'bench'); fs.mkdirSync(kept, { recursive: true }); fs.writeFileSync(path.join(kept, theme + '.txt'), txt); }
     check(`${theme}: the measurements as text match the baseline (tests/bench/baseline/${theme}.txt; contrasts ±${TOL} inside their band)`, diff.length === 0, diff.slice(0, 3).join(' || ') + (diff.length > 3 ? ` (+${diff.length - 3} lines)` : ''));
   }
 } finally { await b.close(); srv.close(); }
