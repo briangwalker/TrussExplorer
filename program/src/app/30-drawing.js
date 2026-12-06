@@ -113,10 +113,10 @@ function sweepGhosts(Y, legY, size, step) {
       const segs = t2.elems.filter(e => e.type === 'top' || e.type === 'bot' || e.type === 'end').map(e => { const p = t2.nodes[e.i], q = t2.nodes[e.j]; return `<line x1="${p[0]}" y1="${Y(p[1])}" x2="${q[0]}" y2="${Y(q[1])}"/>`; }).join('');
       out.push(`<g stroke="${g.col}" stroke-width="${j ? 0.9 : 0.7}" stroke-dasharray="${j ? '4 2' : '1.4 1.4'}" fill="none" opacity=".9" pointer-events="none">${segs}</g>`);
     });
-    out.push(`<text data-legend="${g.k}" x="${-48}" y="${legAt(row)}" font-size="${size}" fill="${g.col}" font-family="${F}">sweep ${g.name}: ${fmt1(ends[0])} (dotted) to ${fmt1(ends[1])} (dashed)${st > 0 ? `, grey every ${fmt1(st)}` : ''}</text>`);
+    out.push(`<text data-keep="legend" data-legend="${g.k}" x="${-48}" y="${legAt(row)}" font-size="${size}" fill="${g.col}" font-family="${F}">sweep ${g.name}: ${fmt1(ends[0])} (dotted) to ${fmt1(ends[1])} (dashed)${st > 0 ? `, grey every ${fmt1(st)}` : ''}</text>`);
     row++;
   });
-  if (swOn('N')) { const ns = Object.keys(SW.panels).filter(k => SW.panels[k]); if (ns.length) { out.push(`<text data-legend="N" x="${-48}" y="${legAt(row)}" font-size="${size}" fill="var(--g8)" font-family="${F}">sweep panels: ${ns.join(', ')}</text>`); row++; } }
+  if (swOn('N')) { const ns = Object.keys(SW.panels).filter(k => SW.panels[k]); if (ns.length) { out.push(`<text data-keep="legend" data-legend="N" x="${-48}" y="${legAt(row)}" font-size="${size}" fill="var(--g8)" font-family="${F}">sweep panels: ${ns.join(', ')}</text>`); row++; } }
   return out.join('');
 }
 // k >= 1 enlarges the labels' text and boxes together (UI-D7: Home keeps drawing text at 8 px or more on screen)
@@ -402,8 +402,9 @@ function paintResOverlay() {
 // Home (or on Home itself, nav2D), so a zoomed or panned view (UI-V8) is left alone when Inputs changes. Nothing is saved. The top bar and the results card sit above the drawing; the view
 // control doesn't move, so it is measured. A free box under 480 px wide (phone) gives null: the drawing then fits the whole stage.
 var HOMEFIT = { M: 12, margin: 16, minW: 480, sweepH: 96, tab: 28 };
-var homeIn = null, homePip = null;   // homePip: the PIP box (JSON) the Home box was last fitted to, kept like homeIn
-function homePipNow() { const sh = window.__shell; const b = sh && sh.pipHome; return b ? JSON.stringify([b.l, b.t, b.r, b.b].map(Math.round)) : ''; }
+var homeIn = null;
+// BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box (bottom right, 360 x 240, viewport px), never where it is now or its state
+function homePipBox() { const sh = window.__shell, b = sh && sh.pipDefault; return b && isFinite(b.l) && isFinite(b.t) ? b : null; }
 function homeInputs() { const sh = window.__shell; const m = sh && typeof sh.inputsMode === 'function' ? sh.inputsMode() : 'W'; return 'WITP'.includes(m) && m ? m : 'W'; }
 function homeFree() {
   const stage = document.getElementById('stage'), svg = $('draw');
@@ -414,7 +415,7 @@ function homeFree() {
   // the default homes follow UI-W15 (ui-spec 1.5.12): Inputs up to 400 px and never over 40 % of the page, but on a stage under 1100 px
   // the side windows' default home is the icons state (52 px), so Inputs counts as icons there (#470 makes the shell open it that way)
   // Inputs as icons is its 52 px column; as its edge tab or behind the Inputs page only the 28 px tab's room is kept (UI-W15, ART-K8)
-  if (homeIn === null || (v2.zoom === 1 && !v2.px && !v2.py)) { homeIn = homeInputs(); homePip = homePipNow(); }
+  if (homeIn === null || (v2.zoom === 1 && !v2.px && !v2.py)) homeIn = homeInputs();
   const iW = homeIn === 'I' || (homeIn === 'W' && vw < 1100) ? 52 : homeIn === 'W' ? Math.floor(Math.min(400, vw - 2 * M, vw * 0.4)) : 0;
   let l = iW ? M + iW : HOMEFIT.tab, r = vw - M - 56, t = sr.top, bt = sr.bottom;
   const pad = box(document.querySelector('#drawWrap .navpad')); if (pad) r = Math.min(r, pad.left);
@@ -424,27 +425,58 @@ function homeFree() {
   l = Math.max(l, sr.left); r = Math.min(r, sr.right);
   if (r - l < HOMEFIT.minW || bt - t < 120) return null;
   const f = { l, t, r, b: bt, svg: sr, wide: vw >= 1024 };
-  // UIE-18 (UI Designer MUST on #644, UI-D7 with UI-A13): the open PIP is a window in its default home too (the bottom-right reserve), so
-  // the free area leaves out its box (window.__shell.pipHome, null while it is folded: its tab is already under the sweep allowance). One
-  // box can't be L-shaped, so there are two ways round it: stop above the PIP, or stop left of it. homeFit keeps the one with the bigger fit.
-  const pip = homePip ? (a => ({ l: a[0], t: a[1], r: a[2], b: a[3] }))(JSON.parse(homePip)) : null;
-  if (pip && pip.l < r && pip.r > l && pip.t < bt && pip.b > t) {
-    f.alts = [{ l, t, r, b: Math.min(bt, pip.t) }, { l, t, r: Math.min(r, pip.l), b: bt }].filter(a => a.r - a.l >= HOMEFIT.minW && a.b - a.t >= 120);
-    if (!f.alts.length) return null;
-  }
+  // BPD-41 (UI-D7 1.5.24, Brian D30.1 b; replaces the UIE-18 reserve from #644): the free area ignores the PIP, so Home fits as if there were
+  // no PIP. The old way round the PIP's default box (stop above it, or stop left of it, the bigger fit) is kept only as the floor: Home is
+  // never smaller than that alpha.12 fit (homeFit's s12). Callouts, the sweep legend, supports, books and the pile are kept off the box by homeClear.
+  const pip = homePipBox();
+  if (pip && pip.l < r && pip.r > l && pip.t < bt && pip.b > t)
+    f.alts12 = [{ l, t, r, b: Math.min(bt, pip.t) }, { l, t, r: Math.min(r, pip.l), b: bt }].filter(a => a.r - a.l >= HOMEFIT.minW && a.b - a.t >= 120);
   return f;
 }
-// the viewBox (whole svg) that puts the drawing's box b = [x, y, w, h] inside the free box, centred, with the 16 px margin
-function homeFit(b) {
-  const f0 = homeFree(); if (!f0 || !b) return null;
+// the viewBox (whole svg) that puts the drawing's box b = [x, y, w, h] inside the free box, centred, with the 16 px margin.
+// sCap (BPD-41): a smaller scale to fit at, when sliding can't clear the PIP's box (homeClear); never below the alpha.12 fit s12.
+function homeFit(b, sCap) {
+  const f = homeFree(); if (!f || !b) return null;
   const m = HOMEFIT.margin, scale = a => Math.min((a.r - a.l - 2 * m) / b[2], (a.b - a.t - 2 * m) / b[3]);
-  const f = f0.alts ? Object.assign({}, f0, f0.alts.reduce((x, y) => scale(y) > scale(x) ? y : x)) : f0;
   const fw = f.r - f.l - 2 * m, fh = f.b - f.t - 2 * m; if (fw <= 0 || fh <= 0) return null;
-  const s = Math.min(fw / b[2], fh / b[3]), W = f.svg.width / s, H = f.svg.height / s;
+  const s0 = Math.min(fw / b[2], fh / b[3]);
+  const s12 = Math.min(s0, f.alts12 && f.alts12.length ? Math.max(...f.alts12.map(scale)) : s0);
+  const s = sCap > 0 ? Math.max(s12, Math.min(s0, sCap)) : s0, W = f.svg.width / s, H = f.svg.height / s;
   const cx = (f.l + f.r) / 2 - f.svg.left, cy = (f.t + f.b) / 2 - f.svg.top;
   const v = [b[0] + b[2] / 2 - cx / s, b[1] + b[3] / 2 - cy / s, W, H];
   v.s = s; v.wide = f.wide;   // screen px per mm at Home, and whether the text floors apply (stage 1024 px or wider)
+  v.s0 = s0; v.s12 = s12; v.f = f; v.b = b;   // the no-PIP scale, the alpha.12 floor, the free box and the drawing's box (homeClear)
   return v;
+}
+// BPD-41 (UI-D7 1.5.24): what must stay off the PIP's default box, as drawn (getBBox, svg units): [data-keep] = support (the end joint and
+// the desk corner under it), books, pile (8 px clear), callout, legend (not under it). Returns the Home viewBox moved up and/or left the
+// least that clears them all while the drawing stays inside the free area, or null if no slide can.
+function homeSlide(svg, v, pip) {
+  const s = v.s, f = v.f, m = HOMEFIT.margin, ox = f.svg.left - v[0] * s, oy = f.svg.top - v[1] * s;
+  const items = [...svg.querySelectorAll('[data-keep]')].map(e => { let bb; try { bb = e.getBBox(); } catch (x) { return null; }
+    const g = /^(support|books|pile)$/.test(e.dataset.keep) ? 8 : 0;
+    return bb && (bb.width > 0 || bb.height > 0) ? { l: ox + bb.x * s - g, t: oy + bb.y * s - g, r: ox + (bb.x + bb.width) * s + g, b: oy + (bb.y + bb.height) * s + g } : null; }).filter(Boolean);
+  const hit = (dx, dy) => items.some(i => i.l - dx < pip.r && i.r - dx > pip.l && i.t - dy < pip.b && i.b - dy > pip.t);
+  if (!hit(0, 0)) return v;
+  const maxX = Math.max(0, ox + v.b[0] * s - (f.l + m)), maxY = Math.max(0, oy + v.b[1] * s - (f.t + m));
+  const dxs = [0, ...items.map(i => Math.ceil(i.r - pip.l + 0.5))].filter(d => d > 0 && d <= maxX).concat(0);
+  const dys = [0, ...items.map(i => Math.ceil(i.b - pip.t + 0.5))].filter(d => d > 0 && d <= maxY).concat(0);
+  let best = null;
+  dxs.forEach(dx => dys.forEach(dy => { if (!hit(dx, dy) && (!best || dx + dy < best[0] + best[1])) best = [dx, dy]; }));
+  if (!best) return null;
+  return Object.assign([v[0] + best[0] / s, v[1] + best[1] / s, v[2], v[3]], { s, wide: v.wide, s0: v.s0, s12: v.s12, f, b: v.b, slid: best });
+}
+// BPD-41: after the main drawing is in the svg at its Home fit, keep the listed things off the PIP's default box: slide at the same size,
+// or else fit smaller only as far as it must (bisection between the fit and the alpha.12 floor), never below the alpha.12 fit.
+// The PIP's state and place never count, so opening, folding or dragging it never changes Home.
+function homeClear(svg, design, opts, d) {
+  const pip = homePipBox(); if (!pip || !d.home) return d;
+  const v = homeSlide(svg, d.home, pip); if (v) { d.home = v; return d; }
+  const tryS = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap })); if (!e.home) return null; svg.innerHTML = e.svg; const w = homeSlide(svg, e.home, pip); if (w) e.home = w; return w ? e : null; };
+  let lo = d.home.s12, hi = d.home.s, best = lo < hi ? tryS(lo) : null;
+  if (!best) { const e = lo < hi ? drawingSVG(design, Object.assign({}, opts, { sCap: lo })) : d; svg.innerHTML = e.svg; return e; }   // the alpha.12 fit is the floor
+  for (let k = 0; k < 6 && hi - lo > 2e-3 * hi; k++) { const mid = (lo + hi) / 2, e = tryS(mid); if (e) { best = e; lo = mid; } else hi = mid; }
+  svg.innerHTML = best.svg; return best;
 }
 // UI-D7 text floors at Home (ui-spec 1.5.12): the callouts (both lines) and the sweep legend at 10 px or more on screen, other drawing text at 8 px
 var TEXTFLOOR = { result: 10, other: 8 };
@@ -455,7 +487,7 @@ function applyV2() {
 }
 function nav2D(d) {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
-  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs() || homePip !== homePipNow()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
+  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
   else if (d === 'in') v2.zoom = Math.min(8, v2.zoom * 1.25); else if (d === 'out') v2.zoom = Math.max(0.5, v2.zoom / 1.25);
   else if (d === 'left') v2.px += 0.15 * w; else if (d === 'right') v2.px -= 0.15 * w; else if (d === 'up') v2.py += 0.15 * h; else if (d === 'down') v2.py -= 0.15 * h;
   applyV2();
@@ -474,11 +506,12 @@ function renderDrawing(target, design, opts) {
   const main = !target || target === $('draw');
   const svg = target || $('draw');
   opts = Object.assign(main ? { hl: hlElem, ghosts: S.showGhosts !== false, dims: S.showDims !== false, results: true, fit: true } : { hl: -1, ghosts: false, dims: false, results: false, fit: false }, opts);
-  const d = drawingSVG(design || currentDesign(), opts);
-  if (main) { renderDrawing.base = d.base; renderDrawing.home = d.home || null; applyV2(); paintResOverlay(); }
-  else svg.setAttribute('viewBox', d.base.join(' '));
+  let d = drawingSVG(design || currentDesign(), opts);
+  if (!main) { svg.setAttribute('viewBox', d.base.join(' ')); svg.innerHTML = d.svg; return; }
   svg.innerHTML = d.svg;
-  if (!main) return;
+  if (opts.fit && d.home) d = homeClear(svg, design || currentDesign(), opts, d);   // BPD-41: UI-D7, the PIP sits over the picture
+  renderDrawing.base = d.base; renderDrawing.home = d.home || null; applyV2(); paintResOverlay();
+  svg.dataset.homeFit = d.home ? JSON.stringify({ s: d.home.s, s0: d.home.s0, s12: d.home.s12 }) : '';   // read by tests/ui/pip.mjs (BPD-41)
   svg.querySelectorAll('.dimlab').forEach(g => { if (adj && g.dataset.var === adj.key) g.classList.add('act'); g.addEventListener('click', ev => { ev.stopPropagation(); openDimPop(g.dataset.var); }); });
   svg.querySelectorAll('.mem').forEach(l => {
     l.addEventListener('mouseenter', () => highlight(+l.dataset.k));
@@ -506,7 +539,7 @@ function drawingSVG(design, opts) {
     yBot = opts.results ? -112 - Math.max(0, 19 * kC - 26) : -76;   // the results strip (callouts, wood pile) needs the extra floor
     base = [x0, 0, x1 - x0, yTop - yBot];
     // UI-D7: in the main view the Home box is wider than the drawing; the tables (UI-S1) still run to its edges
-    const h2 = opts.fit && typeof homeFit === 'function' ? homeFit(base) : null;
+    const h2 = opts.fit && typeof homeFit === 'function' ? homeFit(base, opts.sCap) : null;
     const same = home && h2 && Math.abs(h2.s - home.s) < 1e-6 * home.s;
     home = h2; if (!home || !home.wide) { fl = size => size; break; }
     const sc = home.s; fl = (size, px) => Math.max(size, px / sc);
@@ -575,7 +608,7 @@ function drawingSVG(design, opts) {
       + `<rect x="${bx}" y="${by}" width="2.6" height="${bkH}" rx=".8" fill="var(--tens)" fill-opacity=".55"/></g>`;
   }
   const bkTop = Y(bkBase + nBk * bkH);
-  o.push(`<g aria-hidden="true">${pic('books', b0, bkTop, bkW, nBk * bkH, bk)}</g>`);
+  o.push(`<g aria-hidden="true" data-keep="books">${pic('books', b0, bkTop, bkW, nBk * bkH, bk)}</g>`);
   o.push(t((b0 + b1) / 2, bkTop - 2.4, `books · ${(b1 - b0).toFixed(0)} mm · ${res.Ptruss.toFixed(2)} N on this truss`, 4.2, 'middle', 'var(--ink)'));
   const maxF = Math.max(...res.Fval.map(f => -f[2]), 1e-9);
   res.Fval.forEach(([n, , v]) => {
@@ -588,6 +621,8 @@ function drawingSVG(design, opts) {
   act.forEach(s => {
     const [x, y] = tr.nodes[s.node];
     const sgn = x < 100 ? -1 : 1;   // the table is on this side
+    if (opts.fit) { const cxr = x < 100 ? 0 : 200, y0 = Math.min(Y(y), Y(0)) - 4, y1 = Math.max(Y(y), Y(0)) + 7;   // BPD-41: the joint and the desk corner under it
+      o.push(`<rect data-keep="support" x="${Math.min(x, cxr) - 5}" y="${y0}" width="${Math.abs(x - cxr) + 10}" height="${y1 - y0}" fill="none" stroke="none" pointer-events="none"/>`); }
     if (s.claw) {
       o.push(`<path d="M${x} ${Y(y) + 1} h${sgn * 9} v-2.4" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linecap="round"/>`);
       o.push(t(x + sgn * 11, Y(y) + 9, `claw ${(-s.Ry).toFixed(1)} N`, 3.6, sgn < 0 ? 'end' : 'start', 'var(--accent)'));
@@ -648,7 +683,7 @@ function drawingSVG(design, opts) {
       const w = c.w, top = Y(-80), h = 19 * kC;
       o.push(`<g data-callout="${c.k}"><title>${c.alt}</title>`
         + `<line x1="${c.x + w / 2}" y1="${top}" x2="${c.ax}" y2="${Y(c.ay) + 2}" stroke="${c.col}" stroke-opacity=".6" stroke-width=".3" stroke-dasharray="1.2 1"/><circle cx="${c.ax}" cy="${Y(c.ay) + 2}" r="1" fill="${c.col}"/>`
-        + `<rect x="${c.x}" y="${top}" width="${w}" height="${h}" rx="1.5" fill="var(--sheet)" stroke="${c.col}" stroke-width=".5"/>`
+        + `<rect data-keep="callout" x="${c.x}" y="${top}" width="${w}" height="${h}" rx="1.5" fill="var(--sheet)" stroke="${c.col}" stroke-width=".5"/>`
         + t(c.x + 3, top + 6.4 * kC, c.lab, cS, 'start') + t(c.x + 3, top + 14.4 * kC, c.val, vS, 'start', c.col) + '</g>');
     });
     // the wood pile: sticks end-on (square, end-grain ring), two twine loops; its size follows the wood used ΣL (240 mm sticks)
@@ -660,7 +695,7 @@ function drawingSVG(design, opts) {
       pile += `<rect x="${cxx + .2}" y="${cyy + .2}" width="${cell - .4}" height="${cell - .4}" fill="var(--sheet)" stroke="var(--ink)" stroke-width=".3"/><circle cx="${cxx + cell / 2}" cy="${cyy + cell / 2}" r="${cell * 0.24}" fill="none" stroke="var(--muted)" stroke-width=".25"/>`;
     }
     pile += `<line x1="${px - .6}" y1="${Y(FL) - ph * 0.28}" x2="${px + pw + .6}" y2="${Y(FL) - ph * 0.28}" stroke="var(--accent)" stroke-width=".7"/><line x1="${px - .6}" y1="${Y(FL) - ph * 0.72}" x2="${px + pw + .6}" y2="${Y(FL) - ph * 0.72}" stroke="var(--accent)" stroke-width=".7"/>`;
-    o.push(`<g data-pile="${nSt}" data-pile-w="${pw.toFixed(1)}"><title>Wood used: ${res.wood.toFixed(0)} mm, about ${nSt} sticks of 240 mm</title>${pic('woodpile', px, Y(FL) - ph, pw, ph, pile)}</g>`);
+    o.push(`<g data-keep="pile" data-pile="${nSt}" data-pile-w="${pw.toFixed(1)}"><title>Wood used: ${res.wood.toFixed(0)} mm, about ${nSt} sticks of 240 mm</title>${pic('woodpile', px, Y(FL) - ph, pw, ph, pile)}</g>`);
   }
   // swept ranges as dashed outlines, then the clickable dimension labels (main view only: they read the screen's sweep and editor)
   if (opts.ghosts) o.push(sweepGhosts(Y, legY, legS, legD));

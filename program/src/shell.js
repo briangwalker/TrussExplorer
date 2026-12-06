@@ -970,6 +970,9 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; } };
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; },
+    // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box, the bottom-right 360 x 240 reserve in viewport px, whatever the
+    // PIP's state (open, icons or tab) and wherever the grip moved it. Home checks this box; it never reads where the PIP is now.
+    get pipDefault() { return { l: innerWidth - WIN.pip.w, t: innerHeight - WIN.pip.h, r: innerWidth, b: innerHeight }; } };
 }
 })();
