@@ -10,6 +10,18 @@
 // pixels (focused minus unfocused: shown or not, and its best contrast against what it covers), a greyscale flag (does the
 // state still differ from the row's first state with the colour taken away), the Tab-order number of a focus cell, and
 // whether the piece is shown and fits the width at 200 % zoom (683 x 450) and at 360 px wide.
+// Part 1c (TE-B-1459): the same file on every machine. WHY it differed (Black Hat, 25/28): the Notebook themes move a
+// stick or chip on hover and press with 120 ms transitions, and the bench read the text's box while one was still running,
+// so a slower or busier machine measured a box 1-2 px off and got other pixels under it (4.1 or 6.7:1 for the same hover).
+// Now every running animation and transition is finished before anything is read or shot (settle()), so the bench reads
+// the state's resting look. On top of that each contrast carries its band at the rule's limit (text: 4.5:1 and 3:1; ring:
+// 3:1), and the compare allows a number to move by up to ±0.2 inside the same band; any band change, and every other
+// column, must match exactly, so a text that drops under its limit still fails.
+// FIXED: viewport 1366 x 900 (and 683 x 450, 360 x 800), device scale 1, light then dark colour scheme, the six built-in
+// themes from the built page, their own fonts and pictures (data URIs inside the theme CSS), Google Fonts answered empty,
+// no random input anywhere (the 'generated' Notebook pictures are committed files). NOT FIXED: the machine's own fallback
+// fonts and its text smoothing (only text in a font the theme doesn't carry), and Chromium's version (the one installed
+// here); those move a number by a few hundredths, which the ±0.2 allows.
 // When a change is meant to move the numbers: BENCH_UPDATE=1 node tests/ui/bench.mjs writes the baseline; commit it with
 // the change, so the PR's diff shows exactly what moved. The results pieces from a real solve are part 2 (UIE-22).
 //   node tests/ui/bench.mjs        (run_all.sh: --part bench; it is never inside the parts that always run, TE-B-1313)
@@ -59,14 +71,14 @@ await dp.evaluate(() => {
       const [r, g, bl, al] = [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]]; let worst = Infinity;
       for (let y = k.y0; y < k.y1; y++) for (let x = k.x0; x < k.x1; x++) { const i = (y * bb.w + x) * 4, p = [bb.d[i], bb.d[i + 1], bb.d[i + 2]];
         worst = Math.min(worst, ratio(L(al * r + (1 - al) * p[0], al * g + (1 - al) * p[1], al * bl + (1 - al) * p[2]), L(...p))); }
-      out.text = isFinite(worst) ? worst.toFixed(1) + ':1' : '–';
+      out.text = isFinite(worst) ? worst.toFixed(1) + ':1 ' + (worst >= 4.5 ? '(4.5+)' : worst >= 3 ? '(3-4.5)' : '(UNDER 3)') : '–';
     } else out.text = '–';
     if (C) {                 // the focus ring: the pixels focus changed, around the piece; its best contrast against what was there
       const c = await load(C), pad = { x: tRect.x - 6, y: tRect.y - 6, w: tRect.w + 12, h: tRect.h + 12 }, k = box(a, pad); let n = 0, best = 0;
       for (let y = k.y0; y < k.y1; y++) for (let x = k.x0; x < k.x1; x++) { const i = (y * a.w + x) * 4;
         if (Math.abs(a.d[i] - c.d[i]) + Math.abs(a.d[i + 1] - c.d[i + 1]) + Math.abs(a.d[i + 2] - c.d[i + 2]) < 30) continue;
         n++; best = Math.max(best, ratio(L(a.d[i], a.d[i + 1], a.d[i + 2]), L(c.d[i], c.d[i + 1], c.d[i + 2]))); }
-      out.ring = n >= 8 ? `shown, ${best.toFixed(1)}:1` : 'NOT SHOWN';
+      out.ring = n >= 8 ? `shown, ${best.toFixed(1)}:1 ${best >= 3 ? '(3+)' : '(UNDER 3)'}` : 'NOT SHOWN';
     } else out.ring = '–';
     const gr = grey(a, { x: tRect.x - 6, y: tRect.y - 6, w: tRect.w + 12, h: tRect.h + 12 });   // with room for a ring drawn outside
     if (noGrey) out.grey = '–';
@@ -97,8 +109,17 @@ const where = (p, sel, target) => p.evaluate(({ sel, target }) => {
 const hideText = (p, on) => p.evaluate(on => document.querySelectorAll('[data-bench-text]').forEach(e => {
   if (on) { e.style.setProperty('color', 'transparent', 'important'); e.style.setProperty('-webkit-text-fill-color', 'transparent', 'important'); e.style.setProperty('text-shadow', 'none', 'important'); }
   else { e.style.removeProperty('color'); e.style.removeProperty('-webkit-text-fill-color'); e.style.removeProperty('text-shadow'); e.removeAttribute('data-bench-text'); } }), on);
+// finish every running animation and transition (hover lift, press, a pop-up opening), so what is read is the state's
+// resting look, not a frame that depends on how fast this machine is (TE-B-1459). Endless ones can't finish: left alone.
+const settle = p => p.evaluate(() => document.getAnimations().forEach(a => { try { a.finish(); } catch (e) { /* infinite */ } }));
 const shot = async (p, sel) => (await p.locator(sel).screenshot({ animations: 'disabled' })).toString('base64');
 const check = checker('bench: ');
+// a line matches the baseline when it is the same with every contrast number taken out (so its band, and every other
+// column, are exactly the same) and each number is within TOL of the baseline's (TE-B-1459)
+const TOL = 0.2, NUM = /(\d+\.\d):1/g;
+const sameLine = (a, c) => { if (a.replace(NUM, '#:1') !== c.replace(NUM, '#:1')) return false;
+  const x = [...a.matchAll(NUM)].map(m => +m[1]), y = [...c.matchAll(NUM)].map(m => +m[1]);
+  return x.every((v, i) => Math.abs(v - y[i]) <= TOL + 1e-9); };
 const base = srv.url.replace(/\?.*$/, '');
 
 try {
@@ -131,9 +152,10 @@ try {
       const measure = async (c, sel, C, noGrey) => {   // the cell as it is now (its state applied), measured as text
         const row = c.key.slice(0, c.key.indexOf(':')), st = c.key.slice(c.key.indexOf(':') + 1), isRef = row !== refRow;
         if (isRef) { refRow = row; refSt = st; }
+        await settle(p);
         const w = await where(p, sel, c.target), A = await shot(p, sel);
         const color = w.txt ? await p.evaluate(() => { const e = document.querySelector('[data-bench-text]'); return e ? getComputedStyle(e).color : ''; }) : '';
-        let B = null; if (w.txt) { await hideText(p, true); B = await shot(p, sel); }
+        let B = null; if (w.txt) { await hideText(p, true); await settle(p); B = await shot(p, sel); }
         await hideText(p, false);
         const aria = (await p.locator(`${sel} ${c.target}`).first().ariaSnapshot().catch(() => '')).split('\n').map(l => l.trim().replace(/^- /, '')).filter(Boolean).join(' / ');
         const m = await dp.evaluate(a => window.__measure(a), { A, B, C, tRect: w.tRect, txt: w.txt, color: color || w.color, ref: { key: theme + scheme + row, st: refSt }, isRef, noGrey });
@@ -179,7 +201,7 @@ try {
           await p.mouse.move(2, 2); await p.mouse.up();
         } else if (c.how === 'key') {       // a click on the cell, outside the piece: keyboard focus, ring shown
           await p.mouse.move(2, 2);
-          const C = await shot(p, sel);     // the same cell unfocused, for the ring
+          await settle(p); const C = await shot(p, sel);     // the same cell unfocused, for the ring
           await p.click(`${sel} > .g-lab`);
           const f = await tgt.evaluate(e => e === document.activeElement && e.matches(':focus-visible'));
           if (!f) bad.push(`${c.key}: no keyboard focus`);
@@ -248,8 +270,8 @@ try {
   const update = process.env.BENCH_UPDATE === '1';
   if (update) fs.mkdirSync(BASE, { recursive: true });
   for (const theme of Object.keys(lines)) {
-    const txt = [`# Test bench measurements, theme ${theme} (UIE-21, TE-B-1395; QA TE-B-1317). Made by tests/ui/bench.mjs; don't edit by hand.`,
-      '# scheme | piece:state | aria (role "name" [state]) | text: worst contrast on real pixels | focus ring on real pixels | greyscale vs the row\'s first state | Tab no. | 200 % zoom | 360 px']
+    const txt = [`# Test bench measurements, theme ${theme} (UIE-21, TE-B-1395; QA TE-B-1317). Made by tests/ui/bench.mjs; don't edit by hand. Every running transition is finished before a cell is read; a contrast may move ±0.2 inside its band (TE-B-1459).`,
+      '# scheme | piece:state | aria (role "name" [state]) | text: worst contrast on real pixels (its band: 4.5+, 3-4.5, UNDER 3) | focus ring on real pixels (3+ or UNDER 3) | greyscale vs the row\'s first state | Tab no. | 200 % zoom | 360 px']
       .concat(...['light', 'dark'].filter(sc => lines[theme][sc]).map(sc => lines[theme][sc].map(r => {
         const f = fit[`${theme}|${sc}|${r.key}`] || {};
         return [sc, r.key, ...r.cols, 'tab ' + (tabNo[r.key] || '–'), '200% ' + (f['200%'] || '?'), '360px ' + (f['360px'] || '?')].join(' | ');
@@ -258,8 +280,10 @@ try {
     const bf = path.join(BASE, theme + '.txt');
     if (update) { fs.writeFileSync(bf, txt); check(`${theme}: measurements written as the new baseline (BENCH_UPDATE=1)`, true); continue; }
     const was = fs.existsSync(bf) ? fs.readFileSync(bf, 'utf-8') : null;
-    const diff = was === null ? ['no baseline: run BENCH_UPDATE=1 node tests/ui/bench.mjs'] : was.split('\n').map((l, i) => [l, txt.split('\n')[i]]).filter(([a, c]) => a !== c).map(([a, c]) => `was: ${a} / now: ${c}`);
-    check(`${theme}: the measurements as text match the baseline (tests/bench/baseline/${theme}.txt)`, was === txt, diff.slice(0, 3).join(' || ') + (diff.length > 3 ? ` (+${diff.length - 3} lines)` : ''));
+    const wl = was === null ? [] : was.split('\n'), nl = txt.split('\n');
+    const diff = was === null ? ['no baseline: run BENCH_UPDATE=1 node tests/ui/bench.mjs'] : (wl.length !== nl.length ? [`${wl.length} lines in the baseline, ${nl.length} now`] : [])
+      .concat(wl.map((l, i) => [l, nl[i]]).filter(([a, c]) => c !== undefined && !sameLine(a, c)).map(([a, c]) => `was: ${a} / now: ${c}`));
+    check(`${theme}: the measurements as text match the baseline (tests/bench/baseline/${theme}.txt; contrasts ±${TOL} inside their band)`, diff.length === 0, diff.slice(0, 3).join(' || ') + (diff.length > 3 ? ` (+${diff.length - 3} lines)` : ''));
   }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
