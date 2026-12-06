@@ -3,7 +3,15 @@
 // (?gallery=1). Each state is set the way the program sets it: the builder's own option, or a real event (the mouse
 // pointing at it, the mouse button held down on it, Tab / a click giving it keyboard focus, a click on its opener).
 // Nothing is hand-drawn: the cells are made by TrussPieces / TrussInputs / TrussSheets (src/gallery.js benchRows()).
-// Part 2 (UIE-22) prints the measurements as text (contrast on real pixels, aria snapshot, 200 % zoom, 360 px) with a baseline.
+// Part 1b (QA TE-B-1317): every piece x state x theme, light and dark, MEASURED AS TEXT, one file per theme in
+// tests/bench/out/ (git-ignored; the bench writes its own .gitignore there), compared with the committed baseline in
+// tests/bench/baseline/. A line per cell: the aria snapshot (role, name, state), the text's worst contrast on real pixels
+// (the text made see-through, the background screenshotted, the worst pixel under the text box), the focus ring on real
+// pixels (focused minus unfocused: shown or not, and its best contrast against what it covers), a greyscale flag (does the
+// state still differ from the row's first state with the colour taken away), the Tab-order number of a focus cell, and
+// whether the piece is shown and fits the width at 200 % zoom (683 x 450) and at 360 px wide.
+// When a change is meant to move the numbers: BENCH_UPDATE=1 node tests/ui/bench.mjs writes the baseline; commit it with
+// the change, so the PR's diff shows exactly what moved. The results pieces from a real solve are part 2 (UIE-22).
 //   node tests/ui/bench.mjs        (run_all.sh: --part bench; it is never inside the parts that always run, TE-B-1313)
 import { serve, browser, checker } from './harness.mjs';
 import path from 'path';
@@ -24,8 +32,72 @@ const BENCH_OF = {
 const md = fs.readFileSync(path.join(DOCS, 'pieces.md'), 'utf-8');
 const listed = md.split('\n').filter(l => /^\| [^|-][^|]*\| `?[a-zA-Z—(]/.test(l) && !/^\| (Piece|Rule|#) /.test(l) && !/^\| (\*\*)?(UI|ART|CODE|G\d)/.test(l)).map(l => l.split('|')[1].trim());
 
+const BENCH = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'bench');
+const OUT = path.join(BENCH, 'out'), BASE = path.join(BENCH, 'baseline');
+fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, '.gitignore'), '*\n');
+const lines = {};      // theme -> scheme -> [{ key, cols }]
+const tabNo = {};      // cell key -> its place in the Tab walk
+const fit = {};        // theme|scheme|key -> { z200, w360 }
+
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
+// the pixel reader: a blank page that decodes the PNG screenshots with a canvas and measures them (WCAG luminance)
+const dp = await b.newPage();
+await dp.evaluate(() => {
+  const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const L = (r, g, b) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  const ratio = (a, b) => { const [h, l] = [a, b].sort((x, y) => y - x); return (h + 0.05) / (l + 0.05); };
+  const load = async b64 => { const img = await createImageBitmap(await (await fetch('data:image/png;base64,' + b64)).blob());
+    const c = new OffscreenCanvas(img.width, img.height), x = c.getContext('2d'); x.drawImage(img, 0, 0); return { w: img.width, h: img.height, d: x.getImageData(0, 0, img.width, img.height).data }; };
+  const box = (im, r) => { const x0 = Math.max(0, Math.floor(r.x)), y0 = Math.max(0, Math.floor(r.y)); return { x0, y0, x1: Math.min(im.w, Math.ceil(r.x + r.w)), y1: Math.min(im.h, Math.ceil(r.y + r.h)) }; };
+  const grey = (im, r) => { const k = box(im, r), g = []; for (let y = k.y0; y < k.y1; y++) for (let x = k.x0; x < k.x1; x++) { const i = (y * im.w + x) * 4; g.push(Math.round(255 * L(im.d[i], im.d[i + 1], im.d[i + 2]))); } return { w: k.x1 - k.x0, h: k.y1 - k.y0, g }; };
+  window.__refs = {};
+  window.__measure = async ({ A, B, C, tRect, txt, color, ref, isRef, noGrey }) => {
+    const a = await load(A), out = {};
+    if (B && txt) {          // the text's worst contrast: text colour (laid over each pixel if see-through) on the real background
+      const bb = await load(B), k = box(bb, txt), m = /rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?/.exec(color) || [0, 0, 0, 0, 1];
+      const [r, g, bl, al] = [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]]; let worst = Infinity;
+      for (let y = k.y0; y < k.y1; y++) for (let x = k.x0; x < k.x1; x++) { const i = (y * bb.w + x) * 4, p = [bb.d[i], bb.d[i + 1], bb.d[i + 2]];
+        worst = Math.min(worst, ratio(L(al * r + (1 - al) * p[0], al * g + (1 - al) * p[1], al * bl + (1 - al) * p[2]), L(...p))); }
+      out.text = isFinite(worst) ? worst.toFixed(1) + ':1' : '–';
+    } else out.text = '–';
+    if (C) {                 // the focus ring: the pixels focus changed, around the piece; its best contrast against what was there
+      const c = await load(C), pad = { x: tRect.x - 6, y: tRect.y - 6, w: tRect.w + 12, h: tRect.h + 12 }, k = box(a, pad); let n = 0, best = 0;
+      for (let y = k.y0; y < k.y1; y++) for (let x = k.x0; x < k.x1; x++) { const i = (y * a.w + x) * 4;
+        if (Math.abs(a.d[i] - c.d[i]) + Math.abs(a.d[i + 1] - c.d[i + 1]) + Math.abs(a.d[i + 2] - c.d[i + 2]) < 30) continue;
+        n++; best = Math.max(best, ratio(L(a.d[i], a.d[i + 1], a.d[i + 2]), L(c.d[i], c.d[i + 1], c.d[i + 2]))); }
+      out.ring = n >= 8 ? `shown, ${best.toFixed(1)}:1` : 'NOT SHOWN';
+    } else out.ring = '–';
+    const gr = grey(a, { x: tRect.x - 6, y: tRect.y - 6, w: tRect.w + 12, h: tRect.h + 12 });   // with room for a ring drawn outside
+    if (noGrey) out.grey = '–';
+    else if (isRef) { window.__refs[ref.key] = gr; out.grey = 'reference'; }
+    else { const r0 = window.__refs[ref.key];
+      if (!r0) out.grey = '–';
+      else { const w = Math.min(r0.w, gr.w), h = Math.min(r0.h, gr.h); let n = 0;   // over the box both have, from the top left
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (Math.abs(gr.g[y * gr.w + x] - r0.g[y * r0.w + x]) > 24) n++;
+        out.grey = n / Math.max(1, w * h) >= 0.005 ? `differs from ${ref.st}` : `SAME AS ${ref.st}`; } }
+    return out;
+  };
+});
+// what to measure on a cell: the piece's box and its first visible text's box (both relative to the cell), the text colour
+const where = (p, sel, target) => p.evaluate(({ sel, target }) => {
+  const cell = document.querySelector(sel), t = cell.querySelector(target), cr = cell.getBoundingClientRect();
+  const rel = r => ({ x: r.left - cr.left, y: r.top - cr.top, w: r.width, h: r.height }), tr = t.getBoundingClientRect();
+  let txt = null, el = null;
+  if (t.matches('input')) { const cs = getComputedStyle(t), pl = parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), pt = parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth);
+    if (t.value) { el = t; txt = { x: tr.left - cr.left + pl, y: tr.top - cr.top + pt, w: tr.width - 2 * pl, h: tr.height - 2 * pt }; } }
+  else { const w = document.createTreeWalker(t, NodeFilter.SHOW_TEXT, { acceptNode: n => n.textContent.trim() && n.parentElement.getClientRects().length && getComputedStyle(n.parentElement).visibility !== 'hidden' ? 1 : 3 });
+    // the text's box, cut to its own element's box and the piece's (a cut-off title's text runs on under its neighbours)
+    const n = w.nextNode(); if (n) { const rg = document.createRange(); rg.selectNodeContents(n); const r = rg.getBoundingClientRect(), pr = n.parentElement.getBoundingClientRect();
+      const x0 = Math.max(r.left, pr.left, tr.left), y0 = Math.max(r.top, pr.top, tr.top), x1 = Math.min(r.right, pr.right, tr.right), y1 = Math.min(r.bottom, pr.bottom, tr.bottom);
+      if (x1 > x0 && y1 > y0) { el = n.parentElement; txt = { x: x0 - cr.left, y: y0 - cr.top, w: x1 - x0, h: y1 - y0 }; } } }
+  if (el) el.setAttribute('data-bench-text', '');
+  return { tRect: rel(tr), txt, color: el ? getComputedStyle(el).color : '' };
+}, { sel, target });
+const hideText = (p, on) => p.evaluate(on => document.querySelectorAll('[data-bench-text]').forEach(e => {
+  if (on) { e.style.setProperty('color', 'transparent', 'important'); e.style.setProperty('-webkit-text-fill-color', 'transparent', 'important'); e.style.setProperty('text-shadow', 'none', 'important'); }
+  else { e.style.removeProperty('color'); e.style.removeProperty('-webkit-text-fill-color'); e.style.removeProperty('text-shadow'); e.removeAttribute('data-bench-text'); } }), on);
+const shot = async (p, sel) => (await p.locator(sel).screenshot({ animations: 'disabled' })).toString('base64');
 const check = checker('bench: ');
 const base = srv.url.replace(/\?.*$/, '');
 
@@ -54,7 +126,19 @@ try {
 
     for (const theme of themes) {
       await p.click(`#gallery [data-act="theme:${theme}"]`); await p.waitForTimeout(250);
-      const bad = [];
+      const bad = [], rec = ((lines[theme] = lines[theme] || {})[scheme] = []);
+      let refRow = null, refSt = null;
+      const measure = async (c, sel, C, noGrey) => {   // the cell as it is now (its state applied), measured as text
+        const row = c.key.slice(0, c.key.indexOf(':')), st = c.key.slice(c.key.indexOf(':') + 1), isRef = row !== refRow;
+        if (isRef) { refRow = row; refSt = st; }
+        const w = await where(p, sel, c.target), A = await shot(p, sel);
+        const color = w.txt ? await p.evaluate(() => { const e = document.querySelector('[data-bench-text]'); return e ? getComputedStyle(e).color : ''; }) : '';
+        let B = null; if (w.txt) { await hideText(p, true); B = await shot(p, sel); }
+        await hideText(p, false);
+        const aria = (await p.locator(`${sel} ${c.target}`).first().ariaSnapshot().catch(() => '')).split('\n').map(l => l.trim().replace(/^- /, '')).filter(Boolean).join(' / ');
+        const m = await dp.evaluate(a => window.__measure(a), { A, B, C, tRect: w.tRect, txt: w.txt, color: color || w.color, ref: { key: theme + scheme + row, st: refSt }, isRef, noGrey });
+        rec.push({ key: c.key, cols: [aria.length > 200 ? aria.slice(0, 199) + '…' : aria || '(no aria)', 'text ' + m.text, 'ring ' + m.ring, 'grey ' + m.grey] });
+      };
       for (const c of cells) {
         const sel = `#gallery .g-bc[data-bench="${c.key}"]`;
         await p.locator(sel).scrollIntoViewIfNeeded();
@@ -87,22 +171,30 @@ try {
         if (c.how === 'pointer') {          // a real pointer over it
           await tgt.hover();
           if (!(await tgt.evaluate(e => e.matches(':hover')))) bad.push(`${c.key}: not hovered`);
+          await measure(c, sel);
         } else if (c.how === 'press') {     // the button held down, then let go somewhere else, so no click (nothing toggles)
           await tgt.hover(); await p.mouse.down();
           if (!(await tgt.evaluate(e => e.matches(':active')))) bad.push(`${c.key}: not active while held`);
+          await measure(c, sel);
           await p.mouse.move(2, 2); await p.mouse.up();
         } else if (c.how === 'key') {       // a click on the cell, outside the piece: keyboard focus, ring shown
+          await p.mouse.move(2, 2);
+          const C = await shot(p, sel);     // the same cell unfocused, for the ring
           await p.click(`${sel} > .g-lab`);
           const f = await tgt.evaluate(e => e === document.activeElement && e.matches(':focus-visible'));
           if (!f) bad.push(`${c.key}: no keyboard focus`);
+          await measure(c, sel, C);
           await p.keyboard.press('Escape');
-        } else if (c.how === 'click') {     // the piece's own opener, a real click
+        } else if (c.how === 'built') await measure(c, sel);
+        else if (c.how === 'click') {       // the piece's own opener, a real click (no greyscale flag: the state is elsewhere)
           if (c.key === 'popup:open') {
             await p.click(`${sel} [data-bench-pop]`);
             if (!(await p.isVisible('#b-pop-o'))) bad.push(`${c.key}: did not open`);
+            await measure(c, sel, null, true);
             await p.keyboard.press('Escape');
             if (await p.isVisible('#b-pop-o')) bad.push(`${c.key}: Esc did not close it`);
           } else if (c.key === 'sheet:toast') {
+            await measure(c, sel, null, true);
             await tgt.click();
             if (!(await p.evaluate(() => { const t = document.querySelector('.te-toast'); return !!t && !t.hidden; }))) bad.push(`${c.key}: no toast`);
           }
@@ -124,7 +216,7 @@ try {
       for (let i = 0; i < 400; i++) {
         const k = await p.evaluate(() => { const a = document.activeElement, c = a && a.closest('.g-bc'); if (!a || !a.closest('.g-bench')) return null;
           return c && c.dataset.benchHow === 'key' && a.matches(c.dataset.benchTarget) && a.matches(':focus-visible') ? c.dataset.bench : ''; });
-        if (k === null) break; if (k) reached.add(k);
+        if (k === null) break; if (k && !reached.has(k)) tabNo[k] = reached.size + 1; if (k) reached.add(k);
         await p.keyboard.press('Tab');
       }
       const missed = keyCells.filter(k => !reached.has(k));
@@ -135,6 +227,39 @@ try {
     check(`${scheme}: no page errors`, errs.length === 0, errs.slice(0, 3).join(' | '));
     console.log(`bench ${scheme}: ${themes.length} themes x ${cells.length} piece states (${rows.length} pieces)`);
     await p.close();
+    // 200 % zoom (the 1366 px screen at 200 %: 683 x 450) and a 360 px phone: is each piece shown, and inside the width?
+    for (const [tag, vp] of [['200%', { width: 683, height: 450 }], ['360px', { width: 360, height: 800 }]]) {
+      const q = await b.newPage({ viewport: vp, colorScheme: scheme });
+      await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+      await q.goto(base + '?gallery=1', { waitUntil: 'load' });
+      await q.waitForFunction(() => window.TrussGallery && TrussGallery.active && document.querySelector('#gallery .g-bench'));
+      for (const theme of themes) {
+        await q.click(`#gallery [data-act="theme:${theme}"]`); await q.waitForTimeout(150);
+        const g = await q.evaluate(() => { const W = document.documentElement.clientWidth, side = document.documentElement.scrollWidth > W ? ', page scrolls sideways' : '';
+          return [...document.querySelectorAll('#gallery .g-bc')].map(c => { const t = c.querySelector(c.dataset.benchTarget), r = t && t.getBoundingClientRect();
+            const shown = !!r && r.width > 0 && r.height > 0 && getComputedStyle(t).visibility !== 'hidden';
+            return [c.dataset.bench, !t ? 'no piece' : t.hidden ? 'hidden (closed)' : !shown ? 'NOT SHOWN' : (r.left >= -0.5 && r.right <= W + 0.5 ? 'shown, fits' : 'shown, CUT OFF') + side]; }); });
+        for (const [k, v] of g) (fit[`${theme}|${scheme}|${k}`] = fit[`${theme}|${scheme}|${k}`] || {})[tag] = v;
+      }
+      await q.close();
+    }
+  }
+  // the text files: one per theme, light then dark; compared with the committed baseline (BENCH_UPDATE=1 writes it)
+  const update = process.env.BENCH_UPDATE === '1';
+  if (update) fs.mkdirSync(BASE, { recursive: true });
+  for (const theme of Object.keys(lines)) {
+    const txt = [`# Test bench measurements, theme ${theme} (UIE-21, TE-B-1395; QA TE-B-1317). Made by tests/ui/bench.mjs; don't edit by hand.`,
+      '# scheme | piece:state | aria (role "name" [state]) | text: worst contrast on real pixels | focus ring on real pixels | greyscale vs the row\'s first state | Tab no. | 200 % zoom | 360 px']
+      .concat(...['light', 'dark'].filter(sc => lines[theme][sc]).map(sc => lines[theme][sc].map(r => {
+        const f = fit[`${theme}|${sc}|${r.key}`] || {};
+        return [sc, r.key, ...r.cols, 'tab ' + (tabNo[r.key] || '–'), '200% ' + (f['200%'] || '?'), '360px ' + (f['360px'] || '?')].join(' | ');
+      }))).join('\n') + '\n';
+    fs.writeFileSync(path.join(OUT, theme + '.txt'), txt);
+    const bf = path.join(BASE, theme + '.txt');
+    if (update) { fs.writeFileSync(bf, txt); check(`${theme}: measurements written as the new baseline (BENCH_UPDATE=1)`, true); continue; }
+    const was = fs.existsSync(bf) ? fs.readFileSync(bf, 'utf-8') : null;
+    const diff = was === null ? ['no baseline: run BENCH_UPDATE=1 node tests/ui/bench.mjs'] : was.split('\n').map((l, i) => [l, txt.split('\n')[i]]).filter(([a, c]) => a !== c).map(([a, c]) => `was: ${a} / now: ${c}`);
+    check(`${theme}: the measurements as text match the baseline (tests/bench/baseline/${theme}.txt)`, was === txt, diff.slice(0, 3).join(' || ') + (diff.length > 3 ? ` (+${diff.length - 3} lines)` : ''));
   }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
