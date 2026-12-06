@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.25 · 2026-12-05 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.26 · 2026-12-06 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -335,7 +335,7 @@ Every rule above must be cited by a build issue. These weren't, until now. Wheth
 | UI-D7 (the PIP part, 1.5.24) | the Dev Lead's build Task row once this PR is in (TE-B-1415; alpha.13) | then tested with the default fit above |
 | UI-A22 | none yet: Graphics writes the looks per theme in art-spec, then one build PR (BluePeachDev or the UI Engineer) sets each key's level from the Key levels table; the Dev Lead places it (alpha.12, Brian 208) | then step 14 (#221) |
 | UI-T8 | the Dev Lead's build Task row once this PR and art-spec 1.0.15 (#656) are in (TE-B-1306; alpha.13) | then step 14 (#221) |
-| UI-A23 | the issue the Dev Lead opens for TE-B-1417 (Brian's highlight bug); the build row waits for Brian's look at this rule through the FVL (TE-B-1419; beta.1) | then step 11 (#218) |
+| UI-A23 | #673 (Brian's highlight bug, TE-B-1417); the build row waits for Brian's look at this rule through the FVL (TE-B-1419; beta.1) | then step 11 (#218) |
 
 ---
 
@@ -363,6 +363,7 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 
 ## Change log
 
+- **1.5.26 · 2026-12-06** Step 11's UI-A23 line names its issue, #673, in place of 'the issue the Dev Lead opens for TE-B-1417' (TE-B-1446). ui-coverage.md 1.0.5 does the same in UI-A23's row. No rule changed.
 - **1.5.25 · 2026-12-05** New UI-A23, from Brian's bug 12-05 (TE-B-1417) and the PM's row TE-B-1419. Only content can be highlighted: what people type, the bridge's name and notes, the results card's full view, the Members, data and History/Winners numbers, Report a bug's details and About. TE's own words (titles, tabs, keys, labels, help text, toasts, everything on the drawing and chart) can't be. A drag on the picture never starts a highlight. Esc, or one click on empty picture, clears a highlight and does nothing else. Screen readers, focus and Tab order are unchanged; the highlight colour is Graphics'. Brian wasn't sure, so the FVL shows him this rule before it's built. The Coverage section and step 11 add UI-A23. ui-coverage.md adds UI-A23 (not built, beta.1). No rule removed.
 - **1.5.24 · 2026-12-05** UI-D7: the PIP sits over the picture and Home no longer shrinks the drawing for it (Brian D30.1 b, TE-B-1409; FVL's row TE-B-1415). Home fits as if there were no PIP. Callouts and the sweep legend move off the PIP's default box. If a support, the books or the wood pile would still be under it, the drawing slides up or left at the same size. It shrinks only if sliding can't clear them, and never below the alpha.12 fit. Opening, folding or dragging the PIP never refits. This replaces the PIP reserve from my MUST on #644. The Coverage section adds the PIP part of UI-D7. In ui-coverage.md, UI-D7 goes from built to partly (alpha.13), and the gallery line names the 'PARTLY BUILT' tag (QA and UI on #669). No rule removed.
 - **1.5.23 · 2026-12-05** New UI-T8, from Brian 12-04 (TE-B-1306): the Notebook looks' member-line switch, *Member lines: Pencil | Pen + highlighter*, default Pencil. Placement is the FVL's (TE-B-1329): ☰ › Look and controls › Theme, shown only in a Notebook look and hidden otherwise. It is a look only: no place, meaning or word changes, and it is never saved in a bridge file. A preview stays dashed in plain lines. There is no toast and no Undo. UI-A18 notes the one exception, Notebook's darker zero-force grey, whose value is Graphics' (ART-D6, TE-B-1310). The Coverage section and step 14 add UI-T8. ui-coverage.md adds UI-T8 (not built, alpha.13). No rule removed.
