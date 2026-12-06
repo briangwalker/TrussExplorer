@@ -103,7 +103,8 @@ $('backupSel').addEventListener('change', () => {
   const q = readBackups().find(x => x.when === w);
   if (!q) { paintBackups(); $('backupSel').value = ''; toast('That earlier bridge is no longer in the list.'); return; }
   applyBridge(q.bridge, 'before going back to an earlier bridge');
-  $('backupSel').value = ''; closeDock(); toast(`Back to the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
+  $('backupSel').value = ''; closeDock(); $('dockBtn').focus();   // as after a preset pick (RMA-54, #665)
+  toast(`Back to the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
 });
 window.addEventListener('storage', ev => { if (ev.key === BKEY || ev.key == null) paintBackups(); });   // another tab wrote the list (BPD-40)
 setTimeout(() => backupBridge('when the page opened'), 600);   // after the first solve, so the copy has its results

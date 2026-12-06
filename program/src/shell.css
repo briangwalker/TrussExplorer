@@ -254,3 +254,16 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage[data-theme="wireframe"] .btn[data-level="quiet"]{background:transparent;border-color:var(--te-ctl-line);color:var(--te-ink);box-shadow:none}
 #stage[data-theme="wireframe"] .btn[data-level="quiet"]:hover:not(:disabled){background:var(--te-hot)}
 #stage[data-theme="wireframe"] .btn[data-level="quiet"]:active:not(:disabled){background:var(--te-ctl-bg);transform:translateY(2px)}
+/* ---------- UI-A23: only content can be highlighted (BPD-42, #673, TE-B-1493) ----------
+   Like a desktop program, the app's own words (titles, tabs, the top bar, ☰ rows, keys, switch and field labels, help text,
+   toasts, the chart key and every word on the drawing or chart) can't be highlighted: the whole window layout starts as
+   user-select:none. Text a person may want to copy is turned back on: every text and number box, the bridge's name, the
+   results card's full view (#stats, #msgs), every table cell (Members, the data sheet, History, Winners), Report a bug's
+   details (its .kv list) and any block marked data-copy (About and the bridge's notes when they land). Keys and
+   labels inside those blocks stay off. shell.js keeps a drag inside the block it started in and clears a highlight on Esc;
+   the pictures' click that clears one is in app/30-drawing.js. Nothing here hides text: screen readers read every word. */
+body.shell{-webkit-user-select:none;user-select:none}
+body.shell :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=file]),textarea,[contenteditable="true"],
+  #stats,#msgs,td,.bugcard .kv dd,[data-copy]){-webkit-user-select:text;user-select:text}
+body.shell :is(#stats,#msgs,td,.bugcard .kv dd,[data-copy]) :is(button,label,kbd,.btn,[role=button]){-webkit-user-select:none;user-select:none}
+body.shell :is(#draw,#pipDraw,#c3d,canvas,svg){-webkit-user-select:none;user-select:none}

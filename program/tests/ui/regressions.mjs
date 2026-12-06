@@ -521,6 +521,33 @@ try {
     await p.close();
   });
 
+  // RMA-54 (#665, TE-B-1460): the ☰ dock's two pick lists are named by the captions you can see, and a pick from either one,
+  // which closes the dock, sends focus back to ☰ (not to <body>). A click outside the dock still keeps its own focus.
+  await section('RMA-54 dock pick lists: names and focus', async () => {
+    const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await waitRows(p);
+    const open = async () => { await p.click('#dockBtn'); await p.waitForTimeout(200); };
+    const where = () => p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, active: document.activeElement.id || document.activeElement.tagName }));
+    const nameOf = async id => ((await p.locator('#' + id).ariaSnapshot()).split('\n')[0].match(/combobox "([^"]*)"/) || [])[1];
+    await open();
+    const names = { preset: await nameOf('presetSel'), backup: await nameOf('backupSel') };
+    check("RMA-54: the preset list's name is its caption 'Start from a simple bridge'", names.preset === 'Start from a simple bridge', JSON.stringify(names));
+    check("RMA-54: the backup list's name is its caption 'Go back to an earlier bridge'", names.backup === 'Go back to an earlier bridge', JSON.stringify(names));
+    await p.focus('#presetSel'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(800);
+    let r = await where();
+    check('RMA-54: after a preset pick the dock is closed and focus is on ☰ (#dockBtn)', r.hidden && r.active === 'dockBtn', JSON.stringify(r));
+    await open();
+    await p.focus('#backupSel'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(800);
+    r = await where();
+    check('RMA-54: after a backup pick the dock is closed and focus is on ☰ (#dockBtn)', r.hidden && r.active === 'dockBtn', JSON.stringify(r));
+    await open();
+    const tgt = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=text], input[type=number], input:not([type])')) { const q = e.getBoundingClientRect(); if (!q.width || e.closest('#dock, #dockMenu')) continue; const x = q.left + q.width / 2, y = q.top + q.height / 2; if (document.elementFromPoint(x, y) === e) return { id: e.id, x, y }; } return null; });
+    if (tgt) { await p.mouse.click(tgt.x, tgt.y); await p.waitForTimeout(200); }
+    r = await where();
+    check('RMA-54: a click outside the dock closes it and leaves focus where it was clicked', !!tgt && r.hidden && r.active === tgt.id, JSON.stringify({ tgt: tgt && tgt.id, r }));
+    check('RMA-54: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  });
+
   // RMA-55 (#641, TE-B-1461): the Design name box is named by the caption you can see, 'Design name' (aria-labelledby, no second copy
   // of the words, no placeholder), in the v61 layout and the window layout; typing in it still renames the design; the row looks the same.
   await section('RMA-55 design name box', async () => {
