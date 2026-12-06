@@ -4,6 +4,7 @@
 #   bash tests/run_all.sh --slow          # also the huge-space time-limited run (t71, ~1 min)
 #   bash tests/run_all.sh --published page.html   # also compare the build with a saved copy of the live page
 #   bash tests/run_all.sh --part 1/2      # the build, the syntax check and only part 1 of 2's suites (RMA-49; parts below)
+#   bash tests/run_all.sh --part bench    # the build, the syntax check and only the gallery test bench (UIE-21, TE-B-1395)
 # Exit code 0 = all green. Lines marked KNOWN have an open ticket and don't fail the run.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"; root="$(dirname "$here")"
@@ -32,10 +33,15 @@ parts() { case "$1" in
        ui/ogunlock.mjs ui/pickload.mjs ui/pieces.mjs ui/pip.mjs ui/reportbug.mjs ui/resdraw.mjs ui/savedclamp.mjs \
        ui/sheets.mjs ui/sweep-state.mjs ui/sweeplimits.mjs ui/tabicon.mjs ui/theme-meaning.mjs ui/valueeditor.mjs \
        ui/viewswitch.mjs";;
+  bench) echo "ui/bench.mjs";;
   *) return 1;; esac; }
-if [ -n "$part" ] && ! parts "$part" > /dev/null; then echo "run_all.sh: unknown part '$part' (known: 1/2 2/2 1/3 2/3 3/3)" >&2; exit 2; fi
+# The gallery test bench (UIE-21, TE-B-1395) is its own part, never inside a part that always runs (Architecture Lead,
+# TE-B-1313: the 60-minute limit): no N/M part runs it, only --part bench and a run with no --part (every suite).
+if [ -n "$part" ] && ! parts "$part" > /dev/null; then echo "run_all.sh: unknown part '$part' (known: 1/2 2/2 1/3 2/3 3/3 bench)" >&2; exit 2; fi
 in_part() {   # $1 = a suite: node, cmp, or ui/<file>.mjs
   [ -z "$part" ] && return 0
+  [ "$part" = bench ] && { [ "$1" = ui/bench.mjs ]; return; }
+  [ "$1" = ui/bench.mjs ] && return 1
   case " $(parts "$part") " in *" $1 "*) return 0;; esac
   local n="${part%/*}" m="${part#*/}" k
   for k in $(seq 1 "$m"); do case " $(parts "$k/$m") " in *" $1 "*) return 1;; esac; done

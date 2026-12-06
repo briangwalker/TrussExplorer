@@ -1,0 +1,98 @@
+# Test bench measurements, theme notebook-calc (UIE-21, TE-B-1395; QA TE-B-1317). Made by tests/ui/bench.mjs; don't edit by hand. Every running transition is finished before a cell is read; a contrast may move ±0.2 inside its band (TE-B-1459).
+# scheme | piece:state | aria (role "name" [state]) | text: worst contrast on real pixels (its band: 4.5+, 3-4.5, UNDER 3) | focus ring on real pixels (3+ or UNDER 3) | greyscale vs the row's first state | Tab no. | 200 % zoom | 360 px
+light | stick:normal | button "Run sweep" | text 8.0:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | stick:hover | button "Run sweep" | text 8.1:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | stick:focus | button "Run sweep" | text 8.1:1 (4.5+) | ring shown, 9.2:1 (3+) | grey differs from normal | tab 1 | 200% shown, fits | 360px shown, fits
+light | stick:pressed | button "Run sweep" | text 6.5:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | stick:on | button "Run sweep" [pressed] | text 4.6:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | stick:disabled | button "Run sweep" [disabled] | text 9.9:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | icon:normal | button "Run the sweep": ▶ | text 8.0:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | icon:hover | button "Run the sweep": ▶ | text 8.0:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | icon:focus | button "Run the sweep": ▶ | text 8.0:1 (4.5+) | ring shown, 9.2:1 (3+) | grey differs from normal | tab 2 | 200% shown, fits | 360px shown, fits
+light | icon:pressed | button "Run the sweep": ▶ | text 6.5:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | icon:on | button "Run the sweep" [pressed]: ▶ | text 5.0:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | icon:disabled | button "Run the sweep" [disabled]: ▶ | text 10.4:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | chip:off | button "⇄ sweep" | text 4.4:1 (3-4.5) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | chip:on | button "⇄ sweep" [pressed] | text 4.6:1 (4.5+) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | chip:hover | button "⇄ sweep" | text 4.4:1 (3-4.5) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | chip:focus | button "⇄ sweep" | text 4.4:1 (3-4.5) | ring shown, 9.2:1 (3+) | grey differs from off | tab 3 | 200% shown, fits | 360px shown, fits
+light | chip:pressed | button "⇄ sweep" | text 4.3:1 (3-4.5) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | chip:disabled | button "⇄ sweep" [disabled] | text 8.0:1 (4.5+) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | toggle:off | switch "Member forces" | text – | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | toggle:on | switch "Member forces" [checked] | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | toggle:hover | switch "Member forces" | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | toggle:focus | switch "Member forces" | text – | ring shown, 9.2:1 (3+) | grey differs from off | tab 4 | 200% shown, fits | 360px shown, fits
+light | toggle:pressed | switch "Member forces" | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | toggle:disabled | switch "Member forces" [disabled] | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+light | tabs:normal | tab "History" [selected] | text 4.6:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | tabs:hover | tab "History" [selected] | text 4.6:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | tabs:focus | tab "History" [selected] | text 4.6:1 (4.5+) | ring shown, 9.2:1 (3+) | grey differs from normal | tab 5 | 200% shown, fits | 360px shown, fits
+light | slider:normal | slider "Height h" | text – | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | slider:focus | slider "Height h" | text – | ring shown, 9.2:1 (3+) | grey differs from normal | tab 6 | 200% shown, fits | 360px shown, fits
+light | slider:swept | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | slider:past a course rule | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | slider:at the wall | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | window:words (W) | region "Bench window (w)": / text: Bench window (w) / button "Shrink Bench window (w) to icons": ‹ / paragraph: Window words. | text 6.2:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | window:icons (I) | region "Bench window (i)": / button "Hide Bench window (i)": ‹ / button "Grow Bench window (i) to words and icons": › / toolbar "Bench window (i) (icons)": / button "Shape": S | text 4.4:1 (3-4.5) | ring – | grey differs from words (W) | tab – | 200% shown, fits | 360px shown, fits
+light | window:edge tab (T) | button "Show Bench window (t)": Bench window (t) | text 3.4:1 (3-4.5) | ring – | grey differs from words (W) | tab – | 200% shown, fits | 360px shown, fits
+light | results:passes | button "18.6 ≥ 5.0 kg ✓ PASSES" | text 7.7:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | results:fails | button "3.9 < 5.0 kg ✕ FAILS" | text 3.3:1 (3-4.5) | ring – | grey differs from passes | tab – | 200% shown, fits | 360px shown, fits
+light | results:unstable | 'button "no capacity: the truss is a mechanism ✕ UNSTABLE"' | text 7.7:1 (4.5+) | ring – | grey differs from passes | tab – | 200% shown, fits | 360px shown, CUT OFF
+light | results:focus | button "18.6 ≥ 5.0 kg ✓ PASSES" | text 7.7:1 (4.5+) | ring shown, 13.1:1 (3+) | grey differs from passes | tab 7 | 200% shown, fits | 360px shown, fits
+light | popup:closed | (no aria) | text – | ring – | grey reference | tab – | 200% hidden (closed) | 360px hidden (closed)
+light | popup:open | button "18.6 ≥ 5.0 kg ✓ PASSES" [expanded] | text 7.5:1 (4.5+) | ring – | grey – | tab – | 200% shown, fits | 360px shown, fits
+light | table:normal | rowheader "3" | text 5.1:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | table:lit row | rowheader "3" | text 5.1:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+light | table:focus | rowheader "3" | text 5.1:1 (4.5+) | ring shown, 6.2:1 (3+) | grey differs from normal | tab 8 | 200% shown, fits | 360px shown, fits
+light | number:normal | textbox "Panels": "6" | text 4.3:1 (3-4.5) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | number:focus | textbox "Panels": "6" | text 9.5:1 (4.5+) | ring shown, 9.7:1 (3+) | grey differs from normal | tab 9 | 200% shown, fits | 360px shown, fits
+light | sheet:sheet closed | button "Open the bench sheet" | text 8.1:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+light | sheet:toast | button "Show a toast" | text 8.0:1 (4.5+) | ring – | grey – | tab – | 200% shown, fits | 360px shown, fits
+dark | stick:normal | button "Run sweep" | text 8.0:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | stick:hover | button "Run sweep" | text 8.1:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | stick:focus | button "Run sweep" | text 8.1:1 (4.5+) | ring shown, 9.2:1 (3+) | grey differs from normal | tab 1 | 200% shown, fits | 360px shown, fits
+dark | stick:pressed | button "Run sweep" | text 6.5:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | stick:on | button "Run sweep" [pressed] | text 4.6:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | stick:disabled | button "Run sweep" [disabled] | text 9.9:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | icon:normal | button "Run the sweep": ▶ | text 8.0:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | icon:hover | button "Run the sweep": ▶ | text 8.0:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | icon:focus | button "Run the sweep": ▶ | text 8.0:1 (4.5+) | ring shown, 9.2:1 (3+) | grey differs from normal | tab 2 | 200% shown, fits | 360px shown, fits
+dark | icon:pressed | button "Run the sweep": ▶ | text 6.5:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | icon:on | button "Run the sweep" [pressed]: ▶ | text 5.0:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | icon:disabled | button "Run the sweep" [disabled]: ▶ | text 10.4:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | chip:off | button "⇄ sweep" | text 4.4:1 (3-4.5) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | chip:on | button "⇄ sweep" [pressed] | text 4.6:1 (4.5+) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | chip:hover | button "⇄ sweep" | text 4.4:1 (3-4.5) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | chip:focus | button "⇄ sweep" | text 4.4:1 (3-4.5) | ring shown, 9.2:1 (3+) | grey differs from off | tab 3 | 200% shown, fits | 360px shown, fits
+dark | chip:pressed | button "⇄ sweep" | text 4.3:1 (3-4.5) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | chip:disabled | button "⇄ sweep" [disabled] | text 8.0:1 (4.5+) | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | toggle:off | switch "Member forces" | text – | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | toggle:on | switch "Member forces" [checked] | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | toggle:hover | switch "Member forces" | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | toggle:focus | switch "Member forces" | text – | ring shown, 9.2:1 (3+) | grey differs from off | tab 4 | 200% shown, fits | 360px shown, fits
+dark | toggle:pressed | switch "Member forces" | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | toggle:disabled | switch "Member forces" [disabled] | text – | ring – | grey differs from off | tab – | 200% shown, fits | 360px shown, fits
+dark | tabs:normal | tab "History" [selected] | text 4.6:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | tabs:hover | tab "History" [selected] | text 4.6:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | tabs:focus | tab "History" [selected] | text 4.6:1 (4.5+) | ring shown, 9.2:1 (3+) | grey differs from normal | tab 5 | 200% shown, fits | 360px shown, fits
+dark | slider:normal | slider "Height h" | text – | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | slider:focus | slider "Height h" | text – | ring shown, 9.2:1 (3+) | grey differs from normal | tab 6 | 200% shown, fits | 360px shown, fits
+dark | slider:swept | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | slider:past a course rule | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | slider:at the wall | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | window:words (W) | region "Bench window (w)": / text: Bench window (w) / button "Shrink Bench window (w) to icons": ‹ / paragraph: Window words. | text 6.2:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | window:icons (I) | region "Bench window (i)": / button "Hide Bench window (i)": ‹ / button "Grow Bench window (i) to words and icons": › / toolbar "Bench window (i) (icons)": / button "Shape": S | text 4.4:1 (3-4.5) | ring – | grey differs from words (W) | tab – | 200% shown, fits | 360px shown, fits
+dark | window:edge tab (T) | button "Show Bench window (t)": Bench window (t) | text 3.4:1 (3-4.5) | ring – | grey differs from words (W) | tab – | 200% shown, fits | 360px shown, fits
+dark | results:passes | button "18.6 ≥ 5.0 kg ✓ PASSES" | text 7.7:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | results:fails | button "3.9 < 5.0 kg ✕ FAILS" | text 3.3:1 (3-4.5) | ring – | grey differs from passes | tab – | 200% shown, fits | 360px shown, fits
+dark | results:unstable | 'button "no capacity: the truss is a mechanism ✕ UNSTABLE"' | text 7.7:1 (4.5+) | ring – | grey differs from passes | tab – | 200% shown, fits | 360px shown, CUT OFF
+dark | results:focus | button "18.6 ≥ 5.0 kg ✓ PASSES" | text 7.7:1 (4.5+) | ring shown, 13.1:1 (3+) | grey differs from passes | tab 7 | 200% shown, fits | 360px shown, fits
+dark | popup:closed | (no aria) | text – | ring – | grey reference | tab – | 200% hidden (closed) | 360px hidden (closed)
+dark | popup:open | button "18.6 ≥ 5.0 kg ✓ PASSES" [expanded] | text 7.5:1 (4.5+) | ring – | grey – | tab – | 200% shown, fits | 360px shown, fits
+dark | table:normal | rowheader "3" | text 5.1:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | table:lit row | rowheader "3" | text 5.1:1 (4.5+) | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
+dark | table:focus | rowheader "3" | text 5.1:1 (4.5+) | ring shown, 6.2:1 (3+) | grey differs from normal | tab 8 | 200% shown, fits | 360px shown, fits
+dark | number:normal | textbox "Panels": "6" | text 4.3:1 (3-4.5) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | number:focus | textbox "Panels": "6" | text 9.5:1 (4.5+) | ring shown, 9.7:1 (3+) | grey differs from normal | tab 9 | 200% shown, fits | 360px shown, fits
+dark | sheet:sheet closed | button "Open the bench sheet" | text 8.1:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
+dark | sheet:toast | button "Show a toast" | text 8.0:1 (4.5+) | ring – | grey – | tab – | 200% shown, fits | 360px shown, fits
