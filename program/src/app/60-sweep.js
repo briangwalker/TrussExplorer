@@ -411,7 +411,11 @@ $('runSweep').addEventListener('click', () => {
 // ---------- large search: a low-fidelity pilot you can audit, then the full run in the background
 const big = { pilot: null, running: false, cancel: false, result: null };
 S.bigCap = +S.bigCap || 20000;
-S.bigHours = Math.max(0, +S.bigHours || 0);
+// RMA-53 (#604): a time limit is 0 (no limit) or 0.01 to 72 hours, rounded to 0.01 h; above 0 but under 0.01 becomes 0.01, anything else 0
+function hoursOK(v) { v = +v; return v > 0 && v <= 72 ? Math.max(0.01, Math.round(v * 100) / 100) : 0; }
+// hours as a plain number with up to 2 decimals, never an exponent ('0.01', '2.5', '72')
+function fmtHrs(h) { return String(+(+h || 0).toFixed(2)); }
+S.bigHours = hoursOK(S.bigHours);
 // a run with a time limit tests as many random designs as fit in the time (up to a billion), then stops and keeps them
 const RUN_MAX_TIMED = 1000000000;
 function plannedN(P, msPer) { return S.bigHours > 0 ? Math.min(P.total, RUN_MAX_TIMED, Math.ceil(S.bigHours * 3.6e6 / Math.max(1e-3, msPer) * 1.5)) : Math.min(P.total, S.bigCap, 100000000); }
@@ -643,16 +647,16 @@ function openBigModal() {
   const pre = P.st ? (n * (P.ms2per + (1 - P.st.screened / Math.max(1, P.n)) * P.ms3per)) : 0;
   $('bigModalText').innerHTML = (P.st ? `<b>3D search.</b> <label class="check"><input type="radio" name="bigHow" value="full" ${big.prescreen ? '' : 'checked'}> Solve every design in 3D (${fmtTime(n * P.msPer)})</label>
     <label class="check"><input type="radio" name="bigHow" value="pre" ${big.prescreen ? 'checked' : ''}> 2D pre-screen, low fidelity: skip the 3D solve for designs that already fail clearly in 2D (${fmtTime(pre)}${P.st.screenMiss ? `; the pilot found ${P.st.screenMiss} design${P.st.screenMiss > 1 ? 's' : ''} it would wrongly skip` : '; in the pilot it skipped nothing that passes in 3D'})</label><br>` : '') + `${S.bigHours > 0 ? `This tests random designs from the ${P.total.toLocaleString()} in your ranges until the time limit.` : `This tests <b>${n.toLocaleString()}</b> designs${P.total > S.bigCap ? `, a random selection of the ${P.total.toLocaleString()} in your ranges. To test more, raise "Max designs per run" or set a time limit below` : ''}.`}<br><br>
-    <label class="note" style="display:block;margin:6px 0">Time limit <input type="number" id="bigHrs" min="0" max="72" step="0.5" value="${S.bigHours}" style="width:70px;display:inline-block"> hours
+    <label class="note" style="display:block;margin:6px 0">Time limit <input type="number" id="bigHrs" min="0" max="72" step="0.01" value="${S.bigHours}" style="width:70px;display:inline-block"> hours
       <span class="hint" style="margin:0;display:block">0 = no limit (uses "Max designs per run", ${S.bigCap.toLocaleString()}). With a limit, the run tests random designs until the time is up, then keeps what it found (about ${Math.round(3.6e6 / Math.max(1e-3, P.msPer)).toLocaleString()} designs per hour here). For an overnight run: keep this tab open and visible, the computer plugged in and set not to sleep.</span></label>
-    ${S.bigHours > 0 ? `Runs for <b>${S.bigHours} h</b>, about ${Math.min(n, Math.round(S.bigHours * 3.6e6 / Math.max(1e-3, P.msPer))).toLocaleString()} designs (${(100 * Math.min(n, S.bigHours * 3.6e6 / Math.max(1e-3, P.msPer)) / P.total).toPrecision(2)}% of the ${P.total.toLocaleString()}).` : ''}
-    Estimated time: <b>${S.bigHours > 0 ? S.bigHours + ' h (time limit)' : fmtTime(n * P.msPer)}</b> on this computer, based on the pilot. The page stays usable while it runs, there is a progress bar, and Cancel keeps the results so far.<br><br>
+    ${S.bigHours > 0 ? `Runs for <b>${fmtHrs(S.bigHours)} h</b>, about ${Math.min(n, Math.round(S.bigHours * 3.6e6 / Math.max(1e-3, P.msPer))).toLocaleString()} designs (${(100 * Math.min(n, S.bigHours * 3.6e6 / Math.max(1e-3, P.msPer)) / P.total).toPrecision(2)}% of the ${P.total.toLocaleString()}).` : ''}
+    Estimated time: <b>${S.bigHours > 0 ? fmtHrs(S.bigHours) + ' h (time limit)' : fmtTime(n * P.msPer)}</b> on this computer, based on the pilot. The page stays usable while it runs, there is a progress bar, and Cancel keeps the results so far.<br><br>
     The results are saved in this browser, so you can reload them later with "Load last large search".`;
   // UI-W13: the main button names the action and its size ("Run 3,518,580 designs"), or the time limit when one is set
-  $('bigGo').textContent = S.bigHours > 0 ? `Run for ${S.bigHours} h` : `Run ${n.toLocaleString()} designs`;
+  $('bigGo').textContent = S.bigHours > 0 ? `Run for ${fmtHrs(S.bigHours)} h` : `Run ${n.toLocaleString()} designs`;
   if ($('bigModal').hidden) bigOpener = document.activeElement;   // not on the re-draw a time-limit change makes while it is open
   $('bigModal').hidden = false; $('bigGo').focus();
-  $('bigHrs').addEventListener('change', () => { const v = +$('bigHrs').value; S.bigHours = v >= 0 && v <= 72 ? v : 0; save(); openBigModal(); });
+  $('bigHrs').addEventListener('change', () => { S.bigHours = hoursOK($('bigHrs').value); save(); openBigModal(); });
 }
 // Closing the dialog puts focus back on its opener (the pilot box's 'Looks right' button or the chart's quick-look button, #573). If that
 // control is gone (the chart's banner leaves when the run starts), focus goes to Cancel search while a run is on, else to Large search.
@@ -772,7 +776,7 @@ function runFull(ck) {
       flushBatch(done - bStart);
       const rows = new Map(); sample.forEach(r => rows.set(r.idx, r)); top.forEach(r => rows.set(r.idx, r)); kept.forEach((r, id) => { if (!rows.has(id)) rows.set(id, r); });
       SweepState.set([...rows.values()], { top });
-      const msg = `${big.timeUp ? `Time limit (${big.hrs} h) reached:` : big.cancel ? 'Cancelled after' : 'Full search:'} ${done.toLocaleString()} designs${pick ? ` (random, out of ${P.total.toLocaleString()})` : ''}${Math.ceil(done / B) > 1 ? ` in ${Math.ceil(done / B)} batches` : ''} in ${fmtTime(ms).replace('about ', '')} · ${passN.toLocaleString()} pass · ${(seen - passN - (why.noRes || 0)).toLocaleString()} fail a check · ${'noRes' in why ? `${why.noRes.toLocaleString()} no result (break the limits) · ` : ''}${unstable.toLocaleString()} unstable${pre ? ` · ${screened.toLocaleString()} skipped by the 2D pre-screen (failed clearly in 2D; not on the charts)` : ''}.${whyText(why, seen)} The best-trade lines on the charts are exact; the grey cloud is a random ${Math.min(RES, seen).toLocaleString()} of the stable designs.`;
+      const msg = `${big.timeUp ? `Time limit (${fmtHrs(big.hrs)} h) reached:` : big.cancel ? 'Cancelled after' : 'Full search:'} ${done.toLocaleString()} designs${pick ? ` (random, out of ${P.total.toLocaleString()})` : ''}${Math.ceil(done / B) > 1 ? ` in ${Math.ceil(done / B)} batches` : ''} in ${fmtTime(ms).replace('about ', '')} · ${passN.toLocaleString()} pass · ${(seen - passN - (why.noRes || 0)).toLocaleString()} fail a check · ${'noRes' in why ? `${why.noRes.toLocaleString()} no result (break the limits) · ` : ''}${unstable.toLocaleString()} unstable${pre ? ` · ${screened.toLocaleString()} skipped by the 2D pre-screen (failed clearly in 2D; not on the charts)` : ''}.${whyText(why, seen)} The best-trade lines on the charts are exact; the grey cloud is a random ${Math.min(RES, seen).toLocaleString()} of the stable designs.`;
       $('sweepMsg').textContent = msg; $('bigMsg').textContent = ''; bigSay(msg);
       big.running = false; sweepBusy = false; sweepMode = 'full'; lastSig = sig;
       if (!big.cancel) sweepFinished();

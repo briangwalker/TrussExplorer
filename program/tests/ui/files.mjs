@@ -248,6 +248,34 @@ try {
     check('RMA-50: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // ---------- RMA-52 (#660): a sweep file's data sheet with a bad 'when' or bad rows shows no 'Invalid Date' or 1970, and its CSV still downloads
+  {
+    const p = await openPage(b, srv.url); await waitRows(p);
+    const fx = JSON.parse(fs.readFileSync(new URL('../formats/fixtures/v2-v61-height-panels.sweep.json', import.meta.url), 'utf8'));
+    const cases = [['when null', s => { s.when = null; }], ['when 7', s => { s.when = 7; }], ['when [1, 2]', s => { s.when = [1, 2]; }], ["when '9999-99-99'", s => { s.when = '9999-99-99'; }], ['when missing', s => { delete s.when; }],
+      ['rows missing', s => { delete s.rows; }], ["rows 'x'", s => { s.rows = 'x'; }], ['rows 7', s => { s.rows = 7; }], ['a row whose list is a string', s => { s.rows = [{ name: 'p', list: 'abc', count: 3 }]; }], ['a null row', s => { s.rows = [null, 7]; }], ['good', () => {}]];
+    const bad = /Invalid|1970|2001/;
+    let k = 0;
+    for (const [label, f] of cases) {
+      const doc = JSON.parse(JSON.stringify(fx)); f(doc.sheet); doc.ctx.sheet = doc.sheet;
+      p.errs.length = 0; await p.evaluate(() => { document.getElementById('sheetBody').textContent = 'STALE'; });
+      await open(p, 'sweep', write(`rma52-${k++}.sweep.json`, doc));
+      const box = await p.evaluate(() => document.getElementById('sheetBody').textContent);
+      let csv = '';
+      const dl = p.waitForEvent('download', { timeout: 5000 }); dl.catch(() => {});
+      await p.evaluate(() => document.getElementById('sheetCsv').click()); await p.waitForTimeout(300);
+      if (!(await p.evaluate(() => document.getElementById('saveModal').hidden))) { await p.click('#saveGo'); const f2 = path.join(tmp, `rma52-${k}.csv`); await (await dl).saveAs(f2); csv = fs.readFileSync(f2, 'utf8'); }
+      const whenLine = csv.split('\n').find(l => /^"When"/.test(l)) || '';
+      if (label === 'good') {
+        check('RMA-52: a good sheet still shows its time, and the CSV keeps it', /^Sweep · \S.* · 2D analysis/.test(box) && !bad.test(box) && whenLine === '"When","2026-10-27T17:07:57.454Z"' && /"panels","3","8"/.test(csv) && p.errs.length === 0, box.slice(0, 80) + ' | ' + whenLine);
+      } else {
+        check(`RMA-52: a sheet with ${label} shows without 'Invalid Date' or 1970, and its CSV downloads`, box !== 'STALE' && /^Sweep · 2D analysis|^Sweep · \S/.test(box) && !bad.test(box) && csv.length > 0 && !bad.test(csv) && p.errs.length === 0,
+          box.slice(0, 80) + ' | ' + whenLine + ' | ' + p.errs.slice(0, 1).join(''));
+        if (/^when/.test(label)) check(`RMA-52: a sheet with ${label} leaves the time out (sheet and CSV)`, /^Sweep · 2D analysis/.test(box) && whenLine === '"When",""', box.slice(0, 60) + ' | ' + whenLine);
+      }
+    }
+    await p.close();
+  }
 } finally {
   await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -450,6 +450,104 @@ try {
     }
   });
 
+  // BPD-40 (TE-B-1308, Black Hat's NOTE on #652): 'Go back to an earlier bridge' picks a backup by its time, not its place
+  // in the list. A backup written while the ☰ menu is open (here: from code, as another tab would, with no repaint) used to
+  // move every index, so the entry showing the older name loaded a different bridge.
+  await section('BPD-40 an earlier bridge is picked by its time, not its place', async () => {
+    const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await c.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    await p.goto(srv.url, { waitUntil: 'load' }); await p.waitForFunction(() => window.__dbg && __dbg.res, null, { timeout: 15000 }); await p.waitForTimeout(1200);
+    const good = JSON.parse(fs.readFileSync(path.join(here, '..', 'Partner_test.bridge.json'), 'utf8'));
+    const doc = (name, panels, diag, vert) => JSON.stringify(Object.assign(JSON.parse(JSON.stringify(good)), { name }, { bridge: Object.assign(JSON.parse(JSON.stringify(good.bridge)), { name, panels, diagLeft: diag, vertLeft: vert }) }));
+    // each file open keeps a copy of the bridge before it, so after three opens the list holds "Newer one", then "Older one"
+    const open = async (t, n) => { await p.evaluate(([t, n]) => { const dt = new DataTransfer(); dt.items.add(new File([t], n, { type: 'application/json' })); const el = document.getElementById('filePick'); el.files = dt.files; el.dispatchEvent(new Event('change')); }, [t, n]); await p.waitForTimeout(1500); return p.evaluate(() => ({ name: __dbg.S.name, members: __dbg.tr.elems.length })); };
+    const older = await open(doc('Older one', 4, ['P', 'P'], [true, true]), 'older.bridge.json');
+    const newer = await open(doc('Newer one', 6, ['P', 'P', 'P'], [true, true, true]), 'newer.bridge.json');
+    await open(doc('Third one', 8, ['P', 'P', 'P', 'P'], [true, true, true, true]), 'third.bridge.json');
+    check('BPD-40: the two bridges differ in name and member count', older.name !== newer.name && older.members !== newer.members, JSON.stringify({ older, newer }));
+    await p.click('#dockBtn'); await p.waitForSelector('#dockMenu:not([hidden])');
+    const label = await p.evaluate(() => [...document.querySelectorAll('#backupSel option')].map(o => o.textContent).find(t => t.includes('Older one')));
+    // written from code while the list is open, the way another tab writes it: the newest entry gets a fresh time, no repaint
+    await p.evaluate(() => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)); const q = JSON.parse(JSON.stringify(l[0])); q.when = new Date(Date.now() + 1000).toISOString(); q.name = 'Written while open'; l.unshift(q); localStorage.setItem(k, JSON.stringify(l)); });
+    await p.selectOption('#backupSel', { label }); await p.waitForTimeout(900);
+    const got = await p.evaluate(() => ({ name: __dbg.S.name, members: __dbg.tr.elems.length }));
+    check('BPD-40: picking the entry that shows "Older one" loads that bridge (its name and member count)', got.name === older.name && got.members === older.members, JSON.stringify({ label, got, older }));
+    // another tab's write: the storage event repaints the list
+    await p.evaluate(() => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)); const q = JSON.parse(JSON.stringify(l[0])); q.when = new Date(Date.now() + 2000).toISOString(); q.name = 'From another tab'; l.unshift(q); localStorage.setItem(k, JSON.stringify(l));
+      window.dispatchEvent(new StorageEvent('storage', { key: k })); });
+    check('BPD-40: another tab\'s write repaints the list', await p.evaluate(() => [...document.querySelectorAll('#backupSel option')].some(o => o.textContent.includes('From another tab'))));
+    // an entry gone from the list since it was painted: a toast says so and nothing loads
+    await p.click('#dockBtn').catch(() => {}); await p.waitForTimeout(200);
+    const gone = await p.evaluate(() => { const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)); const o = [...document.querySelectorAll('#backupSel option')].find(x => x.textContent.includes('Newer one'));
+      const w = l.find(q => q.name === 'Newer one').when; localStorage.setItem(k, JSON.stringify(l.filter(q => q.when !== w))); return o ? o.textContent : ''; });
+    const before = await p.evaluate(() => __dbg.S.name);
+    await p.selectOption('#backupSel', { label: gone }); await p.waitForTimeout(600);
+    const after = await p.evaluate(() => ({ name: __dbg.S.name, toast: document.getElementById('toast').textContent }));
+    check('BPD-40: an entry no longer in the list loads nothing and says "That earlier bridge is no longer in the list."', !!gone && after.name === before && after.toast === 'That earlier bridge is no longer in the list.', JSON.stringify({ gone: gone.slice(0, 40), before, after }));
+    check('BPD-40: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await c.close();
+  });
+
+  // RMA-53 (#604, TE-B-1436): the full search's Time limit is 0 (no limit) or 0.01 to 72 h, rounded to 0.01 h. A typed 0.0000001 becomes
+  // 0.01 and the button reads 'Run for 0.01 h' (no exponent); out of range goes back to 0 and 'Run N designs'; a saved 1e-7 reloads as 0.01.
+  await section('RMA-53 time limit box', async () => {
+    const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await waitRows(p);
+    const dialog = async () => {
+      await p.evaluate(() => { const bf = document.getElementById('bigFull'); if (bf) bf.remove(); document.getElementById('bigSearch').click(); });
+      await p.waitForSelector('#bigFull', { state: 'attached', timeout: 240000 });
+      await p.evaluate(() => document.getElementById('bigFull').click()); await p.waitForTimeout(300);
+    };
+    const type = async v => { await p.evaluate(v => { const h = document.getElementById('bigHrs'); h.value = v; h.dispatchEvent(new Event('change')); }, v); await p.waitForTimeout(150); };
+    const read = () => p.evaluate(() => { const t = document.getElementById('bigModalText').textContent.replace(/\s+/g, ' ');
+      return { S: __dbg.S.bigHours, box: document.getElementById('bigHrs').value, valid: document.getElementById('bigHrs').validity.valid, go: document.getElementById('bigGo').textContent, text: t }; });
+    await dialog();
+    await type('0.0000001'); let r = await read();
+    check("RMA-53: a typed 0.0000001 h gives S.bigHours 0.01 and the button 'Run for 0.01 h'", r.S === 0.01 && r.go === 'Run for 0.01 h' && r.box === '0.01', JSON.stringify({ S: r.S, go: r.go, box: r.box }));
+    check("RMA-53: no 'e-' in the button, the 'Runs for' line or 'Estimated time', and the box is valid", !/\de-?\d/.test(r.go + r.text) && /Runs for 0\.01 h/.test(r.text) && /Estimated time: 0\.01 h/.test(r.text) && r.valid, r.text.slice(0, 160));
+    await type('0.333'); r = await read();
+    check('RMA-53: 0.333 h rounds to 0.33 h', r.S === 0.33 && r.go === 'Run for 0.33 h', JSON.stringify({ S: r.S, go: r.go }));
+    await type('2.5'); r = await read();
+    check('RMA-53: 2.5 h stays 2.5 h', r.S === 2.5 && r.go === 'Run for 2.5 h', JSON.stringify({ S: r.S, go: r.go }));
+    for (const v of ['-5', '1e9', '72.0001', '']) {
+      await type(v); r = await read();
+      check(`RMA-53: ${JSON.stringify(v)} goes back to 0 and 'Run N designs'`, r.S === 0 && /^Run [\d,]+ designs$/.test(r.go), JSON.stringify({ S: r.S, go: r.go }));
+    }
+    await type('72'); r = await read();
+    check('RMA-53: 72 h stays 72 h', r.S === 72 && r.go === 'Run for 72 h', JSON.stringify({ S: r.S, go: r.go }));
+    await p.evaluate(() => { const k = 'se310-truss-v5'; const s = JSON.parse(localStorage.getItem(k)); s.bigHours = 1e-7; localStorage.setItem(k, JSON.stringify(s)); });
+    await p.reload(); await waitRows(p); await dialog(); r = await read();
+    check("RMA-53: a saved bigHours of 1e-7 reloads as 0.01 h and 'Run for 0.01 h'", r.S === 0.01 && r.go === 'Run for 0.01 h', JSON.stringify({ S: r.S, go: r.go }));
+    check('RMA-53: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  });
+
+  // RMA-54 (#665, TE-B-1460): the ☰ dock's two pick lists are named by the captions you can see, and a pick from either one,
+  // which closes the dock, sends focus back to ☰ (not to <body>). A click outside the dock still keeps its own focus.
+  await section('RMA-54 dock pick lists: names and focus', async () => {
+    const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await waitRows(p);
+    const open = async () => { await p.click('#dockBtn'); await p.waitForTimeout(200); };
+    const where = () => p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, active: document.activeElement.id || document.activeElement.tagName }));
+    const nameOf = async id => ((await p.locator('#' + id).ariaSnapshot()).split('\n')[0].match(/combobox "([^"]*)"/) || [])[1];
+    await open();
+    const names = { preset: await nameOf('presetSel'), backup: await nameOf('backupSel') };
+    check("RMA-54: the preset list's name is its caption 'Start from a simple bridge'", names.preset === 'Start from a simple bridge', JSON.stringify(names));
+    check("RMA-54: the backup list's name is its caption 'Go back to an earlier bridge'", names.backup === 'Go back to an earlier bridge', JSON.stringify(names));
+    await p.focus('#presetSel'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(800);
+    let r = await where();
+    check('RMA-54: after a preset pick the dock is closed and focus is on ☰ (#dockBtn)', r.hidden && r.active === 'dockBtn', JSON.stringify(r));
+    await open();
+    await p.focus('#backupSel'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(800);
+    r = await where();
+    check('RMA-54: after a backup pick the dock is closed and focus is on ☰ (#dockBtn)', r.hidden && r.active === 'dockBtn', JSON.stringify(r));
+    await open();
+    const tgt = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=text], input[type=number], input:not([type])')) { const q = e.getBoundingClientRect(); if (!q.width || e.closest('#dock, #dockMenu')) continue; const x = q.left + q.width / 2, y = q.top + q.height / 2; if (document.elementFromPoint(x, y) === e) return { id: e.id, x, y }; } return null; });
+    if (tgt) { await p.mouse.click(tgt.x, tgt.y); await p.waitForTimeout(200); }
+    r = await where();
+    check('RMA-54: a click outside the dock closes it and leaves focus where it was clicked', !!tgt && r.hidden && r.active === tgt.id, JSON.stringify({ tgt: tgt && tgt.id, r }));
+    check('RMA-54: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {

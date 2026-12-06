@@ -259,7 +259,8 @@ $('presetSel').addEventListener('change', () => {
   // every 3D setting the preset doesn't name goes back to a fresh page's (#281); the 2D/3D switch and the view stay as they are
   b.d3 = Object.assign(d3Defaults(), { showPlan: S.d3.showPlan, showSec: S.d3.showSec }, q.set.d3 || {});
   applyBridge(b);
-  $('presetSel').value = ''; closeDock(); toast(`Started from "${q.name}". Changed your mind? ☰ → Go back to an earlier bridge.`);
+  $('presetSel').value = ''; closeDock(); $('dockBtn').focus();   // the list is hidden now, so focus goes back to ☰ (RMA-54, #665); not in closeDock(): a click outside keeps its own focus
+  toast(`Started from "${q.name}". Changed your mind? ☰ → Go back to an earlier bridge.`);
   window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 $('dlLp').addEventListener('click', () => saveFile(fileBase() + '_LP_data.zip', zip(lpFiles())));

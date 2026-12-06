@@ -70,20 +70,24 @@ function readBackups() { try { const l = cleanData(JSON.parse(localStorage.getIt
 function snapBridge() { const b = textNames(bridgeState()); b.swSel = JSON.parse(JSON.stringify(SW)); b.swVals = {}; SW_IDS.forEach(id => { b.swVals[id] = $(id).value; }); return b; }
 function backupBridge(why, force) {
   const b = snapBridge(), str = JSON.stringify(b), list = readBackups();
-  if (list.length && JSON.stringify(list[0].bridge) === str) { if (force) { list[0].why = why; try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e) {} renderHistory(); } return; }
+  if (list.length && JSON.stringify(list[0].bridge) === str) { if (force) { list[0].why = why; try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e) {} paintBackups(); renderHistory(); } return; }
   let sum = {}; try { sum = bridgeSummary(); } catch (e) {}
   list.unshift({ when: new Date().toISOString(), why: plainText(why), name: plainText(S.name) || 'Design', sum, bridge: b });   // only text is ever written (SEC-011)
   while (list.length > 40) list.pop();
   try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e) { list.pop(); try { localStorage.setItem(BKEY, JSON.stringify(list)); } catch (e2) {} }
   paintBackups(); try { renderHistory(); } catch (e) {}
 }
+// BPD-40 (TE-B-1308): each entry is picked by its backup's time ('when'), not its place in the list, so a backup written
+// while the list is open (a file load, the timers, another tab) can't make it load a different bridge from the one shown;
+// a repaint keeps the person's choice if that entry is still there
 function paintBackups() {
   const sel = $('backupSel'); if (!sel) return;
-  const list = readBackups();
-  sel.innerHTML = `<option value="">${list.length ? 'choose…' : 'none yet'}</option>` + list.map((q, i) => {
+  const list = readBackups(), keep = sel.value;
+  sel.innerHTML = `<option value="">${list.length ? 'choose…' : 'none yet'}</option>` + list.map(q => {
     const t = new Date(q.when), s = q.sum || {};
-    return `<option value="${i}">${t.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${escH(q.name)}${s.wood ? ` · ${Math.round(s.wood)} mm${s.passes ? ' · passes' : ''}` : ''} (${q.why})</option>`;
+    return `<option value="${escH(q.when)}">${t.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${t.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })} · ${escH(q.name)}${s.wood ? ` · ${Math.round(s.wood)} mm${s.passes ? ' · passes' : ''}` : ''} (${escH(q.why)})</option>`;
   }).join('');
+  if (keep && list.some(q => q.when === keep)) sel.value = keep;
 }
 // a bridge's name and generated name that aren't text are left out before it's applied, so S.name is always text (SEC-011)
 function textNames(b) {
@@ -95,10 +99,14 @@ function textNames(b) {
   applyBridge = function (b, why) { backupBridge(why || 'before loading another bridge'); return ab(textNames(b)); };
 }
 $('backupSel').addEventListener('change', () => {
-  const q = readBackups()[+$('backupSel').value]; if (!q) return;
+  const w = $('backupSel').value; if (!w) return;
+  const q = readBackups().find(x => x.when === w);
+  if (!q) { paintBackups(); $('backupSel').value = ''; toast('That earlier bridge is no longer in the list.'); return; }
   applyBridge(q.bridge, 'before going back to an earlier bridge');
-  $('backupSel').value = ''; closeDock(); toast(`Back to the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
+  $('backupSel').value = ''; closeDock(); $('dockBtn').focus();   // as after a preset pick (RMA-54, #665)
+  toast(`Back to the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`);
 });
+window.addEventListener('storage', ev => { if (ev.key === BKEY || ev.key == null) paintBackups(); });   // another tab wrote the list (BPD-40)
 setTimeout(() => backupBridge('when the page opened'), 600);   // after the first solve, so the copy has its results
 setInterval(() => { if (!document.hidden) backupBridge('saved automatically'); }, 180000);
 
