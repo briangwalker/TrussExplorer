@@ -449,34 +449,65 @@ function homeFit(b, sCap) {
   return v;
 }
 // BPD-41 (UI-D7 1.5.24): what must stay off the PIP's default box, as drawn (getBBox, svg units): [data-keep] = support (the end joint and
-// the desk corner under it), books, pile (8 px clear), callout, legend (not under it). Returns the Home viewBox moved up and/or left the
-// least that clears them all while the drawing stays inside the free area, or null if no slide can.
-function homeSlide(svg, v, pip) {
-  const s = v.s, f = v.f, m = HOMEFIT.margin, ox = f.svg.left - v[0] * s, oy = f.svg.top - v[1] * s;
-  const items = [...svg.querySelectorAll('[data-keep]')].map(e => { let bb; try { bb = e.getBBox(); } catch (x) { return null; }
-    const g = /^(support|books|pile)$/.test(e.dataset.keep) ? 8 : 0;
-    return bb && (bb.width > 0 || bb.height > 0) ? { l: ox + bb.x * s - g, t: oy + bb.y * s - g, r: ox + (bb.x + bb.width) * s + g, b: oy + (bb.y + bb.height) * s + g } : null; }).filter(Boolean);
-  const hit = (dx, dy) => items.some(i => i.l - dx < pip.r && i.r - dx > pip.l && i.t - dy < pip.b && i.b - dy > pip.t);
-  if (!hit(0, 0)) return v;
-  const maxX = Math.max(0, ox + v.b[0] * s - (f.l + m)), maxY = Math.max(0, oy + v.b[1] * s - (f.t + m));
-  const dxs = [0, ...items.map(i => Math.ceil(i.r - pip.l + 0.5))].filter(d => d > 0 && d <= maxX).concat(0);
-  const dys = [0, ...items.map(i => Math.ceil(i.b - pip.t + 0.5))].filter(d => d > 0 && d <= maxY).concat(0);
+// the desk corner under it), books, pile (8 px clear), callout, legend (not under it). Each item is kept in svg units with its px gap g.
+function homeKeep(svg) {
+  return [...svg.querySelectorAll('[data-keep]')].map(e => { let bb; try { bb = e.getBBox(); } catch (x) { return null; }
+    return bb && (bb.width > 0 || bb.height > 0) ? { x: bb.x, y: bb.y, w: bb.width, h: bb.height, g: /^(support|books|pile)$/.test(e.dataset.keep) ? 8 : 0 } : null; }).filter(Boolean);
+}
+// the least slide [dx, dy] (screen px, up and/or left, the drawing staying inside the free area) that clears items off the PIP's box when the
+// drawing's box b is fitted at scale s, centred in the free box f as homeFit does; null if no slide can. Pure geometry: no drawing, no DOM.
+function homeSlideAt(items, s, f, b, pip) {
+  const m = HOMEFIT.margin, cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2, bx = b[0] + b[2] / 2, by = b[1] + b[3] / 2;
+  const at = (i, k) => i[k] + (i.d ? i.d[k] * (1 / s - i.u) : 0);   // an item measured at two sizes moves with 1 / s (its floored text)
+  const q = items.map(i => { const x = at(i, 'x'), y = at(i, 'y'), w = at(i, 'w'), h = at(i, 'h');
+    return { r: cx + (x + w - bx) * s + i.g, b: cy + (y + h - by) * s + i.g, l: cx + (x - bx) * s - i.g, t: cy + (y - by) * s - i.g }; })
+    .filter(i => i.r > pip.l && i.b > pip.t && i.l < pip.r && i.t < pip.b);   // only what the box could ever cover (sliding moves up and left)
+  if (!q.length) return [0, 0];
+  const maxX = Math.max(0, (f.r - f.l) / 2 - m - b[2] * s / 2), maxY = Math.max(0, (f.b - f.t) / 2 - m - b[3] * s / 2);
   let best = null;
-  dxs.forEach(dx => dys.forEach(dy => { if (!hit(dx, dy) && (!best || dx + dy < best[0] + best[1])) best = [dx, dy]; }));
-  if (!best) return null;
-  return Object.assign([v[0] + best[0] / s, v[1] + best[1] / s, v[2], v[3]], { s, wide: v.wide, s0: v.s0, s12: v.s12, f, b: v.b, slid: best });
+  [0, ...q.map(i => Math.ceil(i.r - pip.l + 0.5))].filter(d => d >= 0 && d <= maxX).forEach(dx => {
+    const dy = Math.max(0, ...q.filter(i => i.r - dx > pip.l).map(i => Math.ceil(i.b - pip.t + 0.5)));
+    if (dy <= maxY && (!best || dx + dy < best[0] + best[1])) best = [dx, dy];
+  });
+  return best;
+}
+// the Home viewBox v moved by the least slide that clears what is drawn in svg now, or null if no slide can
+function homeSlide(svg, v, pip, items) {
+  const d = homeSlideAt(items || homeKeep(svg), v.s, v.f, v.b, pip); if (!d) return null; if (!d[0] && !d[1]) return v;
+  return Object.assign([v[0] + d[0] / v.s, v[1] + d[1] / v.s, v[2], v[3]], { s: v.s, wide: v.wide, s0: v.s0, s12: v.s12, f: v.f, b: v.b, slid: d });
+}
+// the biggest scale in [lo, hi] at which a slide clears these items (bisection on the geometry alone), or lo
+function homeScaleFor(items, lo, hi, f, b, pip) {
+  if (homeSlideAt(items, hi, f, b, pip)) return hi;
+  for (let k = 0; k < 40 && hi - lo > 1e-4 * hi; k++) { const mid = (lo + hi) / 2; if (homeSlideAt(items, mid, f, b, pip)) lo = mid; else hi = mid; }
+  return lo;
 }
 // BPD-41: after the main drawing is in the svg at its Home fit, keep the listed things off the PIP's default box: slide at the same size,
-// or else fit smaller only as far as it must (bisection between the fit and the alpha.12 floor), never below the alpha.12 fit.
-// The PIP's state and place never count, so opening, folding or dragging it never changes Home.
+// or else fit smaller only as far as it must, never below the alpha.12 fit. The PIP's state and place never count, so opening, folding or
+// dragging it never changes Home. Speed (BPD-41 part 2): the scale is found on the geometry of what is drawn (homeScaleFor), then drawn and
+// checked; text kept at its UI-D7 floor grows as the fit shrinks, so a check that fails measures again at that size (a few draws at most,
+// never a bisection of draws). The last answer is kept for the same drawing, free area and box, so a redraw that changes nothing draws once.
+var homeClearMemo = { key: '', cap: 0 };
 function homeClear(svg, design, opts, d) {
   const pip = homePipBox(); if (!pip || !d.home) return d;
   const v = homeSlide(svg, d.home, pip); if (v) { d.home = v; return d; }
-  const tryS = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap })); if (!e.home) return null; svg.innerHTML = e.svg; const w = homeSlide(svg, e.home, pip); if (w) e.home = w; return w ? e : null; };
-  let lo = d.home.s12, hi = d.home.s, best = lo < hi ? tryS(lo) : null;
-  if (!best) { const e = lo < hi ? drawingSVG(design, Object.assign({}, opts, { sCap: lo })) : d; svg.innerHTML = e.svg; return e; }   // the alpha.12 fit is the floor
-  for (let k = 0; k < 6 && hi - lo > 2e-3 * hi; k++) { const mid = (lo + hi) / 2, e = tryS(mid); if (e) { best = e; lo = mid; } else hi = mid; }
-  svg.innerHTML = best.svg; return best;
+  const h = d.home, key = d.svg + JSON.stringify([h.f.l, h.f.t, h.f.r, h.f.b, h.f.svg.left, h.f.svg.top, h.f.svg.width, h.f.svg.height, pip.l, pip.t, pip.r, pip.b]);
+  const draw = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap })); svg.innerHTML = e.svg; return e; };
+  const lo = h.s12, tryCap = cap => { const e = draw(cap); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
+  if (homeClearMemo.key === key) { const [e, miss] = tryCap(homeClearMemo.cap); if (!miss) return e; }
+  let cap = h.s, b = h.b, items = homeKeep(svg), e = d, prevS = h.s;
+  for (let k = 0; k < 6; k++) {
+    cap = Math.max(lo, Math.min(cap, homeScaleFor(items, lo, h.s, h.f, b, pip)));
+    const r = tryCap(cap); e = r[0];
+    if (!r[1]) { homeClearMemo = { key, cap }; return e; }
+    if (cap <= lo) break;   // the alpha.12 fit is the floor
+    // floored text grew at this size: measure again, and with two sizes measured let each item move with 1 / s, then try a hair smaller
+    const u0 = 1 / prevS, u1 = 1 / e.home.s, prev = items;
+    items = r[1].length === prev.length && Math.abs(u1 - u0) > 1e-9 ? r[1].map((i, n) => Object.assign({}, i, { u: u1, d: ['x', 'y', 'w', 'h'].reduce((o, k) => (o[k] = (i[k] - prev[n][k]) / (u1 - u0), o), {}) })) : r[1];
+    prevS = e.home.s; b = e.home.b; cap *= 0.9995;
+  }
+  if (e.home && e.home.s > lo * (1 + 1e-9)) e = tryCap(lo)[0];
+  homeClearMemo = { key, cap: lo }; return e;
 }
 // UI-D7 text floors at Home (ui-spec 1.5.12): the callouts (both lines) and the sweep legend at 10 px or more on screen, other drawing text at 8 px
 var TEXTFLOOR = { result: 10, other: 8 };

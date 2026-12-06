@@ -232,6 +232,12 @@ for (const [w, h] of SIZES) {
         await p.evaluate(() => Object.defineProperty(__shell, 'pipDefault', window.__bpd41)); await refit(p);
         const back = await p.evaluate(meas);
         check(`${tag}: Home with the PIP box is the same after the no-PIP look`, back.vb === a.vb, JSON.stringify({ a: a.vb, back: back.vb }));
+        // part 2 (the kept answer): redrawing another drawing and back gives the same Home, whether it is worked out again or kept
+        const tog = () => p.evaluate(() => { const e = document.getElementById('showDims'); e.checked = !e.checked; e.dispatchEvent(new Event('change')); });
+        await tog(); await settle(p); const off = await p.evaluate(meas); await tog(); await settle(p); const on1 = await p.evaluate(meas);
+        await tog(); await settle(p); await tog(); await settle(p); const on2 = await p.evaluate(meas);
+        check(`${tag}: dimensions off: still nothing on the PIP's default box, never below the alpha.12 fit`, off.on.length === 0 && off.fit && off.s >= off.fit.s12 * (1 - 1e-3), JSON.stringify({ on: off.on, s: off.s, fit: off.fit }));
+        check(`${tag}: dimensions off and on again: the same Home, twice`, on1.vb === a.vb && on2.vb === a.vb, JSON.stringify({ a: a.vb, on1: on1.vb, on2: on2.vb }));
         if (n.near.length === 0) { equalSeen = true;
           check(`${tag}: nothing near the corner: Home's scale equals the no-PIP scale (within 1 %)`, Math.abs(a.s / n.s - 1) < 0.01, JSON.stringify({ s: a.s, noPip: n.s })); }
         else check(`${tag}: something is near the corner (${n.near.join(', ')}): never bigger than the no-PIP fit`, a.s <= n.s * 1.001, JSON.stringify({ s: a.s, noPip: n.s }));
