@@ -68,6 +68,46 @@ try {
   check('a saved state inside the table comes back unchanged', same);
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await ctx.close();
+
+  // RMA-51 (#624): a saved field of the wrong kind (a damaged or hand-edited save, or one from a later version) no longer stops
+  // the page from starting. Each is seeded alone, then the page is reloaded: no page error, the results card is there, and
+  // opening a section and reloading keeps it open (openMap works again). A good openMap with a closed section stays closed.
+  {
+    const c2 = await b.newContext({ viewport: { width: 1366, height: 900 } });
+    const q = await c2.newPage(); q.errs = []; q.on('pageerror', e => q.errs.push(e.message));
+    await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await q.goto(srv.url, { waitUntil: 'load' }); await ready(q);
+    const seed = (extra, drop) => q.evaluate(([KEY, clean, extra, drop]) => { const s = Object.assign(JSON.parse(clean), extra); (drop || []).forEach(k => delete s[k]); localStorage.setItem(KEY, JSON.stringify(s)); }, [KEY, clean, extra, drop]);
+    const started = () => q.waitForFunction(() => window.__dbg && window.__dbg.res && document.getElementById('resCard'), null, { timeout: 15000 }).then(() => true, () => false);
+    const SEC = 'g-loads';
+    const setOpen = open => q.evaluate(([id, open]) => { const d = document.getElementById(id); if (d.open !== open) d.querySelector('summary').click(); return d.open; }, [SEC, open]);
+    const isOpen = () => q.evaluate(id => document.getElementById(id).open, SEC);
+    const CASES = [['openMap', 'x'], ['openMap', 7], ['openMap', true], ['openMap', null],
+      ['diagLeft', 'x', { pattern: 'custom' }], ['loads', 'x'], ['keys', 'x'], ['swVals', 7], ['hideG', true]];
+    for (const [k, v, extra] of CASES) {
+      q.errs = [];
+      await seed(Object.assign({ [k]: v }, extra || {}));
+      await q.reload({ waitUntil: 'load' });
+      const ok = await started();
+      let keeps = false;
+      if (ok) {
+        await setOpen(false); await q.waitForTimeout(200); await setOpen(true); await q.waitForTimeout(200);   // a real change, so it is saved
+        // and the later uses of the sweep values and the chart groups work too
+        await q.evaluate(() => { document.getElementById('swH0').dispatchEvent(new Event('input'));
+          const L = document.getElementById('tradeLegend'), x = document.createElement('span'); x.dataset.nr = '1'; L.appendChild(x); x.click(); x.remove(); });
+        await q.reload({ waitUntil: 'load' }); keeps = (await started()) && (await isOpen());
+      }
+      check(`RMA-51: saved ${k} ${JSON.stringify(v)}: the page starts with no error, and an opened section stays open after a reload`, ok && keeps && q.errs.length === 0,
+        `started=${ok} keeps=${keeps} ${q.errs.slice(0, 2).join(' | ')}`);
+    }
+    // guard: a good openMap with a closed section stays closed
+    q.errs = [];
+    await seed({ openMap: { [SEC]: false } });
+    await q.reload({ waitUntil: 'load' });
+    const ok = await started(), closed = ok && !(await isOpen());
+    check('RMA-51: a good saved openMap with a closed section keeps it closed after a reload', closed && q.errs.length === 0, `started=${ok} ${q.errs.slice(0, 2).join(' | ')}`);
+    await c2.close();
+  }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} savedclamp checks passed`);

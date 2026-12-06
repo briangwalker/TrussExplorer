@@ -967,6 +967,22 @@ if (!SH_CLASSIC) {
   }, true);
 
   // ---------- start ----------
+  // ---------- UI-A23: only content can be highlighted (BPD-42, #673, TE-B-1493) ----------
+  // shell.css makes the app's own words unselectable and turns copyable blocks back on. Here: (1) Esc clears a highlight that is
+  // outside a text box; it never stops the key, so a pop-up open at the time closes as usual (UI-W8). Ctrl+C and every other
+  // browser key are left alone (UI-K5). (2) A drag that starts in a copyable block stays inside that block: its far end is held at
+  // the block's edge. The click on empty picture that clears a highlight is the pictures' own (app/30-drawing.js, hlPics).
+  const HL_BLOCK = '#stats, #msgs, table, .bugcard .kv, [data-copy]';
+  const hlBox = e => !!e && (e.tagName === 'TEXTAREA' || e.tagName === 'INPUT' || e.isContentEditable);
+  const hlSel = () => { const g = window.getSelection && getSelection(); return g && g.rangeCount && !g.isCollapsed && !hlBox(document.activeElement) ? g : null; };
+  window.addEventListener('keydown', ev => { if (ev.key === 'Escape' && hlSel()) getSelection().removeAllRanges(); }, true);
+  document.addEventListener('selectionchange', () => {
+    const g = hlSel(); if (!g) return;
+    const elOf = n => n && (n.nodeType === 1 ? n : n.parentElement), blk = elOf(g.anchorNode) && elOf(g.anchorNode).closest(HL_BLOCK);
+    if (!blk || blk.contains(g.focusNode)) return;
+    const fwd = !!(g.anchorNode.compareDocumentPosition(g.focusNode) & Node.DOCUMENT_POSITION_FOLLOWING), r = document.createRange(); r.selectNodeContents(blk);
+    g.setBaseAndExtent(g.anchorNode, g.anchorOffset, fwd ? r.endContainer : r.startContainer, fwd ? r.endOffset : r.startOffset);
+  });
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);

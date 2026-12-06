@@ -334,6 +334,29 @@ var padDraw = addNavPad($('drawWrap'), nav2D);
     if (v2.zoom !== 1 || v2.px || v2.py) nav2D('home');
   });
 })();
+// UI-A23 (BPD-42, #673): while something is highlighted outside a text box, one click on empty picture (no member, joint, dot or
+// ✎ under it) only clears the highlight: no deselect, no preview, no load, no Home, no pan. A click on a key or control, or on
+// something in the picture, clears it as usual and does its own action. Each picture says what is "something" under the pointer:
+// the drawing here, the charts in 70-charts.js, the 3D bridge and the curve in 80-view3d.js (hlPics.push). The press is decided on
+// pointerdown, before the browser would clear the highlight itself, and every event of that one click is eaten.
+const hlPics = [];   // [element, ev => true when something is under the pointer]
+const hlShowing = () => { const s = window.getSelection && getSelection(), a = document.activeElement;
+  if (!s || !s.rangeCount || s.isCollapsed) return false;
+  return !(a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT' || a.isContentEditable)); };
+const hlCtl = '.navpad, .navcube, .infobtn, .infobox, .dimpop, .dimlab, button, a, input, select, label, [role=button]';
+hlPics.push([$('drawWrap'), ev => !!ev.target.closest('.mem, ' + hlCtl)]);
+(function () {
+  let eat = false;
+  const stop = ev => { if (!eat) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') eat = false; };
+  window.addEventListener('pointerdown', ev => {
+    eat = false;
+    if (ev.button !== 0 || !ev.isPrimary || !hlShowing()) return;
+    const pic = hlPics.find(([el]) => el && el.contains(ev.target)); if (!pic || pic[1](ev)) return;
+    eat = true; getSelection().removeAllRanges(); stop(ev);
+  }, true);
+  ['mousedown', 'pointermove', 'mousemove', 'pointerup', 'mouseup', 'click', 'dblclick'].forEach(t => window.addEventListener(t, ev => {
+    if ((t === 'pointermove' || t === 'mousemove') && !ev.buttons) return; stop(ev); }, true));
+})();
 $('drawWrap').addEventListener('pointerup', ev => { if (adj && adj.drag) { adj.drag = null; try { $('drawWrap').releasePointerCapture(ev.pointerId); } catch (e) {} save(); } });
 (function () {   // the same up/down and left/right drag on the 3D bridge, while a ✎ label is open
   const cv = $('c3d');

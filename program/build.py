@@ -26,6 +26,12 @@ except themepack.Refused as e:
 for line in themepack.KNOWN_SEEN: print(line)
 def theme_pack(): return themepack.pack_json(THEMES)
 
+# the gallery's 'Not built yet' section (UIE-20, TE-B-1394): the two coverage maps' text, as they are in this build, so the
+# section moves when the maps move (never hand-copied). '<' is written \u003c, so no map text can end the <script>.
+def coverage_maps():
+    m = {k: rd(here, '..', 'docs', k + '-coverage.md') for k in ('ui', 'art')}
+    return json.dumps(m, ensure_ascii=False, sort_keys=True).replace('<', '\\u003c')
+
 ui = rd(src, 'ui.html')
 PLACED = re.compile(r'<script>/\*([A-Z0-9]+)\*/</script>')
 placed = [m.group(1).lower() + '.js' for m in PLACED.finditer(ui)]
@@ -41,6 +47,7 @@ def module(f):
     p = parts(f)
     text = ''.join(rd(src, f[:-3], q) for q in p) if p else rd(src, f)
     if f == 'shell.js': text = text.replace('/*THEMES*/{ files: {}, list: [] }', theme_pack(), 1)
+    if f == 'gallery.js': text = text.replace('/*COVERAGEMAPS*/null', coverage_maps(), 1)
     return text
 
 # one pass over the original ui.html, so text inside a module is never mistaken for a placeholder

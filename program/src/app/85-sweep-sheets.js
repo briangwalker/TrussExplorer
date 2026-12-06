@@ -16,12 +16,15 @@ function sheetFor(Dm, n, kind) {
   return { kind, when: new Date().toISOString(), tested: n, total, sampled: n < total, analysis: S.anaMode === '3d' ? '3D' : '2D', FS: S.mat.FS, bookKg: S.load.mBook1 + S.load.mBook2, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap,
     fixed: `${S.name} · ${bridgeLine(bridgeState())}`, rows };
 }
+// RMA-52: a sheet from a file may hold anything; only the rows that are objects are shown or written
+function sheetRows(sh) { return [].concat(sh.rows || []).filter(r => r && typeof r === 'object' && !Array.isArray(r)); }
 function sheetHTML(sh) {
   if (!sh) return '<p class="note">This result has no data sheet (it was made before sheets were added). Re-run the sweep to get one.</p>';
   const f = v => typeof v === 'number' ? (+v.toFixed(4)).toString() : v;
   const N = v => { const x = +v; return Number.isFinite(x) ? x : 0; };
-  return `<p class="note" style="margin:0 0 6px"><b>${escH(sh.kind)}</b> · ${escH(new Date(sh.when).toLocaleString())} · ${escH(sh.analysis)} analysis · tested <b>${N(sh.tested).toLocaleString()}</b> of ${N(sh.total).toLocaleString()} designs${sh.sampled ? ' (an evenly spread random sample)' : ' (every design)'} · rules: FS ${N(sh.FS)}, books ${N(sh.bookKg).toFixed(2)} kg, deflection ≤ ${N(sh.defl)} mm, overlap ≥ ${N(sh.minOv)} mm.</p>
-    <div class="tablewrap"><table><thead><tr><th class="l">Swept input</th><th>From</th><th>To</th><th>Step set</th><th>Values</th><th>${sh.sampled ? 'Step reached (about)' : 'Step reached'}</th></tr></thead><tbody>${[].concat(sh.rows || []).map(r => r.list
+  const when = savedWhen(sh.when);   // RMA-52: a file's bad time shows nothing, never 'Invalid Date' or 1970
+  return `<p class="note" style="margin:0 0 6px"><b>${escH(sh.kind)}</b> · ${when ? escH(when) + ' · ' : ''}${escH(sh.analysis)} analysis · tested <b>${N(sh.tested).toLocaleString()}</b> of ${N(sh.total).toLocaleString()} designs${sh.sampled ? ' (an evenly spread random sample)' : ' (every design)'} · rules: FS ${N(sh.FS)}, books ${N(sh.bookKg).toFixed(2)} kg, deflection ≤ ${N(sh.defl)} mm, overlap ≥ ${N(sh.minOv)} mm.</p>
+    <div class="tablewrap"><table><thead><tr><th class="l">Swept input</th><th>From</th><th>To</th><th>Step set</th><th>Values</th><th>${sh.sampled ? 'Step reached (about)' : 'Step reached'}</th></tr></thead><tbody>${sheetRows(sh).map(r => r.list
       ? `<tr><td class="l">${escH(r.name)}</td><td class="l" colspan="3">${escH([].concat(r.list).join(' / '))}</td><td>${N(r.count)}</td><td>${escH(r.eff || 'all')}</td></tr>`
       : `<tr><td class="l">${escH(r.name)}</td><td>${escH(f(r.from))}</td><td>${escH(f(r.to))}</td><td>${escH(f(r.step))}</td><td>${N(r.count)}</td><td>${r.eff != null ? '≈ ' + escH(f(r.eff)) : escH(f(r.step))}</td></tr>`).join('') || '<tr><td class="l" colspan="6">Nothing was swept.</td></tr>'}</tbody></table></div>
     <p class="note" style="margin:6px 0 0">Everything else was fixed at: ${escH(sh.fixed)}.${sh.sampled ? ' "Step reached" is how far apart the sampled designs are, on average, in each swept input: the sample covers the whole range, but less finely than the step set.' : ''}</p>`;
@@ -29,8 +32,8 @@ function sheetHTML(sh) {
 function sheetCSV(sh) {
   const q = v => `"${String(v == null ? '' : csvSafe(v)).replace(/"/g, '""')}"`;
   const fi = fileInfo(sweepInfo().model);
-  const head = [['Made with', `SE 310 Truss Explorer ${fi.release} (solver ${fi.solver})`], ['Bridge code', fi.bridgeCode], ['Run', sh.kind], ['When', sh.when], ['Analysis', sh.analysis], ['Designs tested', sh.tested], ['Designs in the ranges', sh.total], ['Sampled', sh.sampled ? 'yes' : 'no'], ['FS', sh.FS], ['Books (kg)', sh.bookKg], ['Deflection limit (mm)', sh.defl], ['Min overlap (mm)', sh.minOv], ['Fixed inputs', sh.fixed], []];
-  const tbl = [['Swept input', 'From', 'To', 'Step set', 'Values', 'Choices', 'Step reached (about)']].concat(sh.rows.map(r => r.list ? [r.name, '', '', '', r.count, r.list.join(' / '), r.eff || 'all'] : [r.name, r.from, r.to, r.step, r.count, '', r.eff != null ? r.eff : r.step]));
+  const head = [['Made with', `SE 310 Truss Explorer ${fi.release} (solver ${fi.solver})`], ['Bridge code', fi.bridgeCode], ['Run', sh.kind], ['When', savedWhen(sh.when) ? sh.when : ''], ['Analysis', sh.analysis], ['Designs tested', sh.tested], ['Designs in the ranges', sh.total], ['Sampled', sh.sampled ? 'yes' : 'no'], ['FS', sh.FS], ['Books (kg)', sh.bookKg], ['Deflection limit (mm)', sh.defl], ['Min overlap (mm)', sh.minOv], ['Fixed inputs', sh.fixed], []];
+  const tbl = [['Swept input', 'From', 'To', 'Step set', 'Values', 'Choices', 'Step reached (about)']].concat(sheetRows(sh).map(r => r.list ? [r.name, '', '', '', r.count, [].concat(r.list).join(' / '), r.eff || 'all'] : [r.name, r.from, r.to, r.step, r.count, '', r.eff != null ? r.eff : r.step]));
   return head.concat(tbl).map(row => row.map(q).join(',')).join('\n');
 }
 function paintSheet() {

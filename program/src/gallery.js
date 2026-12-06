@@ -34,6 +34,55 @@ const NOT_BUILT = [
 ];
 const THEME_SWITCH_NOT_BUILT = { title: 'Switching themes in the gallery', rules: ['UI-G3', 'UI-G4'], note: "waits for the shell's no-save theme door (BPD-4, TE-B-267); the gallery shows the theme the program is in" };
 
+// UIE-20 (TE-B-1394, TE-B-1310 (a)): the 'Not built yet' section, read from the two coverage maps, never hand-copied, so it
+// moves when the maps move. build.py puts the maps' text here at build time ({ ui, art }: docs/ui-coverage.md and
+// docs/art-coverage.md as they are in the build); under Node, maps() reads the same two files.
+const MAPS = /*COVERAGEMAPS*/null;
+function maps() {
+  if (MAPS) return MAPS;
+  try { const fs = require('fs'), path = require('path'), d = path.join(__dirname, '..', '..', 'docs');
+    return { ui: fs.readFileSync(path.join(d, 'ui-coverage.md'), 'utf-8'), art: fs.readFileSync(path.join(d, 'art-coverage.md'), 'utf-8') };
+  } catch (e) { return null; }
+}
+// One map's table rows: '| Rule | What | Status | Issue | Target | Note |', rule ids starting with prefix ('UI' or 'ART').
+// Pure: text in, rows out. Rows of any other shape (headers, '|---|', prose) are skipped.
+function parseMap(md, prefix) {
+  const rows = [], re = new RegExp('^' + prefix + '-[A-Z]+\\d');
+  String(md || '').split(/\r?\n/).forEach(line => {
+    if (!/^\|/.test(line)) return;
+    const c = line.replace(/^\|/, '').replace(/\|\s*$/, '').split('|').map(x => x.trim());
+    if (c.length < 6 || !re.test(c[0])) return;
+    rows.push({ rule: c[0], what: c[1].replace(/`/g, ''), status: c[2].toLowerCase(), issue: c[3], target: c[4], note: c.slice(5).join('|').trim() });
+  });
+  return rows;
+}
+// The rows the section shows: 'not built' and 'partly', UI map first, then ART, each in the map's own order.
+function notBuilt(m) {
+  m = m || maps();
+  if (!m) return null;
+  const pick = (md, prefix, map) => parseMap(md, prefix).filter(r => r.status === 'not built' || r.status === 'partly').map(r => Object.assign({ map }, r));
+  return pick(m.ui, 'UI', 'ui').concat(pick(m.art, 'ART', 'art'));
+}
+// One dashed placeholder per row: a plain box in the UI font, unlike the PIP's NOT LOADED tape (FVL, TE-B-1314).
+function placeholderHTML(r) {
+  const none = s => !s || /^[—-]$/.test(s);
+  const tag = ['NOT BUILT', none(r.issue) ? 'no issue' : r.issue, none(r.target) ? 'no target' : r.target].join(' · ');
+  return `<figure class="g-nbm" data-g-nb-rule="${esc(r.rule)}" data-g-nb-status="${r.status === 'partly' ? 'partly' : 'not-built'}">`
+    + `<figcaption><b>${esc(r.rule)}</b> <span class="g-nbm-what">${esc(r.what)}</span></figcaption>`
+    + `<p class="g-nbm-tag">${esc(tag)}</p>`
+    + (r.status === 'partly' ? `<p class="g-nbm-note">Partly built. Missing: ${esc(r.note || 'see the map')}</p>` : (r.note ? `<p class="g-nbm-note">${esc(r.note)}</p>` : ''))
+    + '</figure>';
+}
+function notBuiltHTML(m) {
+  const rows = notBuilt(m);
+  if (!rows) return '<section class="g-nbs" aria-label="Not built yet, from the coverage maps"><h3>Not built yet</h3><p class="g-txt">The coverage maps are not in this build.</p></section>';
+  const group = (map, name, file) => { const r = rows.filter(x => x.map === map), n = r.filter(x => x.status !== 'partly').length;
+    return `<h4 class="g-nbm-h">${esc(name)}: ${n} not built, ${r.length - n} partly (${esc(file)})</h4><div class="g-grid" data-g-nb-map="${map}">${r.map(placeholderHTML).join('')}</div>`; };
+  return `<section class="g-nbs" aria-label="Not built yet, from the coverage maps"><h3>Not built yet</h3>`
+    + `<p class="g-txt">One dashed box per rule the coverage maps mark not built or partly built, with its issue and target. Read from the maps when the program is built, so it changes when they do.</p>`
+    + group('ui', 'UI rules', 'docs/ui-coverage.md') + group('art', 'ART rules', 'docs/art-coverage.md') + '</section>';
+}
+
 // A small truss drawn as the picture under the windows, so a frame shows that windows float over it (UI-A3).
 const PIC = '<svg viewBox="0 0 600 240" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
   + '<g fill="none" stroke="var(--te-muted)" stroke-width="2" opacity=".55"><path d="M60 180H540M120 100H480M60 180L120 100L180 180L240 100L300 180L360 100L420 180L480 100L540 180M120 100V180M180 100V180M240 100V180M300 100V180M360 100V180M420 100V180M480 100V180"/></g></svg>';
@@ -98,10 +147,70 @@ function sections(P) {
   ];
 }
 
+// ---------- UIE-21 (TE-B-1395, TE-B-1310 (b)): the gallery as a TEST BENCH, part 1: every piece in each of its states ----------
+// One row per piece in docs/pieces.md, one cell per state it has. Each cell holds a fresh piece made by the program's own
+// builder (TrussPieces, TrussInputs, TrussSheets) and mounted by its own mount function, so nothing is hand-drawn (UI-G3).
+// How a state is set (data-bench-how on the cell):
+//   built   the builder's own option, as the program passes it (pressed, disabled, on, the window's W / I / T, lit, swept ...)
+//   pointer hover: point at the piece (the bench test moves the real mouse there)
+//   press   active: hold the mouse button down on it (the bench test does mousedown)
+//   key     focus-visible: Tab to it, or click the cell outside the piece (the bench focuses it as the keyboard would)
+//   click   open: press the piece's own opener (a real click, the program's own open code)
+// data-bench-target names the element that carries the state, for tests/ui/bench.mjs. The themes and light / dark come from
+// the gallery's theme chips (the shell's no-save door) and the system's colour scheme; the bench walks them all.
+// Part 2 (UIE-22) adds the measurements as text and the results pieces from a real golden.json solve.
+function inputsLib() { return root.TrussInputs || (typeof require === 'function' ? require('./inputs.js') : null); }
+function benchRows(P) {
+  const I = inputsLib(), S = sheetsLib();
+  const st = (s, how, html, target) => ({ st: s, how, html, target });
+  const btn = (kind, n, o) => P.buttonHTML(Object.assign({ kind, label: kind === 'icon' ? 'Run the sweep' : kind === 'chip' ? '⇄ sweep' : 'Run sweep', icon: kind === 'icon' ? '▶' : null, id: `b-${kind}-${n}` }, o));
+  const buttons = (kind, toggle) => [st('normal', 'built', btn(kind, 'n', { pressed: toggle ? false : undefined })), st('hover', 'pointer', btn(kind, 'h', { pressed: toggle ? false : undefined })),
+    st('focus', 'key', btn(kind, 'f', { pressed: toggle ? false : undefined })), st('pressed', 'press', btn(kind, 'a', { pressed: toggle ? false : undefined })),
+    st('on', 'built', btn(kind, 'o', { pressed: true })), st('disabled', 'built', btn(kind, 'd', { pressed: toggle ? false : undefined, disabled: true }))];
+  const tog = (n, o) => P.toggleHTML(Object.assign({ label: 'Member forces', id: 'b-tog-' + n }, o));
+  const tabs = n => P.tabsHTML({ label: 'Analysis (bench ' + n + ')', idPrefix: 'b-tabs-' + n, selected: 'hist', tabs: [{ id: 'wood', label: 'Required wood' }, { id: 'hist', label: 'History' }, { id: 'mem', label: 'Members' }] });
+  const slider = (n, o) => P.sliderHTML(Object.assign({ key: 'b-' + n, label: 'Height h', unit: 'mm', min: 0, max: 140, step: 1, value: 80, wall: { lo: 20 }, rule: { hi: 100 }, ruleNote: 'Course rule: h ≤ 100 mm', wallNote: 'Model limit: below the table face' }, o));
+  const win = (n, state) => `<div class="g-bframe"><div class="te-picture g-pic">${PIC}</div>${P.windowHTML({ id: 'b-win-' + n, title: 'Bench window (' + n + ')', home: 'left', state, body: '<p class="g-txt">Window words.</p>', icons: [{ ic: 'shape', label: 'Shape', icon: 'S' }] })}`
+    + P.edgeTabHTML({ id: 'b-win-' + n, title: 'Bench window (' + n + ')', home: 'left', state }) + '</div>';
+  const res = (n, verdict, ok) => P.resultsHTML({ id: 'b-res-' + n, verdict, checks: verdict === 'unstable' ? undefined : [{ value: ok ? '18.6' : '3.9', op: '>=', limit: '5.0', unit: 'kg', ok }] });
+  const tbl = (n, lit) => P.tableHTML({ id: 'b-tbl-' + n, caption: '2 members (bench ' + n + ')', rowHeader: 'k', lit, columns: [{ key: 'k', label: 'Member', num: true }, { key: 'F', label: 'F (N)', num: true }, { key: 'use', label: 'Use', sort: 'descending' }],
+    rows: [['3', '-36.10', '79%'], ['0', '-24.56', '54%']].map(r => ({ key: r[0], cells: { k: r[0], F: r[1], use: r[2] } })) });
+  const rows = [
+    { id: 'stick', piece: 'Stick button', rules: ['ART-S1', 'ART-S2', 'ART-S3', 'ART-S4', 'ART-S5', 'ART-S6'], target: 'button', states: buttons('stick', false) },
+    { id: 'icon', piece: 'Icon button', rules: ['ART-I2', 'ART-S2', 'ART-S3', 'ART-S4', 'ART-S5'], target: 'button', states: buttons('icon', false) },
+    { id: 'chip', piece: 'Chip', rules: ['ART-S3', 'ART-S6', 'ART-S7'], target: 'button', states: [st('off', 'built', btn('chip', 'n', { pressed: false })), st('on', 'built', btn('chip', 'o', { pressed: true })),
+      st('hover', 'pointer', btn('chip', 'h', { pressed: false })), st('focus', 'key', btn('chip', 'f', { pressed: false })), st('pressed', 'press', btn('chip', 'a', { pressed: false })), st('disabled', 'built', btn('chip', 'd', { pressed: false, disabled: true }))] },
+    { id: 'toggle', piece: 'Toggle', rules: ['ART-S3', 'ART-S6', 'UI-A17'], target: '[role="switch"]', states: [st('off', 'built', tog('n', { checked: false })), st('on', 'built', tog('o', { checked: true })),
+      st('hover', 'pointer', tog('h', { checked: false })), st('focus', 'key', tog('f', { checked: false })), st('pressed', 'press', tog('a', { checked: false })), st('disabled', 'built', tog('d', { checked: false, disabled: true }))] },
+    { id: 'tabs', piece: 'Tabs', rules: ['UI-S6', 'UI-K7', 'ART-W13'], target: '[role="tab"][aria-selected="true"]', states: [st('normal', 'built', tabs('n')), st('hover', 'pointer', tabs('h')), st('focus', 'key', tabs('f'))] },
+    { id: 'slider', piece: 'Slider', rules: ['UI-I1', 'UI-I2', 'UI-I3', 'ART-W1', 'ART-W5'], target: '.th[data-end="val"]', states: [st('normal', 'built', slider('n', {})), st('focus', 'key', slider('f', {})),
+      st('swept', 'built', slider('s', { from: 60, to: 100, value: 80 })), st('past a course rule', 'built', slider('r', { value: 120 })), st('at the wall', 'built', slider('w', { value: 0 }))] },
+    { id: 'window', piece: 'Window and edge tab', rules: ['UI-A4', 'UI-W1', 'UI-W15', 'UI-K4'], target: '.s-pan', states: [st('words (W)', 'built', win('w', 'W')), st('icons (I)', 'built', win('i', 'I')), st('edge tab (T)', 'built', win('t', 'T'), '.tabE')] },
+    { id: 'results', piece: 'Results card', rules: ['UI-W2', 'UI-A17', 'UI-A18'], target: '.res', states: [st('passes', 'built', res('p', 'pass', true)), st('fails', 'built', res('x', 'fail', false)), st('unstable', 'built', res('u', 'unstable')), st('focus', 'key', res('f', 'pass', true))] },
+    { id: 'popup', piece: 'Pop-up', rules: ['UI-W8', 'UI-W18'], target: '.te-pop', states: [st('closed', 'built', res('pc', 'pass', true) + '<div class="te-pop" id="b-pop-c" role="dialog" aria-label="Full results (bench, closed)" hidden>Full results.</div>'),
+      st('open', 'click', `<div class="g-popframe g-bpop">${res('po', 'pass', true).replace('<button ', '<button data-bench-pop="b-pop-o" ')}<div class="te-pop" id="b-pop-o" role="dialog" aria-label="Full results (bench, open)" hidden>Full results.</div></div>`, '[data-bench-pop]')] },
+    { id: 'table', piece: 'Table', rules: ['UI-S6', 'UI-H4', 'UI-K7'], target: 'tbody [tabindex="0"]', states: [st('normal', 'built', tbl('n')), st('lit row', 'built', tbl('l', '3')), st('focus', 'key', tbl('f'))] },
+  ];
+  if (I && I.numberHTML) rows.push({ id: 'number', piece: 'Number box and stepper', rules: ['UI-I9', 'ART-T2'], target: 'input', states: [st('normal', 'built', I.numberHTML(P, { id: 'b-num-n', label: 'Panels', unit: '', value: 6 })), st('focus', 'key', I.numberHTML(P, { id: 'b-num-f', label: 'Panels', unit: '', value: 6 }))] });
+  if (S) rows.push({ id: 'sheet', piece: 'Sheet and toast', rules: ['UI-A16', 'UI-W10', 'UI-W13'], target: 'button', states: [st('sheet closed', 'built', P.buttonHTML({ label: 'Open the bench sheet', act: 'g-open:b-sheet', id: 'b-sheet-open' })
+    + S.sheetHTML(P, { id: 'b-sheet', kind: 'sheet', title: 'Bench sheet', body: '<p class="g-txt">A ☰ page on the bench.</p>' })), st('toast', 'click', P.buttonHTML({ label: 'Show a toast', act: 'g-toast', id: 'b-toast' }))] });
+  rows.forEach(r => r.states.forEach(s => { s.target = s.target || r.target; }));
+  return rows;
+}
+function benchHTML(P) {
+  const how = { built: 'set by the builder', pointer: 'point at it', press: 'hold the mouse down on it', key: 'Tab to it, or click here', click: 'press it' };
+  return `<section class="g-bench" aria-label="Test bench: every piece in each of its states"><h3>Test bench: every piece in each of its states</h3>`
+    + '<p class="g-txt">Each cell is a new piece made by the program\'s own code and set to one state the way the program sets it. Use the theme chips at the top for each theme; light and dark follow the system.</p>'
+    + benchRows(P).map(r => `<figure class="g-item g-bench-row" data-bench-piece="${esc(r.id)}"><figcaption><b>${esc(r.piece)}</b> <span class="g-rules">${r.rules.map(esc).join(' · ')}</span></figcaption><div class="g-row">`
+      + r.states.map(s => `<div class="g-cell g-bc" data-bench="${esc(r.id + ':' + s.st)}" data-bench-how="${s.how}" data-bench-target="${esc(s.target)}"><span class="g-lab">${esc(s.st)} <span class="g-bhow">(${esc(how[s.how])})</span></span>${s.html}</div>`).join('')
+      + '</div></figure>').join('') + '</section>';
+}
+
 // UI-G1: the page ends with a coverage list: rules shown, and rules with no piece yet.
 function coverage(P, opts) {
   const shown = new Set(), missing = new Set();
   sections(P).forEach(s => s.rules.forEach(r => shown.add(r)));
+  benchRows(P).forEach(s => s.rules.forEach(r => shown.add(r)));
   NOT_BUILT.concat(opts && opts.themes ? [] : [THEME_SWITCH_NOT_BUILT]).forEach(n => n.rules.forEach(r => { if (!shown.has(r)) missing.add(r); }));
   const byId = (a, b) => a.localeCompare(b, 'en', { numeric: true });
   return { shown: [...shown].sort(byId), missing: [...missing].sort(byId) };
@@ -119,9 +228,10 @@ function pageHTML(P, opts) {
   const cov = coverage(P, opts);
   return `<header class="g-head"><h2 class="g-h1">Gallery: the screen pieces</h2><p class="g-txt">Every shared piece the program is built from, in every state, made by the program's own code (UI-G1, UI-G3). `
     + `It changes nothing and saves nothing (UI-G4). Remove <code>?gallery=1</code> from the link to go back to the program.</p>${picker}</header>`
-    + `<div class="g-grid">${items}</div><h3>Not built yet</h3><div class="g-grid">${NOT_BUILT.map(nb).join('')}</div>`
+    + `<div class="g-grid">${items}</div><h3>Shared pieces not made yet</h3><div class="g-grid">${NOT_BUILT.map(nb).join('')}</div>`
     + `<section class="g-cov" aria-label="Coverage"><h3>Coverage</h3><p><b>Rules shown (${cov.shown.length}):</b> <span data-g-shown>${cov.shown.map(esc).join(', ')}</span></p>`
-    + `<p><b>Rules with no piece yet (${cov.missing.length}):</b> <span data-g-missing>${cov.missing.map(esc).join(', ')}</span></p></section>`;
+    + `<p><b>Rules with no piece yet (${cov.missing.length}):</b> <span data-g-missing>${cov.missing.map(esc).join(', ')}</span></p></section>`
+    + benchHTML(P) + notBuiltHTML(opts.maps);
 }
 
 // The gallery's own layout. Tokens only, so every theme dresses it (UI-T1); 13 px minimum (ART-T2).
@@ -162,6 +272,18 @@ const CSS = `
 #gallery .g-pairs caption{text-align:left;font:600 13px var(--te-font-ui);margin-bottom:4px}
 #gallery .g-pairs td{padding:2px 10px 2px 0;text-align:left}
 #gallery .g-cov p{max-width:110ch;font:13px var(--te-font-mono)}
+#gallery .g-bench-row{width:100%}
+#gallery .g-bc{min-width:120px}
+#gallery .g-bhow{font-size:13px;color:var(--te-muted)}
+#gallery .g-bframe{position:relative;width:300px;height:170px;overflow:hidden;border:1px dashed var(--te-line);border-radius:6px;background:var(--te-page);--te-home-top:8px;--te-win-w:200px}
+#gallery .g-bpop{min-height:110px;width:320px}
+#gallery .g-bpop .te-pop{width:260px}
+#gallery .g-nbm-h{font:700 15px var(--te-font-ui);margin:18px 0 8px;color:var(--te-ink)}
+#gallery .g-nbm{margin:0;width:260px;box-sizing:border-box;padding:10px 12px;border:2px dashed var(--te-line);border-radius:8px;background:transparent;color:var(--te-ink);font:400 13px var(--te-font-ui)}
+#gallery .g-nbm figcaption{margin-bottom:6px}
+#gallery .g-nbm-what{font-size:13px}
+#gallery .g-nbm-tag{margin:0 0 4px;font:700 13px var(--te-font-ui);letter-spacing:.02em}
+#gallery .g-nbm-note{margin:0;font-size:13px;color:var(--te-muted)}
 `;
 
 // Events that must not leave the gallery: the shell and the app listen for these higher up, and their handlers save.
@@ -200,6 +322,11 @@ function open(doc, win) {
     section.querySelectorAll('[data-act="g-toast"]').forEach(b => b.addEventListener('click', () => toasts.show({ text: 'Changed h 70 → 80', undo: () => toasts.show({ text: 'Undone: h is 70 again' }) })));
   }
   const pops = P.popups(doc), card = section.querySelector('#g-res'), pop = section.querySelector('#g-pop');
+  // the bench (UIE-21): its pop-up opens by its own card; number boxes by their own mount; a click on a focus cell, outside
+  // the piece, focuses the piece as the keyboard would (focus-visible), so each state is one click or one Tab away
+  section.querySelectorAll('[data-bench-pop]').forEach(c => c.addEventListener('click', () => pops.open(section.querySelector('#' + c.dataset.benchPop), c)));
+  const I = win.TrussInputs; if (I && I.mountNumber) { if (I.install) I.install(doc); section.querySelectorAll('.g-bench .te-num').forEach(n => I.mountNumber(n, { check: () => null, step: 1, value: 6 })); }
+  section.querySelectorAll('.g-bc[data-bench-how="key"]').forEach(c => c.addEventListener('click', ev => { const t = c.querySelector(c.dataset.benchTarget); if (t && !t.contains(ev.target)) t.focus({ focusVisible: true }); }));
   // opened by its card only: a pop-up open on load would eat the visitor's first click anywhere (UI-W8), which made the
   // first theme-chip click seem to do nothing (Graphics, TE-B-432)
   if (card && pop) card.addEventListener('click', () => pops.open(pop, card));
@@ -234,7 +361,7 @@ function start(doc, win) {
   return true;
 }
 
-const api = { wanted, sections, coverage, pageHTML, NOT_BUILT, CSS, open, start, get active() { return state.active; }, get door() { return !!state.door; } };
+const api = { wanted, sections, benchRows, benchHTML, coverage, pageHTML, NOT_BUILT, maps, parseMap, notBuilt, notBuiltHTML, CSS, open, start, get active() { return state.active; }, get door() { return !!state.door; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { root.TrussGallery = api; if (typeof document !== 'undefined') start(document, root); }
 })(typeof window !== 'undefined' ? window : globalThis);
