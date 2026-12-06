@@ -256,6 +256,60 @@ for (const [w, h] of SIZES) {
   }
   check('BPD-41: a size with nothing near the corner was tested (the equal-scale case)', equalSeen);
 }
+// ---------- BPD-41 part 3 (UI-D7 1.5.28 (1), (1b), TE-B-1492): 'fits' goes top right, the pile follows the floor row ----------
+// Truss 2D, starter bridge, PIP open. At 1366 x 768 and 1024 x 768 'fits' and the pile are near the PIP's default box: 'fits' moves to the
+// top right (right edge on the envelope's right end, top level with the sweep legend's first line, 4 mm or more right of the legend), the
+// pile follows the deflection callout (it stays on the floor, never swaps with it), nothing is on the box, and Home's scale equals the
+// no-PIP scale within 1 % (red on 9161566, where both stayed and Home shrank to 1.763 px/mm). At 1920 x 800 'fits' stays in the row.
+{
+  const look = () => {
+    const sv = document.getElementById('draw'), r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal, vw = innerWidth, vh = innerHeight;
+    const box = { l: vw - 360, t: vh - 240, r: vw, b: vh }, q = e => { if (!e) return null; const c = e.getBoundingClientRect(); return { l: c.left, t: c.top, r: c.right, b: c.bottom }; };
+    const s = vb.width ? r.width / vb.width : 0, rect = k => q(sv.querySelector(`[data-callout="${k}"] rect`));
+    const legs = [...sv.querySelectorAll('[data-legend]')].map(q), envR = q(sv.querySelector('rect[stroke-dasharray="3 2.5"]'));
+    const near = (i, G) => !!i && i.l - G < box.r && i.r + G > box.l && i.t - G < box.b && i.b + G > box.t;
+    const pile = q(sv.querySelector('[data-pile]')), fits = rect('fits'), defl = rect('defl'), det = rect('det');
+    return { s, vb: sv.getAttribute('viewBox'), fits, defl, det, pile, legs, envR, books: q(sv.querySelector('[data-keep="books"]')),
+      fitsMoved: !!sv.querySelector('[data-callout="fits"][data-moved]'), pileMoved: !!sv.querySelector('[data-pile][data-moved]'),
+      on: [['fits', fits, 0], ['defl', defl, 0], ['det', det, 0], ['pile', pile, 8], ...legs.map(l => ['legend', l, 0])].filter(([, i, g]) => near(i, g)).map(([k]) => k) };
+  };
+  const home = async p => { await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p); };
+  for (const [w, h, moves] of [[1366, 768, true], [1024, 768, true], [1920, 800, false]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    const tag = `BPD-41 part 3 ${w}x${h} Truss 2D`;
+    await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p); await home(p);
+    const a = await p.evaluate(look);
+    check(`${tag}: the three callouts and the pile are drawn`, !!(a.fits && a.defl && a.det && a.pile), JSON.stringify(a));
+    if (moves) {
+      const mm = a.s, legR = a.legs.length ? Math.max(...a.legs.map(l => l.r)) : -Infinity, legT = a.legs.length ? Math.min(...a.legs.map(l => l.t)) : null;
+      check(`${tag}: UI-D7 (1): 'fits' leaves the floor row for the top right (above the row, right edge on the envelope's right end)`,
+        a.fitsMoved && a.fits.b < a.defl.t && Math.abs(a.fits.r - a.envR.r) <= 1.5, JSON.stringify({ fits: a.fits, defl: a.defl, env: a.envR }));
+      check(`${tag}: UI-D7 (1): 'fits' is 4 mm or more right of the sweep legend, its top level with the legend's first line`,
+        a.fits.l >= legR + 4 * mm - 1 && (legT === null || Math.abs(a.fits.t - legT) <= 0.25 * (a.legs[0].b - a.legs[0].t) + 1), JSON.stringify({ fits: a.fits, legR, legT, mm }));
+      check(`${tag}: UI-D6: 'fits' moved up is clear of the books`, !(a.fits.l < a.books.r && a.fits.r > a.books.l && a.fits.t < a.books.b && a.fits.b > a.books.t), JSON.stringify({ fits: a.fits, books: a.books }));
+      check(`${tag}: UI-D7 (1b): the pile moves left and follows the deflection callout on the floor (2 mm past its gap, never swapped)`,
+        a.pileMoved && a.pile.l > a.defl.r && a.pile.l - a.defl.r <= 7 * mm && a.pile.b > a.defl.t, JSON.stringify({ pile: a.pile, defl: a.defl, mm }));
+      check(`${tag}: determinacy and deflection keep their places and order in the floor row`, a.det.r < a.defl.l && Math.abs(a.det.t - a.defl.t) < 0.5, JSON.stringify({ det: a.det, defl: a.defl }));
+    } else {
+      check(`${tag}: nothing near the corner: 'fits' stays in the floor row`, !a.fitsMoved && Math.abs(a.fits.t - a.defl.t) < 0.5, JSON.stringify({ fits: a.fits, defl: a.defl }));
+    }
+    check(`${tag}: no callout, legend or pile (8 px) on the PIP's default box`, a.on.length === 0, JSON.stringify(a.on));
+    // the no-PIP scale, then the PIP box back: Home's scale equals it within 1 %, and Home is the same view again (never drifts)
+    const refit = async () => { await p.evaluate(() => { const m = __shell.inputsMode(); __shell.setState('inputs', m === 'I' ? 'W' : 'I'); }); await settle(p);
+      await p.evaluate(() => { __shell.setState('inputs', __shell.inputsMode() === 'I' ? 'W' : 'I'); }); await settle(p); };
+    await p.evaluate(() => { window.__bpd41c = Object.getOwnPropertyDescriptor(__shell, 'pipDefault'); Object.defineProperty(__shell, 'pipDefault', { configurable: true, get: () => null }); });
+    await refit(); const n = await p.evaluate(look);
+    await p.evaluate(() => Object.defineProperty(__shell, 'pipDefault', window.__bpd41c)); await refit();
+    const back = await p.evaluate(look);
+    if (moves) check(`${tag}: Home's scale with the PIP equals the no-PIP scale (within 1 %)`, Math.abs(a.s / n.s - 1) < 0.01, JSON.stringify({ s: a.s, noPip: n.s }));
+    check(`${tag}: no PIP box: 'fits' and the pile stay in the row`, !n.fitsMoved && !n.pileMoved, JSON.stringify({ fits: n.fitsMoved, pile: n.pileMoved }));
+    check(`${tag}: Home with the PIP box again: the same view, 'fits' and the pile in the same places (FVL TE-B-1454)`, back.vb === a.vb && JSON.stringify([back.fits, back.pile]) === JSON.stringify([a.fits, a.pile]), JSON.stringify({ a: [a.vb, a.fits, a.pile], back: [back.vb, back.fits, back.pile] }));
+    await home(p); const again = await p.evaluate(look);
+    check(`${tag}: Home twice: the same view and places`, again.vb === a.vb && JSON.stringify([again.fits, again.pile]) === JSON.stringify([a.fits, a.pile]), JSON.stringify({ a: a.vb, again: again.vb }));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
 
 // ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
 {

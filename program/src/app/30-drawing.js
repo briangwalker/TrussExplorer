@@ -479,6 +479,8 @@ function homeKeep(svg) {
 }
 // the least slide [dx, dy] (screen px, up and/or left, the drawing staying inside the free area) that clears items off the PIP's box when the
 // drawing's box b is fitted at scale s, centred in the free box f as homeFit does; null if no slide can. Pure geometry: no drawing, no DOM.
+// Items wholly left of or above the box are dropped: that is safe only because the slide moves up and left and __shell.pipDefault runs to
+// the window's right and bottom edges (shell.js), so nothing can sit right of or below the box (Dev Lead on #675, part 2).
 function homeSlideAt(items, s, f, b, pip) {
   const m = HOMEFIT.margin, cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2, bx = b[0] + b[2] / 2, by = b[1] + b[3] / 2;
   const at = (i, k) => i[k] + (i.d ? i.d[k] * (1 / s - i.u) : 0);   // an item measured at two sizes moves with 1 / s (its floored text)
@@ -515,7 +517,7 @@ function homeClear(svg, design, opts, d) {
   const pip = homePipBox(); if (!pip || !d.home) return d;
   const v = homeSlide(svg, d.home, pip); if (v) { d.home = v; return d; }
   const h = d.home, key = d.svg + JSON.stringify([h.f.l, h.f.t, h.f.r, h.f.b, h.f.svg.left, h.f.svg.top, h.f.svg.width, h.f.svg.height, pip.l, pip.t, pip.r, pip.b]);
-  const draw = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap })); svg.innerHTML = e.svg; return e; };
+  const draw = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap, place: d.place })); svg.innerHTML = e.svg; return e; };
   const lo = h.s12, tryCap = cap => { const e = draw(cap); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
   if (homeClearMemo.key === key) { const [e, miss] = tryCap(homeClearMemo.cap); if (!miss) return e; }
   let cap = h.s, b = h.b, items = homeKeep(svg), e = d, prevS = h.s;
@@ -718,6 +720,8 @@ function drawingSVG(design, opts) {
   });
   // UI-A13 results strip (main view only): the wood pile on the floor under the bridge, and three callouts, each with a leader to where it applies.
   // The results card keeps the numbers; the words for these three live here (UI-D3, UI-D6: text never overlaps text).
+  const gh = opts.ghosts ? sweepGhosts(Y, legY, legS, legD) : '';   // drawn last, as before; written here so 'fits' can stay right of the legend
+  let place = null;   // BPD-41 part 3: where 'fits' and the pile went for the PIP's default box (homeClear passes it to its smaller draws)
   if (opts.results && ok) {
     const FL = -106, ink = 'var(--ink)', okc = c => c ? 'var(--ok)' : 'var(--bad)';
     o.push(`<line x1="${tx0}" y1="${Y(FL)}" x2="${tx1}" y2="${Y(FL)}" stroke="var(--line)" stroke-width=".5"/>`);
@@ -733,28 +737,55 @@ function drawingSVG(design, opts) {
     // UI-D7 text floor: both lines keep 10 px on screen at Home; the boxes grow with them (wider if the words need it, deeper by kC)
     let cx0 = -64;
     chips.forEach(c => { c.w = Math.max(84, 6 + 0.6 * Math.max(c.lab.length * cS, c.val.length * vS)); c.x = Math.max(c.x, cx0); cx0 = c.x + c.w + 4; });
+    const rowTop = Y(-80), cH = 19 * kC;
+    chips.forEach(c => { c.top = rowTop; });
+    // BPD-41 part 3 (UI-D7 1.5.28 (1)): when 'fits' would sit under the PIP's default box, it leaves the floor row for the top right of the
+    // drawing: right edge on the envelope's right end (x 250), top level with the sweep legend's first line, 4 mm or more right of the
+    // legend, clear of the envelope label, the books and their label (UI-D6). If there is no such room it stays and homeClear slides or shrinks.
+    // Worked out once, on the first (no-PIP scale) draw; homeClear's smaller draws get the same answer in opts.place, so it never drifts.
+    const pipB = opts.fit && home && typeof homePipBox === 'function' ? homePipBox() : null;
+    const under = (x, y, w, h, g) => { if (!pipB) return false; const s = home.s, L = home.f.svg.left + (x - home[0]) * s, T = home.f.svg.top + (y - home[1]) * s;
+      return L - g < pipB.r && L + w * s + g > pipB.l && T - g < pipB.b && T + h * s + g > pipB.t; };
+    const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
+    const fc = chips[2], legTop = Y(legY + legD * Math.max(0, nLeg - 1)) - 0.7 * legS;
+    const legR = Math.max(-Infinity, ...[...gh.matchAll(/data-keep="legend"[^>]*>([^<]*)</g)].map(m => -48 + 0.6 * legS * m[1].length));
+    const upBox = { l: 250 - fc.w, t: legTop, r: 250, b: legTop + cH };
+    const eS = fl(4.2, TEXTFLOOR.other), envLab = { l: -50, t: Y(100) - 2.5 - eS, r: -50 + 0.6 * eS * 58, b: Y(100) - 2.5 };
+    const bkLabW = 0.6 * eS * `books · ${(b1 - b0).toFixed(0)} mm · ${res.Ptruss.toFixed(2)} N on this truss`.length;
+    const bkBox = { l: Math.min(b0, (b0 + b1) / 2 - bkLabW / 2), t: bkTop - 2.4 - eS, r: Math.max(b0 + bkW, (b0 + b1) / 2 + bkLabW / 2), b: Y(bkBase) };
+    const fitsUp = opts.place ? !!opts.place.fitsUp : !!pipB && under(fc.x, rowTop, fc.w, cH, 0) && upBox.l >= legR + 4 && upBox.t >= Y(yTop)
+      && !hit(upBox, envLab) && !hit(upBox, bkBox) && !under(upBox.l, upBox.t, fc.w, cH, 0);
+    if (fitsUp) { fc.x = upBox.l; fc.top = upBox.t; }
+    const cxRow = chips.filter(c => c.top === rowTop).reduce((m, c) => Math.max(m, c.x + c.w + 4), -64);
     chips.forEach(c => {
-      const w = c.w, top = Y(-80), h = 19 * kC;
-      o.push(`<g data-callout="${c.k}"><title>${c.alt}</title>`
-        + `<line x1="${c.x + w / 2}" y1="${top}" x2="${c.ax}" y2="${Y(c.ay) + 2}" stroke="${c.col}" stroke-opacity=".6" stroke-width=".3" stroke-dasharray="1.2 1"/><circle cx="${c.ax}" cy="${Y(c.ay) + 2}" r="1" fill="${c.col}"/>`
+      const w = c.w, top = c.top, h = cH, ly = top === rowTop ? top : top + h;   // a callout above its joint (fits, moved up) leads from its bottom edge
+      o.push(`<g data-callout="${c.k}"${top === rowTop ? '' : ' data-moved="top-right"'}><title>${c.alt}</title>`
+        + `<line x1="${c.x + w / 2}" y1="${ly}" x2="${c.ax}" y2="${Y(c.ay) + 2}" stroke="${c.col}" stroke-opacity=".6" stroke-width=".3" stroke-dasharray="1.2 1"/><circle cx="${c.ax}" cy="${Y(c.ay) + 2}" r="1" fill="${c.col}"/>`
         + `<rect data-keep="callout" x="${c.x}" y="${top}" width="${w}" height="${h}" rx="1.5" fill="var(--sheet)" stroke="${c.col}" stroke-width=".5"/>`
         + t(c.x + 3, top + 6.4 * kC, c.lab, cS, 'start') + t(c.x + 3, top + 14.4 * kC, c.val, vS, 'start', c.col) + '</g>');
     });
     // the wood pile: sticks end-on (square, end-grain ring), two twine loops; its size follows the wood used ΣL (240 mm sticks)
     // (UI-D6, UIE-18: at a smaller Home fit the floored callouts grow wider; the pile then starts just past the last one instead of under it)
-    const nSt = Math.max(1, Math.round((res.wood || 0) / 240)), cols = Math.max(1, Math.ceil(Math.sqrt(nSt * 1.8))), rows = Math.ceil(nSt / cols), cell = 4.2, px = Math.max(208, cx0 + 2), pw = cols * cell, ph = rows * cell;
+    // BPD-41 part 3 (UI-D7 1.5.28 (1b)): if the pile would sit under the PIP's default box or within 8 px of it, it moves left along the
+    // floor to follow the last callout still in the row (the usual 2 mm past its 4 mm gap); the pile and the callouts never swap, no callout
+    // gives way. If that place doesn't clear the box either, it stays and counts in homeClear's slide / shrink. Decided once, as 'fits' is.
+    const nSt = Math.max(1, Math.round((res.wood || 0) / 240)), cols = Math.max(1, Math.ceil(Math.sqrt(nSt * 1.8))), rows = Math.ceil(nSt / cols), cell = 4.2, pw = cols * cell, ph = rows * cell;
+    const px0 = Math.max(208, cx0 + 2), pxL = Math.max(0, cxRow + 2);
+    const pileLeft = opts.place ? !!opts.place.pileLeft : !!pipB && pxL < px0 && under(px0, Y(FL) - ph, pw, ph, 8) && !under(pxL, Y(FL) - ph, pw, ph, 8);
+    const px = pileLeft ? pxL : px0;
+    place = { fitsUp, pileLeft };
     let pile = '';
     for (let n = 0; n < nSt; n++) {
       const cxx = px + (n % cols) * cell, cyy = Y(FL) - ph + Math.floor(n / cols) * cell;
       pile += `<rect x="${cxx + .2}" y="${cyy + .2}" width="${cell - .4}" height="${cell - .4}" fill="var(--sheet)" stroke="var(--ink)" stroke-width=".3"/><circle cx="${cxx + cell / 2}" cy="${cyy + cell / 2}" r="${cell * 0.24}" fill="none" stroke="var(--muted)" stroke-width=".25"/>`;
     }
     pile += `<line x1="${px - .6}" y1="${Y(FL) - ph * 0.28}" x2="${px + pw + .6}" y2="${Y(FL) - ph * 0.28}" stroke="var(--accent)" stroke-width=".7"/><line x1="${px - .6}" y1="${Y(FL) - ph * 0.72}" x2="${px + pw + .6}" y2="${Y(FL) - ph * 0.72}" stroke="var(--accent)" stroke-width=".7"/>`;
-    o.push(`<g data-keep="pile" data-pile="${nSt}" data-pile-w="${pw.toFixed(1)}"><title>Wood used: ${res.wood.toFixed(0)} mm, about ${nSt} sticks of 240 mm</title>${pic('woodpile', px, Y(FL) - ph, pw, ph, pile)}</g>`);
+    o.push(`<g data-keep="pile" data-pile="${nSt}" data-pile-w="${pw.toFixed(1)}"${pileLeft ? ' data-moved="left"' : ''}><title>Wood used: ${res.wood.toFixed(0)} mm, about ${nSt} sticks of 240 mm</title>${pic('woodpile', px, Y(FL) - ph, pw, ph, pile)}</g>`);
   }
   // swept ranges as dashed outlines, then the clickable dimension labels (main view only: they read the screen's sweep and editor)
-  if (opts.ghosts) o.push(sweepGhosts(Y, legY, legS, legD));
+  if (opts.ghosts) o.push(gh);
   if (opts.dims) o.push(dimLabels(Y, x0, x1, fl(3.9, TEXTFLOOR.other) / 3.9));
-  return { svg: o.join(''), base, home };
+  return { svg: o.join(''), base, home, place };
 }
 function memWOf(s, e) { return s.mat.b * (e.n === 4 && e.bundle === 'compact' ? 2 : e.n); }
 function memW(e) { return memWOf(S, e); }
