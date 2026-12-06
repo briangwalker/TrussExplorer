@@ -603,6 +603,8 @@ $('c3d').addEventListener('mousemove', ev => {
   const nm = X.TYPE_LABEL[best.e.type] || ({ tie: 'Tie', lat: 'Lateral brace', sway: 'Sway diagonal' })[best.e.type];
   showTip($('d3Tip'), $('c3d'), { q: { x: mx, y: my } }, `<b>${m3.elemLab[best.k]}</b> · ${nm} (${best.e.side}) · joints ${m3.nodeLab[best.e.i]}–${m3.nodeLab[best.e.j]}${best.e.n > 1 ? ` · ${best.e.n} sticks` : ''}<br>${best.m.F.toFixed(2)} N ${best.m.F < 0 ? 'compression' : best.m.F > 0 ? 'tension' : ''} · L ${best.m.L.toFixed(1)} mm · use ${(best.m.util * 100).toFixed(0)}%`);
 });
+// UI-A23 (BPD-42): on the 3D bridge, the member the pointer is over (v3.hl, from the hover above) is 'something'; on the curve, a dot
+hlPics.push([$('c3d'), ev => v3.hl !== -1 || !!ev.target.closest(hlCtl)], [$('curveCanvas'), ev => !!nearest(curvePts, ev, $('curveCanvas'))]);
 $('c3d').addEventListener('mouseleave', () => { $('d3Tip').hidden = true; if (v3.hl !== -1) { v3.hl = -1; draw3D(); } });
 
 function levels() { return String($('curveLevels').value).split(/[ ,;]+/).map(Number).filter(v => v > 0).sort((a, b) => a - b); }
