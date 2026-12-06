@@ -761,6 +761,8 @@ $('tradeDrag').addEventListener('click', ev => { const b = ev.target.closest('[d
 
 paintChartDrag();
 $('tradeCanvas').addEventListener('contextmenu', ev => ev.preventDefault());
+// UI-A23 (BPD-42): a dot under the pointer is 'something'; a click on empty chart with a highlight showing only clears it (30-drawing.js)
+hlPics.push([$('tradeCanvas'), ev => !!nearest(tradePts, ev, $('tradeCanvas'))], [$('c3Canvas'), ev => !!nearest(c3v.pts, ev, $('c3Canvas'))]);
 var padTrade = addNavPad($('tradeCanvas').parentElement, d => {
   if (!drawTrade.A) return; const R = drawTrade.ranges, wx = R.xr[1] - R.xr[0], wy = R.yr[1] - R.yr[0];
   if (d === 'home') { tradeView = null; drawTrade(); return; }
