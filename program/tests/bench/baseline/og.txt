@@ -79,7 +79,7 @@ dark | slider:normal | slider "Height h" | text – | ring – | grey reference 
 dark | slider:focus | slider "Height h" | text – | ring shown, 7.7:1 (3+) | grey differs from normal | tab 6 | 200% shown, fits | 360px shown, fits
 dark | slider:swept | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
 dark | slider:past a course rule | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
-dark | slider:at the wall | slider "Height h" | text – | ring – | grey SAME AS normal | tab – | 200% shown, fits | 360px shown, fits
+dark | slider:at the wall | slider "Height h" | text – | ring – | grey differs from normal | tab – | 200% shown, fits | 360px shown, fits
 dark | window:words (W) | region "Bench window (w)": / text: Bench window (w) / button "Shrink Bench window (w) to icons": ‹ / paragraph: Window words. | text 13.8:1 (4.5+) | ring – | grey reference | tab – | 200% shown, fits | 360px shown, fits
 dark | window:icons (I) | region "Bench window (i)": / button "Hide Bench window (i)": ‹ / button "Grow Bench window (i) to words and icons": › / toolbar "Bench window (i) (icons)": / button "Shape": S | text 13.6:1 (4.5+) | ring – | grey differs from words (W) | tab – | 200% shown, fits | 360px shown, fits
 dark | window:edge tab (T) | button "Show Bench window (t)": Bench window (t) | text 7.7:1 (4.5+) | ring – | grey differs from words (W) | tab – | 200% shown, fits | 360px shown, fits
