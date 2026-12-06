@@ -1088,12 +1088,12 @@ body.hidesame table .samecol { display: none; }
     <label class="tsw"><input type="checkbox" id="swCompact"><span class="track"></span>Condensed inputs</label>
     <label class="tsw"><input type="checkbox" id="swHelp"><span class="track"></span>Show help text</label>
     <div class="dsep"></div>
-    <span class="dlab">Start from a simple bridge</span>
-    <select id="presetSel"><option value="">choose…</option></select>
+    <span class="dlab" id="presetLab">Start from a simple bridge</span>
+    <select id="presetSel" aria-labelledby="presetLab"><option value="">choose…</option></select>
     <label class="tsw"><input type="checkbox" id="presetSweep"><span class="track"></span>Also reset the sweep</label>
     <div class="dsep"></div>
-    <span class="dlab">Go back to an earlier bridge</span>
-    <select id="backupSel"></select>
+    <span class="dlab" id="backupLab">Go back to an earlier bridge</span>
+    <select id="backupSel" aria-labelledby="backupLab"></select>
     <span class="dnote">A copy is kept before every reset or file load, and about 15 seconds after your changes. They stay in this browser.</span>
     <div class="dsep"></div>
     <button type="button" class="btn ghost sm" id="findStableMenu" title="Search small changes to this bridge for the closest one that is stable and passes">Find the closest stable bridge…</button>
