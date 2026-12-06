@@ -32,10 +32,16 @@ jobs:
         run: pip install --require-hashes -r tests/requirements.txt
       - name: Playwright with Chromium
         run: npm ci --ignore-scripts && npx playwright install --with-deps chromium
+      # Every suite, as parts 1/3, 2/3 and 3/3 one after the other (RMA-49): together they are every suite except the
+      # gallery test bench, which never runs in this job (Architecture Lead, TE-B-1313: the 60-minute limit). A run with
+      # no --part would include the bench once UIE-21 (#674) lands; the bench has its own job below (TE-B-1443).
       - name: Run every check
         env:
           MPLBACKEND: Agg
-        run: bash tests/run_all.sh
+        run: |
+          rc=0
+          for p in 1/3 2/3 3/3; do bash tests/run_all.sh --part "$p" || rc=1; done
+          exit $rc
       - name: Keep the built page (index.html isn't committed on balsaPixel-1.0)
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
@@ -55,5 +61,36 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: test-screenshots
+          path: program/tests/shots/
+          if-no-files-found: ignore
+
+  # The gallery test bench (UIE-21, TE-B-1395): every piece in each of its states, every theme, light and dark. Its own job,
+  # side by side with run-all and never inside it (TE-B-1313, TE-B-1443). Until run_all.sh knows '--part bench' it says so
+  # and passes. Not a required check unless Brian adds it to the ruleset.
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: program
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce   # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Playwright with Chromium
+        run: npm ci --ignore-scripts && npx playwright install --with-deps chromium
+      - name: Run the test bench
+        run: |
+          if grep -q '^  bench)' tests/run_all.sh; then bash tests/run_all.sh --part bench
+          else echo "run_all.sh has no '--part bench' yet (UIE-21, #674): nothing to run"; fi
+      - name: Keep the screenshots when something fails
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
+        with:
+          name: bench-screenshots
           path: program/tests/shots/
           if-no-files-found: ignore
