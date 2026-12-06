@@ -193,6 +193,70 @@ for (const [w, h] of SIZES) {
   await p.close();
 }
 
+// ---------- BPD-41 (UI-D7 1.5.24, Brian D30.1 b, TE-B-1429): the PIP sits over the picture; Home doesn't shrink for it ----------
+// Home fits as if there were no PIP, then keeps the supports, books and wood pile (8 px) and the callouts and sweep legend off the PIP's
+// DEFAULT box (bottom right 360 x 240, whatever its state): it slides up or left at the same size, or fits smaller only as far as it must,
+// never below the alpha.12 fit. Folding, opening or dragging the PIP never changes the view. 1920 x 800 is the case where nothing is near
+// the corner, so Home must equal the no-PIP scale (red on the base, where the open PIP's box was left out of the free area).
+{
+  const meas = () => {
+    const sv = document.getElementById('draw'), r = sv.getBoundingClientRect(), vb = sv.viewBox.baseVal, vw = innerWidth, vh = innerHeight;
+    const box = { l: vw - 360, t: vh - 240, r: vw, b: vh }, fit = JSON.parse(sv.dataset.homeFit || 'null');
+    const items = [...sv.querySelectorAll('[data-callout] rect, [data-pile], [data-book], [data-legend], [data-keep]')].map(e => { const q = e.getBoundingClientRect();
+      const k = e.dataset.keep || (e.closest('[data-callout]') ? 'callout' : e.dataset.pile ? 'pile' : e.dataset.book ? 'books' : 'legend');
+      return { k, l: q.left, t: q.top, r: q.right, b: q.bottom }; }).filter(q => q.r > q.l || q.b > q.t);
+    const g = k => /^(support|books|pile)$/.test(k) ? 8 : 0, near = (i, G) => i.l - G < box.r && i.r + G > box.l && i.t - G < box.b && i.b + G > box.t;
+    return { vis: r.width > 0, s: vb.width ? r.width / vb.width : 0, vb: sv.getAttribute('viewBox'), fit, n: items.length,
+      on: items.filter(i => near(i, g(i.k))).map(i => i.k), near: items.filter(i => near(i, 8)).map(i => i.k),
+      c3: (c => c ? c.width + 'x' + c.height + ':' + JSON.stringify(__dbg.v3 ? ['yaw', 'pitch', 'zoom', 'px', 'py'].map(k => __dbg.v3[k]) : null) : '')(document.getElementById('c3d')) };   // the 3D camera, not what the pointer hovers
+  };
+  // refit as Home does when Inputs changes state (Home itself keeps the view it has): Inputs to icons and back, at Home
+  const refit = async p => { await p.evaluate(() => { const m = __shell.inputsMode(); __shell.setState('inputs', m === 'I' ? 'W' : 'I'); }); await settle(p);
+    await p.evaluate(() => { __shell.setState('inputs', __shell.inputsMode() === 'I' ? 'W' : 'I'); }); await settle(p); };
+  const home = async p => { await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p); };
+  let equalSeen = false;
+  for (const [w, h] of [[1366, 768], [1024, 768], [1920, 800]]) {
+    for (const view of ['Truss 2D', 'Truss 3D']) {
+      const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+      const tag = `BPD-41 ${w}x${h} ${view}`;
+      if (view === 'Truss 3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:3"]'); if (s) s.click(); }); await settle(p); }
+      await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p); await home(p);
+      const a = await p.evaluate(meas);
+      if (view === 'Truss 2D') {
+        check(`${tag}: the drawing, its callouts and the pile are measured`, a.vis && a.n >= 6 && !!a.fit, JSON.stringify({ n: a.n, fit: a.fit }));
+        check(`${tag}: no support, books, wood pile, callout or sweep legend on the PIP's default box`, a.on.length === 0, JSON.stringify(a.on));
+        check(`${tag}: Home is never smaller than the alpha.12 fit`, a.fit && a.s >= a.fit.s12 * (1 - 1e-3), JSON.stringify({ s: a.s, fit: a.fit }));
+        // the no-PIP scale: the same page with no PIP box at all
+        await p.evaluate(() => { window.__bpd41 = Object.getOwnPropertyDescriptor(__shell, 'pipDefault'); Object.defineProperty(__shell, 'pipDefault', { configurable: true, get: () => null }); });
+        await refit(p); const n = await p.evaluate(meas);
+        await p.evaluate(() => Object.defineProperty(__shell, 'pipDefault', window.__bpd41)); await refit(p);
+        const back = await p.evaluate(meas);
+        check(`${tag}: Home with the PIP box is the same after the no-PIP look`, back.vb === a.vb, JSON.stringify({ a: a.vb, back: back.vb }));
+        // part 2 (the kept answer): redrawing another drawing and back gives the same Home, whether it is worked out again or kept
+        const tog = () => p.evaluate(() => { const e = document.getElementById('showDims'); e.checked = !e.checked; e.dispatchEvent(new Event('change')); });
+        await tog(); await settle(p); const off = await p.evaluate(meas); await tog(); await settle(p); const on1 = await p.evaluate(meas);
+        await tog(); await settle(p); await tog(); await settle(p); const on2 = await p.evaluate(meas);
+        check(`${tag}: dimensions off: still nothing on the PIP's default box, never below the alpha.12 fit`, off.on.length === 0 && off.fit && off.s >= off.fit.s12 * (1 - 1e-3), JSON.stringify({ on: off.on, s: off.s, fit: off.fit }));
+        check(`${tag}: dimensions off and on again: the same Home, twice`, on1.vb === a.vb && on2.vb === a.vb, JSON.stringify({ a: a.vb, on1: on1.vb, on2: on2.vb }));
+        if (n.near.length === 0) { equalSeen = true;
+          check(`${tag}: nothing near the corner: Home's scale equals the no-PIP scale (within 1 %)`, Math.abs(a.s / n.s - 1) < 0.01, JSON.stringify({ s: a.s, noPip: n.s })); }
+        else check(`${tag}: something is near the corner (${n.near.join(', ')}): never bigger than the no-PIP fit`, a.s <= n.s * 1.001, JSON.stringify({ s: a.s, noPip: n.s }));
+      }
+      // folding, opening and dragging the PIP never change the view (2D viewBox, 3D canvas and view)
+      for (const st of ['T', 'I', 'W']) { await p.evaluate(s => __shell.setState('pip', s), st); await settle(p);
+        const m = await p.evaluate(meas); check(`${tag}: PIP to ${st}: the view is unchanged`, m.vb === a.vb && m.c3 === a.c3, JSON.stringify({ was: [a.vb, a.c3], now: [m.vb, m.c3] })); }
+      const gp = await p.evaluate(() => { const r = document.querySelector('#win-pip .grip'); if (!r || !r.getClientRects().length) return null; const q = r.getBoundingClientRect(); return { x: q.left + q.width / 2, y: q.top + q.height / 2 }; });
+      if (gp) { await p.mouse.move(gp.x, gp.y); await p.mouse.down(); await p.mouse.move(gp.x - 250, gp.y - 150, { steps: 6 }); await p.mouse.up(); await settle(p);
+        const m = await p.evaluate(meas); check(`${tag}: dragging the PIP: the view is unchanged`, m.vb === a.vb && m.c3 === a.c3, JSON.stringify({ was: [a.vb, a.c3], now: [m.vb, m.c3] }));
+        await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('Home'); await settle(p);
+        const m2 = await p.evaluate(meas); check(`${tag}: Home after a drag: the same fit (only the default box counts)`, m2.vb === a.vb, JSON.stringify({ was: a.vb, now: m2.vb })); }
+      check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+      await p.close();
+    }
+  }
+  check('BPD-41: a size with nothing near the corner was tested (the equal-scale case)', equalSeen);
+}
+
 // ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
