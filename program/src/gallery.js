@@ -34,6 +34,55 @@ const NOT_BUILT = [
 ];
 const THEME_SWITCH_NOT_BUILT = { title: 'Switching themes in the gallery', rules: ['UI-G3', 'UI-G4'], note: "waits for the shell's no-save theme door (BPD-4, TE-B-267); the gallery shows the theme the program is in" };
 
+// UIE-20 (TE-B-1394, TE-B-1310 (a)): the 'Not built yet' section, read from the two coverage maps, never hand-copied, so it
+// moves when the maps move. build.py puts the maps' text here at build time ({ ui, art }: docs/ui-coverage.md and
+// docs/art-coverage.md as they are in the build); under Node, maps() reads the same two files.
+const MAPS = /*COVERAGEMAPS*/null;
+function maps() {
+  if (MAPS) return MAPS;
+  try { const fs = require('fs'), path = require('path'), d = path.join(__dirname, '..', '..', 'docs');
+    return { ui: fs.readFileSync(path.join(d, 'ui-coverage.md'), 'utf-8'), art: fs.readFileSync(path.join(d, 'art-coverage.md'), 'utf-8') };
+  } catch (e) { return null; }
+}
+// One map's table rows: '| Rule | What | Status | Issue | Target | Note |', rule ids starting with prefix ('UI' or 'ART').
+// Pure: text in, rows out. Rows of any other shape (headers, '|---|', prose) are skipped.
+function parseMap(md, prefix) {
+  const rows = [], re = new RegExp('^' + prefix + '-[A-Z]+\\d');
+  String(md || '').split(/\r?\n/).forEach(line => {
+    if (!/^\|/.test(line)) return;
+    const c = line.replace(/^\|/, '').replace(/\|\s*$/, '').split('|').map(x => x.trim());
+    if (c.length < 6 || !re.test(c[0])) return;
+    rows.push({ rule: c[0], what: c[1].replace(/`/g, ''), status: c[2].toLowerCase(), issue: c[3], target: c[4], note: c.slice(5).join('|').trim() });
+  });
+  return rows;
+}
+// The rows the section shows: 'not built' and 'partly', UI map first, then ART, each in the map's own order.
+function notBuilt(m) {
+  m = m || maps();
+  if (!m) return null;
+  const pick = (md, prefix, map) => parseMap(md, prefix).filter(r => r.status === 'not built' || r.status === 'partly').map(r => Object.assign({ map }, r));
+  return pick(m.ui, 'UI', 'ui').concat(pick(m.art, 'ART', 'art'));
+}
+// One dashed placeholder per row: a plain box in the UI font, unlike the PIP's NOT LOADED tape (FVL, TE-B-1314).
+function placeholderHTML(r) {
+  const none = s => !s || /^[—-]$/.test(s);
+  const tag = ['NOT BUILT', none(r.issue) ? 'no issue' : r.issue, none(r.target) ? 'no target' : r.target].join(' · ');
+  return `<figure class="g-nbm" data-g-nb-rule="${esc(r.rule)}" data-g-nb-status="${r.status === 'partly' ? 'partly' : 'not-built'}">`
+    + `<figcaption><b>${esc(r.rule)}</b> <span class="g-nbm-what">${esc(r.what)}</span></figcaption>`
+    + `<p class="g-nbm-tag">${esc(tag)}</p>`
+    + (r.status === 'partly' ? `<p class="g-nbm-note">Partly built. Missing: ${esc(r.note || 'see the map')}</p>` : (r.note ? `<p class="g-nbm-note">${esc(r.note)}</p>` : ''))
+    + '</figure>';
+}
+function notBuiltHTML(m) {
+  const rows = notBuilt(m);
+  if (!rows) return '<section class="g-nbs" aria-label="Not built yet, from the coverage maps"><h3>Not built yet</h3><p class="g-txt">The coverage maps are not in this build.</p></section>';
+  const group = (map, name, file) => { const r = rows.filter(x => x.map === map), n = r.filter(x => x.status !== 'partly').length;
+    return `<h4 class="g-nbm-h">${esc(name)}: ${n} not built, ${r.length - n} partly (${esc(file)})</h4><div class="g-grid" data-g-nb-map="${map}">${r.map(placeholderHTML).join('')}</div>`; };
+  return `<section class="g-nbs" aria-label="Not built yet, from the coverage maps"><h3>Not built yet</h3>`
+    + `<p class="g-txt">One dashed box per rule the coverage maps mark not built or partly built, with its issue and target. Read from the maps when the program is built, so it changes when they do.</p>`
+    + group('ui', 'UI rules', 'docs/ui-coverage.md') + group('art', 'ART rules', 'docs/art-coverage.md') + '</section>';
+}
+
 // A small truss drawn as the picture under the windows, so a frame shows that windows float over it (UI-A3).
 const PIC = '<svg viewBox="0 0 600 240" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" aria-hidden="true">'
   + '<g fill="none" stroke="var(--te-muted)" stroke-width="2" opacity=".55"><path d="M60 180H540M120 100H480M60 180L120 100L180 180L240 100L300 180L360 100L420 180L480 100L540 180M120 100V180M180 100V180M240 100V180M300 100V180M360 100V180M420 100V180M480 100V180"/></g></svg>';
@@ -119,9 +168,10 @@ function pageHTML(P, opts) {
   const cov = coverage(P, opts);
   return `<header class="g-head"><h2 class="g-h1">Gallery: the screen pieces</h2><p class="g-txt">Every shared piece the program is built from, in every state, made by the program's own code (UI-G1, UI-G3). `
     + `It changes nothing and saves nothing (UI-G4). Remove <code>?gallery=1</code> from the link to go back to the program.</p>${picker}</header>`
-    + `<div class="g-grid">${items}</div><h3>Not built yet</h3><div class="g-grid">${NOT_BUILT.map(nb).join('')}</div>`
+    + `<div class="g-grid">${items}</div><h3>Shared pieces not made yet</h3><div class="g-grid">${NOT_BUILT.map(nb).join('')}</div>`
     + `<section class="g-cov" aria-label="Coverage"><h3>Coverage</h3><p><b>Rules shown (${cov.shown.length}):</b> <span data-g-shown>${cov.shown.map(esc).join(', ')}</span></p>`
-    + `<p><b>Rules with no piece yet (${cov.missing.length}):</b> <span data-g-missing>${cov.missing.map(esc).join(', ')}</span></p></section>`;
+    + `<p><b>Rules with no piece yet (${cov.missing.length}):</b> <span data-g-missing>${cov.missing.map(esc).join(', ')}</span></p></section>`
+    + notBuiltHTML(opts.maps);
 }
 
 // The gallery's own layout. Tokens only, so every theme dresses it (UI-T1); 13 px minimum (ART-T2).
@@ -162,6 +212,12 @@ const CSS = `
 #gallery .g-pairs caption{text-align:left;font:600 13px var(--te-font-ui);margin-bottom:4px}
 #gallery .g-pairs td{padding:2px 10px 2px 0;text-align:left}
 #gallery .g-cov p{max-width:110ch;font:13px var(--te-font-mono)}
+#gallery .g-nbm-h{font:700 15px var(--te-font-ui);margin:18px 0 8px;color:var(--te-ink)}
+#gallery .g-nbm{margin:0;width:260px;box-sizing:border-box;padding:10px 12px;border:2px dashed var(--te-line);border-radius:8px;background:transparent;color:var(--te-ink);font:400 13px var(--te-font-ui)}
+#gallery .g-nbm figcaption{margin-bottom:6px}
+#gallery .g-nbm-what{font-size:13px}
+#gallery .g-nbm-tag{margin:0 0 4px;font:700 13px var(--te-font-ui);letter-spacing:.02em}
+#gallery .g-nbm-note{margin:0;font-size:13px;color:var(--te-muted)}
 `;
 
 // Events that must not leave the gallery: the shell and the app listen for these higher up, and their handlers save.
@@ -234,7 +290,7 @@ function start(doc, win) {
   return true;
 }
 
-const api = { wanted, sections, coverage, pageHTML, NOT_BUILT, CSS, open, start, get active() { return state.active; }, get door() { return !!state.door; } };
+const api = { wanted, sections, coverage, pageHTML, NOT_BUILT, maps, parseMap, notBuilt, notBuiltHTML, CSS, open, start, get active() { return state.active; }, get door() { return !!state.door; } };
 if (typeof module !== 'undefined' && module.exports) module.exports = api;
 else { root.TrussGallery = api; if (typeof document !== 'undefined') start(document, root); }
 })(typeof window !== 'undefined' ? window : globalThis);
