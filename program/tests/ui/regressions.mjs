@@ -548,6 +548,43 @@ try {
     await p.close();
   });
 
+  // RMA-55 (#641, TE-B-1461): the Design name box is named by the caption you can see, 'Design name' (aria-labelledby, no second copy
+  // of the words, no placeholder), in the v61 layout and the window layout; typing in it still renames the design; the row looks the same.
+  await section('RMA-55 design name box', async () => {
+    for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
+      const p = await openPage(b, s2.url);
+      const box = p.getByRole('textbox', { name: 'Design name', exact: true });
+      check(`RMA-55 ${L}: #name's accessible name is 'Design name'`, await box.count() === 1 && await box.evaluate(e => e.id) === 'name', await p.locator('#name').ariaSnapshot());
+      const r = await p.evaluate(() => { const e = document.getElementById('name'), c = document.getElementById(e.getAttribute('aria-labelledby') || '-'); return { cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; });
+      check(`RMA-55 ${L}: the name comes from the visible caption, no aria-label and no placeholder`, r.cap === 'Design name' && r.capShown && r.al === null && r.ph === null, JSON.stringify(r));
+      await p.fill('#name', 'Bridge RMA55'); await p.waitForTimeout(200);
+      check(`RMA-55 ${L}: typing in the box still renames the design`, await p.evaluate(() => __dbg.S.name) === 'Bridge RMA55');
+      check(`RMA-55 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
+  // RMA-56 (#665, TE-B-1497): Esc with the ☰ dock open and focus inside it closes the dock and sends focus back to ☰ (#dockBtn),
+  // not to <body>. Esc with focus on ☰ keeps it there; Esc with focus outside the dock closes it and leaves focus where it is.
+  await section('RMA-56 Esc from the dock: focus', async () => {
+    const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await waitRows(p);
+    const where = () => p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, active: document.activeElement.id || document.activeElement.tagName }));
+    const open = async () => { if (await p.evaluate(() => document.getElementById('dockMenu').hidden)) { await p.click('#dockBtn'); await p.waitForTimeout(200); } };
+    for (const id of ['presetSel', 'backupSel', 'swCompact', 'dockBtn']) {
+      await open(); await p.focus('#' + id); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+      const r = await where();
+      check(`RMA-56: Esc from #${id} closes the dock and focus is on ☰ (#dockBtn)`, r.hidden && r.active === 'dockBtn', JSON.stringify(r));
+    }
+    await open();
+    const tgt = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=number]')) { const q = e.getBoundingClientRect(); if (q.width && e.id && !e.closest('#dock, #dockMenu')) return e.id; } return null; });
+    if (tgt) { await p.focus('#' + tgt); await p.keyboard.press('Escape'); await p.waitForTimeout(150); }
+    const r = await where();
+    check('RMA-56: Esc with focus outside the open dock closes it and leaves focus where it was', !!tgt && r.hidden && r.active === tgt, JSON.stringify({ tgt, r }));
+    check('RMA-56: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {
