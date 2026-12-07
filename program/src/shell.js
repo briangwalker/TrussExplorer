@@ -939,6 +939,8 @@ if (!SH_CLASSIC) {
   const onScreen = e => { if (!e || !e.isConnected || e.hidden || e.closest('[hidden]') || e.closest('[inert]') || !e.getClientRects().length) return false;
     const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return false; const c = getComputedStyle(e); return c.visibility !== 'hidden' && c.display !== 'none'; };
   const winOrTab = id => wins[id] && onScreen(wins[id]) ? wins[id] : tabs[id] && onScreen(tabs[id]) ? tabs[id] : null;
+  // the 2D drawing's stop gets a name (UI-K4, BPD-44, #667); its inner svg keeps its own label. A group, so the name is one a screen reader reads
+  { const dw = $('drawWrap'); if (dw && !dw.hasAttribute('aria-label')) { dw.setAttribute('role', 'group'); dw.setAttribute('aria-label', '2D drawing of the bridge'); } }
   function f6Stops() {
     const pic = ['#drawWrap', '#c3d', '#tradeCanvas'].map(q => stage.querySelector(q)).concat([...stage.querySelectorAll('#fsFill canvas')]).find(onScreen) || null;
     const ctl = [...stage.querySelectorAll('.navpad button, .navcube button')].find(onScreen) || null;
