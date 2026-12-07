@@ -599,10 +599,11 @@ try {
         return { fv: e.matches(':focus-visible'), color: cs.outlineColor, style: cs.outlineStyle, width: cs.outlineWidth, offset: cs.outlineOffset,
           ink: rgb(bs.getPropertyValue('--accent-ink').trim()), accent: rgb(bs.getPropertyValue('--accent').trim()) };
       }, sel);
-      for (const [sel, what] of [['#dockBtn', '☰ (#dockBtn)'], ['#viewSwitch [data-view][aria-checked="false"]', 'an unchecked view-switch button']]) {
+      // ☰ is the bar's rounded left end: its ring sits inside the button (offset -3px) so all of it lands on the bar's fill.
+      for (const [sel, what, offset] of [['#dockBtn', '☰ (#dockBtn)', '-3px'], ['#viewSwitch [data-view][aria-checked="false"]', 'an unchecked view-switch button', '2px']]) {
         await p.keyboard.press('Tab'); await p.focus(sel); await p.waitForTimeout(100);
         const r = await ring(sel);
-        check(`RMA-58 v61 ${scheme}: keyboard focus on ${what} draws its ring in the bar's --accent-ink, not --accent`, r.fv && r.style === 'solid' && r.width === '2px' && r.offset === '2px' && r.color === r.ink && r.color !== r.accent, JSON.stringify(r));
+        check(`RMA-58 v61 ${scheme}: keyboard focus on ${what} draws its ring in the bar's --accent-ink, not --accent, offset ${offset}`, r.fv && r.style === 'solid' && r.width === '2px' && r.offset === offset && r.color === r.ink && r.color !== r.accent, JSON.stringify(r));
       }
       for (const sel of ['#viewSwitch [data-view][aria-checked="true"]', '#dockBtn']) {
         await p.click(sel); await p.waitForTimeout(150);
