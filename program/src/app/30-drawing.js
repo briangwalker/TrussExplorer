@@ -338,7 +338,9 @@ var padDraw = addNavPad($('drawWrap'), nav2D);
 // ✎ under it) only clears the highlight: no deselect, no preview, no load, no Home, no pan. A click on a key or control, or on
 // something in the picture, clears it as usual and does its own action. Each picture says what is "something" under the pointer:
 // the drawing here, the charts in 70-charts.js, the 3D bridge and the curve in 80-view3d.js (hlPics.push). The press is decided on
-// pointerdown, before the browser would clear the highlight itself, and every event of that one click is eaten.
+// pointerdown, before the browser would clear the highlight itself, and every event of that one click is eaten. Only real
+// pointer and mouse events are eaten (isTrusted, and a click with a press count or a pointer type), so a keyboard Enter or a
+// scripted click still acts; a lost press (pointercancel, the window losing focus) or any key disarms it (BPD-43, TE-B-1509).
 const hlPics = [];   // [element, ev => true when something is under the pointer]
 const hlShowing = () => { const s = window.getSelection && getSelection(), a = document.activeElement;
   if (!s || !s.rangeCount || s.isCollapsed) return false;
@@ -347,7 +349,10 @@ const hlCtl = '.navpad, .navcube, .infobtn, .infobox, .dimpop, .dimlab, button, 
 hlPics.push([$('drawWrap'), ev => !!ev.target.closest('.mem, ' + hlCtl)]);
 (function () {
   let eat = false;
-  const stop = ev => { if (!eat) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') eat = false; };
+  const fromPointer = ev => ev.isTrusted && (ev.type.startsWith('pointer') || ev.type.startsWith('mouse') || ev.detail > 0 || !!ev.pointerType);
+  const stop = ev => { if (!eat || !fromPointer(ev)) return; ev.preventDefault(); ev.stopImmediatePropagation(); if (ev.type === 'click') eat = false; };
+  const disarm = () => { eat = false; };
+  window.addEventListener('pointercancel', disarm, true); window.addEventListener('blur', disarm); window.addEventListener('keydown', disarm, true);
   window.addEventListener('pointerdown', ev => {
     eat = false;
     if (ev.button !== 0 || !ev.isPrimary || !hlShowing()) return;
