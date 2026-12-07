@@ -2,7 +2,9 @@
 // anything. TE's own words (window titles, keys, labels) and the picture never start a highlight; a drag in a copyable block (the
 // results card's full view, the Members table) highlights there only and never spills out; Esc clears it and leaves focus where it
 // was; one click on empty drawing clears it and does nothing else (the picked member stays lit, the zoomed view stays); a
-// double-click on the drawing is still Home (UI-V9); screen readers get the same names as without the rule.
+// double-click on the drawing is still Home (UI-V9); screen readers get the same names as without the rule. BPD-43 (TE-B-1509): a
+// lost press (pointercancel, the window losing focus) or a key lets the clear-click go, a keyboard or scripted click is never eaten,
+// and a table's empty-row message can't be highlighted.
 // Run: python3 build.py && node tests/ui/highlight.mjs
 import { serve, browser, openPage, checker } from './harness.mjs';
 
@@ -93,6 +95,62 @@ check('... and does nothing else: the view stays zoomed and the picked member st
 if (pt2) { const pt4 = await emptyDrawing(); await p.mouse.dblclick(pt4.x, pt4.y); await p.waitForTimeout(300); }
 const vbHome = await viewBox();
 check('a double-click on the drawing is still Home (UI-V9), never a word highlight', !!clickRes && vbHome !== clickRes.vb1 && (await sel()) === '', JSON.stringify({ zoomed: clickRes && clickRes.vb1, home: vbHome }));
+
+// 6. BPD-43 (TE-B-1509): the clear-click lets go of a lost press and only eats real pointer events; a table's empty line is off
+await p.evaluate(() => __shell.go('truss')); await p.waitForTimeout(400);
+await p.evaluate(() => {   // a key the test can count, and a counter that sees every click the clear-click didn't eat
+  const k = document.createElement('button'); k.type = 'button'; k.id = 't43key'; k.textContent = 'count';
+  k.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999'; window.__t43 = 0; window.__t43clicks = 0;
+  k.addEventListener('click', () => { window.__t43++; }); document.body.appendChild(k);
+  window.addEventListener('click', () => { window.__t43clicks++; }, true);   // added after the app's, so an eaten click never gets here
+});
+const t43 = () => p.evaluate(() => ({ key: window.__t43, clicks: window.__t43clicks }));
+const arm = async () => {   // a highlight in the results card, then a press (not yet let go) on empty drawing
+  const made = await p.evaluate(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur();
+    const e = document.getElementById('stats') || document.getElementById('msgs'); if (!e || !e.textContent.trim()) return false;
+    const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); return String(getSelection()).length > 0; });
+  const q = await emptyDrawing(); if (!made || !q) return false;
+  await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.waitForTimeout(60);
+  return (await sel()) === '';   // the press cleared the highlight: it is armed
+};
+// (a) the plain case still works: the release's click is eaten once, and the next click acts
+let a0 = await t43(), armed = await arm(); await p.mouse.up(); await p.waitForTimeout(80); let a1 = await t43();
+await p.click('#t43key'); await p.waitForTimeout(80); let a2 = await t43();
+check('BPD-43: a press on empty drawing still eats only that one click; the next click acts', armed && a1.clicks === a0.clicks && a2.key === a1.key + 1, JSON.stringify({ armed, a0, a1, a2 }));
+// (b) the press is lost (pointercancel): nothing is eaten afterwards, and a scripted click acts
+a0 = await t43(); armed = await arm();
+await p.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, isPrimary: true })));
+await p.mouse.up(); await p.waitForTimeout(80); a1 = await t43();
+await p.evaluate(() => document.getElementById('t43key').click()); await p.waitForTimeout(80); a2 = await t43();
+check('BPD-43: after pointercancel the next click is not eaten, and button.click() still acts', armed && a1.clicks === a0.clicks + 1 && a2.key === a1.key + 1, JSON.stringify({ armed, a0, a1, a2 }));
+// (c) the window loses focus mid-press (switching apps): disarmed too
+a0 = await t43(); armed = await arm();
+await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+await p.mouse.up(); await p.waitForTimeout(80); a1 = await t43();
+check('BPD-43: after the window loses focus the next click is not eaten', armed && a1.clicks === a0.clicks + 1, JSON.stringify({ armed, a0, a1 }));
+// (d) armed, then Enter on a focused key: the key acts (and the key disarms the press)
+a0 = await t43(); armed = await arm();
+await p.evaluate(() => document.getElementById('t43key').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(80); a1 = await t43();
+await p.mouse.up(); await p.waitForTimeout(80); a2 = await t43();
+check('BPD-43: armed, Enter on a focused key still acts; no later click is eaten', armed && a1.key === a0.key + 1 && a2.clicks === a1.clicks + 1, JSON.stringify({ armed, a0, a1, a2 }));
+// (e) an empty table's 'nothing here yet' line: a drag over it selects nothing; a filled table's cell stays copyable
+await p.evaluate(() => {
+  const P = window.TrussPieces, box = document.createElement('div'); box.id = 't43box';
+  box.style.cssText = 'position:fixed;left:220px;top:220px;width:420px;z-index:99999;background:#fff;padding:8px';
+  box.innerHTML = P.tableHTML({ id: 't43empty', columns: [{ key: 'a', label: 'Member' }, { key: 'b', label: 'Force' }], rows: [] })
+    + P.tableHTML({ id: 't43full', columns: [{ key: 'a', label: 'Member' }, { key: 'b', label: 'Force' }], rows: [{ key: 'm1', cells: { a: 'Bottom chord one', b: '12.5 N' } }] });
+  (document.getElementById('stage') || document.body).appendChild(box);
+});
+await p.waitForTimeout(100);
+const emptyTd = await rectOf('#t43empty tr.empty td'), fullTd = await rectOf('#t43full tbody td');
+if (emptyTd) { await clear(); await drag(emptyTd.l + 2, emptyTd.t + emptyTd.h / 2, emptyTd.r - 2, emptyTd.t + emptyTd.h / 2); }
+const emptySel = await sel();
+if (fullTd) { await clear(); await drag(fullTd.l + 2, fullTd.t + fullTd.h / 2, fullTd.r - 2, fullTd.t + fullTd.h / 2); }
+const fullSel = await sel();
+const us = await p.evaluate(() => ({ empty: getComputedStyle(document.querySelector('#t43empty tr.empty td')).userSelect, full: getComputedStyle(document.querySelector('#t43full tbody td')).userSelect }));
+check("BPD-43: a drag over an empty table's message selects nothing", !!emptyTd && emptySel === '' && us.empty === 'none', JSON.stringify({ emptySel, us }));
+check('BPD-43: ... while a filled table cell still highlights', !!fullTd && fullSel.trim().length > 0 && us.full !== 'none', JSON.stringify({ fullSel, us }));
+await clear(); await p.evaluate(() => { document.getElementById('t43box').remove(); document.getElementById('t43key').remove(); });
 
 // 5. screen readers: the same names with and without the rule
 const snap = () => p.evaluate(() => { const w = document.getElementById('win-inputs'); const out = []; w.querySelectorAll('*').forEach(e => { const n = e.getAttribute('aria-label') || (e.children.length ? '' : e.textContent.trim()); if (n && e.getClientRects().length && e.closest('[aria-hidden="true"]') === null) out.push(n); }); return out.join('|'); });

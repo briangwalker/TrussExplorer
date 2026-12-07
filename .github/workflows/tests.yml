@@ -12,10 +12,19 @@ concurrency:
   group: tests-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  run-all:
+  # Parts 1/3, 2/3 and 3/3 of run_all.sh (RMA-49) as three jobs side by side, each on its own runner (Dev Lead, TE-B-1521):
+  # one after the other in one job they reached the 60-minute limit (e5f767c and 7cc4407 were cancelled mid-suite).
+  # Each part builds its own page; no suite reads a file another part wrote (run_all.sh, RMA-49). Together they are every
+  # suite except the gallery test bench, which has its own job below (TE-B-1313, TE-B-1443).
+  run-all-part:
+    name: run-all part ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # 60, not 45 (TE-B-899): the suite takes 25-38 min, and a runner at half speed needs about 2x that
+    # 60, not 45 (TE-B-899): a part takes about a third of the suite, so a runner at half speed still fits
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ['1/3', '2/3', '3/3']
     defaults:
       run:
         working-directory: program
@@ -32,25 +41,21 @@ jobs:
         run: pip install --require-hashes -r tests/requirements.txt
       - name: Playwright with Chromium
         run: npm ci --ignore-scripts && npx playwright install --with-deps chromium
-      # Every suite, as parts 1/3, 2/3 and 3/3 one after the other (RMA-49): together they are every suite except the
-      # gallery test bench, which never runs in this job (Architecture Lead, TE-B-1313: the 60-minute limit). A run with
-      # no --part would include the bench once UIE-21 (#674) lands; the bench has its own job below (TE-B-1443).
-      - name: Run every check
+      - name: Run this part's checks
         env:
           MPLBACKEND: Agg
-        run: |
-          rc=0
-          for p in 1/3 2/3 3/3; do bash tests/run_all.sh --part "$p" || rc=1; done
-          exit $rc
+          PART: ${{ matrix.part }}
+        run: bash tests/run_all.sh --part "$PART"
+      # part 1/3 runs shell.mjs, which takes the theme screenshots; every part builds the same page, so keep part 1/3's
       - name: Keep the built page (index.html isn't committed on balsaPixel-1.0)
-        if: always()
+        if: always() && matrix.part == '1/3'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: built-page
           path: program/index.html
           if-no-files-found: ignore
       - name: Keep each theme's screenshot for review (#265; tests/ui/shell.mjs takes them at 1440 x 900)
-        if: always()
+        if: always() && matrix.part == '1/3'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: theme-screenshots
@@ -60,9 +65,24 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
-          name: test-screenshots
+          name: test-screenshots-part-${{ strategy.job-index }}
           path: program/tests/shots/
           if-no-files-found: ignore
+
+  # The required check (the RequirePullRequests ruleset, WH-C6, WH-G2): still one job named run-all. It passes only when
+  # all three parts passed; a part that failed, timed out or was cancelled makes it fail.
+  run-all:
+    needs: run-all-part
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          PARTS: ${{ needs.run-all-part.result }}
+        run: |
+          echo "parts 1/3, 2/3, 3/3: $PARTS"
+          test "$PARTS" = success
 
   # The gallery test bench (UIE-21, TE-B-1395): every piece in each of its states, every theme, light and dark. Its own job,
   # side by side with run-all and never inside it (TE-B-1313, TE-B-1443). Until run_all.sh knows '--part bench' it says so

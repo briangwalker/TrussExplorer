@@ -226,7 +226,9 @@ $('dockBtn').addEventListener('click', ev => { ev.stopPropagation(); const m = $
 // a click outside the ☰ menu closes it, but only a person's click (BPD-39, TE-B-1278): the app's own .click() calls (the auto sweep's
 // $('runSweep').click() 700 ms after an open, the start-up sweep at 1.2 s) bubble here too and shut a menu the person had just opened
 document.addEventListener('click', ev => { if (ev.isTrusted && !ev.target.closest('#dock, #dockMenu, #dockBtn')) closeDock(); });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('dockMenu').hidden) closeDock(); });
+// Esc closes the open ☰ menu. Focus inside it would fall to <body> once it hides, so it goes back to ☰ (RMA-56, #665);
+// focus anywhere else stays where it is. Not in closeDock(): a click outside keeps its own focus
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('dockMenu').hidden) { const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus(); } });
 function paintDockChecks() { $('swCompact').checked = !!S.compact; $('swHelp').checked = !S.hideHelp; }
 $('swCompact').addEventListener('change', () => { if (!!S.compact !== $('swCompact').checked) $('toggleCompact').click(); });
 $('swHelp').addEventListener('change', () => { if (!S.hideHelp !== $('swHelp').checked) $('toggleHelp').click(); });

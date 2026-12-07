@@ -264,6 +264,8 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
    the pictures' click that clears one is in app/30-drawing.js. Nothing here hides text: screen readers read every word. */
 body.shell{-webkit-user-select:none;user-select:none}
 body.shell :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=button]):not([type=submit]):not([type=file]),textarea,[contenteditable="true"],
-  #stats,#msgs,td,.bugcard .kv dd,[data-copy]){-webkit-user-select:text;user-select:text}
+  #stats,#msgs,td:not(tr.empty>td),.bugcard .kv dd,[data-copy]){-webkit-user-select:text;user-select:text}
 body.shell :is(#stats,#msgs,td,.bugcard .kv dd,[data-copy]) :is(button,label,kbd,.btn,[role=button]){-webkit-user-select:none;user-select:none}
 body.shell :is(#draw,#pipDraw,#c3d,canvas,svg){-webkit-user-select:none;user-select:none}
+/* a table's 'nothing here yet' line (pieces.js tr.empty) is the app's own words, so it stays off (BPD-43, TE-B-1509) */
+body.shell tr.empty>td,body.shell tr.empty>td *{-webkit-user-select:none;user-select:none}
