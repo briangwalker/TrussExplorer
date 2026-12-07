@@ -57,8 +57,8 @@ jobs:
         run: bash tests/run_all.sh --part "$PART"
   # The website's files, built only after every part passed, from the same tag (the job keeps its old name: upload needs it)
   build-and-test:
-    needs: test
     if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
