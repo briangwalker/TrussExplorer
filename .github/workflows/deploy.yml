@@ -2,7 +2,7 @@
 # - Runs ONLY on a release tag v*: when one is pushed by hand, or when release.yml starts it with workflow_dispatch
 #   ON the tag it has just made (TE-B-570: a tag made with GITHUB_TOKEN doesn't fire 'push: tags'). A dispatch on
 #   anything that isn't a v* tag stops before the build; the 'production' environment also allows only v* tags.
-# - The whole test suite runs first; the upload job waits for it AND for Brian's approval
+# - The whole test suite runs first (four parts side by side); the upload job waits for it AND for Brian's approval
 #   (the 'production' environment has him as required reviewer, a wait timer, and the deploy secrets).
 # - It publishes only the built page and a generated .htaccess (program/deploy/make_site.py): no src, tests or .git.
 # - Each file is uploaded under a temporary name, then renamed over the live one, so a failed upload leaves the site as it was.
@@ -20,11 +20,18 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 jobs:
-  build-and-test:
+  # Every suite, as run_all.sh's parts 1/3, 2/3, 3/3 and the gallery test bench, side by side on four runners (Dev Lead,
+  # TE-B-1521): the whole suite in one job, bench included since #674, no longer fits the 60-minute limit.
+  test:
+    name: test ${{ matrix.part }}
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     # 60, not 45, the same as tests.yml's run-all (#591, TE-B-899): run 10 (alpha.10) was cancelled at 45 min mid-suite
     timeout-minutes: 60
+    strategy:
+      fail-fast: true
+      matrix:
+        part: ['1/3', '2/3', '3/3', 'bench']
     defaults:
       run:
         working-directory: program
@@ -43,10 +50,28 @@ jobs:
         run: pip install --require-hashes -r tests/requirements.txt
       - name: Playwright with Chromium
         run: npm ci --ignore-scripts && npx playwright install --with-deps chromium
-      - name: Run every check (the same suite as run-all)
+      - name: Run this part's checks (together, the same suites as run-all plus the bench)
         env:
           MPLBACKEND: Agg
-        run: bash tests/run_all.sh
+          PART: ${{ matrix.part }}
+        run: bash tests/run_all.sh --part "$PART"
+  # The website's files, built only after every part passed, from the same tag (the job keeps its old name: upload needs it)
+  build-and-test:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: program
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0   # v7.1.0
+        with:
+          python-version: '3.12'
       - name: The website's files for this build
         run: python3 build.py && python3 deploy/make_site.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
