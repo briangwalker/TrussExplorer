@@ -548,6 +548,23 @@ try {
     await p.close();
   });
 
+  // RMA-55 (#641, TE-B-1461): the Design name box is named by the caption you can see, 'Design name' (aria-labelledby, no second copy
+  // of the words, no placeholder), in the v61 layout and the window layout; typing in it still renames the design; the row looks the same.
+  await section('RMA-55 design name box', async () => {
+    for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
+      const p = await openPage(b, s2.url);
+      const box = p.getByRole('textbox', { name: 'Design name', exact: true });
+      check(`RMA-55 ${L}: #name's accessible name is 'Design name'`, await box.count() === 1 && await box.evaluate(e => e.id) === 'name', await p.locator('#name').ariaSnapshot());
+      const r = await p.evaluate(() => { const e = document.getElementById('name'), c = document.getElementById(e.getAttribute('aria-labelledby') || '-'); return { cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; });
+      check(`RMA-55 ${L}: the name comes from the visible caption, no aria-label and no placeholder`, r.cap === 'Design name' && r.capShown && r.al === null && r.ph === null, JSON.stringify(r));
+      await p.fill('#name', 'Bridge RMA55'); await p.waitForTimeout(200);
+      check(`RMA-55 ${L}: typing in the box still renames the design`, await p.evaluate(() => __dbg.S.name) === 'Bridge RMA55');
+      check(`RMA-55 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
   // RMA-56 (#665, TE-B-1497): Esc with the ☰ dock open and focus inside it closes the dock and sends focus back to ☰ (#dockBtn),
   // not to <body>. Esc with focus on ☰ keeps it there; Esc with focus outside the dock closes it and leaves focus where it is.
   await section('RMA-56 Esc from the dock: focus', async () => {
