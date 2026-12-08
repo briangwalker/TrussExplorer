@@ -585,6 +585,43 @@ try {
     await p.close();
   });
 
+  // RMA-59 (#641, TE-B-1549): 37 more Inputs boxes are named by the caption you can see (aria-labelledby on the row's existing span.lbl,
+  // no aria-label, no placeholder, no second copy of the words), in the v61 layout and the window layout. A slider and its number box
+  // share one caption (roles slider, spinbutton). #width and #width3d both read 'Bridge width (mm)', so that name finds exactly those
+  // two boxes. #impDir, the 38th box of the #690 scan, has no visible caption of its own and is left out (PR). A slider still moves its box and the drawing.
+  await section('RMA-59 37 Inputs boxes named by their captions', async () => {
+    const pairs = [['height', 'h · height at mid-span'], ['botEnd', 'Δp · bottom chord at the desk edges'], ['panels', 'Panels across the span'],
+      ['ratio', 'Panel width taper'], ['sideAngle', 'Angle of the sides'], ['deskPanels', 'Panels on each desk'], ['overlap', 'Overlap onto each desk'],
+      ['supportOffset', 'Support distance from the desk edge'], ['bookLen', 'Book length']];
+    const singles = [['bookWidth', 'Book width (mm)'], ['bookThick', 'Book thickness (mm)'], ['tableThick', 'Table top thickness (mm)'],
+      ['braceDepth', 'Brace depth below the top (mm)'], ['mBook1', 'Book 1 (kg)'], ['mBook2', 'Book 2 (kg)'], ['FS', 'Factor of safety'],
+      ['nTruss', 'Side trusses'], ['width', 'Bridge width (mm)', 2], ['deflLimit', 'Deflection limit (mm)'], ['minOverlap', 'Min. overlap on desk (mm)'],
+      ['E', 'E (MPa)'], ['rho', 'Density (kg/m³)'], ['sigT', 'σ tension (MPa)'], ['sigC', 'σ crushing (MPa)'], ['bS', 'Stick b (mm)'], ['hS', 'Stick h (mm)'],
+      ['tilt3d', 'Tilt in y (°, + leans in)'], ['width3d', 'Bridge width (mm)', 2]];
+    const want = [...pairs.flatMap(([id, cap]) => [[id + 'R', 'slider', id + 'Lab', cap], [id, 'spinbutton', id + 'Lab', cap]]), ...singles.map(([id, cap, same]) => [id, 'spinbutton', id + 'Lab', cap, same])];
+    check('RMA-59: the list holds 37 boxes (the 38 of the scan less #impDir)', want.length === 37, String(want.length));
+    for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
+      const p = await openPage(b, s2.url);
+      await p.evaluate(() => { document.querySelector('#bottom [data-v="parabola"]').click(); document.querySelector('#deskMode [data-v="length"]').click(); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); });
+      await p.waitForTimeout(300);
+      for (const [id, role, lab, cap, same] of want) {
+        const ids = await p.getByRole(role, { name: cap, exact: true }).evaluateAll(es => es.map(e => e.id));
+        const ok = same ? ids.length === 2 && ids.includes('width') && ids.includes('width3d') : ids.length === 1 && ids[0] === id;
+        check(`RMA-59 ${L}: #${id} is ${role} '${cap}'${same ? ' (with the other Bridge width box)' : ''}`, ok, ids.join(',') + ' ' + await p.locator('#' + id).ariaSnapshot());
+        const r = await p.evaluate(([i, l]) => { const e = document.getElementById(i), c = document.getElementById(l); return { by: e.getAttribute('aria-labelledby'), cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), boxShown: e.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; }, [id, lab]);
+        check(`RMA-59 ${L}: #${id}'s name comes from the visible caption #${lab}, no aria-label and no placeholder`, r.by === lab && r.cap === cap && r.capShown && r.boxShown && r.al === null && r.ph === null, JSON.stringify(r));
+      }
+      const before = await p.evaluate(() => document.getElementById('draw').innerHTML);
+      await p.evaluate(() => { const r = document.getElementById('heightR'); r.value = '60'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+      await p.waitForTimeout(300);
+      const r = await p.evaluate(b0 => ({ box: document.getElementById('height').value, S: __dbg.S.height, drew: document.getElementById('draw').innerHTML !== b0 }), before);
+      check(`RMA-59 ${L}: moving #heightR to 60 moves #height and the drawing`, +r.box === 60 && +r.S === 60 && r.drew, JSON.stringify(r));
+      check(`RMA-59 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {

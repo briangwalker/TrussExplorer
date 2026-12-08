@@ -524,8 +524,8 @@ body.hidesame table .samecol { display: none; }
         <summary><h3>Geometry</h3></summary>
         <div class="in">
           <div class="row">
-            <div class="lab"><span class="lbl">h · height at mid-span</span><span class="hint">top chord above the desk · max 100 mm</span></div>
-            <div class="slide"><input type="range" id="heightR" min="0" max="100" step="1"><input type="number" id="height" min="0" max="120" step="1"></div>
+            <div class="lab"><span class="lbl" id="heightLab">h · height at mid-span</span><span class="hint">top chord above the desk · max 100 mm</span></div>
+            <div class="slide"><input type="range" id="heightR" min="0" max="100" step="1" aria-labelledby="heightLab"><input type="number" id="height" min="0" max="120" step="1" aria-labelledby="heightLab"></div>
           </div>
           <div class="row" id="topRow">
             <div class="lab"><span class="lbl">Top chord</span><span class="hint">flat, or an arch from Δh at the desk edges up to h at mid-span</span></div>
@@ -550,22 +550,22 @@ body.hidesame table .samecol { display: none; }
               <div class="slide"><input type="range" id="curveR" min="-50" max="100" step="1"><input type="number" id="curve" min="-60" max="120" step="1"></div>
             </div>
           <div class="row" id="botEndRow">
-            <div class="lab"><span class="lbl">Δp · bottom chord at the desk edges</span><span class="hint">0 = on the table corner · below 0 = presses on the inside face of the table edge</span></div>
-            <div class="slide"><input type="range" id="botEndR" min="-30" max="100" step="1"><input type="number" id="botEnd" min="-50" max="100" step="0.5"></div>
+            <div class="lab"><span class="lbl" id="botEndLab">Δp · bottom chord at the desk edges</span><span class="hint">0 = on the table corner · below 0 = presses on the inside face of the table edge</span></div>
+            <div class="slide"><input type="range" id="botEndR" min="-30" max="100" step="1" aria-labelledby="botEndLab"><input type="number" id="botEnd" min="-50" max="100" step="0.5" aria-labelledby="botEndLab"></div>
           </div>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl">Panels across the span</span><span class="hint" id="memberCount"></span></div>
-            <div class="slide"><input type="range" id="panelsR" min="2" max="12" step="1"><input type="number" id="panels" min="2" max="12" step="1"></div>
+            <div class="lab"><span class="lbl" id="panelsLab">Panels across the span</span><span class="hint" id="memberCount"></span></div>
+            <div class="slide"><input type="range" id="panelsR" min="2" max="12" step="1" aria-labelledby="panelsLab"><input type="number" id="panels" min="2" max="12" step="1" aria-labelledby="panelsLab"></div>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl">Panel width taper</span><span class="hint">centre ÷ end panel</span></div>
-            <div class="slide"><input type="range" id="ratioR" min="0.5" max="2" step="0.05"><input type="number" id="ratio" min="0.3" max="3" step="0.05"></div>
+            <div class="lab"><span class="lbl" id="ratioLab">Panel width taper</span><span class="hint">centre ÷ end panel</span></div>
+            <div class="slide"><input type="range" id="ratioR" min="0.5" max="2" step="0.05" aria-labelledby="ratioLab"><input type="number" id="ratio" min="0.3" max="3" step="0.05" aria-labelledby="ratioLab"></div>
             <span class="hint val" id="widthList"></span>
           </div>
           <div class="row" id="sideRow">
-            <div class="lab"><span class="lbl">Angle of the sides</span><span class="hint">90° = vertical end posts</span></div>
-            <div class="slide"><input type="range" id="sideAngleR" min="30" max="90" step="1"><input type="number" id="sideAngle" min="20" max="90" step="1"></div>
+            <div class="lab"><span class="lbl" id="sideAngleLab">Angle of the sides</span><span class="hint">90° = vertical end posts</span></div>
+            <div class="slide"><input type="range" id="sideAngleR" min="30" max="90" step="1" aria-labelledby="sideAngleLab"><input type="number" id="sideAngle" min="20" max="90" step="1" aria-labelledby="sideAngleLab"></div>
             <div class="seg" id="sideLean">
               <button type="button" data-v="in">Lean in (top shorter)</button>
               <button type="button" data-v="out">Lean out (top longer)</button>
@@ -573,12 +573,12 @@ body.hidesame table .samecol { display: none; }
             <span class="hint" id="sideNote"></span>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl">Panels on each desk</span></div>
+            <div class="lab"><span class="lbl" id="deskPanelsLab">Panels on each desk</span></div>
             <div class="seg" id="deskMode">
               <button type="button" data-v="match">Same width as span panels</button>
               <button type="button" data-v="length">Set the overlap</button>
             </div>
-            <div class="slide"><input type="range" id="deskPanelsR" min="0" max="4" step="1"><input type="number" id="deskPanels" min="0" max="6" step="1"></div>
+            <div class="slide"><input type="range" id="deskPanelsR" min="0" max="4" step="1" aria-labelledby="deskPanelsLab"><input type="number" id="deskPanels" min="0" max="6" step="1" aria-labelledby="deskPanelsLab"></div>
             <span class="lbl" style="margin-top:6px">Foot style: how each end meets the desk</span>
             <div class="seg" id="deskEnds">
               <button type="button" data-v="truss">Full truss</button>
@@ -586,22 +586,22 @@ body.hidesame table .samecol { display: none; }
               <button type="button" data-v="feet">Feet only</button>
             </div>
             <div id="overlapRow" class="row">
-              <div class="lab"><span class="lbl">Overlap onto each desk</span><span class="hint">foot length · 0–50 mm</span></div>
-              <div class="slide"><input type="range" id="overlapR" min="0" max="50" step="1"><input type="number" id="overlap" min="0" max="50" step="1"></div>
+              <div class="lab"><span class="lbl" id="overlapLab">Overlap onto each desk</span><span class="hint">foot length · 0–50 mm</span></div>
+              <div class="slide"><input type="range" id="overlapR" min="0" max="50" step="1" aria-labelledby="overlapLab"><input type="number" id="overlap" min="0" max="50" step="1" aria-labelledby="overlapLab"></div>
             </div>
             <span class="hint" id="deskNote"></span>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl">Book length</span><span class="hint">along the bridge, centred</span></div>
-            <div class="slide"><input type="range" id="bookLenR" min="100" max="300" step="1"><input type="number" id="bookLen" min="20" max="400" step="1"></div>
+            <div class="lab"><span class="lbl" id="bookLenLab">Book length</span><span class="hint">along the bridge, centred</span></div>
+            <div class="slide"><input type="range" id="bookLenR" min="100" max="300" step="1" aria-labelledby="bookLenLab"><input type="number" id="bookLen" min="20" max="400" step="1" aria-labelledby="bookLenLab"></div>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl">Book width (mm)</span><span class="hint">across the bridge (y) · 209 mm · the book is 242 × 209 × 32 mm, 32 mm thick in z</span></div>
-            <div class="slide"><input type="number" id="bookWidth" step="1" min="1" max="400"></div>
+            <div class="lab"><span class="lbl" id="bookWidthLab">Book width (mm)</span><span class="hint">across the bridge (y) · 209 mm · the book is 242 × 209 × 32 mm, 32 mm thick in z</span></div>
+            <div class="slide"><input type="number" id="bookWidth" step="1" min="1" max="400" aria-labelledby="bookWidthLab"></div>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl">Book thickness (mm)</span><span class="hint">z · 32 mm</span></div>
-            <div class="slide"><input type="number" id="bookThick" step="1" min="1" max="120"></div>
+            <div class="lab"><span class="lbl" id="bookThickLab">Book thickness (mm)</span><span class="hint">z · 32 mm</span></div>
+            <div class="slide"><input type="number" id="bookThick" step="1" min="1" max="120" aria-labelledby="bookThickLab"></div>
           </div>
           <div class="row">
             <div class="lab"><span class="lbl">Book on a curved top</span><span class="hint">a hardcover is rigid: on an arch it touches only the highest joints</span></div>
@@ -638,15 +638,15 @@ body.hidesame table .samecol { display: none; }
             <button type="button" data-v="on">Inside-edge braces</button>
           </div>
           <div class="two">
-            <div class="row"><span class="lbl">Table top thickness (mm)</span><input type="number" id="tableThick" step="1" min="0" max="80"></div>
-            <div class="row"><span class="lbl">Brace depth below the top (mm)</span><input type="number" id="braceDepth" step="1" min="1" max="50"></div>
+            <div class="row"><span class="lbl" id="tableThickLab">Table top thickness (mm)</span><input type="number" id="tableThick" step="1" min="0" max="80" aria-labelledby="tableThickLab"></div>
+            <div class="row"><span class="lbl" id="braceDepthLab">Brace depth below the top (mm)</span><input type="number" id="braceDepth" step="1" min="1" max="50" aria-labelledby="braceDepthLab"></div>
             <div class="row" hidden><span class="lbl">Brace friction stiffness (N/mm)</span><input type="number" id="fricK" step="0.5" min="0"></div>
             <div class="row"><span class="lbl">Table–balsa friction μ</span><input type="number" id="fricMu" step="0.05" min="0" max="2" title="Measure it: put a balsa block on a piece of the table surface and tilt it until the block just starts to slide. μ = tan(angle)."></div>
           </div>
           <span class="hint"><b>Claw:</b> a stick from the bottom-chord joint at each desk edge down the table edge to the underside of the table top, hooked under it. It can only pull the bridge down, so it carries load only when something tries to lift an end. It needs a joint at the desk edge, and the table top can't be thicker than the 50 mm allowed below the deck. <b>Inside-edge brace:</b> a joint pressed against the inside face of each table edge, held by a vertical stick from the desk-edge joint and a diagonal from the first joint inside the span. The face pushes it sideways, like the abutment of an arch. Friction gives some vertical hold: it holds rigidly up to μ × the face force; past that the joint slides and friction keeps pushing back with μ × the face force. Supports on the table top can only hold sideways by friction too (μ × the downward push). <b>Measuring μ:</b> tilt a piece of the table surface with a balsa block on it until the block starts to slide; μ = tan(tilt angle).</span>
           <div class="row">
-            <div class="lab"><span class="lbl">Support distance from the desk edge</span><span class="hint val" id="supNote"></span></div>
-            <div class="slide"><input type="range" id="supportOffsetR" min="0" max="50" step="1"><input type="number" id="supportOffset" min="0" max="50" step="1"></div>
+            <div class="lab"><span class="lbl" id="supportOffsetLab">Support distance from the desk edge</span><span class="hint val" id="supNote"></span></div>
+            <div class="slide"><input type="range" id="supportOffsetR" min="0" max="50" step="1" aria-labelledby="supportOffsetLab"><input type="number" id="supportOffset" min="0" max="50" step="1" aria-labelledby="supportOffsetLab"></div>
           </div>
           <span class="hint">0 mm = right at the desk edge; the right side mirrors it. With full-truss desk panels, the support point gets its own vertical and diagonal so the load can reach it. The pin sits at the left main joint. It only stops the model sliding sideways; under vertical loads its sideways force is zero. "Every desk joint can bear" adds rollers at the other bottom joints on the desks; any that would have to pull the bridge down are dropped, because the rules don't allow fastening it to the table.</span>
         </div>
@@ -696,19 +696,19 @@ body.hidesame table .samecol { display: none; }
         <summary><h3>Load, supports, material</h3></summary>
         <div class="in">
           <div class="two">
-            <div class="row"><span class="lbl">Book 1 (kg)</span><input type="number" id="mBook1" step="0.01" min="0"></div>
-            <div class="row"><span class="lbl">Book 2 (kg)</span><input type="number" id="mBook2" step="0.01" min="0"></div>
-            <div class="row"><span class="lbl">Factor of safety</span><input type="number" id="FS" step="0.1" min="1"></div>
-            <div class="row"><span class="lbl">Side trusses</span><input type="number" id="nTruss" step="1" min="1" max="4"></div>
-            <div class="row"><span class="lbl">Bridge width (mm)</span><input type="number" id="width" step="1" min="20" max="120"></div>
-            <div class="row"><span class="lbl">Deflection limit (mm)</span><input type="number" id="deflLimit" step="0.1" min="0"></div>
-            <div class="row"><span class="lbl">Min. overlap on desk (mm)</span><input type="number" id="minOverlap" step="1" min="0"></div>
-            <div class="row"><span class="lbl">E (MPa)</span><input type="number" id="E" step="100" min="100"></div>
-            <div class="row"><span class="lbl">Density (kg/m³)</span><input type="number" id="rho" step="5" min="50"></div>
-            <div class="row"><span class="lbl">σ tension (MPa)</span><input type="number" id="sigT" step="0.1" min="0.1"></div>
-            <div class="row"><span class="lbl">σ crushing (MPa)</span><input type="number" id="sigC" step="0.1" min="0.1"></div>
-            <div class="row"><span class="lbl">Stick b (mm)</span><input type="number" id="bS" step="0.01" min="0.5"></div>
-            <div class="row"><span class="lbl">Stick h (mm)</span><input type="number" id="hS" step="0.01" min="0.5"></div>
+            <div class="row"><span class="lbl" id="mBook1Lab">Book 1 (kg)</span><input type="number" id="mBook1" step="0.01" min="0" aria-labelledby="mBook1Lab"></div>
+            <div class="row"><span class="lbl" id="mBook2Lab">Book 2 (kg)</span><input type="number" id="mBook2" step="0.01" min="0" aria-labelledby="mBook2Lab"></div>
+            <div class="row"><span class="lbl" id="FSLab">Factor of safety</span><input type="number" id="FS" step="0.1" min="1" aria-labelledby="FSLab"></div>
+            <div class="row"><span class="lbl" id="nTrussLab">Side trusses</span><input type="number" id="nTruss" step="1" min="1" max="4" aria-labelledby="nTrussLab"></div>
+            <div class="row"><span class="lbl" id="widthLab">Bridge width (mm)</span><input type="number" id="width" step="1" min="20" max="120" aria-labelledby="widthLab"></div>
+            <div class="row"><span class="lbl" id="deflLimitLab">Deflection limit (mm)</span><input type="number" id="deflLimit" step="0.1" min="0" aria-labelledby="deflLimitLab"></div>
+            <div class="row"><span class="lbl" id="minOverlapLab">Min. overlap on desk (mm)</span><input type="number" id="minOverlap" step="1" min="0" aria-labelledby="minOverlapLab"></div>
+            <div class="row"><span class="lbl" id="ELab">E (MPa)</span><input type="number" id="E" step="100" min="100" aria-labelledby="ELab"></div>
+            <div class="row"><span class="lbl" id="rhoLab">Density (kg/m³)</span><input type="number" id="rho" step="5" min="50" aria-labelledby="rhoLab"></div>
+            <div class="row"><span class="lbl" id="sigTLab">σ tension (MPa)</span><input type="number" id="sigT" step="0.1" min="0.1" aria-labelledby="sigTLab"></div>
+            <div class="row"><span class="lbl" id="sigCLab">σ crushing (MPa)</span><input type="number" id="sigC" step="0.1" min="0.1" aria-labelledby="sigCLab"></div>
+            <div class="row"><span class="lbl" id="bSLab">Stick b (mm)</span><input type="number" id="bS" step="0.01" min="0.5" aria-labelledby="bSLab"></div>
+            <div class="row"><span class="lbl" id="hSLab">Stick h (mm)</span><input type="number" id="hS" step="0.01" min="0.5" aria-labelledby="hSLab"></div>
           </div>
           <label class="check"><input type="checkbox" id="crossTies"> Count deck cross-ties in wood and mass</label>
           <span class="hint">Defaults are the course values. The books press down evenly along their length; each deck joint takes the part of the book between it and the midpoints to its neighbours. The course script's M counts only the two side trusses; cross-ties are an estimate of one tie per deck joint across the bridge width.</span>
@@ -717,7 +717,7 @@ body.hidesame table .samecol { display: none; }
       </details>
 <details class="grp" id="g-3d" open><summary><h3>4 · 3D bracing</h3></summary><div class="in">
           <span class="hint">Used when the analysis switch at the top is on 3D: the two side trusses, the ties between them and this bracing are solved together.</span>
-          <div class="two"><div class="row"><span class="lbl">Tilt in y (°, + leans in)</span><input type="number" id="tilt3d" step="1" min="-30" max="30"></div><div class="row"><span class="lbl">Bridge width (mm)</span><input type="number" id="width3d" step="1" min="20" max="120"></div></div>
+          <div class="two"><div class="row"><span class="lbl" id="tilt3dLab">Tilt in y (°, + leans in)</span><input type="number" id="tilt3d" step="1" min="-30" max="30" aria-labelledby="tilt3dLab"></div><div class="row"><span class="lbl" id="width3dLab">Bridge width (mm)</span><input type="number" id="width3d" step="1" min="20" max="120" aria-labelledby="width3dLab"></div></div>
           <label class="check"><input type="checkbox" id="botTies3d"> Bottom ties</label>
           <div class="imperf3"><label class="check" title="A real bridge is never perfectly straight or square, so its bracing always carries a little force. Off: the perfect model, as before."><input type="checkbox" id="imperf3d"> Imperfection loads (bowed chords, out of plumb)</label>
             <span class="trio" id="imperfVals"><label>bow α<input type="number" id="impAlpha" step="0.005" min="0" max="0.2" title="Sideways push at each interior joint of a compression chord, as a fraction of the chord force (1 to 2% is the usual bracing rule)"></label><label>sway β<input type="number" id="impBeta" step="0.001" min="0" max="0.1" title="Sideways push at each loaded joint, as a fraction of its vertical load"></label><label><select id="impDir" title="Which way the chords bow"><option value="1">bow out</option><option value="-1">bow in</option></select></label></span></div>
