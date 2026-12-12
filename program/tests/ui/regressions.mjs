@@ -676,6 +676,18 @@ try {
           check(`RMA-61 ${id}: the drawing keeps its built-in books and wood pile, TrussDrawPics unset, tePicCss there once and empty, no category picture`,
             r.theme === id && r.api && r.books === '1' && r.woodpile === '1' && !r.drawPics && r.picCss === '' && r.picCssCount === 1 && r.load === null, short);
       }
+      // ART-H5, ART-P3 (Graphics Designer's and the Future Vision Lead's MUST on #708 at 9b5e7e0): the PIP draws through the same
+      // code, so a theme change repaints it too. With the PIP open and nothing else redrawn, Notebook -> Wireframe leaves no theme
+      // picture in #pipDraw, and Wireframe -> Notebook draws the theme's.
+      await p.evaluate(() => __shell.setState('pip', 'W')); await p.waitForTimeout(700);
+      const pipPics = () => p.evaluate(() => { const s = document.getElementById('pipDraw'), w = document.getElementById('win-pip');
+        return { open: !!w && !w.hidden && w.offsetWidth > 0, drawn: s ? s.childElementCount : -1, pics: s ? s.querySelectorAll('svg.te-drawpic').length : -1 }; });
+      for (const id of ['notebook-calc', 'wireframe', 'notebook-calc', 'wireframe']) {
+        await p.evaluate(t => __shell.applyTheme(t), id); await p.waitForTimeout(700);
+        const r = await pipPics();
+        check(`RMA-61 PIP after a switch to ${id}: ${id === 'wireframe' ? 'no theme picture left in #pipDraw' : "the theme's pictures in #pipDraw"}`,
+          r.open && r.drawn > 0 && (id === 'wireframe' ? r.pics === 0 : r.pics > 0), JSON.stringify(r));
+      }
       check('RMA-61: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     } finally { await p.close(); s2.close(); }
   });

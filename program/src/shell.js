@@ -854,6 +854,7 @@ if (!SH_CLASSIC) {
       let pc = document.getElementById('tePicCss');
       if (!pc) { pc = document.createElement('style'); pc.id = 'tePicCss'; document.head.appendChild(pc); }
       pc.textContent = window.TrussPictures.css();
+      pipSoon();   // the PIP draws through the same code: repaint it too, so it never keeps the old theme's pictures (ART-H5)
     }
     // a file theme sits on the Wireframe base: its tokens go on as inline variables (values only, set one by one, never a style string)
     for (const k of Array.from(stage.style)) if (k.startsWith('--te-')) stage.style.removeProperty(k);
