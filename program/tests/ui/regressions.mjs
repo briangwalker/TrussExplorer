@@ -616,6 +616,42 @@ try {
     }
   });
 
+  // RMA-58 (#665, TE-B-1529): in the v61 layout the dock bar is filled with --accent, the global focus ring's colour, so the ring
+  // on ☰ and the view switch vanished. Inside .dockbar the keyboard ring is now --accent-ink (the bar's text colour), same 2px width
+  // and offset. A mouse click still shows no ring. In the window layout the bar isn't shown and ☰ lives in the top bar with the
+  // shell's own ring, which this doesn't touch.
+  await section('RMA-58 dock bar focus ring', async () => {
+    for (const scheme of ['light', 'dark']) {
+      const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p);
+      const ring = sel => p.evaluate(s => {
+        const e = document.querySelector(s), bar = e.closest('.dockbar'), cs = getComputedStyle(e), probe = document.createElement('i');
+        const rgb = v => { probe.style.color = ''; probe.style.color = v; document.body.appendChild(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; };
+        const bs = getComputedStyle(bar);
+        return { fv: e.matches(':focus-visible'), color: cs.outlineColor, style: cs.outlineStyle, width: cs.outlineWidth, offset: cs.outlineOffset,
+          ink: rgb(bs.getPropertyValue('--accent-ink').trim()), accent: rgb(bs.getPropertyValue('--accent').trim()) };
+      }, sel);
+      // ☰ is the bar's rounded left end: its ring sits inside the button (offset -3px) so all of it lands on the bar's fill.
+      for (const [sel, what, offset] of [['#dockBtn', '☰ (#dockBtn)', '-3px'], ['#viewSwitch [data-view][aria-checked="false"]', 'an unchecked view-switch button', '2px']]) {
+        await p.keyboard.press('Tab'); await p.focus(sel); await p.waitForTimeout(100);
+        const r = await ring(sel);
+        check(`RMA-58 v61 ${scheme}: keyboard focus on ${what} draws its ring in the bar's --accent-ink, not --accent, offset ${offset}`, r.fv && r.style === 'solid' && r.width === '2px' && r.offset === offset && r.color === r.ink && r.color !== r.accent, JSON.stringify(r));
+      }
+      for (const sel of ['#viewSwitch [data-view][aria-checked="true"]', '#dockBtn']) {
+        await p.click(sel); await p.waitForTimeout(150);
+        const r = await ring(sel);
+        check(`RMA-58 v61 ${scheme}: no ring after a mouse click on ${sel}`, !r.fv && r.style === 'none', JSON.stringify(r));
+      }
+      check(`RMA-58 v61 ${scheme}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
+    const s2 = await serve(undefined, { shell: true }), p = await openPage(b, s2.url);
+    await p.keyboard.press('Tab'); await p.focus('#dockBtn'); await p.waitForTimeout(100);
+    const r = await p.evaluate(() => { const e = document.getElementById('dockBtn'), cs = getComputedStyle(e); return { fv: e.matches(':focus-visible'), inBar: !!e.closest('.dockbar'), barShown: document.querySelector('.dockbar').checkVisibility(), width: cs.outlineWidth }; });
+    check('RMA-58 window layout: the dock bar is not shown, ☰ is in the top bar and keeps the shell\'s 3px ring', r.fv && !r.inBar && !r.barShown && r.width === '3px', JSON.stringify(r));
+    check('RMA-58 window layout: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close(); s2.close();
+  });
+
   // BPD-44 (#667, UI-K4): F6 to the picture (Truss 2D #drawWrap, Truss 3D #c3d, Analysis 3D #c3Canvas) shows a 3 px ring in --te-focus drawn
   // INSIDE the picture's edge (each fills the whole stage, so a ring outside it sat under the windows); a mouse click shows none; #drawWrap is named;
   // the F6 order is UI-K1's (the picture comes after Inputs and before the view control)
