@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.9 · 2026-12-07 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.30**
+**Version 1.0.11 · 2026-12-12 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.32**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -145,6 +145,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | UI-I1 | The ⇄ sweep chip sits on the input's own line | built | — | — |  |
+| UI-I11 | The slider's single value, the ⇄ chip and the keys; two slider looks, A and B | not built | #215 | beta.1 (UIE-22) | settles the ART-W5 conflict with UI-I1 (rule 3f, #704); today's build has the three-handle groove and no look setting |
 | UI-I2 | Course rule | built | — | — |  |
 | UI-I3 | Model limit | built | — | — |  |
 | UI-I4 | Software cap | partly | #131 (inside step 8, #215) | beta.1 | not re-checked in this pass |
