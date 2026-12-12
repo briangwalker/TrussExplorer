@@ -257,6 +257,62 @@ try {
     check(`${scheme} mode: the results card's pass/fail colours (the app's)`, known.length === 0, known.map(x => x.t).join(' | '), '#393');
     await d.close();
   }
+
+  // ---------- UIE-22 (TE-B-1690; ART-W1, ART-W3, ART-W5, ART-W6, UI-I1-I3, UI-I11): the slider piece shows looks A and B ----------
+  for (const scheme of ['light', 'dark']) {
+    const g = await b.newPage({ viewport: { width: 1366, height: 768 }, colorScheme: scheme }); g.errs = []; g.on('pageerror', e => g.errs.push(e.message));
+    await g.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await g.goto(base + '?gallery=1', { waitUntil: 'load' }); await g.waitForSelector('#gallery [data-look-row="b"]', { timeout: 20000 });
+    const L = `slider looks (${scheme}): `;
+    for (const theme of ['notebook-calc', 'wireframe']) {
+      await g.evaluate(t => window.__shell && __shell.previewTheme(t), theme); await g.waitForTimeout(250);
+      const look = await g.evaluate(() => {
+        const q = k => document.querySelector(`#gallery .te-slider[data-key="${k}"]`);
+        const vis = (k, e) => { const t = q(k).querySelector(`.th[data-end="${e}"]`); const r = t.getBoundingClientRect(); return !t.hidden && r.height >= 24 && r.width > 0; };
+        const shape = (k, e) => { const s = getComputedStyle(q(k).querySelector(`.th[data-end="${e}"]`)); return [s.width, s.borderLeftWidth, s.borderRightWidth, s.borderTopLeftRadius, s.backgroundColor, s.backgroundImage.slice(0, 40)].join(' '); };
+        const shown = sel => { const n = document.querySelector(sel); return !!n && !n.hidden && n.getBoundingClientRect().width > 0; };
+        return {
+          aEnds: vis('ga-s', 'from') && vis('ga-s', 'to') && !vis('ga-s', 'val'), aStick: shown('#gallery [data-key="ga-s"] .stick') && shown('#gallery [data-key="ga-s"] .band'),
+          aRo: q('ga-s').querySelector('.ro').textContent, aBlock: vis('ga-n', 'val') && !vis('ga-n', 'from') && q('ga-n').querySelector('.ro').textContent,
+          bShapes: new Set(['from', 'to', 'val'].map(e => shape('h', e))).size, bAll: ['from', 'to', 'val'].every(e => vis('h', e)) && shown('#gallery [data-key="h"] .band'),
+          zones: ['a', 'b'].every(l => !!document.querySelector(`#gallery [data-key="g${l}-r"] .zone.rule`) && !!document.querySelector(`#gallery [data-key="g${l}-w"] .zone.wall`)
+            && q('g' + l + '-r').dataset.over === 'rule' && q('g' + l + '-w').dataset.wall === 'lo'),
+        };
+      });
+      check(L + `${theme}: A shows the stick between its two sawn ends (24 px), no value handle while swept, the readout '40 → 100 · step 10 = 7 values' (ART-W1, ART-W5)`, look.aEnds && look.aStick && look.aRo === '40 → 100 · step 10 = 7 values', JSON.stringify(look));
+      check(L + `${theme}: A not swept is one block, 'one value · not swept'`, look.aBlock === 'one value · not swept', JSON.stringify(look));
+      check(L + `${theme}: B shows three different handle shapes, 24 px tall, and the swept band (ART-W3, ART-W5)`, look.bShapes === 3 && look.bAll, JSON.stringify(look));
+      check(L + `${theme}: both looks show the pink course-rule zone (past it, marked) and the grey wall (at it, marked) (UI-I2, UI-I3)`, look.zones, JSON.stringify(look));
+      await g.evaluate(() => document.querySelector('#gallery [data-look-row="a"]').scrollIntoView({ block: 'center' }));
+      await g.screenshot({ path: path.join(SHOTS, `slider-looks-${theme}-${scheme}.png`) });
+    }
+    if (scheme === 'light') {
+      // the keys (UI-I11) on the gallery's A: Shift + → on the from end moves the to end; the from end can't pass the to end: they meet, A closes
+      const a = () => g.evaluate(() => { const el = document.querySelector('#gallery [data-key="ga-s"]'), v = e => +el.querySelector(`.th[data-end="${e}"]`).getAttribute('aria-valuenow');
+        return { swept: el.dataset.swept != null, from: v('from'), to: v('to'), val: v('val'), ro: el.querySelector('.ro').textContent, focus: document.activeElement.dataset.end || '' }; });
+      await g.focus('#gallery [data-key="ga-s"] .th[data-end="from"]'); await g.keyboard.press('Shift+ArrowLeft'); let s = await a();
+      check(L + 'A: Shift + ← on the from end moves the to end one step (100 → 99)', s.from === 40 && s.to === 99 && s.swept, JSON.stringify(s));
+      for (let i = 0; i < 6; i++) await g.keyboard.press('PageUp'); s = await a();
+      check(L + 'A: PageUp × 6 on the from end stops at the to end: they meet, the stick closes to one block at 99, focus on it', !s.swept && s.val === 99 && s.focus === 'val' && s.ro === 'one value · not swept', JSON.stringify(s));
+      await g.keyboard.press('Shift+ArrowLeft'); s = await a();
+      check(L + 'A: Shift + ← on the block pulls the from end out (98 → 99), focus on that end', s.swept && s.from === 98 && s.to === 99 && s.focus === 'from', JSON.stringify(s));
+      // Math (TE-B-1676): the count is floor((to - from) / step + 1e-9) + 1, and on 0.1 steps the ends snap, never cross and never drift
+      const m = await g.evaluate(() => {
+        const P = window.TrussPieces, host = document.createElement('div'); host.style.cssText = 'position:fixed;left:20px;top:20px;width:300px'; host.setAttribute('data-pc', '');
+        host.innerHTML = P.sliderHTML({ key: 'm01', label: 'Taper', look: 'a', min: 0.5, max: 2, step: 0.05, sstep: 0.1, value: 1, from: 0.7, to: 1.3 });
+        document.getElementById('gallery').appendChild(host); const el = host.firstElementChild, api = P.mountSlider(el);
+        const out = { counts: [P.sliderCount(40, 100, 10), P.sliderCount(0.1, 0.7, 0.1), P.sliderCount(0.3, 0.9, 0.3), P.sliderCount(100, 40, 10), P.sliderCount(1, 1, 0.1)], ro: el.querySelector('.ro').textContent, seen: [] };
+        const f = el.querySelector('.th[data-end="from"]'); f.focus();
+        for (let i = 0; i < 20; i++) { f.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); out.seen.push(api.get('from') == null ? 'closed' : api.get('from')); }
+        out.closedAt = api.get('val'); host.remove(); return out;
+      });
+      const clean = m.seen.filter(v => v !== 'closed').every(v => Math.abs(v * 100 - Math.round(v * 100)) < 1e-9 && v <= 1.3);
+      check(L + 'Math: the count is floor((to − from) / step + 1e-9) + 1: 40 → 100 by 10 = 7, 0.1 → 0.7 by 0.1 = 7, 0.3 → 0.9 by 0.3 = 3, reversed the same, one value = 1 (TE-B-1676)', JSON.stringify(m.counts) === '[7,7,3,7,1]' && m.ro === '0.7 → 1.3 · step 0.1 = 7 values', JSON.stringify(m));
+      check(L + 'Math: on a 0.05 step the from end moves in clean steps (no float dust), never passes the to end, and closes there at exactly 1.3', clean && m.seen.includes('closed') && m.closedAt === 1.3, JSON.stringify(m.seen));
+    }
+    check(L + 'no page errors', g.errs.length === 0, g.errs.slice(0, 3).join(' | '));
+    await g.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} gallery checks pass`);

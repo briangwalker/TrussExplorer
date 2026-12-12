@@ -177,6 +177,7 @@ const num = v => +(+v).toFixed(6);
 function sliderHTML(o) {
   if (!o || !o.key || !o.label) fail('a slider needs a key and a label');
   if (!(o.max > o.min)) fail('a slider needs max > min');
+  if (o.look != null) { if (!LOOKS.includes(o.look)) fail('a slider look is a or b'); return lookHTML(o); }
   const sv = sliderValue(o.value, o), swept = o.from != null && o.to != null, u = o.unit ? ' ' + o.unit : '';
   const zones = [];
   const zone = (cls, lo, hi, note) => { const a = pct(lo, o), b = pct(hi, o); if (b > a) zones.push(`<span class="zone ${cls}" style="left:${num(a)}%;width:${num(b - a)}%"${attr('title', note)} aria-hidden="true"></span>`); };
@@ -193,6 +194,52 @@ function sliderHTML(o) {
     + (swept ? `<span class="band" data-part="slider-band" style="left:${num(pct(lo, o))}%;width:${num(pct(hi, o) - pct(lo, o))}%" aria-hidden="true"></span>`
       + th('from', lo, o.label + ': sweep from') + th('to', hi, o.label + ': sweep to') : '')
     + th('val', sv.value, o.label) + '</div>';
+}
+
+// ---------- the slider looks A and B (UIE-22, #215 step 8c-1; ART-W1, ART-W3, ART-W5, ART-W6, ART-O6, UI-I1-I3, UI-I11) ----------
+// The slider look is its own setting (ART-W6): 'a' stick in a tray (the default) or 'b' calculator. sliderHTML({ look }) builds one;
+// with no look it builds the three-handle groove above, unchanged (today's gallery bench and tests keep it).
+//   A: the stick IS the swept range; its two sawn ends are the handles; ends together = one block = a single value, not swept.
+//   B: three different handle shapes (two range ends and the value key); the ends show only while swept.
+//   Both: the swept band and the readout 'from → to · step s = N values', the pink-hatch and grey-wall zones (on A on the tray floor).
+// Extra opts: look ('a' | 'b'), sstep (the sweep step the readout counts by; else step), noSweep (the input can't be swept: A's block
+// then moves the value with the mouse, and Shift + ← → doesn't pull it apart).
+const LOOKS = ['a', 'b'];
+// the number of designs a swept range makes (Math, TE-B-1676): floor((to - from) / step + 1e-9) + 1, never below 1
+function sliderCount(from, to, step) {
+  const a = Math.min(+from, +to), b = Math.max(+from, +to), s = Math.abs(+step);
+  if (!isFinite(a) || !isFinite(b)) return 0;
+  return s > 0 ? Math.floor((b - a) / s + 1e-9) + 1 : 1;
+}
+const readoutText = (lo, hi, ss, swept) => (swept ? `${num(lo)} → ${num(hi)} · step ${num(ss)} = ${sliderCount(lo, hi, ss)} values` : 'one value · not swept');
+function lookHTML(o) {
+  const look = o.look, sv = sliderValue(o.value, o), u = o.unit ? ' ' + o.unit : '';
+  const swept = o.from != null && o.to != null;
+  let lo = sv.value, hi = sv.value;
+  if (swept) { lo = sliderValue(Math.min(o.from, o.to), o).value; hi = sliderValue(Math.max(o.from, o.to), o).value; }
+  const open = swept && !(look === 'a' && lo === hi);
+  const ss = o.sstep > 0 ? o.sstep : (o.step > 0 ? o.step : 1), ro = readoutText(lo, hi, ss, open);
+  const zones = [];
+  const zone = (cls, side, lo2, hi2, note) => { const a = pct(lo2, o), b = pct(hi2, o); if (b > a) zones.push(`<span class="zone ${cls}" data-side="${side}" style="left:${num(a)}%;width:${num(b - a)}%"${attr('title', note)} aria-hidden="true"></span>`); };
+  if (o.rule && o.rule.lo != null) zone('rule', 'lo', o.min, o.rule.lo, o.ruleNote); if (o.rule && o.rule.hi != null) zone('rule', 'hi', o.rule.hi, o.max, o.ruleNote);
+  if (o.wall && o.wall.lo != null) zone('wall', 'lo', o.min, o.wall.lo, o.wallNote); if (o.wall && o.wall.hi != null) zone('wall', 'hi', o.wall.hi, o.max, o.wallNote);
+  const th = (end, v, name, hide, text) => `<span class="th${end === 'val' ? (look === 'a' ? ' val blk' : ' val') : ''}" data-end="${end}" role="slider" tabindex="0" style="left:${num(pct(v, o))}%"`
+    + ` aria-label="${escH(name)}" aria-valuemin="${num(o.min)}" aria-valuemax="${num(o.max)}" aria-valuenow="${num(v)}" aria-valuetext="${escH(text)}"${hide ? ' hidden' : ''}></span>`;
+  const endText = v => `${num(v)}${u}, ${ro}`;
+  const ev = (end, v, hide) => `<span class="ev" data-for="${end}" style="left:${num(pct(v, o))}%" aria-hidden="true"${hide ? ' hidden' : ''}>${escH(num(v))}</span>`;
+  const step = o.step > 0 ? o.step : 0, tick = step && (o.max - o.min) / step <= 60 ? num(step / (o.max - o.min) * 100) : 0;
+  return `<div class="te-slider" data-part="slider" data-slot="ctl" data-pc data-look="${look}" data-key="${escH(o.key)}"${open ? ' data-swept' : ''}${sv.overRule ? ' data-over="rule"' : ''}${sv.atWall ? ` data-wall="${sv.atWall}"` : ''}${o.noSweep ? ' data-nosweep' : ''}`
+    + ` data-min="${num(o.min)}" data-max="${num(o.max)}" data-inc="${num(step)}" data-sstep="${num(ss)}" data-label="${escH(o.label)}"${o.unit ? ` data-unit="${escH(o.unit)}"` : ''}`
+    + `${o.wall && o.wall.lo != null ? ` data-wall-lo="${num(o.wall.lo)}"` : ''}${o.wall && o.wall.hi != null ? ` data-wall-hi="${num(o.wall.hi)}"` : ''}`
+    + `${o.rule && o.rule.lo != null ? ` data-rule-lo="${num(o.rule.lo)}"` : ''}${o.rule && o.rule.hi != null ? ` data-rule-hi="${num(o.rule.hi)}"` : ''}>`
+    + `<span class="ro" data-part="slider-readout" aria-hidden="true">${escH(ro)}</span>`
+    + `<span class="trk" aria-hidden="true"></span>${zones.join('')}`
+    + (look === 'a' && tick ? `<span class="tick" style="--tick:${tick}%" aria-hidden="true"></span>` : '')
+    + `<span class="band" data-part="slider-band" style="left:${num(pct(lo, o))}%;width:${num(pct(hi, o) - pct(lo, o))}%" aria-hidden="true"${open ? '' : ' hidden'}></span>`
+    + (look === 'a' ? `<span class="stick" style="left:${num(pct(lo, o))}%;width:${num(pct(hi, o) - pct(lo, o))}%" aria-hidden="true"${open ? '' : ' hidden'}></span>` : '')
+    + th('from', lo, o.label + ' from', !open, endText(lo)) + th('to', hi, o.label + ' to', !open, endText(hi))
+    + th('val', sv.value, o.label, look === 'a' && open, look === 'a' ? `${num(sv.value)}${u}, one value, not swept` : `${num(sv.value)}${u}`)
+    + (look === 'a' ? ev('from', lo, !open) + ev('to', hi, !open) + ev('val', sv.value, open) : '') + '</div>';
 }
 
 // ---------- the results card (UI-W2, UI-W12, UI-A17, ART-W3) ----------
@@ -320,6 +367,26 @@ const CSS = `
 #stage .te-slider .th[data-end="to"]{border-left:0;border-radius:0 3px 3px 0}
 #stage .te-slider .th.val{width:16px;margin-left:-8px;border-radius:3px;background:var(--te-strong)}
 #stage .te-slider[data-over="rule"] .th.val{background:var(--rule,#c8288c);border-color:#7a0e52}
+/* the slider looks (ART-W6): A stick in a tray, B calculator; a readout line above, the tray or track under it; handles 24 px (ART-W5) */
+#stage .te-slider[data-look]{height:58px}
+#stage .te-slider[data-look] .ro{position:absolute;right:0;top:0;font:600 13px/16px var(--te-font-mono);color:var(--te-ink);white-space:nowrap;pointer-events:none}
+#stage .te-slider[data-look] .zone{top:20px;height:22px}
+#stage .te-slider[data-look] .th{top:19px;height:24px;cursor:grab}
+#stage .te-slider[data-look="a"] .trk{top:20px;height:22px;border-radius:3px;background:var(--te-line-soft);box-shadow:inset 0 2px 3px rgba(0,0,0,.25)}
+#stage .te-slider[data-look="a"] .tick{position:absolute;left:0;right:0;top:36px;height:6px;pointer-events:none;background:repeating-linear-gradient(90deg,var(--te-muted) 0 1px,transparent 1px var(--tick,10%))}
+#stage .te-slider[data-look="a"] .band{top:23px;height:16px;border:0;border-radius:0;background:repeating-linear-gradient(-45deg,transparent 0 3px,var(--te-accent,#1f3c78) 3px 4.5px)}
+#stage .te-slider[data-look="a"] .stick{position:absolute;top:24px;height:14px;box-sizing:border-box;background:var(--te-ctl-bg);border:2px solid var(--te-strong);border-radius:1px;pointer-events:none}
+#stage .te-slider[data-look="a"] .th{width:12px;margin-left:-6px;border:2px solid var(--te-strong);border-radius:2px;background:radial-gradient(circle at 50% 50%,var(--te-ctl-bg) 0 2px,var(--te-strong) 2px 3px,var(--te-ctl-bg) 3px)}
+#stage .te-slider[data-look="a"] .th.blk{width:22px;margin-left:-11px;background:radial-gradient(circle at 50% 50%,var(--te-strong) 0 2px,var(--te-ctl-bg) 2px 4px,var(--te-strong) 4px 5px,var(--te-ctl-bg) 5px)}
+#stage .te-slider[data-look="a"][data-over="rule"] .th.blk{border-color:var(--rule,#c8288c);box-shadow:0 0 0 2px var(--rule,#c8288c)}
+#stage .te-slider[data-look="a"] .ev{position:absolute;top:43px;transform:translateX(-50%);font:600 13px/15px var(--te-font-mono);color:var(--te-accent,#1f3c78);pointer-events:none;white-space:nowrap}
+#stage .te-slider[data-look="b"] .trk{top:29px;height:4px}
+#stage .te-slider[data-look="b"] .band{top:25px;height:12px}
+#stage .te-slider[data-look="b"] .th{width:12px;margin-left:-6px;background:var(--te-ctl-bg);border:2px solid var(--te-strong)}
+#stage .te-slider[data-look="b"] .th[data-end="from"]{border-right:0;border-radius:3px 0 0 3px}#stage .te-slider[data-look="b"] .th[data-end="to"]{border-left:0;border-radius:0 3px 3px 0}
+#stage .te-slider[data-look="b"] .th.val{width:18px;margin-left:-9px;border-radius:0;background:#1d2a1e;border:2px solid #1d2a1e;box-shadow:2px 2px 0 #1d2a1e,inset 0 0 0 0 transparent;background-image:linear-gradient(90deg,transparent calc(50% - 1px),#c8d2b3 calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px))}
+#stage .te-slider[data-look="b"] .th.val:active{transform:translate(2px,2px);box-shadow:none}
+#stage .te-slider[data-look="b"][data-over="rule"] .th.val{border-color:var(--rule,#c8288c)}
 #stage .res:where([data-pc]){display:inline-flex;align-items:center;gap:8px;min-height:36px;border:1px solid var(--te-line);border-radius:18px;background:var(--te-surface);color:var(--te-ink);padding:0 8px 0 14px;font:500 13px var(--te-font-mono);cursor:pointer;white-space:nowrap}
 #stage .res:where([data-pc]) .lbl{font-family:var(--te-font-ui);color:var(--te-muted)}
 #stage .res:where([data-pc]) .chk.bad{color:var(--bad,#b0177a)}
@@ -479,6 +546,7 @@ function mountTabs(list, opts) {
 // The value stops at a wall (UI-I3) and goes past a course rule, marked (UI-I2). opts.onInput({ end, value, from, to, overRule, atWall }).
 function mountSlider(el, opts) {
   opts = opts || {};
+  if (el.dataset.look) return mountLook(el, opts);
   const d = el.dataset, spec = { min: +d.min, max: +d.max, step: +d.step || 0,
     wall: { lo: d.wallLo != null ? +d.wallLo : null, hi: d.wallHi != null ? +d.wallHi : null }, rule: { lo: d.ruleLo != null ? +d.ruleLo : null, hi: d.ruleHi != null ? +d.ruleHi : null } };
   const th = e => el.querySelector(`.th[data-end="${e}"]`), band = el.querySelector('.band');
@@ -506,6 +574,115 @@ function mountSlider(el, opts) {
     t.addEventListener('pointermove', move); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);
   })];
   return { set, get, destroy() { offs.forEach(f => f()); } };
+}
+
+// Slider looks A and B (UI-I11): each handle is its own Tab stop. On a range end ← → (↑ ↓) move THAT end one step, PageUp / PageDown
+// ten, Home / End to the limits; Shift + ← → move the OTHER end one step. An end never passes the other; on A, when they meet the
+// stick closes to its block and the sweep is off. On A's block ← → move the single value; Shift + → pulls the 'to' end out one step,
+// Shift + ← the 'from' end (the sweep is on). With the mouse: drag an end; drag A's block apart (the end you drag goes where you drop
+// it, the other stays at the single value). A handle stops at a wall either way (UI-I3); past a course rule it goes on, marked (UI-I2).
+// opts.onInput({ end: 'val' | 'from' | 'to' | 'open' | 'close', value, from, to, swept, overRule, atWall }).
+// Returns { set(end, v), get(end), paint({ value, from, to, swept, wall: { lo, hi }, sstep }) (no onInput: the app's own writes), destroy }.
+function mountLook(el, opts) {
+  // the step is data-inc, not data-step: a window's click handlers read [data-step] as its Shrink / Grow key (shell.js, mountWindow)
+  const d = el.dataset, look = d.look, unit = d.unit ? ' ' + d.unit : '';
+  const spec = { min: +d.min, max: +d.max, step: +d.inc || 0,
+    wall: { lo: d.wallLo != null ? +d.wallLo : null, hi: d.wallHi != null ? +d.wallHi : null }, rule: { lo: d.ruleLo != null ? +d.ruleLo : null, hi: d.ruleHi != null ? +d.ruleHi : null } };
+  const q = s => el.querySelector(s), th = e => q(`.th[data-end="${e}"]`);
+  const st = { value: +th('val').getAttribute('aria-valuenow'), from: +th('from').getAttribute('aria-valuenow'), to: +th('to').getAttribute('aria-valuenow'), swept: d.swept != null, sstep: +d.sstep || spec.step || 1 };
+  const step = spec.step || (spec.max - spec.min) / 100, noSweep = d.nosweep != null;
+  const snap = v => sliderValue(v, spec);
+  function paintDom() {
+    const open = st.swept, ro = readoutText(st.from, st.to, st.sstep, open);
+    const place = (n, v) => { if (n) n.style.left = num(pct(v, spec)) + '%'; };
+    const span = n => { if (!n) return; const a = pct(st.from, spec), b = pct(st.to, spec); n.style.left = num(a) + '%'; n.style.width = num(b - a) + '%'; n.hidden = !open; };
+    for (const e of ['from', 'to']) { const t = th(e); t.hidden = !open; t.setAttribute('aria-valuenow', String(st[e])); t.setAttribute('aria-valuetext', `${num(st[e])}${unit}, ${ro}`); place(t, st[e]); }
+    const v = th('val'); v.hidden = look === 'a' && open; v.setAttribute('aria-valuenow', String(st.value)); place(v, st.value);
+    v.setAttribute('aria-valuetext', look === 'a' ? `${num(st.value)}${unit}, one value, not swept` : `${num(st.value)}${unit}`);
+    span(q('.band')); span(q('.stick'));
+    q('.ro').textContent = ro;
+    for (const e of ['from', 'to', 'val']) { const n = q(`.ev[data-for="${e}"]`); if (!n) continue; n.textContent = String(num(st[e === 'val' ? 'value' : e])); place(n, st[e === 'val' ? 'value' : e]); n.hidden = e === 'val' ? open : !open; }
+    if (open) d.swept = ''; else delete d.swept;
+    // marked at a wall when the value sits on it (UI-I3), and pink past a course rule (UI-I2)
+    const r = snap(st.value), w = spec.wall, at = r.atWall || (w.lo != null && st.value <= w.lo ? 'lo' : w.hi != null && st.value >= w.hi ? 'hi' : '');
+    if (r.overRule) d.over = 'rule'; else delete d.over; if (at) d.wall = at; else delete d.wall;
+  }
+  function emit(end) {
+    const r = snap(st.value);
+    if (opts.onInput) opts.onInput({ end, value: st.value, from: st.swept ? st.from : null, to: st.swept ? st.to : null, swept: st.swept, overRule: r.overRule, atWall: r.atWall });
+  }
+  const focusOn = e => { const t = th(e); if (t && !t.hidden && el.ownerDocument.activeElement !== t) t.focus(); };
+  function close(v) { st.swept = false; st.value = v; st.from = st.to = v; paintDom(); emit('close'); }
+  function open(a, b, focusEnd) { st.swept = true; st.from = a; st.to = b; paintDom(); emit('open'); if (focusEnd) focusOn(focusEnd); }
+  // returns true when A closed to its block
+  function setEnd(end, raw) {
+    const r = snap(raw); if (!r.ok) return false;
+    let v = r.value;
+    if (end === 'from') v = Math.min(v, st.to); else v = Math.max(v, st.from);
+    if (v === st[end]) return false;
+    st[end] = v;
+    if (look === 'a' && st.from === st.to) { const had = el.contains(el.ownerDocument.activeElement); close(v); if (had) focusOn('val'); return true; }
+    paintDom(); emit(end); return false;
+  }
+  function setVal(raw) { const r = snap(raw); if (!r.ok || r.value === st.value) return; st.value = r.value; if (!st.swept) st.from = st.to = r.value; paintDom(); emit('val'); }
+  function pull(dir) {   // A's block: Shift + → pulls 'to' out one step, Shift + ← pulls 'from'
+    const v = st.value, w = snap(v + dir * step).value; if (w === v) return;
+    if (dir > 0) open(v, w, 'to'); else open(w, v, 'from');
+  }
+  const offs = [on(el, 'keydown', ev => {
+    const t = ev.target.closest && ev.target.closest('.th'); if (!t || !el.contains(t)) return;
+    const end = t.dataset.end, arrow = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[ev.key];
+    if (ev.shiftKey && arrow) {
+      ev.preventDefault();
+      if (end === 'from' || end === 'to') { const other = end === 'from' ? 'to' : 'from'; setEnd(other, st[other] + arrow * step); return; }
+      if (look === 'a' && !noSweep) { pull(arrow); return; }
+      setVal(st.value + arrow * step); return;
+    }
+    const cur = end === 'val' ? st.value : st[end];
+    const k = arrow ? cur + arrow * step : { PageUp: cur + 10 * step, PageDown: cur - 10 * step, Home: spec.min, End: spec.max }[ev.key];
+    if (k == null) return; ev.preventDefault();
+    if (end === 'val') setVal(k); else setEnd(end, k);
+  }), on(el, 'pointerdown', ev => {
+    const t = ev.target.closest && ev.target.closest('.th'); if (!t || !el.contains(t) || ev.button !== 0) return;
+    ev.preventDefault(); t.focus(); el.setPointerCapture && el.setPointerCapture(ev.pointerId);
+    const box = el.getBoundingClientRect(); let cur = t.dataset.end;
+    const at = e => spec.min + (e.clientX - box.left) / box.width * (spec.max - spec.min);
+    const move = e => {
+      const v = snap(at(e)); if (!v.ok) return;
+      if (cur === 'val') {
+        if (look === 'a' && !noSweep) { if (v.value > st.value) { open(st.value, v.value, 'to'); cur = 'to'; } else if (v.value < st.value) { open(v.value, st.value, 'from'); cur = 'from'; } }
+        else setVal(v.value);
+        return;
+      }
+      if (setEnd(cur, v.value)) cur = 'val';
+    };
+    const up = () => { el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up); };
+    el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  })];
+  function wallZones(w) {
+    el.querySelectorAll('.zone.wall').forEach(n => n.remove());
+    spec.wall = { lo: w && w.lo != null && w.lo > spec.min ? +w.lo : null, hi: w && w.hi != null && w.hi < spec.max ? +w.hi : null };
+    const trk = q('.trk'); let at = trk;
+    for (const [side, a, b] of [['lo', spec.min, spec.wall.lo], ['hi', spec.wall.hi, spec.max]]) {
+      if (side === 'lo' ? spec.wall.lo == null : spec.wall.hi == null) continue;
+      const z = el.ownerDocument.createElement('span'); z.className = 'zone wall'; z.dataset.side = side; z.setAttribute('aria-hidden', 'true');
+      z.style.left = num(pct(a, spec)) + '%'; z.style.width = num(pct(b, spec) - pct(a, spec)) + '%'; at.after(z); at = z;
+    }
+    if (spec.wall.lo != null) d.wallLo = spec.wall.lo; else delete d.wallLo; if (spec.wall.hi != null) d.wallHi = spec.wall.hi; else delete d.wallHi;
+  }
+  function paint(o) {
+    o = o || {};
+    if ('wall' in o) wallZones(o.wall);
+    if (o.sstep > 0) { st.sstep = +o.sstep; d.sstep = String(num(o.sstep)); }
+    if (o.value != null && isFinite(+o.value)) st.value = snap(o.value).value;
+    if (o.swept != null) st.swept = !!o.swept;
+    if (st.swept && o.from != null && o.to != null) { st.from = snap(Math.min(o.from, o.to)).value; st.to = snap(Math.max(o.from, o.to)).value; }
+    if (!st.swept) st.from = st.to = st.value;
+    if (look === 'a' && st.swept && st.from === st.to) st.swept = false;   // A can't show an empty range: it is the block
+    paintDom();
+  }
+  paintDom();
+  return { set: (end, v) => (end === 'val' ? setVal(v) : setEnd(end, v)), get: e => (e === 'val' ? st.value : e === 'swept' ? st.swept : st.swept ? st[e] : null), paint, destroy() { offs.forEach(f => f()); } };
 }
 
 // A table's grid keys and pointer (APG Grid; ui-spec 1.5.7 UI-S6, UI-H4, UI-K7). ONE Tab stop: the last focused cell.
@@ -650,7 +827,7 @@ function popups(doc) {
 }
 
 const api = { VERSION, TOKENS, WIREFRAME, STATES, tokenCSS, parseColour, contrast, contrastPairs, escH, tableHTML, mountTable,
-  buttonHTML, toggleHTML, tabsHTML, windowHTML, edgeTabHTML, nextState, sliderValue, sliderHTML, resultsHTML,
+  buttonHTML, toggleHTML, tabsHTML, windowHTML, edgeTabHTML, nextState, sliderValue, sliderHTML, sliderCount, SLIDER_LOOKS: LOOKS, resultsHTML,
   CSS, install, mountWindow, movable, mountToggle, mountTabs, mountSlider, popups };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrussPieces = api;
 })(typeof window !== 'undefined' ? window : globalThis);

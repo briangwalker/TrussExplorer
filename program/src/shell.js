@@ -817,6 +817,9 @@ if (!SH_CLASSIC) {
     <span class="dlab" style="margin-top:6px">Theme</span>
     <div class="themerow"><select id="themeSel" aria-label="Theme"></select><span class="pill ogbadge" id="themeBadge" data-part="badge" data-slot="disp" title="The v61 look, kept as it was" hidden>OG</span></div>
     <span class="dnote" id="themeNote"></span>
+    <span class="dlab" style="margin-top:6px">Sliders</span>
+    <select id="sliderLookSel" aria-label="Slider look"><option value="a">A · stick in a tray</option><option value="b">B · calculator</option></select>
+    <span class="dnote" id="sliderLookNote">The slider look is its own setting, not the window look. On the calculator screen the sliders are always B.</span>
     <label class="tsw"><input type="checkbox" id="swClassic"><span class="track"></span>Use the v61 page layout (reloads)</label>`;
   const kb = [...dockMenu.querySelectorAll('details.dsec')].find(d => /Keybinding|Mouse and keys/.test(d.querySelector('summary').textContent));
   if (kb) { kb.querySelector('summary').textContent = 'Mouse and keys'; look.appendChild(kb); kb.classList.add('sub'); }
@@ -876,6 +879,10 @@ if (!SH_CLASSIC) {
     return r;
   }
   $('themeSel').addEventListener('change', ev => applyTheme(ev.target.value));
+  // the slider look (UIE-22; ART-W6, ART-O6, UI-I11): A stick in a tray (the default) or B calculator. A screen setting in S.sliderLook,
+  // saved with the page (UI_ONLY: never in a bridge code or file); the Inputs sliders follow it (te-slider-look, 20-inputs.js)
+  $('sliderLookSel').value = S.sliderLook === 'b' ? 'b' : 'a';
+  $('sliderLookSel').addEventListener('change', ev => { S.sliderLook = ev.target.value === 'b' ? 'b' : 'a'; save(); document.dispatchEvent(new CustomEvent('te-slider-look')); });
   // ---------- toasts (UI-W10): one TrussSheets toast box for the shell and the app (step 2b's Undo toasts read it too) ----------
   const SH = window.TrussSheets || null; if (SH) SH.install(document);
   const toasts = SH ? SH.toasts(document) : { show() { return { close() {} }; }, hide() {} };
