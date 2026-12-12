@@ -90,6 +90,44 @@ try {
   if (real) check('with TrussLimits: 5 and 250 are refused with the table\'s message, 70 passes', real.lo && real.lo.kind === 'limit' && real.hi && real.hi.kind === 'limit' && real.ok === null, JSON.stringify(real));
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
+
+  // ---------- step 8a (#215): the seven UI-S3 categories, and the full-screen Inputs page as category cards (UI-S3, UI-A24) ----------
+  const CARDS = [['g-shape', 'Shape'], ['g-geo', 'Geometry'], ['g-desk', 'Supports'], ['g-loads', 'Load'], ['g-sticks', 'Sticks and material'], ['g-rules', 'Pass rules'], ['g-3d', '3D']];
+  // each card holds its category's inputs (the ids the category pictures' data-in groups use, ART-H2)
+  const HOLDS = { 'g-shape': ['name', 'family', 'topShape', 'bottom', 'nTruss', 'pattern', 'vertPreset'], 'g-geo': ['height', 'topEnd', 'curve', 'botEnd', 'panels', 'ratio', 'sideAngle', 'deskMode', 'deskPanels'],
+    'g-desk': ['deskEnds', 'overlap', 'supportMode', 'claw', 'brace', 'tableThick', 'braceDepth', 'fricMu', 'supportOffset'], 'g-loads': ['mBook1', 'mBook2', 'bookLen', 'bookWidth', 'bookThick', 'bookContact', 'addLoad'],
+    'g-sticks': ['focusChips', 'E', 'rho', 'sigT', 'sigC', 'bS', 'hS', 'crossTies', 'resetMat'], 'g-rules': ['FS', 'deflLimit', 'minOverlap', 'width'], 'g-3d': ['tilt3d', 'width3d', 'botTies3d'] };
+  for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+    const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(600);
+    const win = await q.evaluate(([CARDS, HOLDS]) => {
+      const g = [...document.querySelectorAll('#inputsPane > details.grp')];
+      return { ids: g.map(d => d.id).join(','), titles: g.map(d => d.querySelector('summary h3').textContent.trim()).join(','),
+        misplaced: Object.entries(HOLDS).flatMap(([gid, ids]) => ids.filter(id => { const e = document.getElementById(id); return !e || !e.closest('#' + gid); }).map(id => gid + ':' + id)),
+        rows: ['bottom', 'deskEnds', 'mBook1', 'E', 'FS'].filter(id => !document.getElementById(id).closest('.row')),
+        chip: (() => { const c = document.querySelector('#g-rules > summary .rulechip'); return c ? c.textContent.trim() + ' ' + getComputedStyle(c).color : ''; })(),
+        glyphs: g.map(d => d.dataset.glyph || '').join(' '), icons: [...document.querySelectorAll('#win-inputs .s-icons [data-ic]')].map(x => x.textContent).join(' ') };
+    }, [CARDS, HOLDS]);
+    check(`8a ${w}x${h}: the Inputs are seven groups, in UI-S3's order, titled without "1 ·" numbering`, win.ids === CARDS.map(c => c[0]).join(',') && win.titles === CARDS.map(c => c[1]).join(','), JSON.stringify(win));
+    check(`8a ${w}x${h}: every input sits in its category (the pictures' data-in ids)`, win.misplaced.length === 0, win.misplaced.join(' '));
+    check(`8a ${w}x${h}: moved inputs keep a .row, so toasts and sweeps still find their caption`, win.rows.length === 0, win.rows.join(' '));
+    check(`8a ${w}x${h}: Pass rules carries its words, 'can stop a pass', in course-rule pink (UI-A18, ART-K16)`, /^can stop a pass rgb\(200, 40, 140\)$/.test(win.chip), win.chip);
+    check(`8a ${w}x${h}: each group has its own icon glyph, and they all differ`, new Set(win.glyphs.split(' ')).size === 7 && !win.glyphs.split(' ').includes(''), win.glyphs);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    const pg = await q.evaluate(() => {
+      const R = id => { const r = document.getElementById(id).getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
+      const c = {}; for (const id of ['g-shape', 'g-geo', 'g-desk', 'g-loads', 'g-sticks', 'g-rules', 'g-3d']) c[id] = R(id);
+      const bd = document.querySelector('#win-inputs .s-bd'), stripe = getComputedStyle(document.getElementById('g-rules'), '::before').backgroundImage;
+      return { page: __shell.inputsPage, c, scroll: document.scrollingElement.scrollHeight, ih: innerHeight, bdScrolls: bd.scrollHeight > bd.clientHeight && /auto|scroll/.test(getComputedStyle(bd).overflowY), stripe };
+    });
+    const c = pg.c;
+    check(`8a ${w}x${h}: ⤢ opens the page`, pg.page === true);
+    check(`8a ${w}x${h}: the cards sit in a grid, Shape · Geometry · Supports · Load across the first row`, c['g-shape'].t === c['g-geo'].t && c['g-geo'].t === c['g-desk'].t && c['g-desk'].t === c['g-loads'].t && c['g-shape'].r < c['g-geo'].l && c['g-geo'].r < c['g-desk'].l && c['g-desk'].r < c['g-loads'].l, JSON.stringify(c));
+    check(`8a ${w}x${h}: Geometry spans both rows: Sticks and material, Pass rules and 3D start the second row, beside and under it, none on top of it`, c['g-sticks'].t > c['g-shape'].b && c['g-sticks'].l === c['g-shape'].l && c['g-rules'].l === c['g-desk'].l && c['g-3d'].l === c['g-loads'].l && c['g-rules'].t === c['g-sticks'].t && c['g-geo'].b <= c['g-sticks'].t + 1 + (c['g-geo'].b - c['g-geo'].t) && !(c['g-sticks'].r > c['g-geo'].l && c['g-sticks'].l < c['g-geo'].r), JSON.stringify(c));
+    check(`8a ${w}x${h}: one screen: the page itself never scrolls; the cards' area does (UI-A24)`, pg.scroll === pg.ih && pg.bdScrolls, JSON.stringify({ scroll: pg.scroll, ih: pg.ih, bd: pg.bdScrolls }));
+    check(`8a ${w}x${h}: the Pass rules card's edge is the pink stripes, not a flat tint (ART-K16)`, /repeating-linear-gradient/.test(pg.stripe) && /200, 40, 140/.test(pg.stripe), pg.stripe);
+    check(`8a ${w}x${h}: no page errors`, q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);

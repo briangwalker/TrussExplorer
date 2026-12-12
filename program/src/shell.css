@@ -157,8 +157,22 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    columns (UI-I9). Above the other windows and their tabs, under the top bar, the results card and the drawer. ⤢ shows in the words state only. */
 #stage .s-pan[data-win="inputs"].page{z-index:78;max-width:none;max-height:none;width:auto!important;right:12px!important}
 #stage .s-pan[data-win="inputs"].page .stp [data-step]{display:none}
-#stage .s-pan[data-win="inputs"].page #inputsPane{column-width:280px;column-gap:18px}
-#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp{break-inside:avoid}
+/* step 8a (#215, UI-S3, UI-A24): on the page the seven categories are CARDS on one screen: Shape · Geometry (spans both rows) · Supports ·
+   Load · Sticks and material · Pass rules (course-rule pink, 'can stop a pass') · 3D. Four columns, Geometry the tall one; three and two
+   columns on narrower stages, one under 640 px. The page never scrolls; the window's body (the cards' area) does when they don't fit. */
+#stage .s-pan[data-win="inputs"].page #inputsPane{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:row dense;gap:12px;align-items:start;align-content:start}
+#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp{position:relative;margin:0;min-width:0;border:1px solid var(--te-line);border-radius:10px;background:var(--te-surface)}
+#stage .s-pan[data-win="inputs"].page #inputsPane>#g-geo{grid-row:span 2}
+#stage .s-pan[data-win="inputs"].page #inputsPane>.fsrow{display:none}
+@media (max-width:1280px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:960px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:minmax(0,1fr)}#stage .s-pan[data-win="inputs"].page #inputsPane>#g-geo{grid-row:auto}}
+/* Pass rules: the course-rule pink (ART-K16, a meaning colour, never a --te-* token) as its 2 px diagonal stripes with a 3 px gap down the
+   card's left edge, and always with its words: the 'can stop a pass' chip in pink (UI-A18: never colour alone) */
+#stage #g-rules>summary h3{margin-right:0}
+#stage #g-rules>summary .rulechip{margin-right:auto;color:var(--rule,#c8288c);border-color:var(--rule,#c8288c);font-weight:600}
+#stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules{padding-left:6px}
+#stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;border-radius:10px 0 0 10px;background:repeating-linear-gradient(-45deg,transparent 0 3px,var(--rule,#c8288c) 3px 5px)}
 /* FVL MUST on #586: a column never runs past its card in any theme (Notebook + Calculator's calc keys set the chips in a wider type): the
    group's grid column and its items may shrink, a long chip name wraps inside its chip, and the Tilt / Bridge width pair goes one per line */
 #stage .s-pan[data-win="inputs"].page #inputsPane .grp>.in{grid-template-columns:minmax(0,1fr)}
