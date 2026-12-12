@@ -272,6 +272,7 @@ const CSS = `
 #stage :where(.s-pan[data-pc]) .s-ph{display:flex;align-items:center;gap:8px;padding:5px 6px 5px 10px;border-bottom:1px solid var(--te-line-soft);font:700 13px var(--te-font-head);letter-spacing:.05em;text-transform:uppercase;flex:none;min-height:38px;box-sizing:border-box}
 #stage :where(.s-pan[data-pc]) .s-ph .wt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stage :where(.s-pan[data-pc]) .s-ph .grip{font:500 13px var(--te-font-mono);color:var(--te-muted)}
+#stage :where(.s-pan[data-pc][data-movable]) .s-ph .grip{cursor:grab;touch-action:none;user-select:none}
 #stage .s-pan:where([data-pc])>.s-bd{overflow:auto;min-height:0;flex:1 1 auto;padding:8px 10px;overscroll-behavior:contain}
 #stage .s-pan:where([data-pc])>.s-icons{display:none;gap:6px;padding:6px;flex-wrap:wrap}
 #stage .s-pan:where([data-pc])[data-state="I"]>.s-bd{display:none}
@@ -403,8 +404,50 @@ function mountWindow(win, tab, opts) {
     off.push(on(win, 'mouseleave', () => { if (win.classList.contains('peek')) unpeek(); }));
     off.push(on(win, 'mouseenter', () => clearTimeout(peekT)));
   }
+  // UI-W20: a window drawn with data-movable moves by its ⋮⋮ grip (UIE-23, TE-B-1628); windows without it never move
+  const grip = win.hasAttribute('data-movable') ? win.querySelector('.s-ph .grip') : null;
+  if (grip) { const mv = movable(win, grip, opts.move); off.push(mv.destroy); }
   paint();
   return { get state() { return win.dataset.state; }, setState, destroy() { clearTimeout(peekT); off.forEach(f => f()); } };
+}
+
+// The one move behaviour for a window that moves (UI-W20), the PIP's (shell.js) made shared: a pointer drag on the grip moves
+// the window, kept whole inside its frame (its offset parent: the stage in the app, a gallery frame in the gallery); a
+// double-click on the grip sends it home (its own inline position from before the first move). In memory only: nothing is
+// saved. Pointer only: ui-spec has no keyboard move today, so none is made up here.
+// opts: { frame() -> the element it stays inside, onMove(pos|null) after each move or the trip home }.
+// Returns { home(), destroy() }.
+function movable(win, grip, opts) {
+  opts = opts || {};
+  const off = [], KEYS = ['left', 'top', 'right', 'bottom'];
+  let homeAt = null;   // the inline position before the first move
+  const frameOf = () => (opts.frame && opts.frame()) || win.offsetParent || win.parentElement;
+  function moveTo(x, y) {
+    const F = frameOf(), fr = F.getBoundingClientRect();
+    const fx = fr.left + F.clientLeft, fy = fr.top + F.clientTop;
+    const left = Math.round(Math.max(0, Math.min(F.clientWidth - win.offsetWidth, x - fx)));
+    const top = Math.round(Math.max(0, Math.min(F.clientHeight - win.offsetHeight, y - fy)));
+    if (!homeAt) homeAt = Object.fromEntries(KEYS.map(k => [k, win.style[k]]));
+    Object.assign(win.style, { left: left + 'px', top: top + 'px', right: 'auto', bottom: 'auto' });
+    if (opts.onMove) opts.onMove({ left, top });
+  }
+  function home() {
+    if (!homeAt) return;
+    Object.assign(win.style, homeAt); homeAt = null;
+    if (opts.onMove) opts.onMove(null);
+  }
+  if (!grip.title) grip.title = 'Drag to move the window · double-click: back home';
+  off.push(on(grip, 'pointerdown', ev => {
+    if (ev.button !== 0) return;
+    ev.preventDefault();
+    const r = win.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
+    try { grip.setPointerCapture(ev.pointerId); } catch (e) {}
+    const mv = e => moveTo(e.clientX - dx, e.clientY - dy);
+    const up = () => { grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up); };
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  }));
+  off.push(on(grip, 'dblclick', home));
+  return { home, destroy() { off.forEach(f => f()); } };
 }
 
 // Toggle and pressed-button behaviour: click flips aria-pressed / aria-checked and .on (ART-S6), then onChange(value, el).
@@ -608,6 +651,6 @@ function popups(doc) {
 
 const api = { VERSION, TOKENS, WIREFRAME, STATES, tokenCSS, parseColour, contrast, contrastPairs, escH, tableHTML, mountTable,
   buttonHTML, toggleHTML, tabsHTML, windowHTML, edgeTabHTML, nextState, sliderValue, sliderHTML, resultsHTML,
-  CSS, install, mountWindow, mountToggle, mountTabs, mountSlider, popups };
+  CSS, install, mountWindow, movable, mountToggle, mountTabs, mountSlider, popups };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrussPieces = api;
 })(typeof window !== 'undefined' ? window : globalThis);
