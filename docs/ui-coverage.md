@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.9 · 2026-12-07 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.30**
+**Version 1.0.10 · 2026-12-12 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.31**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue · target', or 'PARTLY BUILT · #issue · target' on a **partly** row, so a card never says both (QA and UI on #669).
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51:** 140 rules. 75 built, 43 partly, 22 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573).)
+**Count on da4bf51:** 141 rules. 74 built, 45 partly, 22 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573). 1.0.10 adds UI-C9, new in ui-spec 1.5.31 (TE-B-1616), and moves UI-W2 to partly for its new top-row part (#701), checked on e3f4dca.)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -52,7 +52,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | UI-W1 | Top bar | built | — | — |  |
-| UI-W2 | Results card | built | — | — |  |
+| UI-W2 | Results card | partly | #701 | beta.1 if it fits (Dev Lead) | the card, its numbers against their limits, the pill and ▾ are built; the top-row part (ui-spec 1.5.31): today the card drops under the bar as soon as bar + 12 + card passes the stage less 12 (#568, shell.js layout()); nothing gives way first and there is no 24 px margin. On e3f4dca at 1000 × 760 the bar ends at x 510 and the card is 454 px wide, 12 px to spare |
 | UI-W3 | View options | partly | #211 | beta.1 | (the Dev Lead's bug issue for TE-B-1574 is still to open) the home on the right under the view control in the 2D chart and on every Analysis tab (History, Winners, Members): there it sits at the top left (x 12, y 56 at 1366 × 768), where the Inputs window goes. Only the Analysis 3D chart has it right (x 808). Brian's report 12-07 |
 | UI-W4 | Inputs | built | — | — |  |
 | UI-W5 | Drawing | built | — | — |  |
@@ -167,6 +167,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-C6 | 2D zoom: | partly | #211 | to set (PM) | the wheel zoom is built; the switch and Reset zoom on the pad: not re-checked in this pass |
 | UI-C7 | New results reset the view: | built | — | — |  |
 | UI-C8 | The 3D chart fits its box: | built | — | — | not re-checked in this pass |
+| UI-C9 | The + cursor on the Analysis charts | partly | #211 | to set (PM) | new in ui-spec 1.5.31 (TE-B-1616). On e3f4dca only the 2D trade-off chart shows + (Drag: zoom box; open hand under Drag: move, 70-charts.js paintChartDrag). The 3D chart shows the open hand at rest (attachOrbit, 90-controls.js; c3Canvas in ui.html) and the Required-wood curve too (80-view3d.js); no chart goes back to the arrow when it has no dots |
 
 ## UI-T · Themes
 
