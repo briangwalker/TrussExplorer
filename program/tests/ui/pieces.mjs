@@ -7,7 +7,7 @@ import fs from 'fs';
 import path from 'path';
 
 const pieces = fs.readFileSync(path.join(ROOT, 'src', 'pieces.js'), 'utf8');
-const notebook = fs.readFileSync(path.join(ROOT, 'themes', 'notebook-calc.css'), 'utf8');
+const notebook = fs.readFileSync(path.join(ROOT, 'themes', 'notebook-calc', 'notebook-calc.css'), 'utf8');
 const check = checker('pieces: ');
 const b = await browser();
 
