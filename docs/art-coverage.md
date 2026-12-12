@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.1 · 2026-12-05 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 2593152 · art-spec 1.0.15**
+**Version 1.3 · 2026-12-12 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 2593152 · art-spec 1.0.18**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -89,12 +89,12 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-W1 | Wood tray (default) | partly | #215 | to set (PM) | tray look for the sweep bar; the Inputs tray waits on #215 |
-| ART-W2 | Paper labels | not built | #221 | to set (PM) | after Brian picks; option |
-| ART-W3 | Calculator | partly | #210 | to set (PM) | Calculator screen look in Notebook; calculator window look (ART-O2) not built |
-| ART-W4 | Tape labels | not built | #221 | to set (PM) | after Brian picks; option |
-| ART-W5 | Every slider option keeps three different handle shapes (two range end… | partly | #215 | to set (PM) | gallery sliders show the handles and zones; the Inputs sliders wait on #215 |
-| ART-W6 | The slider look is its own setting, picked by the person and not tied … | not built | #215 | to set (PM) | slider look setting not built |
+| ART-W1 | Wood tray (default) | partly | #215 | to set (PM) | tray look for the sweep bar; the Inputs tray waits on #215. Slider A was rewritten in 1.0.17 (the stick is the range, D43.1 b) and is **not built**: the gallery shows the three-handle groove. UIE-22 builds it |
+| ART-W2 | Paper labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider C left the setting (D48.1 b) |
+| ART-W3 | Calculator | partly | #210 | to set (PM) | Calculator screen look in Notebook; calculator window look (ART-O2) not built; slider B's LCD-ink value key (no wood, D48.1 b) not built, goes with UIE-22 |
+| ART-W4 | Tape labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider D left the setting (D48.1 b) |
+| ART-W5 | Handles per option: A two sawn ends, B three handle shapes; zones on every option | partly | #215 | to set (PM) | B's handles and zones are in the gallery; A's two-end stick is not built; the Inputs sliders wait on #215. **Conflict with ui-spec UI-I1** (single value while swept, the ⇄ chip, the keys): open for UI, TE-B-1617 |
+| ART-W6 | The slider look is its own setting, picked by the person and not tied … | not built | #215 | beta.1 (UIE-22) | slider look setting not built; two choices only, A and B (D48.1 b) |
 | ART-W7 | Sweep window, icons state: a square ▶ key (36 px), the count, and the … | built | — | — | sweep bar icons state |
 | ART-W8 | Re-check sheet: a thick paper block; both choices on one torn scrap wi… | not built | #210 | to set (PM) | re-check sheet look exists only in the Motion Lab kit |
 | ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | #215 | to set (PM) | the ✎ value editor (UI-I8, inputs.js editorHTML, with the joystick) is built and Notebook styles `.te-editor`; the calculator pop-up look is not re-checked yet: confirm on the next gate walk (FVL SHOULD 1, #649) |
@@ -175,4 +175,6 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.3 · 2026-12-12** ART-W2, W3, W4, W5, W6 rows follow art-spec 1.0.18: the slider setting is A and B only, B without wood (D48.1 b, TE-B-1640).
+- **1.2 · 2026-12-12** ART-W1 and ART-W5 rows follow art-spec 1.0.17 (the stick in a tray, D43.1 b): slider A is not built, and a conflict row with UI-I1 is open for UI.
 - **1.0 · 2026-12-04** First pass (TE-B-1247), on balsaPixel-1.0 at 8bb703f. Graphics Designer.
