@@ -325,9 +325,10 @@ function mountSliders() {
     const r = $(key + 'R'); if (!r) return;
     const old = items.get(key); if (old) { old.api.destroy(); old.el.remove(); }
     const row = r.closest('.row'), lab = r.getAttribute('aria-labelledby') ? $(r.getAttribute('aria-labelledby')) : row && row.querySelector('.lbl');
+    // the slider steps as its number box does (Δh and Δp by 0.5 mm, so 12.5 reads 12.5; Physics on #711)
     const x = SLIDE_EXTRA[key] || {}, st = stateOf(key), k = swk(key);
     const min = +r.getAttribute('min'), max = x.max != null ? x.max : +r.getAttribute('max');
-    const o = { key: 'in-' + key, label: (lab ? lab.textContent : key).trim(), look: sliderLook(), min, max, step: +r.step || 1, value: st.value,
+    const o = { key: 'in-' + key, label: (lab ? lab.textContent : key).trim(), look: sliderLook(), min, max, step: +($(key) || {}).step || +r.step || 1, value: st.value,
       rule: x.rule || null, ruleNote: x.ruleNote, wall: st.wall, wallNote: st.wall ? 'Model limit: the bridge can\'t be built past this' : null, noSweep: !k, sstep: st.sstep };
     if (st.swept) { o.from = st.from; o.to = st.to; }
     r.insertAdjacentHTML('afterend', P.sliderHTML(o));
@@ -350,6 +351,24 @@ function mountSliders() {
     Object.defineProperty(r, 'value', { configurable: true, get() { return proto.get.call(r); }, set(v) { proto.set.call(r, v); refresh(); } });
     new MutationObserver(refresh).observe(r, { attributes: true, attributeFilter: ['min', 'max'] });
   }
+  // UI-I11 (ui-spec 1.5.33): ⇄ on from a closed block whose remembered range is missing or a single point (taper 1 → 1, side angle
+  // 90 → 90, support offset 0 → 0 at start) opens the input's default range: from the single value to one sweep step above it; if
+  // that passes a wall or the slider's end, from one step below it to the value. So ⇄ on never leaves A closed. Runs in the capture
+  // phase, before the app's own handler reads the boxes. A file or Undo sets the switch without a change event, so it keeps its range.
+  function defaultRange(key) {
+    const k = swk(key), it = items.get(key); if (!k || !it) return;
+    const f = $('sw' + k + '0'), t = $('sw' + k + '1'), s = +$('sw' + k + 's').value;
+    if (+f.value !== +t.value || !(s > 0)) return;
+    const d = it.el.dataset, v = +S[key], hiEnd = Math.min(+d.max, d.wallHi != null ? +d.wallHi : Infinity), loEnd = Math.max(+d.min, d.wallLo != null ? +d.wallLo : -Infinity);
+    const r10 = x => +x.toFixed(10);
+    let a = v, z = r10(v + s);
+    if (z > hiEnd + 1e-9) { a = r10(v - s); z = v; if (a < loEnd - 1e-9) return; }
+    f.value = String(a); fire(f, 'input', 'change'); t.value = String(z); fire(t, 'input', 'change');
+  }
+  document.addEventListener('change', ev => {
+    const cb = ev.target; if (!cb || !cb.checked || cb.type !== 'checkbox') return;
+    for (const key of SLIDE_KEYS) { const k = swk(key); if (k && swBox(k) === cb) { defaultRange(key); break; } }
+  }, true);
   // the sweep boxes and switches, and the number boxes, moved by hand or by the app's events
   document.addEventListener('input', ev => { if (ev.target && /^(sw[A-Z][01s]|swOn[A-Z]|swVaryOv)$/.test(ev.target.id || '')) refresh(); }, true);
   document.addEventListener('change', () => refresh(), true);
@@ -357,7 +376,9 @@ function mountSliders() {
   const rebuild = () => { was = sliderLook(); for (const key of SLIDE_KEYS) build(key); };
   document.addEventListener('te-slider-look', rebuild);
   // the theme (the shell may build #stage after this runs): the Calculator screen turns every slider to B, and back
-  new MutationObserver(() => { if (sliderLook() !== was) rebuild(); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
+  // any theme or light/dark change also repaints, so B's value key takes its rim on a dark ground (ART-C2)
+  new MutationObserver(() => { if (sliderLook() !== was) rebuild(); else refresh(); }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh); } catch (e) {}
   sliders = { items, refresh, rebuild, look: sliderLook };
 }
 if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e) { console.error(e); } }, 0);

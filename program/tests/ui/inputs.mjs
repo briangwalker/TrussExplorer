@@ -157,6 +157,24 @@ try {
     await q.focus(sl('topEnd', ' .th[data-end="val"]')); await q.keyboard.press('End'); await q.waitForTimeout(150);
     let t = await one('topEnd');
     check(L + 'Δh stops at the grey wall at h = 40 (UI-I3), the wall drawn as a zone', t.S === 40 && t.val === 40 && t.wall === 'hi' && await q.evaluate(() => !!document.querySelector('.te-slider[data-for="topEnd"] .zone.wall[data-side="hi"]')), JSON.stringify(t));
+    // UI-I11 default range (ui-spec 1.5.33; UI Designer MUST on #711): ⇄ on from a single-point range opens one sweep step above the
+    // value, or below it at the slider's end, so ⇄ on never leaves A closed. Red on 9128afe: the block stayed closed, 'not swept'.
+    for (const [key, k, v, f, t, ro] of [['ratio', 'R', 1, 1, 1.1, '1 → 1.1 · step 0.1 = 2 values'], ['sideAngle', 'A', 90, 80, 90, '80 → 90 · step 10 = 2 values'], ['supportOffset', 'S', 0, 0, 10, '0 → 10 · step 10 = 2 values']]) {
+      await q.evaluate(([key, k, v]) => { const c = document.getElementById('swOn' + k); if (c.checked) c.click();
+        const n = document.getElementById(key); n.value = String(v); n.dispatchEvent(new Event('change', { bubbles: true }));
+        for (const id of ['sw' + k + '0', 'sw' + k + '1']) { const b2 = document.getElementById(id); b2.value = String(v); b2.dispatchEvent(new Event('input', { bubbles: true })); } }, [key, k, v]);
+      await q.waitForTimeout(100);
+      await q.evaluate(k => document.getElementById('swOn' + k).click(), k); await q.waitForTimeout(150);
+      const r = await one(key), b2 = await q.evaluate(k => ({ on: document.getElementById('swOn' + k).checked, f: +document.getElementById('sw' + k + '0').value, t: +document.getElementById('sw' + k + '1').value }), k);
+      check(L + `${key} ${v} → ${v}: ⇄ on opens the default range ${f} → ${t} (2 values), the stick open, never 'not swept' (UI-I11)`, b2.on && b2.f === f && b2.t === t && r.swept && r.vis === 'from,to' && r.ro === ro && r.S === v, JSON.stringify([r, b2]));
+      await q.evaluate(k => document.getElementById('swOn' + k).click(), k); await q.waitForTimeout(100);
+    }
+    // Physics on #711: Δh steps as its number box does (0.5 mm), so 12.5 reads 12.5 on the slider
+    await q.evaluate(() => { const n = document.getElementById('topEnd'); n.value = '12.5'; n.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+    t = await one('topEnd');
+    check(L + 'Δh 12.5 mm reads 12.5 on the slider (it steps by the box\'s 0.5 mm)', t.val === 12.5 && t.S === 12.5, JSON.stringify(t));
+    await q.focus(sl('topEnd', ' .th[data-end="val"]')); await q.keyboard.press('ArrowRight'); await q.waitForTimeout(150); t = await one('topEnd');
+    check(L + '→ on Δh moves it one 0.5 mm step (13)', t.val === 13 && t.S === 13, JSON.stringify(t));
     // panels can't be swept by a range (chips): its block moves the value with the mouse and Shift + → doesn't pull it apart
     await q.focus(sl('panels', ' .th[data-end="val"]')); const p0 = (await one('panels')).S; await q.keyboard.press('Shift+ArrowRight'); await q.waitForTimeout(150);
     t = await one('panels');
@@ -223,6 +241,30 @@ try {
       const okEv = !r || r.look !== 'a' || (r.ev != null && r.ev >= 4.5);
       check(`sliders: ${th}: A's end-value numbers (.ev) and the readout (.ro) read at 4.5:1 or better (ART-C1)`, !!r && okEv && r.ro >= 4.5, JSON.stringify(r));
     }
+    // Graphics ART-C2 + QA WCAG 1.4.11 MUST on #711: B's value key's outer edge is 3:1 or better against the ground under the slider,
+    // in every theme, light and dark (red on 9128afe: Blueprint 1.36:1). The edge is the key's border colour.
+    await d.evaluate(() => { const s = document.getElementById('sliderLookSel'); s.value = 'b'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await d.waitForTimeout(200);
+    for (const scheme of ['light', 'dark']) {
+      await d.emulateMedia({ colorScheme: scheme });
+      for (const th of themes) {
+        await d.evaluate(t => __shell.applyTheme(t), th); await d.waitForTimeout(250);
+        const r = await d.evaluate(() => {
+          const P = window.TrussPieces, rgba = c => { const m = c.match(/[\d.]+/g) || [0, 0, 0, 0]; return { r: +m[0], g: +m[1], b: +m[2], a: m[3] == null ? 1 : +m[3] }; };
+          const over = (top, bot) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
+          const bgOf = el => { const st = []; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c.a > 0) st.push(c); if (c.a >= 1) break; }
+            return st.reverse().reduce((acc, c) => over(c, acc), { r: 255, g: 255, b: 255, a: 1 }); };
+          const out = [];
+          for (const s of document.querySelectorAll('.te-slider[data-for]')) {
+            const k = s.querySelector('.th[data-end="val"]'), g = bgOf(s.parentElement), cs = getComputedStyle(k);
+            out.push({ key: s.dataset.for, look: s.dataset.look, edge: P.contrast(cs.borderTopColor, `rgb(${g.r},${g.g},${g.b})`), w: parseFloat(cs.borderTopWidth) });
+          }
+          return out.sort((a, b) => a.edge - b.edge)[0];
+        });
+        check(`sliders: ${th} (${scheme}): B's value key's 2 px edge is 3:1 or better against its ground (ART-C2, WCAG 1.4.11)`, !!r && r.look === 'b' && r.w >= 2 && r.edge >= 3, JSON.stringify(r));
+      }
+    }
+    await d.emulateMedia({ colorScheme: 'light' });
+    await d.evaluate(() => { const s = document.getElementById('sliderLookSel'); s.value = 'a'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await d.waitForTimeout(150);
     check('sliders: no page errors (flag on by default)', d.errs.length === 0, d.errs.slice(0, 3).join(' | '));
     await d.close();
     const o = await openPage(b, srv.url + '?sliders=0', { width: 1366, height: 768 }); await o.waitForTimeout(500);

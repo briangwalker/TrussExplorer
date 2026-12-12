@@ -386,6 +386,7 @@ const CSS = `
 #stage .te-slider[data-look="b"] .th[data-end="from"]{border-right:0;border-radius:3px 0 0 3px}#stage .te-slider[data-look="b"] .th[data-end="to"]{border-left:0;border-radius:0 3px 3px 0}
 #stage .te-slider[data-look="b"] .th.val{width:18px;margin-left:-9px;border-radius:0;background:#1d2a1e;border:2px solid #1d2a1e;box-shadow:2px 2px 0 #1d2a1e,inset 0 0 0 0 transparent;background-image:linear-gradient(90deg,transparent calc(50% - 1px),#c8d2b3 calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1px))}
 #stage .te-slider[data-look="b"] .th.val:active{transform:translate(2px,2px);box-shadow:none}
+#stage .te-slider[data-look="b"][data-ground="dark"] .th.val{border-color:var(--te-strong);box-shadow:2px 2px 0 var(--te-strong)}
 #stage .te-slider[data-look="b"][data-over="rule"] .th.val{border-color:var(--rule,#c8288c)}
 #stage .res:where([data-pc]){display:inline-flex;align-items:center;gap:8px;min-height:36px;border:1px solid var(--te-line);border-radius:18px;background:var(--te-surface);color:var(--te-ink);padding:0 8px 0 14px;font:500 13px var(--te-font-mono);cursor:pointer;white-space:nowrap}
 #stage .res:where([data-pc]) .lbl{font-family:var(--te-font-ui);color:var(--te-muted)}
@@ -583,6 +584,14 @@ function mountSlider(el, opts) {
 // it, the other stays at the single value). A handle stops at a wall either way (UI-I3); past a course rule it goes on, marked (UI-I2).
 // opts.onInput({ end: 'val' | 'from' | 'to' | 'open' | 'close', value, from, to, swept, overRule, atWall }).
 // Returns { set(end, v), get(end), paint({ value, from, to, swept, wall: { lo, hi }, sstep }) (no onInput: the app's own writes), destroy }.
+const KEY_INK = '#1d2a1e';   // B's value key face (ART-W3)
+// the opaque colour under an element: every background stacked under it, see-through ones laid over the next, on white
+function groundOf(el) {
+  const st = [], win = el.ownerDocument.defaultView;
+  for (let e = el.parentElement; e && win; e = e.parentElement) { const c = parseColour(win.getComputedStyle(e).backgroundColor); if (c && c.a > 0) st.push(c); if (c && c.a >= 1) break; }
+  const g = st.reverse().reduce((acc, c) => over(c, acc), { r: 255, g: 255, b: 255, a: 1 });
+  return `rgb(${Math.round(g.r)},${Math.round(g.g)},${Math.round(g.b)})`;
+}
 function mountLook(el, opts) {
   // the step is data-inc, not data-step: a window's click handlers read [data-step] as its Shrink / Grow key (shell.js, mountWindow)
   const d = el.dataset, look = d.look, unit = d.unit ? ' ' + d.unit : '';
@@ -606,6 +615,9 @@ function mountLook(el, opts) {
     // marked at a wall when the value sits on it (UI-I3), and pink past a course rule (UI-I2)
     const r = snap(st.value), w = spec.wall, at = r.atWall || (w.lo != null && st.value <= w.lo ? 'lo' : w.hi != null && st.value >= w.hi ? 'hi' : '');
     if (r.overRule) d.over = 'rule'; else delete d.over; if (at) d.wall = at; else delete d.wall;
+    // B's value key keeps its LCD-ink face; on a ground it can't stand out on (under 3:1, as on Blueprint) it gets a 2 px
+    // var(--te-strong) rim (ART-C2, WCAG 1.4.11; Graphics + QA MUST on #711). --te-strong is checked at 3:1 on every theme's surface.
+    if (look === 'b') { if (contrast(KEY_INK, groundOf(el)) < 3) d.ground = 'dark'; else delete d.ground; }
   }
   function emit(end) {
     const r = snap(st.value);
