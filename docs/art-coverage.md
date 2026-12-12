@@ -175,6 +175,6 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
-- **1.3 · 2026-12-12** ART-W2, W3, W4, W5, W6 rows follow art-spec 1.0.18: the slider setting is A and B only, B without wood (D48.1 b, TE-B-1648).
+- **1.3 · 2026-12-12** ART-W2, W3, W4, W5, W6 rows follow art-spec 1.0.18: the slider setting is A and B only, B without wood (D48.1 b, TE-B-1640).
 - **1.2 · 2026-12-12** ART-W1 and ART-W5 rows follow art-spec 1.0.17 (the stick in a tray, D43.1 b): slider A is not built, and a conflict row with UI-I1 is open for UI.
 - **1.0 · 2026-12-04** First pass (TE-B-1247), on balsaPixel-1.0 at 8bb703f. Graphics Designer.
