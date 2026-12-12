@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.10 · 2026-12-12 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.31**
+**Version 1.0.11 · 2026-12-12 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.32**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue · target', or 'PARTLY BUILT · #issue · target' on a **partly** row, so a card never says both (QA and UI on #669).
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51:** 141 rules. 74 built, 45 partly, 22 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573). 1.0.10 adds UI-C9, new in ui-spec 1.5.31 (TE-B-1616), and moves UI-W2 to partly for its new top-row part (#701), checked on e3f4dca.)
+**Count on da4bf51:** 142 rules. 74 built, 45 partly, 23 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573). 1.0.10 adds UI-C9, new in ui-spec 1.5.31 (TE-B-1616), and moves UI-W2 to partly for its new top-row part (#701), checked on e3f4dca. 1.0.11 adds UI-I11, not built, ui-spec 1.5.32 (#704's conflict), on top of 1.0.10.)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -145,6 +145,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | UI-I1 | The ⇄ sweep chip sits on the input's own line | built | — | — |  |
+| UI-I11 | The slider's single value, the ⇄ chip and the keys; two slider looks, A and B | not built | #215 | beta.1 (UIE-22) | settles the ART-W5 conflict with UI-I1 (rule 3f, #704); today's build has the three-handle groove and no look setting |
 | UI-I2 | Course rule | built | — | — |  |
 | UI-I3 | Model limit | built | — | — |  |
 | UI-I4 | Software cap | partly | #131 (inside step 8, #215) | beta.1 | not re-checked in this pass |
