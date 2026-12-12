@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.30 · 2026-12-07 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.31 · 2026-12-12 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -200,6 +200,15 @@ The link carries only the release, the model and the 8-character bridge code, ne
 - **UI-C6** **2D zoom:** the wheel zooms around the pointer. A **Drag: zoom box / Drag: move** switch and **Reset zoom** (greyed when nothing is zoomed) sit on the round pad (UI-W21).
 - **UI-C7** **New results reset the view:** a finished sweep, a loaded sweep file or a new axis choice resets zoom and pan to fit all the dots. Hovering and picked groups (UI-C2) survive the reset.
 - **UI-C8** **The 3D chart fits its box:** at any angle the whole cube, its axis labels and titles are inside the picture area, never cut off by the screen edge or a window's home.
+- **UI-C9** **The + cursor on the Analysis charts** (Brian D43.0 a, TE-B-1616): wherever in Analysis a click or a hover picks a design, the pointer over the chart is the **+** (crosshair), so you can see what you are about to preview or load. That is the 2D trade-off chart, the 3D chart, and the Required-wood curve while it exists.
+  - **At rest:** + over the whole chart picture (plot and margins), in 2D and 3D. It stays + while a drag draws a zoom box or a group box (UI-C2, UI-C6).
+  - **2D, Drag: move** (UI-C6): the open hand while the pointer is at rest, the closed hand while dragging. The switch's setting is what changes the cursor, so the hand tells you a left drag moves the chart.
+  - **While a drag changes the view, and only then:** orbit (3D) shows the closed hand; pan (right or middle drag, UI-V9) shows the four-way move arrow; Ctrl + middle drag zoom shows the up-down arrow. On release it goes straight back to + (or the open hand under Drag: move).
+  - **No dots, no +:** while a chart has nothing to pick (no sweep yet, a sweep running with no dots, UI-S5) it shows the normal arrow.
+  - **Everything else keeps its own cursor:** buttons, switches, tabs and links show the pointing hand; the round pad, the view cube and its ring keep theirs; boxes show the text cursor; windows, the key, the results strip, tooltips and pop-ups show the arrow, even where they sit over the chart.
+  - **The PIP** shows the same + on a chart it holds (UI-H5, UI-H6).
+  - **Not** the Truss drawing (Brian chose a, not b): its cursors stay as they are. Not the History, Winners or Members rows: they are lists, so they keep the pointing hand.
+  - **The look:** the system crosshair, unless art-spec gives a theme its own +; a theme's own + keeps its hot spot at the centre and stays visible on that theme's chart ground (Graphics). The cursor is never the only sign: the hover tooltip and the PIP preview (UI-H1) still say which design is under the pointer, and touch and keyboard work as before.
 - **UI-C5** *(planned, #230, #231)* Numbers stay on the visible edges when zoomed, and the axis titles can always be shown.
 
 ## UI-T · Themes
@@ -339,6 +348,7 @@ Every rule above must be cited by a build issue. These weren't, until now. Wheth
 | UI-A24 | the Dev Lead's issue for the Members bug (TE-B-1575) and for View options at the top left in Analysis 2D (TE-B-1574); build row after this PR; beta.1 with step 8 (D39) | then steps 4 (#211) and 8 (#215) |
 | UI-A23 | #673 (Brian's highlight bug, TE-B-1417): built by #684 (BPD-42) for every part that exists today; the notes, About and the Winners list follow it when they're built | then step 11 (#218) |
 
+| UI-C9 | the Dev Lead's build Task row once this PR is in (TE-B-1616); not a beta.1 must, the Dev Lead's call if it fits | then step 4 (#211) |
 ---
 
 ## Build steps and the rules they must meet
@@ -365,6 +375,7 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 
 ## Change log
 
+- **1.5.31 · 2026-12-12** New UI-C9, from Brian D43.0 a (TE-B-1616, FVL Bluebird): the + cursor (crosshair) on every Analysis chart where a click or hover picks a design (the 2D trade-off chart, the 3D chart and the Required-wood curve while it exists), at rest and while a zoom box or group box is drawn. Drag: move shows the open hand; orbit, pan and zoom drags show the closed hand, the move arrow and the up-down arrow only while dragging; a chart with no dots shows the arrow; buttons, the pad, the cube, boxes, windows and pop-ups keep their own cursors; the PIP's charts do the same. The Truss drawing and the list tabs are not in it. The look (system crosshair or a theme's own +) is Graphics'. The Coverage section adds UI-C9. ui-coverage.md 1.0.10 adds UI-C9 (partly). No rule removed.
 - **1.5.30 · 2026-12-07** New UI-A24, Brian's standard (TE-B-1575, 12-07): every place and tab is a full-screen system. The page never scrolls; the fixed parts (top bar, results strip, windows, a list's title, toolbar, help line, caption, header row, Design facts) stay put, and only the list or table area scrolls, inside itself, using all the height left above the bottom-edge windows. A list tab's list is the base layer, laid out where the windows leave room (UI-A3 notes it). Every Analysis screen, 2D and 3D, keeps View options on the right under the view control (UI-W3; Brian's TE-B-1574: today only the 3D chart does). UI-S6: Members no longer says 'the table is narrow'; it uses the room, in 2D and 3D alike. Not the Required-wood curve (being removed). Steps 4 and 8 cite UI-A24. ui-coverage.md 1.0.9 adds UI-A24 (not built) and corrects UI-S3, UI-I9, UI-W3 and UI-S6 to partly (TE-B-1566, TE-B-1574, TE-B-1575), with every #215 row targeted at beta.1 (D39, TE-B-1573).
 - **1.5.29 · 2026-12-06** Two wording fixes, no rule changed. UI-D7 (1): the 'fits' leader runs to the same point on the right end post as from the floor row; 1.5.28 said 'the right end joint', which the build never did and wasn't meant to change (UI Designer on #675 at 2a194ef). Coverage: UI-A23 is built by #684 (BPD-42) for what exists today; the notes, About and the Winners list follow it when they're built (UI Designer on #684 at f23e995). ui-coverage.md 1.0.8 moves UI-A23 to partly. No rule removed.
 - **1.5.28 · 2026-12-06** UI-D7, the PIP part, answers BluePeachDev's three questions on #675 (TE-B-1472, TE-B-1480). (1) gets a concrete place for the 'fits' callout: when it would sit under the PIP's default box it leaves the floor row for the top right of the drawing (right edge on the envelope's right end, top level with the sweep legend, 4 mm right of it, leader to the right end joint); determinacy and deflection don't move. (1b): the pile follows the last callout still in the row, with the usual 2 mm gap; the pile and the callouts never swap order and no callout gives way to it; both places are worked out once from the default box. The test line now says 'fits' and the pile both move, at 1366 and 1024, and that 'fits' stays in the row at 1920 × 800. A throwaway probe on #675's head (9161566) gave Home 2.286 px/mm with the PIP, the same as with no PIP, at 1366 and 1024, with nothing under the box. ui-coverage.md 1.0.7 notes it in UI-D7's row. No rule removed.
