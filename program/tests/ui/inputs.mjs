@@ -95,7 +95,7 @@ try {
   await p.close();
 
   // ---------- UIE-22 (TE-B-1690; #215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5,
-  // ART-W6, ART-O6, UI-I1-I3, UI-I11), behind TE_FLAGS.sliders (?sliders=1) until step 8 turns it on ----------
+  // ART-W6, ART-O6, UI-I1-I3, UI-I11); on by default since the Dev Lead's ruling on #711, ?sliders=0 turns them off ----------
   for (const scheme of ['light', 'dark']) {
     const q = await openPage(b, srv.url + '?sliders=1', { width: 1366, height: 768 }); await q.emulateMedia({ colorScheme: scheme });
     const L = `sliders (${scheme}): `;
@@ -192,6 +192,43 @@ try {
     await q.screenshot({ path: path.join(SHOTS, `sliders-inputs-${scheme}.png`) });
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
+  }
+
+  // the flag (Dev Lead ruling on #711): on by default; ?sliders=0 leaves the app's own native ranges, shown and in the Tab order
+  {
+    const d = await openPage(b, srv.url, { width: 1366, height: 768 });
+    await d.waitForFunction(() => document.querySelectorAll('.te-slider[data-for]').length === 11, null, { timeout: 15000 }).catch(() => {});
+    const on = await d.evaluate(() => ({ flag: window.TE_FLAGS.sliders, n: document.querySelectorAll('.te-slider[data-for]').length, hid: document.getElementById('heightR').hidden,
+      lab: (h => h && [h.id, h.getAttribute('aria-labelledby'), h.getAttribute('aria-label')])(document.querySelector('.te-slider[data-for="topEnd"] .th[data-end="val"]')) }));
+    check('sliders: on with no flag in the address: 11 pieces sliders, the native ranges hidden', on.flag === true && on.n === 11 && on.hid, JSON.stringify(on));
+    check('sliders: a value handle whose range had a caption id takes it by reference (#topEndSlider, aria-labelledby topEndLab, no aria-label; RMA-57)', JSON.stringify(on.lab) === JSON.stringify(['topEndSlider', 'topEndLab', null]), JSON.stringify(on.lab));
+    // QA MUST on #711 (ART-C1, WCAG 1.4.3): A's end-value numbers (.ev) and the readout (.ro) read at 4.5:1 or better in every theme.
+    // The text colour is laid over the backgrounds stacked under the slider (each one composited, see-through ones included) on white.
+    await d.evaluate(() => { const c = document.getElementById('swOnH'); if (!c.checked) c.click(); }); await d.waitForTimeout(150);
+    const themes = await d.evaluate(() => __shell.themes.map(t => t.id));
+    for (const th of themes) {
+      await d.evaluate(t => __shell.applyTheme(t), th); await d.waitForTimeout(250);
+      const r = await d.evaluate(() => {
+        const rgba = c => { const m = c.match(/[\d.]+/g) || [0, 0, 0, 0]; return { r: +m[0], g: +m[1], b: +m[2], a: m[3] == null ? 1 : +m[3] }; };
+        const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+        const over = (top, bot) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
+        const bgOf = el => { const st = []; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c.a > 0) st.push(c); if (c.a >= 1) break; }
+          return st.reverse().reduce((acc, c) => over(c, acc), { r: 255, g: 255, b: 255, a: 1 }); };
+        const ratio = el => { const bg = bgOf(el.parentElement), fg = over(rgba(getComputedStyle(el).color), bg), a = lum(fg), b2 = lum(bg); return (Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05); };
+        const s = document.querySelector('.te-slider[data-for="height"]');
+        if (!s) return null;
+        const evs = [...s.querySelectorAll('.ev')].filter(e => !e.hidden);
+        return { look: s.dataset.look, ev: evs.length ? Math.min(...evs.map(ratio)) : null, ro: ratio(s.querySelector('.ro')) };
+      });
+      const okEv = !r || r.look !== 'a' || (r.ev != null && r.ev >= 4.5);
+      check(`sliders: ${th}: A's end-value numbers (.ev) and the readout (.ro) read at 4.5:1 or better (ART-C1)`, !!r && okEv && r.ro >= 4.5, JSON.stringify(r));
+    }
+    check('sliders: no page errors (flag on by default)', d.errs.length === 0, d.errs.slice(0, 3).join(' | '));
+    await d.close();
+    const o = await openPage(b, srv.url + '?sliders=0', { width: 1366, height: 768 }); await o.waitForTimeout(500);
+    const off = await o.evaluate(() => ({ flag: window.TE_FLAGS.sliders, n: document.querySelectorAll('.te-slider[data-for]').length, hid: document.getElementById('heightR').hidden, ti: document.getElementById('heightR').tabIndex }));
+    check('sliders: ?sliders=0 turns them off: no pieces sliders, the native ranges shown and in the Tab order', off.flag === false && off.n === 0 && !off.hid && off.ti === 0, JSON.stringify(off));
+    await o.close();
   }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);

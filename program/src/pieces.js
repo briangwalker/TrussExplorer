@@ -379,7 +379,7 @@ const CSS = `
 #stage .te-slider[data-look="a"] .th{width:12px;margin-left:-6px;border:2px solid var(--te-strong);border-radius:2px;background:radial-gradient(circle at 50% 50%,var(--te-ctl-bg) 0 2px,var(--te-strong) 2px 3px,var(--te-ctl-bg) 3px)}
 #stage .te-slider[data-look="a"] .th.blk{width:22px;margin-left:-11px;background:radial-gradient(circle at 50% 50%,var(--te-strong) 0 2px,var(--te-ctl-bg) 2px 4px,var(--te-strong) 4px 5px,var(--te-ctl-bg) 5px)}
 #stage .te-slider[data-look="a"][data-over="rule"] .th.blk{border-color:var(--rule,#c8288c);box-shadow:0 0 0 2px var(--rule,#c8288c)}
-#stage .te-slider[data-look="a"] .ev{position:absolute;top:43px;transform:translateX(-50%);font:600 13px/15px var(--te-font-mono);color:var(--te-accent,#1f3c78);pointer-events:none;white-space:nowrap}
+#stage .te-slider[data-look="a"] .ev{position:absolute;top:43px;transform:translateX(-50%);font:600 13px/15px var(--te-font-mono);color:var(--te-ink,#1f3c78);pointer-events:none;white-space:nowrap}
 #stage .te-slider[data-look="b"] .trk{top:29px;height:4px}
 #stage .te-slider[data-look="b"] .band{top:25px;height:12px}
 #stage .te-slider[data-look="b"] .th{width:12px;margin-left:-6px;background:var(--te-ctl-bg);border:2px solid var(--te-strong)}

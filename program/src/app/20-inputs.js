@@ -279,14 +279,14 @@ function noResultNow() {
 if (limitRows) $('inputsPane').addEventListener('change', () => setTimeout(() => { try { renderKey(); } catch (e) {} }, 0));
 
 // ---------- UIE-22 (#215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5, ART-W6, UI-I1-I3, UI-I11) ----------
-// OFF until step 8 turns the flag on (?sliders=1 for the tests; the RMA-57 and limitsboxes tests still drive the native ranges).
+// ON by default (Dev Lead ruling on #711, TE-B-1690 amended); ?sliders=0 turns it off and leaves the app's own native ranges.
 // The app's own <input type="range"> stays in its row, hidden and out of the Tab order, so update(), setVal(), Undo and the files
 // work as before; each one gets a TrussPieces slider beside it. The slider's single value goes in through the number box (so a
 // course rule is never clamped by the range's max, UI-I2), its ends through the sweep's from / to boxes, and ⇄ through the sweep
 // switch; what the app writes into any of them is painted back on the slider. The look is S.sliderLook ('a' default, 'b'), a screen
 // setting (UI_ONLY), and in the Calculator window it is always B (A never draws on an LCD, ART-W6, UI-T5).
-window.TE_FLAGS.sliders = !!window.TE_FLAGS.sliders;
-try { if (new URLSearchParams(location.search).get('sliders') === '1') window.TE_FLAGS.sliders = true; } catch (e) {}
+window.TE_FLAGS.sliders = window.TE_FLAGS.sliders !== false;
+try { const q = new URLSearchParams(location.search).get('sliders'); if (q === '0') window.TE_FLAGS.sliders = false; else if (q === '1') window.TE_FLAGS.sliders = true; } catch (e) {}
 const SLIDE_KEYS = ['height', 'topEnd', 'curve', 'botEnd', 'panels', 'ratio', 'sideAngle', 'deskPanels', 'overlap', 'bookLen', 'supportOffset'];
 // the height's slider runs to the number box's 120 so the course rule (h ≤ 100 mm, UI-I2) shows as its pink zone; Δh and Δp stop at
 // the walls the app sets on their ranges (below the table face, above h: UI-I3)
@@ -332,6 +332,9 @@ function mountSliders() {
     if (st.swept) { o.from = st.from; o.to = st.to; }
     r.insertAdjacentHTML('afterend', P.sliderHTML(o));
     const el = r.nextElementSibling; el.dataset.for = key; el.style.flex = '1 1 160px';
+    // the value handle takes the native range's caption by reference (RMA-57: the visible caption, no second copy) and a stable id
+    const th = el.querySelector('.th[data-end="val"]');
+    if (th) { th.id = key + 'Slider'; if (lab && lab.id && r.hasAttribute('aria-labelledby')) { th.setAttribute('aria-labelledby', lab.id); th.removeAttribute('aria-label'); } }
     r.hidden = true; r.tabIndex = -1; r.setAttribute('aria-hidden', 'true');
     items.set(key, { el, api: P.mountSlider(el, { unit: '', onInput: e => onInput(key, e) }) });
   }

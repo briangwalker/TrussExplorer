@@ -589,13 +589,18 @@ try {
   // existing span.lbl, no second copy of the words, no placeholder). The number box and its slider share the one caption; their roles
   // differ (spinbutton, slider). #fricK's row is hidden today, so the test un-hides it. A slider still moves its box and the drawing.
   await section('RMA-57 five Inputs boxes named by their captions', async () => {
-    const want = [['topEnd', 'spinbutton', 'topEndLab', 'Δh · top chord at the desk edges'], ['topEndR', 'slider', 'topEndLab', 'Δh · top chord at the desk edges'],
-      ['curve', 'spinbutton', 'curveLab', 'p · bottom chord at mid-span (mm)'], ['curveR', 'slider', 'curveLab', 'p · bottom chord at mid-span (mm)'],
+    // since #711 (UIE-22) the slider is the pieces slider's value handle (#topEndSlider, #curveSlider); the native #topEndR / #curveR
+    // stay hidden behind it, so the slider rows and the 'move the slider' steps below drive the new handle (the keys, as a person would)
+    const want = [['topEnd', 'spinbutton', 'topEndLab', 'Δh · top chord at the desk edges'], ['topEndSlider', 'slider', 'topEndLab', 'Δh · top chord at the desk edges'],
+      ['curve', 'spinbutton', 'curveLab', 'p · bottom chord at mid-span (mm)'], ['curveSlider', 'slider', 'curveLab', 'p · bottom chord at mid-span (mm)'],
       ['fricK', 'spinbutton', 'fricKLab', 'Brace friction stiffness (N/mm)']];
     for (const shell of [false, true]) {
       const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
       const p = await openPage(b, s2.url);
       await p.evaluate(() => { document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click(); document.getElementById('fricK').closest('.row').hidden = false; });
+      // p's sweep (D) is on by default: on look A a swept row shows the stick's two ends, not the single-value handle, so ⇄ D goes off
+      // first and the row shows its one value handle, the same single value the native range moved
+      await p.evaluate(() => { const d = document.getElementById('swOnD'); if (d && d.checked) d.click(); });
       await p.waitForTimeout(300);
       for (const [id, role, lab, cap] of want) {
         const box = p.getByRole(role, { name: cap, exact: true });
@@ -604,9 +609,10 @@ try {
         const r = await p.evaluate(([i, l]) => { const e = document.getElementById(i), c = document.getElementById(l); return { by: e.getAttribute('aria-labelledby'), cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; }, [id, lab]);
         check(`RMA-57 ${L}: #${id}'s name comes from the visible caption #${lab}, no aria-label and no placeholder`, r.by === lab && r.cap === cap && r.capShown && r.al === null && r.ph === null, JSON.stringify(r));
       }
-      for (const [sl, nb, v] of [['topEndR', 'topEnd', '12'], ['curveR', 'curve', '-20']]) {
+      for (const [sl, nb, v] of [['topEndSlider', 'topEnd', '12'], ['curveSlider', 'curve', '-20']]) {
         const before = await p.evaluate(() => document.getElementById('draw').innerHTML);
-        await p.evaluate(([i, val]) => { const r = document.getElementById(i); r.value = val; r.dispatchEvent(new Event('input', { bubbles: true })); }, [sl, v]);
+        await p.focus('#' + sl);
+        for (let i = 0; i < 400; i++) { const n = +await p.getAttribute('#' + sl, 'aria-valuenow'); if (n === +v) break; await p.keyboard.press(n > +v ? 'ArrowLeft' : 'ArrowRight'); }
         await p.waitForTimeout(300);
         const r = await p.evaluate(([i, b0]) => ({ box: document.getElementById(i).value, S: __dbg.S[i], drew: document.getElementById('draw').innerHTML !== b0 }), [nb, before]);
         check(`RMA-57 ${L}: moving #${sl} to ${v} moves #${nb} and the drawing`, +r.box === +v && +r.S === +v && r.drew, JSON.stringify(r));
