@@ -845,6 +845,14 @@ if (!SH_CLASSIC) {
     if (id === 'og' && keep && !ogUnlocked()) id = DEFAULT_THEME;   // UI-T6: OG only once it's unlocked (a saved 'og' falls back; a gallery preview may still show it, UI-G3)
     if (id !== 'wireframe' && id !== 'og' && id !== FILE_ID) { const t = THEME_LIST.find(x => x.id === id); if (t) css = THEME_PACK.files[t.css] || ''; else { id = DEFAULT_THEME; const d = THEME_LIST.find(x => x.id === id); css = d && d.css ? THEME_PACK.files[d.css] || '' : ''; } }
     themeStyle.textContent = css; stage.dataset.theme = id;
+    // the theme's packed pictures (UI-T4, ART-H1 to H5; RMA-61): TrussPictures keeps them and sets or clears TrussDrawPics,
+    // which the redraw below reads; pictures.css goes in one <style id="tePicCss">, empty for a theme without pictures
+    if (window.TrussPictures) {
+      window.TrussPictures.use(id, THEME_PACK.pictures && Object.prototype.hasOwnProperty.call(THEME_PACK.pictures, id) ? THEME_PACK.pictures[id] : null);
+      let pc = document.getElementById('tePicCss');
+      if (!pc) { pc = document.createElement('style'); pc.id = 'tePicCss'; document.head.appendChild(pc); }
+      pc.textContent = window.TrussPictures.css();
+    }
     // a file theme sits on the Wireframe base: its tokens go on as inline variables (values only, set one by one, never a style string)
     for (const k of Array.from(stage.style)) if (k.startsWith('--te-')) stage.style.removeProperty(k);
     if (id === FILE_ID) for (const k of Object.keys(fileTheme.vars)) stage.style.setProperty(k, fileTheme.vars[k]);
