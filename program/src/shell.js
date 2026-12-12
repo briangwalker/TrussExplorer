@@ -847,8 +847,10 @@ if (!SH_CLASSIC) {
     themeStyle.textContent = css; stage.dataset.theme = id;
     // the theme's packed pictures (UI-T4, ART-H1 to H5; RMA-61): TrussPictures keeps them and sets or clears TrussDrawPics,
     // which the redraw below reads; pictures.css goes in one <style id="tePicCss">, empty for a theme without pictures
+    // (keyed by the theme's css path, as THEME_PACK.files is: the Notebook variants share one entry; Wireframe, OG and a file theme get none)
     if (window.TrussPictures) {
-      window.TrussPictures.use(id, THEME_PACK.pictures && Object.prototype.hasOwnProperty.call(THEME_PACK.pictures, id) ? THEME_PACK.pictures[id] : null);
+      const pt = THEME_LIST.find(x => x.id === id), pk = pt && pt.css;
+      window.TrussPictures.use(id, pk && THEME_PACK.pictures && Object.prototype.hasOwnProperty.call(THEME_PACK.pictures, pk) ? THEME_PACK.pictures[pk] : null);
       let pc = document.getElementById('tePicCss');
       if (!pc) { pc = document.createElement('style'); pc.id = 'tePicCss'; document.head.appendChild(pc); }
       pc.textContent = window.TrussPictures.css();

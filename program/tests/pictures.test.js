@@ -117,6 +117,30 @@ test('drawPic(): a bad viewBox or a broken SVG gives null, so the drawing keeps 
   assert.strictEqual('TrussDrawPics' in globalThis, false);
 });
 
+// the page side's second net (SEC-013 (fix in themepack.py) is the first): text the packer would refuse is not handed on
+test('markupOk / drawPic / svg(): text outside the allow list is never handed on', () => {
+  assert.strictEqual(P.markupOk(BOOKS_SVG), true);
+  assert.strictEqual(P.markupOk(PACK.load), true);
+  for (const bad of [
+    '<svg viewBox="0 0 10 10"><rect/onload="x()"/></svg>',
+    '<svg viewBox="0 0 10 10"><img src="x"/></svg>',
+    '<svg viewBox="0 0 10 10"><rect style="fill:red"/></svg>',
+    '<svg viewBox="0 0 10 10"><use href="x.svg#a"/></svg>',
+    '<svg viewBox="0 0 10 10"><a href=https://example.com><rect/></a></svg>',
+    '<svg viewBox="0 0 10 10"><rect fill="&#114;ed"/></svg>',
+    '<!DOCTYPE svg><svg viewBox="0 0 10 10"><rect/></svg>',
+  ]) { assert.strictEqual(P.markupOk(bad), false, bad); assert.strictEqual(P.drawPic(bad), null, bad); }
+  // nothing may close the drawing's own <svg> early: an inner </svg> or <svg> refuses the picture
+  assert.strictEqual(P.drawPic('<svg viewBox="0 0 10 10"><rect/></svg><g/></svg>'), null);
+  assert.strictEqual(P.drawPic('<svg viewBox="0 0 10 10"><svg><rect/></svg></svg>'), null);
+  assert.strictEqual(P.drawPic('<svg viewBox="0 0 10 10"><rect/></svg>  ').inner, '<rect/>');
+  P.use('t', { load: '<svg viewBox="0 0 300 120"><text>x</text><img src="x"/></svg>' });
+  assert.strictEqual(P.svg('load'), null);
+  P.use('t', PACK);
+  assert.strictEqual(P.svg('load'), PACK.load);
+  P.use('wireframe', null);
+});
+
 test('light / unlight: class lit on every g[data-in~=key] (ART-H2)', () => {
   const s = loadPic();
   const [b1, b2, len] = s.children;

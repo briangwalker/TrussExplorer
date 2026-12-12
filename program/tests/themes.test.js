@@ -22,6 +22,7 @@ function caseDir(files) {
   return d;
 }
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const NS = 'xmlns="http://www.w3.org/2000/svg"';
 const SVG_OK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120" class="te-catpic" role="img" aria-label="Load"><g data-in="book1"><rect width="10" height="5"/></g><g data-in="book2"><rect width="10" height="5"/></g><use href="#a"/></svg>';
 
 test('theme-pack: the built-in themes pack, each under the 400 KB budget (fonts counted apart)', () => {
@@ -65,6 +66,22 @@ const REFUSE = [
   ['a backslash escape', { 't/theme.css': '.a{background:u\\72l(x.png)}' }, /backslash/],
   ['a backslash escape in content', { 't/theme.css': '.a::after{content:"\\2715"}' }, /backslash/],
   ['an inline SVG data: URI with a script', { 't/theme.css': `.a{background:url("data:image/svg+xml;base64,${Buffer.from('<svg onload="x()"/>').toString('base64')}")}` }, /on\*/],
+  // SEC-013 (fix in themepack.py): the allow list on the parsed tree; SEC-013's four cases and SEC-014's four
+  ['a picture with a style element', { 't/pictures/load.svg': `<svg ${NS}><style>@import "x.css";</style></svg>` }, /<style> element/],
+  ['a picture with an animated href written with a character reference', { 't/pictures/load.svg': `<svg ${NS}><a><set attributeName="href" to="&#106;avascript:x()"/><rect/></a></svg>` }, /character reference/],
+  ['a picture with a style attribute whose url( is a character reference', { 't/pictures/load.svg': `<svg ${NS}><rect style="fill:u&#114;l(x.png)"/></svg>` }, /character reference/],
+  ['a picture with a style attribute', { 't/pictures/load.svg': `<svg ${NS}><rect style="fill:red"/></svg>` }, /style attribute/],
+  ['a picture with a <use> of another file', { 't/pictures/load.svg': `<svg ${NS}><use href="other.svg#a"/></svg>` }, /outside link/],
+  ['a picture with an event attribute after a slash', { 't/pictures/load.svg': `<svg ${NS}><rect/onload="x()"/></svg>` }, /on\* event attribute/],
+  ['a picture with an HTML element', { 't/pictures/load.svg': `<svg ${NS}><img src="x.png"/></svg>` }, /not allowed \(<img>\)/],
+  ['a picture with an iframe', { 't/pictures/load.svg': `<svg ${NS}><iframe srcdoc="x"/></svg>` }, /not allowed \(<iframe>\)/],
+  ['a picture with markup after its </svg>', { 't/pictures/load.svg': `<svg ${NS}><rect/></svg><img src="x.png">` }, /well-formed/],
+  ['a picture with an unquoted outside href', { 't/pictures/load.svg': `<svg ${NS}><a href=https://example.com><rect/></a></svg>` }, /outside link/],
+  ['a picture with a DOCTYPE', { 't/pictures/load.svg': `<!DOCTYPE svg [<!ENTITY e "x">]><svg ${NS}><text>&e;</text></svg>` }, /DOCTYPE/],
+  ['a picture outside the SVG namespace', { 't/pictures/load.svg': '<svg><rect/></svg>' }, /SVG namespace/],
+  ['a picture with an attribute not on the list', { 't/pictures/load.svg': `<svg ${NS}><rect formaction="x"/></svg>` }, /not allowed \(formaction\)/],
+  ['a picture with a data-* value that is not plain', { 't/pictures/load.svg': `<svg ${NS}><g data-lean-origin="x:y"/></svg>` }, /not allowed in data-lean-origin/],
+  ['a picture with a transform that is not numbers', { 't/pictures/load.svg': `<svg ${NS}><g transform="translate(var(--x))"/></svg>` }, /not allowed in transform/],
 ];
 for (const [name, files, why] of REFUSE) {
   test(`theme-pack refuses ${name}`, () => { const r = runPack(caseDir(files)); assert.strictEqual(r.code, 1, r.out); assert.match(r.out, /^REFUSED/m); assert.match(r.out, why); });
@@ -81,6 +98,27 @@ test('theme-pack: the same files give the same bytes', () => {
   const a = spawnSync('python3', [PACKER, THEMES, '--json'], { encoding: 'utf8', maxBuffer: 64 << 20 }).stdout;
   const b = spawnSync('python3', [PACKER, THEMES, '--json'], { encoding: 'utf8', maxBuffer: 64 << 20 }).stdout;
   assert.ok(a.length > 1000); assert.strictEqual(a, b);
+});
+
+// ---------- pictures are keyed by the css path and packed once per css file (RMA-61), as their checked tree (SEC-013)
+test('theme-pack: the built-in pictures sit under one key, notebook-calc/notebook-calc.css, with 12 entries', () => {
+  const pics = packJson(THEMES).pack.pictures || {};
+  assert.deepStrictEqual(Object.keys(pics), ['notebook-calc/notebook-calc.css']);
+  const e = pics['notebook-calc/notebook-calc.css'];
+  assert.deepStrictEqual(Object.keys(e).sort(), ['books', 'css', 'd3', 'geo', 'load', 'mat', 'rules', 'shape', 'sticks', 'sup', 'topchord-note', 'woodpile']);
+  const idx = JSON.parse(fs.readFileSync(path.join(THEMES, 'index.json'), 'utf8'));
+  assert.deepStrictEqual(idx.themes.filter(t => /^notebook-calc/.test(t.id)).map(t => t.css), Array(3).fill('notebook-calc/notebook-calc.css'));
+});
+test('theme-pack: two ids sharing one css share one pictures entry, and a picture is packed as its checked tree', () => {
+  const d = caseDir({ 't/pictures/load.svg': `<!-- a note --><svg ${NS} viewBox="0 0 300 120"><rect width="1"></rect></svg>` });
+  const index = { format: 'truss-explorer-theme-index', version: 1, themes: ['t', 't2'].map(id => ({ format: 'truss-explorer-theme', version: 1, id, name: id, css: 't/theme.css' })) };
+  fs.writeFileSync(path.join(d, 'index.json'), JSON.stringify(index));
+  const r = runPack(d); assert.strictEqual(r.code, 0, r.out);
+  const p = packJson(d).pack;
+  assert.deepStrictEqual(Object.keys(p.pictures), ['t/theme.css']);
+  assert.deepStrictEqual(Object.keys(p.files), ['t/theme.css']);
+  assert.strictEqual(p.pictures['t/theme.css'].load, `<svg ${NS} viewBox="0 0 300 120"><rect width="1" /></svg>`);
+  assert.match(r.out, /theme t: /); assert.match(r.out, /theme t2: /);
 });
 
 // ---------- pictures: hooks the app and the UI spec rely on (ART-H1, ART-H3, ART-H4)

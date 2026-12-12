@@ -652,9 +652,10 @@ try {
     await p.close(); s2.close();
   });
 
-  // RMA-61 (#215, TE-B-1625, step 8b-2): the page hook for a theme's packed pictures (src/pictures.js, UI-T4, ART-H1 to H5). No packed
-  // theme has pictures yet (themepack.py takes them only from a theme's own folder), so on the built page every theme still draws the
-  // built-in books and wood pile (data-builtin="1"), TrussDrawPics stays unset and a theme switch leaves <style id="tePicCss"> empty.
+  // RMA-61 (#215, TE-B-1625, step 8b-2): the page hook for a theme's packed pictures (src/pictures.js, UI-T4, ART-H1 to H5). The
+  // Notebook pictures pack under their css path (notebook-calc/notebook-calc.css), so on Notebook + Calculator the drawing's books and
+  // wood pile are the theme's (<svg class="te-drawpic">), TrussDrawPics is set, <style id="tePicCss"> holds pictures.css and
+  // svg('load') is the packed text; Wireframe -> Notebook -> Wireframe clears them again and draws the built-in ones (data-builtin="1").
   await section('RMA-61 theme pictures hook', async () => {
     const s2 = await serve(undefined, { shell: true }), p = await openPage(b, s2.url);
     try {
@@ -667,9 +668,13 @@ try {
       });
       for (const id of ['wireframe', 'notebook-calc', 'wireframe']) {
         await p.evaluate(t => __shell.applyTheme(t), id); await p.waitForTimeout(700);
-        const r = await look();
-        check(`RMA-61 ${id}: the drawing keeps its built-in books and wood pile, TrussDrawPics unset, tePicCss there once and empty, no category picture`,
-          r.theme === id && r.api && r.books === '1' && r.woodpile === '1' && !r.drawPics && r.picCss === '' && r.picCssCount === 1 && r.load === null, JSON.stringify(r));
+        const r = await look(), short = JSON.stringify(Object.assign({}, r, { picCss: r.picCss && r.picCss.length, load: r.load && r.load.length }));
+        if (id === 'notebook-calc')
+          check(`RMA-61 ${id}: the theme's books and wood pile are drawn, TrussDrawPics set, tePicCss there once and not empty, svg('load') is the packed picture`,
+            r.theme === id && r.api && r.books === 'svg' && r.woodpile === 'svg' && r.drawPics && !!r.picCss && r.picCssCount === 1 && typeof r.load === 'string' && /^<svg[\s\S]*<\/svg>$/.test(r.load), short);
+        else
+          check(`RMA-61 ${id}: the drawing keeps its built-in books and wood pile, TrussDrawPics unset, tePicCss there once and empty, no category picture`,
+            r.theme === id && r.api && r.books === '1' && r.woodpile === '1' && !r.drawPics && r.picCss === '' && r.picCssCount === 1 && r.load === null, short);
       }
       check('RMA-61: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     } finally { await p.close(); s2.close(); }

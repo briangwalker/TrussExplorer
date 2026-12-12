@@ -7,9 +7,10 @@
 #              Refused: absolute paths, '..', any scheme (http:, //, javascript: ...), files outside those folders, other types,
 #              and data: URIs of any type but those images and woff2 fonts.
 #   @import    refused anywhere.
-#   pictures/  every *.svg in the theme's folder goes into the pack as text; icons.svg too.
-#   SVG        refused, never cleaned, if it has <script>, an on* attribute, <foreignObject>, javascript:, an outside href or an
-#              embedded raster (ART-H6, WH-T4). This applies to SVGs packed from url() too.
+#   pictures/  every *.svg in the theme's folder goes into the pack as text, once per css file (THEME_PACK.pictures[<css path>],
+#              the same key as THEME_PACK.files, RMA-61); icons.svg too.
+#   SVG        refused, never cleaned, unless it passes an allow list on its parsed tree (svg_check; ART-H6, WH-T4, SEC-013 (fix
+#              in themepack.py)); a picture is packed as that checked tree written out again. SVGs packed from url() are checked too.
 #   fonts      themes/fonts/fonts.css (if present) is packed the same way and returned separately, for the page's <style>.
 #   budget     each theme's packed CSS + pictures, fonts not counted, must be at most 400 KB (ART-X4). Fonts are reported apart.
 # Output is deterministic: the same files give the same bytes.
@@ -30,22 +31,108 @@ class Refused(Exception):
     pass
 
 
-def svg_problems(text):
-    """Why an SVG can't be packed (empty list = fine). Refused, not cleaned (ART-H6)."""
+# SEC-013 (fix in themepack.py): an SVG is checked as a parsed tree against an allow list, and a picture is packed as the
+# tree written out again, so what reaches the page is exactly what was checked.
+SVG_NS, XLINK_NS, XML_NS = 'http://www.w3.org/2000/svg', 'http://www.w3.org/1999/xlink', 'http://www.w3.org/XML/1998/namespace'
+SVG_ELEMENTS = frozenset('svg g path rect circle ellipse line polyline polygon text tspan title desc defs linearGradient radialGradient '
+                         'stop clipPath mask pattern use'.split())
+_NUM = r'[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?'
+_NUMS = re.compile(r'^[-+\d.eE\s,%]*$')
+_PATH = re.compile(r'^[MmLlHhVvCcSsQqTtAaZz\d.eE\s,+-]*$')
+_TRANSFORM = re.compile(r'^\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\(\s*(?:' + _NUM + r'(?:\s*,?\s*|\s+))*\)\s*,?\s*)*$')
+_PAINT = re.compile(r'^\s*(?:none|currentColor|transparent|inherit|[a-zA-Z]+|#[0-9a-fA-F]{3,8}|rgba?\(\s*[\d.%\s,]+\)|url\(#[A-Za-z][\w.-]*\)(?:\s+[a-zA-Z#][\w#]*)?)\s*$')
+_IRI = re.compile(r'^\s*(?:none|url\(#[A-Za-z][\w.-]*\))\s*$')
+_WORDS = re.compile(r'^[\w\s.,%#\'"-]*$')
+_ID = re.compile(r'^[\w\s.-]*$')
+SVG_ATTRS = {
+    **{a: _NUMS for a in 'x y x1 y1 x2 y2 cx cy r rx ry fx fy fr dx dy width height points viewBox offset pathLength rotate textLength '
+                         'stroke-width stroke-dasharray stroke-dashoffset stroke-miterlimit stroke-opacity fill-opacity opacity '
+                         'stop-opacity font-size letter-spacing word-spacing version'.split()},
+    'd': _PATH,
+    **{a: _TRANSFORM for a in 'transform gradientTransform patternTransform'.split()},
+    **{a: _PAINT for a in 'fill stroke stop-color color'.split()},
+    **{a: _IRI for a in 'clip-path mask'.split()},
+    **{a: _WORDS for a in 'preserveAspectRatio lengthAdjust gradientUnits spreadMethod clipPathUnits maskUnits maskContentUnits '
+                          'patternUnits patternContentUnits fill-rule clip-rule stroke-linecap stroke-linejoin font-weight font-family '
+                          'font-style text-anchor dominant-baseline alignment-baseline shape-rendering text-rendering vector-effect '
+                          'paint-order display visibility role focusable'.split()},
+    **{a: _ID for a in 'id class'.split()},
+}
+
+
+def _local(name):
+    return name.split('}', 1)[1] if name.startswith('{') else name
+
+
+def svg_check(text):
+    """-> (packed text or None, problems). Empty problems = fine, and the packed text is the checked tree written out again.
+    Refused, not cleaned (ART-H6): one <svg> root in the SVG namespace and nothing after it; only the elements in SVG_ELEMENTS;
+    only the attributes in SVG_ATTRS (each value of its own kind), aria-* and data-* (plain words and numbers only), and
+    href / xlink:href as a '#id' reference; no style element or attribute, no event attribute, no DOCTYPE, ENTITY, CDATA or
+    processing instruction, and no character reference."""
+    import xml.etree.ElementTree as ET
     p = []
+    if not isinstance(text, str): return None, ['not text']
     low = text.lower()
+    # the old word checks stay as a second net, and name the common cases
     if re.search(r'<\s*script', low): p.append('a <script>')
     if re.search(r'<\s*foreignobject', low): p.append('a <foreignObject>')
-    if re.search(r'\son[a-z]+\s*=', low): p.append('an on* event attribute')
+    if re.search(r'[\s/"\']on[a-z]+\s*=', low): p.append('an on* event attribute')
     if 'javascript:' in low: p.append('a javascript: link')
-    for m in re.finditer(r'(?:xlink:)?href\s*=\s*["\']\s*([^"\']*)', text, re.I):
+    for m in re.finditer(r'(?:xlink:)?href\s*=\s*["\']?\s*([^"\'\s>]*)', text, re.I):
         h = m.group(1).strip()
         if h.lower().startswith('data:image/') and not h.lower().startswith('data:image/svg'): p.append('an embedded raster image')
-        elif h and not h.startswith('#'): p.append('an outside link (' + h[:40] + ')')
+        elif not h.startswith('#'): p.append('an outside link (' + h[:40] + ')')
     for m in re.finditer(r'url\(\s*["\']?\s*([^"\')\s]*)', text, re.I):
         if not m.group(1).startswith('#'): p.append('a url() that is not a #reference')
     if re.search(r'<\s*image\b', low) and 'an embedded raster image' not in p: p.append('an <image> element')
-    return sorted(set(p))
+    if '&#' in text: p.append('a character reference (&#)')
+    body = re.sub(r'^﻿?\s*<\?xml[^?>]*\?>', '', text)
+    if '<?' in body: p.append('a processing instruction')
+    if re.search(r'<!(?!--)', body): p.append('a DOCTYPE, ENTITY or CDATA')
+    if p: return None, sorted(set(p))
+    try:
+        root = ET.fromstring(body)
+    except ET.ParseError as e:
+        return None, [f'not well-formed XML ({e})']
+    if root.tag != '{%s}svg' % SVG_NS: return None, ['the root is not one <svg> in the SVG namespace']
+    for el in root.iter():
+        if not isinstance(el.tag, str): continue
+        ns, name = (el.tag[1:].split('}', 1) if el.tag.startswith('{') else ('', el.tag))
+        if ns != SVG_NS: p.append(f'an element outside the SVG namespace (<{name}>)'); continue
+        if name == 'style': p.append('a <style> element')
+        elif name not in SVG_ELEMENTS: p.append(f'an element that is not allowed (<{name}>)')
+        for k, v in el.attrib.items():
+            local = _local(k)
+            if k.startswith('{') and not k.startswith('{%s}' % XLINK_NS) and not k.startswith('{%s}' % XML_NS):
+                p.append(f'an attribute in another namespace ({local})'); continue
+            if local.lower().startswith('on'): p.append('an on* event attribute'); continue
+            if local == 'style': p.append('a style attribute'); continue
+            if local == 'href':
+                if not re.fullmatch(r'#[A-Za-z][\w.-]*', v): p.append('an outside link (' + v[:40] + ')')
+                continue
+            if k == '{%s}space' % XML_NS:
+                if v not in ('default', 'preserve'): p.append('an xml:space value that is not allowed')
+                continue
+            if k.startswith('{'): p.append(f'an attribute that is not allowed ({local})'); continue
+            if local.startswith('aria-'):
+                if '<' in v or '>' in v: p.append(f'a value that is not allowed in {local}')
+                continue
+            if local.startswith('data-') and re.fullmatch(r'data-[a-z][a-z0-9-]*', local):
+                if not re.fullmatch(r'[\w\s.,%#+-]*', v): p.append(f'a value that is not allowed in {local}')
+                continue
+            rule = SVG_ATTRS.get(local)
+            if rule is None: p.append(f'an attribute that is not allowed ({local})')
+            elif not rule.match(v): p.append(f'a value that is not allowed in {local} ({v[:30]})')
+    if p: return None, sorted(set(p))
+    ET.register_namespace('', SVG_NS); ET.register_namespace('xlink', XLINK_NS)
+    out = ET.tostring(root, encoding='unicode', short_empty_elements=True)
+    return out, []
+
+
+def svg_problems(text):
+    """Why an SVG can't be packed (empty list = fine). Refused, not cleaned (ART-H6). See svg_check."""
+    return svg_check(text)[1]
 
 
 def _inside(path, roots):
@@ -115,24 +202,26 @@ def pack(tdir):
             roots = [own or tdir, fonts_dir]
             if css not in files:
                 files[css] = pack_css(rd(path), folder, roots, f'theme {tid} ({css})')
-            # pictures and icons live only in a theme's own folder
-            pics = {}
-            if own:
+            # pictures and icons live only in a theme's own folder; keyed by the css path (as files is), so the themes that
+            # share one css share one copy (RMA-61); each SVG goes in as its checked tree written out again (SEC-013)
+            if css not in pictures and own:
+                pics = {}
                 pdir = os.path.join(own, 'pictures')
                 if os.path.isdir(pdir):
                     for name in sorted(os.listdir(pdir)):
                         if not name.endswith('.svg'): continue
-                        text = rd(os.path.join(pdir, name)); bad = svg_problems(text)
+                        out, bad = svg_check(rd(os.path.join(pdir, name)))
                         if bad: raise Refused(f'theme {tid}: pictures/{name} has ' + ', '.join(bad))
-                        pics[name[:-4]] = text
+                        pics[name[:-4]] = out
                     pcss = os.path.join(pdir, 'pictures.css')
                     if os.path.isfile(pcss): pics['css'] = pack_css(rd(pcss), pdir, [own, fonts_dir], f'theme {tid} (pictures.css)')
                 icons = os.path.join(own, 'icons.svg')
                 if os.path.isfile(icons):
-                    text = rd(icons); bad = svg_problems(text)
+                    out, bad = svg_check(rd(icons))
                     if bad: raise Refused(f'theme {tid}: icons.svg has ' + ', '.join(bad))
-                    pics['icons'] = text
-            if pics: pictures[tid] = pics
+                    pics['icons'] = out
+                if pics: pictures[css] = pics
+            pics = pictures.get(css, {})
             size = len(files[css].encode('utf-8')) + sum(len(v.encode('utf-8')) for v in pics.values())
             fb = font_bytes(files[css]); counted = size - fb
             report.append(f'theme {tid}: {counted / 1024:.0f} KB packed' + (f' (+ {fb / 1024:.0f} KB fonts)' if fb else ''))

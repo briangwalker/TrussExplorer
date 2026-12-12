@@ -1,11 +1,13 @@
 // ===== Truss pictures: the page side of a theme's packed pictures (UI-T4, ART-H1 to H5; step 8b-2, #215, RMA-61) =====
-// tools/themepack.py packs each built-in theme's pictures/*.svg and pictures.css into THEME_PACK.pictures[<theme id>]
-// as text, and REFUSES (never cleans) any SVG that breaks ART-H6. This module only reads that packed text:
+// tools/themepack.py packs each built-in theme's pictures/*.svg and pictures.css into THEME_PACK.pictures[<css path>]
+// as text (the themes that share one css share one entry), and REFUSES (never cleans) any SVG that is not on its allow list
+// (ART-H6). This module only reads that packed text, and checks it again (markupOk) before handing any of it on:
 //   use(themeId, pics)  keep the active theme's pictures ({} for Wireframe, OG, a shared theme file or a theme without
 //                       pictures, UI-T3), and set window.TrussDrawPics = { books, woodpile: { viewBox, inner } } from its
 //                       books.svg and woodpile.svg (ART-H5), or delete it when the theme has neither. The shell's theme
 //                       change repaints the drawing right after (app/30-drawing.js reads TrussDrawPics when it draws).
-//   svg(id)             the packed SVG text of ART-H1 picture id, or null, so the caller draws its built-in look.
+//   svg(id)             the packed SVG text of ART-H1 picture id, or null (none, or it fails markupOk), so the caller
+//                       draws its built-in look.
 //   css()               the active theme's packed pictures.css, or ''.
 //   light(svgEl, key) / unlight(svgEl)   class 'lit' on every g[data-in~=key] (ART-H2).
 //   books(svgEl, n)     show book1 ... bookN; for more books than the picture has, copies of the last book group at
@@ -29,17 +31,33 @@ let active = {};            // { <picture id>: svg text, css: text } of the acti
 
 const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
+// A second net on the page side (SEC-013 (fix in themepack.py) is the first): the packer's allow list of elements, read again
+// from the packed text. markupOk(text) is false for any other tag name, a <!...> or <?...>, a character reference, an event
+// or style attribute, or an href that is not a '#id' reference, so such text is never handed on.
+const ELEMENTS = new Set(['svg', 'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan', 'title', 'desc',
+  'defs', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'mask', 'pattern', 'use']);
+function markupOk(text) {
+  if (typeof text !== 'string' || /<[!?]|&#/.test(text)) return false;
+  for (const m of text.matchAll(/<\/?\s*([^\s/>]*)/g)) if (!ELEMENTS.has(m[1])) return false;
+  if (/[\s/"']on[a-z]+\s*=/i.test(text) || /[\s/"']style\s*=/i.test(text)) return false;
+  for (const m of text.matchAll(/href\s*=\s*["']?([^"'\s>]*)/gi)) if (!/^#[A-Za-z][\w.-]*$/.test(m[1])) return false;
+  return true;
+}
+
 // The packed text of one picture as { viewBox, inner }, or null: the root <svg ...> must carry a viewBox that passes
-// VIEWBOX_OK, and inner is everything between that tag and the last </svg>.
+// VIEWBOX_OK, inner is everything between that tag and the closing </svg> at the very end, and inner may hold no <svg
+// or </svg of its own (so nothing can close the drawing's te-drawpic early) and must pass markupOk.
 function drawPic(text) {
-  if (typeof text !== 'string') return null;
-  const open = /^\s*(?:<\?xml[^>]*\?>\s*)?<svg\b([^>]*)>/i.exec(text);
-  const end = text.lastIndexOf('</svg>');
-  if (!open || end < open[0].length) return null;
+  if (typeof text !== 'string' || !markupOk(text)) return null;
+  const open = /^\s*<svg\b([^>]*)>/.exec(text);
+  const close = /<\/svg\s*>\s*$/.exec(text);
+  if (!open || !close || close.index < open[0].length) return null;
+  const inner = text.slice(open[0].length, close.index);
+  if (/<\/?\s*svg/i.test(inner)) return null;
   const vb = /\sviewBox\s*=\s*("([^"]*)"|'([^']*)')/.exec(open[1]);
   const viewBox = vb ? (vb[2] !== undefined ? vb[2] : vb[3]).trim() : '';
   if (!VIEWBOX_OK.test(viewBox)) return null;
-  return { viewBox, inner: text.slice(open[0].length, end) };
+  return { viewBox, inner };
 }
 
 function use(themeId, pics) {
@@ -52,7 +70,7 @@ function use(themeId, pics) {
   return Object.keys(active);
 }
 
-const svg = id => (IDS.includes(id) && own(active, id) ? active[id] : null);
+const svg = id => (IDS.includes(id) && own(active, id) && markupOk(active[id]) ? active[id] : null);
 const css = () => (own(active, 'css') ? active.css : '');
 
 // ---------- helpers for the cards (step 8a puts the picture in; these only change classes and transforms) ----------
@@ -133,6 +151,6 @@ function tilt(svgEl, deg) {
   return n;
 }
 
-const api = { IDS, DRAW, use, svg, css, drawPic, light, unlight, books, leanMatrix, tilt };
+const api = { IDS, DRAW, use, svg, css, drawPic, markupOk, light, unlight, books, leanMatrix, tilt };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrussPictures = api;
 })(typeof window !== 'undefined' ? window : globalThis);
