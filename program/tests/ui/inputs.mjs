@@ -2,7 +2,10 @@
 // A stand-in check plays the limits table: height 10-100 (a limit: refused), above 95 a course rule (allowed, pink),
 // below 20 a warning. When src/limits.js is in the build (RMA-4, #462), one more check runs against the real table.
 //   node tests/ui/inputs.mjs
-import { serve, browser, openPage, checker } from './harness.mjs';
+import { serve, browser, openPage, checker, SHOTS } from './harness.mjs';
+import path from 'path';
+import fs from 'fs';
+import os from 'os';
 
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -90,6 +93,106 @@ try {
   if (real) check('with TrussLimits: 5 and 250 are refused with the table\'s message, 70 passes', real.lo && real.lo.kind === 'limit' && real.hi && real.hi.kind === 'limit' && real.ok === null, JSON.stringify(real));
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
+
+  // ---------- UIE-22 (TE-B-1690; #215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5,
+  // ART-W6, ART-O6, UI-I1-I3, UI-I11), behind TE_FLAGS.sliders (?sliders=1) until step 8 turns it on ----------
+  for (const scheme of ['light', 'dark']) {
+    const q = await openPage(b, srv.url + '?sliders=1', { width: 1366, height: 768 }); await q.emulateMedia({ colorScheme: scheme });
+    const L = `sliders (${scheme}): `;
+    await q.waitForFunction(() => document.querySelectorAll('.te-slider[data-for]').length === 11, null, { timeout: 15000 });
+    // no auto re-run: a sweep starting 700 ms after a range change grows the Sweep window, and at 1366 x 768 the fit rule folds Inputs
+    await q.evaluate(() => { __dbg.S.autoRerun = false; document.querySelector('#topShape [data-v="parabola"]').click(); }); await q.waitForTimeout(200);
+    const sl = (key, sel = '') => `.te-slider[data-for="${key}"]${sel}`;
+    const one = (key) => q.evaluate(([k]) => { const el = document.querySelector(`.te-slider[data-for="${k}"]`), th = e => el.querySelector(`.th[data-end="${e}"]`);
+      const vis = e => !th(e).hidden && th(e).getBoundingClientRect().height >= 24;
+      return { look: el.dataset.look, swept: el.dataset.swept != null, over: el.dataset.over || '', wall: el.dataset.wall || '', ro: el.querySelector('.ro').textContent,
+        val: +th('val').getAttribute('aria-valuenow'), from: +th('from').getAttribute('aria-valuenow'), to: +th('to').getAttribute('aria-valuenow'),
+        vis: ['from', 'to', 'val'].filter(vis).join(','), S: __dbg.S[k], box: document.getElementById(k).value, focus: document.activeElement && document.activeElement.dataset.end || '' }; }, [key]);
+    const ss = await q.evaluate(() => ({ n: document.querySelectorAll('.te-slider[data-for]').length, native: ['heightR', 'topEndR', 'curveR', 'botEndR', 'panelsR', 'ratioR', 'sideAngleR', 'deskPanelsR', 'overlapR', 'bookLenR', 'supportOffsetR'].every(id => { const r = document.getElementById(id); return r.hidden && r.tabIndex === -1; }), look: [...document.querySelectorAll('.te-slider[data-for]')].every(s => s.dataset.look === 'a') }));
+    check(L + 'every Inputs slider (11) is a pieces slider, look A by default; the native ranges stay, hidden and out of the Tab order', ss.n === 11 && ss.native && ss.look, JSON.stringify(ss));
+    // A, one value: the block moves the single value with the keys; the number box and the app follow
+    await q.evaluate(() => { const c = document.getElementById('swOnH'); if (c.checked) c.click(); });
+    let h = await one('height');
+    const h0 = h.S;
+    check(L + 'not swept: A shows one block (24 px tall), its readout says one value', !h.swept && h.vis === 'val' && h.ro === 'one value · not swept' && h.val === h0, JSON.stringify(h));
+    await q.focus(sl('height', ' .th[data-end="val"]')); await q.keyboard.press('ArrowRight'); await q.waitForTimeout(150); h = await one('height');
+    check(L + '→ on the block moves the single value one step; the box and the design follow', h.S === h0 + 1 && +h.box === h0 + 1 && h.val === h0 + 1, JSON.stringify(h));
+    // a course rule is never clamped: End runs on to 120, past h ≤ 100, and the slider is marked (UI-I2)
+    await q.keyboard.press('End'); await q.waitForTimeout(150); h = await one('height');
+    check(L + 'End runs the height past the 100 mm course rule to 120, marked, never clamped (UI-I2)', h.S === 120 && h.val === 120 && h.over === 'rule', JSON.stringify(h));
+    await q.keyboard.press('Home'); await q.waitForTimeout(150); const lo = (await one('height')).S;
+    await q.keyboard.press('PageUp'); await q.keyboard.press('PageUp'); await q.keyboard.press('PageUp'); await q.keyboard.press('PageUp'); await q.waitForTimeout(150);
+    h = await one('height');
+    check(L + `Home goes to the lowest height the app takes (${lo}), then PageUp × 4 = 40 more (ten steps each)`, lo >= 0 && lo <= 20 && h.S === lo + 40 && h.val === lo + 40 && h.over === '', JSON.stringify(h));
+    await q.fill('#height', '50'); await q.press('#height', 'Enter'); await q.waitForTimeout(150); h = await one('height');
+    check(L + 'a value typed in the number box is painted on the slider (the app writes its own range)', h.S === 50 && h.val === 50, JSON.stringify(h));
+    await q.focus(sl('height', ' .th[data-end="val"]'));
+    await q.evaluate(() => { document.getElementById('swHs').value = '10'; document.getElementById('swHs').dispatchEvent(new Event('input', { bubbles: true })); });
+    // Shift + → on A's block pulls the 'to' end out one step: the sweep is on, the other end stays at the single value
+    await q.keyboard.press('Shift+ArrowRight'); await q.waitForTimeout(150); h = await one('height');
+    let sw = await q.evaluate(() => ({ on: document.getElementById('swOnH').checked, f: document.getElementById('swH0').value, t: document.getElementById('swH1').value }));
+    check(L + 'Shift + → on the block pulls the to end out: ⇄ on, from 50 → to 51, focus on the to end (UI-I11)', sw.on && sw.f === '50' && sw.t === '51' && h.swept && h.vis === 'from,to' && h.focus === 'to' && h.S === 50, JSON.stringify([h, sw]));
+    await q.keyboard.press('PageUp'); await q.keyboard.press('PageUp'); await q.keyboard.press('PageUp'); await q.waitForTimeout(150); h = await one('height');
+    sw = await q.evaluate(() => ({ f: document.getElementById('swH0').value, t: document.getElementById('swH1').value, s: document.getElementById('swHs').value }));
+    check(L + 'PageUp on the to end moves only that end (to 81); the readout counts by the sweep step: 50 → 81 · step 10 = 4 values (Math, TE-B-1676)', sw.f === '50' && sw.t === '81' && h.ro === '50 → 81 · step 10 = 4 values', JSON.stringify([h, sw]));
+    await q.keyboard.press('Shift+ArrowLeft'); await q.waitForTimeout(150);
+    sw = await q.evaluate(() => ({ f: document.getElementById('swH0').value, t: document.getElementById('swH1').value }));
+    check(L + 'Shift + ← on the to end moves the OTHER end (from 49)', sw.f === '49' && sw.t === '81', JSON.stringify(sw));
+    // ⇄ and the block are one truth: ⇄ off closes A to its block at the single value, the range is remembered; ⇄ on opens it again
+    await q.evaluate(() => document.getElementById('swOnH').click()); await q.waitForTimeout(150); h = await one('height');
+    check(L + '⇄ off closes the stick to one block at the single value', !h.swept && h.vis === 'val' && h.val === 50, JSON.stringify(h));
+    await q.evaluate(() => document.getElementById('swOnH').click()); await q.waitForTimeout(150); h = await one('height');
+    check(L + '⇄ on opens the remembered range (49 → 81)', h.swept && h.from === 49 && h.to === 81 && h.vis === 'from,to', JSON.stringify(h));
+    // pushing the ends together closes the block and turns ⇄ off; the single value becomes that value
+    await q.focus(sl('height', ' .th[data-end="from"]')); await q.keyboard.press('End'); await q.waitForTimeout(150); h = await one('height');
+    sw = await q.evaluate(() => document.getElementById('swOnH').checked);
+    check(L + 'End on the from end meets the to end: the stick closes to one block at 81, ⇄ off, focus on the block', !h.swept && !sw && h.S === 81 && h.val === 81 && h.focus === 'val' && h.ro === 'one value · not swept', JSON.stringify([h, sw]));
+    // the mouse: drag the block apart to the left; the from end goes where it's dropped, the to end stays at the single value
+    { const r = await q.evaluate(k => { const s = document.querySelector(`.te-slider[data-for="${k}"]`).getBoundingClientRect(), t = document.querySelector(`.te-slider[data-for="${k}"] .th[data-end="val"]`).getBoundingClientRect(); return { x: t.left + t.width / 2, y: t.top + t.height / 2, w: s.width }; }, 'height');
+      await q.mouse.move(r.x, r.y); await q.mouse.down(); await q.mouse.move(r.x - r.w / 6, r.y, { steps: 6 }); await q.mouse.up(); await q.waitForTimeout(150); }
+    h = await one('height'); sw = await q.evaluate(() => ({ on: document.getElementById('swOnH').checked, f: +document.getElementById('swH0').value, t: +document.getElementById('swH1').value }));
+    check(L + 'dragging the block left pulls the from end out: ⇄ on, to stays at 81, from about 20 lower', sw.on && sw.t === 81 && sw.f >= 55 && sw.f <= 66 && h.swept && h.S === 81, JSON.stringify([h, sw]));
+    // a model limit is a wall: Δh stops at h (UI-I3), with the keys
+    await q.evaluate(() => { const n = document.getElementById('height'); n.value = '40'; n.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(200);
+    await q.focus(sl('topEnd', ' .th[data-end="val"]')); await q.keyboard.press('End'); await q.waitForTimeout(150);
+    let t = await one('topEnd');
+    check(L + 'Δh stops at the grey wall at h = 40 (UI-I3), the wall drawn as a zone', t.S === 40 && t.val === 40 && t.wall === 'hi' && await q.evaluate(() => !!document.querySelector('.te-slider[data-for="topEnd"] .zone.wall[data-side="hi"]')), JSON.stringify(t));
+    // panels can't be swept by a range (chips): its block moves the value with the mouse and Shift + → doesn't pull it apart
+    await q.focus(sl('panels', ' .th[data-end="val"]')); const p0 = (await one('panels')).S; await q.keyboard.press('Shift+ArrowRight'); await q.waitForTimeout(150);
+    t = await one('panels');
+    check(L + 'panels (swept by chips, not a range): Shift + → moves the value, never opens a stick', !t.swept && t.S === Math.min(12, p0 + 1), JSON.stringify(t));
+    // the setting: B, the calculator look, from ☰ › Look and controls; three handle shapes; it survives a reload and is never in the bridge
+    await q.evaluate(() => { const s = document.getElementById('sliderLookSel'); s.value = 'b'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(200);
+    await q.evaluate(() => { const c = document.getElementById('swOnH'); if (!c.checked) c.click(); }); await q.waitForTimeout(150);
+    h = await one('height');
+    const shapes = await q.evaluate(() => ['from', 'to', 'val'].map(e => { const s = getComputedStyle(document.querySelector(`.te-slider[data-for="height"] .th[data-end="${e}"]`)); return [s.width, s.borderLeftWidth, s.borderRightWidth, s.backgroundColor].join(' '); }));
+    check(L + 'B: the setting rebuilds every slider as B; swept it shows three different handle shapes, each 24 px tall (ART-W5)', h.look === 'b' && h.swept && h.vis === 'from,to,val' && new Set(shapes).size === 3, JSON.stringify([h, shapes]));
+    await q.focus(sl('height', ' .th[data-end="from"]')); const f0 = h.from, t0 = h.to; await q.keyboard.press('Shift+ArrowLeft'); await q.waitForTimeout(150); h = await one('height');
+    check(L + 'B: the same keys: Shift + ← on the from end moves the to end', h.from === f0 && h.to === t0 - 1, JSON.stringify(h));
+    if (scheme === 'light') {   // the bridge file and its code, as RMA-48 does it (files.mjs)
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'uie22-'));
+      const saveB = async tag => { const dl = q.waitForEvent('download'); await q.click('#dockBtn'); await q.click('#dockMenu [data-click="saveBridge"]');
+        await q.waitForSelector('#saveModal:not([hidden])'); await q.uncheck('#saveAsDesign'); await q.click('#saveGo'); const f = path.join(tmp, tag + '.bridge.json'); await (await dl).saveAs(f);
+        await q.evaluate(() => document.querySelectorAll('.modal').forEach(m => { m.hidden = true; })); await q.waitForTimeout(300); return JSON.parse(fs.readFileSync(f, 'utf8')); };
+      const withB = await saveB('b');
+      await q.evaluate(() => { const s = document.getElementById('sliderLookSel'); s.value = 'a'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+      const withA = await saveB('a');
+      await q.evaluate(() => { const s = document.getElementById('sliderLookSel'); s.value = 'b'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+      check(L + 'the setting is never in a saved bridge file, and flipping it keeps the same bridge code', !('sliderLook' in withB.bridge) && !('sliderLook' in withA.bridge) && withA.bridgeCode === withB.bridgeCode, `${withB.bridgeCode} ${withA.bridgeCode}`);
+    }
+    check(L + 'the setting is a screen setting, S.sliderLook = b', await q.evaluate(() => __dbg.S.sliderLook === 'b'));
+    await q.reload({ waitUntil: 'load' }); await q.waitForFunction(() => document.querySelectorAll('.te-slider[data-for]').length === 11, null, { timeout: 15000 });
+    check(L + 'the setting survives a reload: every slider comes back as B', await q.evaluate(() => [...document.querySelectorAll('.te-slider[data-for]')].every(s => s.dataset.look === 'b') && document.getElementById('sliderLookSel').value === 'b'));
+    // the Calculator window: A never draws on an LCD, so with A picked the sliders there are B (ART-W6, UI-T5)
+    await q.evaluate(() => { const s = document.getElementById('sliderLookSel'); s.value = 'a'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+    const calc = await q.evaluate(async () => { const was = document.getElementById('stage').dataset.theme; __shell.previewTheme('notebook-calc-calc'); await new Promise(r => setTimeout(r, 200));
+      const inCalc = [...document.querySelectorAll('.te-slider[data-for]')].map(s => s.dataset.look); __shell.previewTheme(was); await new Promise(r => setTimeout(r, 200));
+      return { inCalc: [...new Set(inCalc)].join(), back: [...new Set([...document.querySelectorAll('.te-slider[data-for]')].map(s => s.dataset.look))].join() }; });
+    check(L + 'on the Calculator screen the sliders are B with A picked; back on the wood they are A again', calc.inCalc === 'b' && calc.back === 'a', JSON.stringify(calc));
+    await q.screenshot({ path: path.join(SHOTS, `sliders-inputs-${scheme}.png`) });
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);

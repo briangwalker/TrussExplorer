@@ -277,3 +277,81 @@ function noResultNow() {
 }
 // a box being fixed doesn't always run update() (a refused value, a file mark cleared): repaint the card when the pane changes
 if (limitRows) $('inputsPane').addEventListener('change', () => setTimeout(() => { try { renderKey(); } catch (e) {} }, 0));
+
+// ---------- UIE-22 (#215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5, ART-W6, UI-I1-I3, UI-I11) ----------
+// OFF until step 8 turns the flag on (?sliders=1 for the tests; the RMA-57 and limitsboxes tests still drive the native ranges).
+// The app's own <input type="range"> stays in its row, hidden and out of the Tab order, so update(), setVal(), Undo and the files
+// work as before; each one gets a TrussPieces slider beside it. The slider's single value goes in through the number box (so a
+// course rule is never clamped by the range's max, UI-I2), its ends through the sweep's from / to boxes, and ⇄ through the sweep
+// switch; what the app writes into any of them is painted back on the slider. The look is S.sliderLook ('a' default, 'b'), a screen
+// setting (UI_ONLY), and in the Calculator window it is always B (A never draws on an LCD, ART-W6, UI-T5).
+window.TE_FLAGS.sliders = !!window.TE_FLAGS.sliders;
+try { if (new URLSearchParams(location.search).get('sliders') === '1') window.TE_FLAGS.sliders = true; } catch (e) {}
+const SLIDE_KEYS = ['height', 'topEnd', 'curve', 'botEnd', 'panels', 'ratio', 'sideAngle', 'deskPanels', 'overlap', 'bookLen', 'supportOffset'];
+// the height's slider runs to the number box's 120 so the course rule (h ≤ 100 mm, UI-I2) shows as its pink zone; Δh and Δp stop at
+// the walls the app sets on their ranges (below the table face, above h: UI-I3)
+const SLIDE_EXTRA = { height: { max: 120, rule: { hi: 100 }, ruleNote: 'Course rule: h ≤ 100 mm' }, topEnd: { walls: true }, botEnd: { walls: true } };
+let sliders = null;
+function sliderLook() { const th = document.getElementById('stage') && document.getElementById('stage').dataset.theme; return th === 'notebook-calc-calc' ? 'b' : S.sliderLook === 'b' ? 'b' : 'a'; }
+function mountSliders() {
+  const P = window.TrussPieces; if (!P || !P.sliderHTML || typeof DIMVARS === 'undefined') return;
+  P.install(document);
+  const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const items = new Map();
+  let busy = false, queued = false;
+  const swk = key => { const v = DIMVARS[key]; return v && v.sw && !v.chips && $('sw' + v.sw + '0') ? v.sw : null; };
+  const fire = (el, ...evs) => evs.forEach(n => el.dispatchEvent(new Event(n, { bubbles: true })));
+  const walls = (key, r) => (SLIDE_EXTRA[key] && SLIDE_EXTRA[key].walls ? { lo: +r.min, hi: +r.max } : null);
+  function stateOf(key) {
+    const k = swk(key), r = $(key + 'R');
+    const o = { value: +S[key], swept: false, wall: walls(key, r) };
+    if (k) { o.swept = swOn(k); o.from = +$('sw' + k + '0').value; o.to = +$('sw' + k + '1').value; o.sstep = +$('sw' + k + 's').value; }
+    return o;
+  }
+  function onInput(key, e) {
+    const k = swk(key), box = $(key);
+    busy = true;
+    try {
+      if (e.end === 'val' || e.end === 'close') { box.value = String(e.value); fire(box, 'input', 'change'); }
+      if (k && (e.end === 'from' || e.end === 'to' || e.end === 'open')) {
+        if (e.end !== 'to') { const f = $('sw' + k + '0'); f.value = String(e.from); fire(f, 'input', 'change'); }
+        if (e.end !== 'from') { const t = $('sw' + k + '1'); t.value = String(e.to); fire(t, 'input', 'change'); }
+      }
+      if (k && (e.end === 'open' || e.end === 'close')) { const cb = swBox(k); if (cb && cb.checked !== e.swept) { cb.checked = e.swept; fire(cb, 'change'); } }
+    } finally { busy = false; }
+    refresh();
+  }
+  function build(key) {
+    const r = $(key + 'R'); if (!r) return;
+    const old = items.get(key); if (old) { old.api.destroy(); old.el.remove(); }
+    const row = r.closest('.row'), lab = r.getAttribute('aria-labelledby') ? $(r.getAttribute('aria-labelledby')) : row && row.querySelector('.lbl');
+    const x = SLIDE_EXTRA[key] || {}, st = stateOf(key), k = swk(key);
+    const min = +r.getAttribute('min'), max = x.max != null ? x.max : +r.getAttribute('max');
+    const o = { key: 'in-' + key, label: (lab ? lab.textContent : key).trim(), look: sliderLook(), min, max, step: +r.step || 1, value: st.value,
+      rule: x.rule || null, ruleNote: x.ruleNote, wall: st.wall, wallNote: st.wall ? 'Model limit: the bridge can\'t be built past this' : null, noSweep: !k, sstep: st.sstep };
+    if (st.swept) { o.from = st.from; o.to = st.to; }
+    r.insertAdjacentHTML('afterend', P.sliderHTML(o));
+    const el = r.nextElementSibling; el.dataset.for = key; el.style.flex = '1 1 160px';
+    r.hidden = true; r.tabIndex = -1; r.setAttribute('aria-hidden', 'true');
+    items.set(key, { el, api: P.mountSlider(el, { unit: '', onInput: e => onInput(key, e) }) });
+  }
+  function paintAll() { queued = false; if (busy) return; for (const [key, it] of items) { try { it.api.paint(stateOf(key)); } catch (e) {} } }
+  function refresh() { if (queued) return; queued = true; Promise.resolve().then(paintAll); }
+  for (const key of SLIDE_KEYS) {
+    build(key);
+    const r = $(key + 'R'); if (!r) continue;
+    // what the app writes into its own range (update(), Undo, a file) is painted on the slider
+    Object.defineProperty(r, 'value', { configurable: true, get() { return proto.get.call(r); }, set(v) { proto.set.call(r, v); refresh(); } });
+    new MutationObserver(refresh).observe(r, { attributes: true, attributeFilter: ['min', 'max'] });
+  }
+  // the sweep boxes and switches, and the number boxes, moved by hand or by the app's events
+  document.addEventListener('input', ev => { if (ev.target && /^(sw[A-Z][01s]|swOn[A-Z]|swVaryOv)$/.test(ev.target.id || '')) refresh(); }, true);
+  document.addEventListener('change', () => refresh(), true);
+  let was = sliderLook();
+  const rebuild = () => { was = sliderLook(); for (const key of SLIDE_KEYS) build(key); };
+  document.addEventListener('te-slider-look', rebuild);
+  // the theme (the shell may build #stage after this runs): the Calculator screen turns every slider to B, and back
+  new MutationObserver(() => { if (sliderLook() !== was) rebuild(); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
+  sliders = { items, refresh, rebuild, look: sliderLook };
+}
+if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e) { console.error(e); } }, 0);
