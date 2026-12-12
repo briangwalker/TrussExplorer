@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.8 · 2026-12-06 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.29**
+**Version 1.0.9 · 2026-12-07 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51 · ui-spec 1.5.30**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue · target', or 'PARTLY BUILT · #issue · target' on a **partly** row, so a card never says both (QA and UI on #669).
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51:** 139 rules. 79 built, 39 partly, 21 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684.)
+**Count on da4bf51:** 140 rules. 75 built, 43 partly, 22 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573).)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.1). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -45,6 +45,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-A21 | The next step is always visible | partly | #411 | to set (PM) | sheets and dialogs pass (tests); the tour does not exist yet |
 | UI-A22 | Three key levels: main, normal, quiet | partly | #221 | to set (PM) | levels set on some keys by #639 (merged); not every key yet (Brian 208). It was due in alpha.12, which ships without the rest, so the PM sets the new target |
 | UI-A23 | Only content can be highlighted, and a highlight clears without doing anything | partly | #673 | beta.1 | new in ui-spec 1.5.25 (TE-B-1419); built by #684 (BPD-42, merged 7cc4407) for every part that exists today; the notes, About and the Winners list aren't built yet, so they follow it when they are |
+| UI-A24 | One screen, one scroll: only the list scrolls | not built | #211, #215 | beta.1 | new in ui-spec 1.5.30 (Brian 12-07); the Dev Lead's bug issues for TE-B-1575 and TE-B-1574 are still to open. On 91a33b4 at 1366 × 768 the Members table's scroller is 198 px tall (4 of 25 rows) with empty stage under it, and at 1857 × 960 it is 409 px (9 rows); the list tabs are laid out as a page section from the top left. The page itself doesn't scroll today, so that part holds already |
 
 ## UI-W · Windows and where they sit
 
@@ -52,7 +53,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 |---|---|---|---|---|---|
 | UI-W1 | Top bar | built | — | — |  |
 | UI-W2 | Results card | built | — | — |  |
-| UI-W3 | View options | built | — | — |  |
+| UI-W3 | View options | partly | #211 | beta.1 | (the Dev Lead's bug issue for TE-B-1574 is still to open) the home on the right under the view control in the 2D chart and on every Analysis tab (History, Winners, Members): there it sits at the top left (x 12, y 56 at 1366 × 768), where the Inputs window goes. Only the Analysis 3D chart has it right (x 808). Brian's report 12-07 |
 | UI-W4 | Inputs | built | — | — |  |
 | UI-W5 | Drawing | built | — | — |  |
 | UI-W6 | Sweep bar | built | — | — |  |
@@ -73,7 +74,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-W21 | What lives on the view control, and what stays in View options | partly | #211 | to set (PM) | pan, zoom and ⌂ are on the control; the Drag: zoom box / move switch on the pad: not re-checked in this pass |
 | UI-W22 | Sheets and dialogs on an outside click | built | #410 | — | tests pass; #410 can be closed once checked |
 | UI-W23 | A sheet's or dialog's buttons never scroll away | built | #411 | — | tests pass |
-| UI-W24 | The model-limits line | not built | #215, #217, #220 | to set (PM) | the model-limits sentence is not in the program |
+| UI-W24 | The model-limits line | not built | #215, #217, #220 | beta.1 (the Material note, #215); About and the tour: to set (PM) | the model-limits sentence is not in the program |
 
 ## UI-S · Screens
 
@@ -81,10 +82,10 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 |---|---|---|---|---|---|
 | UI-S1 | Truss · 2D | built | — | — |  |
 | UI-S2 | Truss · 3D | partly | #214 | to set (PM) | Look from draws figures under the view; not re-checked in this pass |
-| UI-S3 | Inputs screen | built | — | — |  |
+| UI-S3 | Inputs screen | partly | #215 | beta.1 | the category cards (Shape · Geometry over both rows · Supports · Load · Sticks and material · Pass rules in pink · 3D), each with its picture that lights the input you touch (UI-I6, ART-H1 to H4); today the page shows the Inputs window's groups in newspaper columns. Only the page shell is built: ⤢ opens it over the stage, ⤡ / ✕ / Esc close it with focus back on ⤢, what it covers is hidden and inert, toasts sit in its title row, and the drawing re-fits on the way back. Brian 12-07, TE-B-1566; all of step 8 is in beta.1 (D39) |
 | UI-S4 | Analysis · chart | built | — | — |  |
 | UI-S5 | Chart data states | built | — | — |  |
-| UI-S6 | Analysis · tabs | built | — | — |  |
+| UI-S6 | Analysis · tabs | partly | #211 | beta.1 | (the Dev Lead's bug issue for TE-B-1575 is still to open) the Members table using the room it has (UI-A24, ui-spec 1.5.30); today it's a short box under a page section. The tabs, the Members grid, its columns, keys and CSV are built |
 | UI-S7 | Compare | not built | #213 | to set (PM) |  |
 | UI-S8 | Phone | partly | #219, #532 | to set (PM) | a phone starts with the picture; options as a bottom sheet and the PIP docked above the sweep bar are not built |
 | UI-S9 | Long jobs | built | — | — | Resume and the pilot are in the sweep bar |
@@ -146,12 +147,12 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-I1 | The ⇄ sweep chip sits on the input's own line | built | — | — |  |
 | UI-I2 | Course rule | built | — | — |  |
 | UI-I3 | Model limit | built | — | — |  |
-| UI-I4 | Software cap | partly | #131 | to set (PM) | not re-checked in this pass |
-| UI-I5 | A swept range shows `asked → run` when the two differ, and ⓘ lists the | partly | #131 | to set (PM) | asked → run shows; the ⓘ reasons with counts: not re-checked in this pass |
-| UI-I6 | Each category picture lights the input you hover | partly | #215 | to set (PM) | no data-in hooks yet; the theme pictures do not light the input |
+| UI-I4 | Software cap | partly | #131 (inside step 8, #215) | beta.1 | not re-checked in this pass |
+| UI-I5 | A swept range shows `asked → run` when the two differ, and ⓘ lists the | partly | #131 (inside step 8, #215) | beta.1 | asked → run shows; the ⓘ reasons with counts: not re-checked in this pass |
+| UI-I6 | Each category picture lights the input you hover | partly | #215 | beta.1 | no data-in hooks yet; the theme pictures do not light the input |
 | UI-I7 | Inputs content | built | — | — | not re-checked in this pass |
 | UI-I8 | Value editor | built | — | — |  |
-| UI-I9 | An input box is only as wide as it needs: | built | — | — |  |
+| UI-I9 | An input box is only as wide as it needs: | partly | #215 | beta.1 | the Inputs screen's category cards (UI-S3). Boxes that grow with their value and the Inputs window's newspaper columns are built |
 | UI-I10 | Invalid geometry | built | — | — |  |
 
 ## UI-C · Charts
@@ -174,7 +175,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-T1 | Every part of the screen belongs to one of three slots | built | — | — |  |
 | UI-T2 | A theme changes looks, never places, meaning or words. | built | — | — |  |
 | UI-T3 | Shared themes are data only | built | — | — |  |
-| UI-T4 | Picture hooks | partly | #221 | to set (PM) | no pictures/ hooks in any theme yet |
+| UI-T4 | Picture hooks | partly | #221; the Tilt shear (ART-H4) in step 8, #215 | beta.1 (step 8's hooks); the rest: to set (PM) | no pictures/ hooks in any theme yet |
 | UI-T5 | Calculator screens: | built | — | — | not re-checked in this pass |
 | UI-T6 | OG | built | — | — |  |
 | UI-T7 | The default theme is Notebook + Calculator | built | — | — | not re-checked in this pass |

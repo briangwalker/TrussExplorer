@@ -536,8 +536,8 @@ body.hidesame table .samecol { display: none; }
             </div>
           </div>
           <div class="row" id="topEndRow">
-            <div class="lab"><span class="lbl">Δh · top chord at the desk edges</span><span class="hint">0 = lands on the table corner · below 0 = presses on the inside face of the table edge</span></div>
-            <div class="slide"><input type="range" id="topEndR" min="-30" max="100" step="1"><input type="number" id="topEnd" min="-50" max="100" step="0.5"></div>
+            <div class="lab"><span class="lbl" id="topEndLab">Δh · top chord at the desk edges</span><span class="hint">0 = lands on the table corner · below 0 = presses on the inside face of the table edge</span></div>
+            <div class="slide"><input type="range" id="topEndR" min="-30" max="100" step="1" aria-labelledby="topEndLab"><input type="number" id="topEnd" min="-50" max="100" step="0.5" aria-labelledby="topEndLab"></div>
           </div>
           <div class="row">
             <div class="lab"><span class="lbl">Bottom chord</span><span class="hint">between the desk edges</span></div>
@@ -548,8 +548,8 @@ body.hidesame table .samecol { display: none; }
               <button type="button" data-v="catenary">Catenary</button>
             </div>
             <div id="curveRow" class="row">
-              <div class="lab"><span class="lbl">p · bottom chord at mid-span (mm)</span><span class="hint">− sags below the deck (max 50) · + arches up</span></div>
-              <div class="slide"><input type="range" id="curveR" min="-50" max="100" step="1"><input type="number" id="curve" min="-60" max="120" step="1"></div>
+              <div class="lab"><span class="lbl" id="curveLab">p · bottom chord at mid-span (mm)</span><span class="hint">− sags below the deck (max 50) · + arches up</span></div>
+              <div class="slide"><input type="range" id="curveR" min="-50" max="100" step="1" aria-labelledby="curveLab"><input type="number" id="curve" min="-60" max="120" step="1" aria-labelledby="curveLab"></div>
             </div>
           <div class="row" id="botEndRow">
             <div class="lab"><span class="lbl">Δp · bottom chord at the desk edges</span><span class="hint">0 = on the table corner · below 0 = presses on the inside face of the table edge</span></div>
@@ -642,7 +642,7 @@ body.hidesame table .samecol { display: none; }
           <div class="two">
             <div class="row"><span class="lbl">Table top thickness (mm)</span><input type="number" id="tableThick" step="1" min="0" max="80"></div>
             <div class="row"><span class="lbl">Brace depth below the top (mm)</span><input type="number" id="braceDepth" step="1" min="1" max="50"></div>
-            <div class="row" hidden><span class="lbl">Brace friction stiffness (N/mm)</span><input type="number" id="fricK" step="0.5" min="0"></div>
+            <div class="row" hidden><span class="lbl" id="fricKLab">Brace friction stiffness (N/mm)</span><input type="number" id="fricK" step="0.5" min="0" aria-labelledby="fricKLab"></div>
             <div class="row"><span class="lbl">Table–balsa friction μ</span><input type="number" id="fricMu" step="0.05" min="0" max="2" title="Measure it: put a balsa block on a piece of the table surface and tilt it until the block just starts to slide. μ = tan(angle)."></div>
           </div>
           <span class="hint"><b>Claw:</b> a stick from the bottom-chord joint at each desk edge down the table edge to the underside of the table top, hooked under it. It can only pull the bridge down, so it carries load only when something tries to lift an end. It needs a joint at the desk edge, and the table top can't be thicker than the 50 mm allowed below the deck. <b>Inside-edge brace:</b> a joint pressed against the inside face of each table edge, held by a vertical stick from the desk-edge joint and a diagonal from the first joint inside the span. The face pushes it sideways, like the abutment of an arch. Friction gives some vertical hold: it holds rigidly up to μ × the face force; past that the joint slides and friction keeps pushing back with μ × the face force. Supports on the table top can only hold sideways by friction too (μ × the downward push). <b>Measuring μ:</b> tilt a piece of the table surface with a balsa block on it until the block starts to slide; μ = tan(tilt angle).</span>

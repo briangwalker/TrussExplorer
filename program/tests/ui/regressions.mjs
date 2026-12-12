@@ -585,6 +585,37 @@ try {
     await p.close();
   });
 
+  // RMA-57 (#641, TE-B-1513): five Inputs boxes are named by the caption you can see once their row shows (aria-labelledby on the
+  // existing span.lbl, no second copy of the words, no placeholder). The number box and its slider share the one caption; their roles
+  // differ (spinbutton, slider). #fricK's row is hidden today, so the test un-hides it. A slider still moves its box and the drawing.
+  await section('RMA-57 five Inputs boxes named by their captions', async () => {
+    const want = [['topEnd', 'spinbutton', 'topEndLab', 'Δh · top chord at the desk edges'], ['topEndR', 'slider', 'topEndLab', 'Δh · top chord at the desk edges'],
+      ['curve', 'spinbutton', 'curveLab', 'p · bottom chord at mid-span (mm)'], ['curveR', 'slider', 'curveLab', 'p · bottom chord at mid-span (mm)'],
+      ['fricK', 'spinbutton', 'fricKLab', 'Brace friction stiffness (N/mm)']];
+    for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
+      const p = await openPage(b, s2.url);
+      await p.evaluate(() => { document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click(); document.getElementById('fricK').closest('.row').hidden = false; });
+      await p.waitForTimeout(300);
+      for (const [id, role, lab, cap] of want) {
+        const box = p.getByRole(role, { name: cap, exact: true });
+        const n = await box.count();
+        check(`RMA-57 ${L}: #${id} is ${role} '${cap}'`, n === 1 && await box.evaluate(e => e.id) === id, await p.locator('#' + id).ariaSnapshot());
+        const r = await p.evaluate(([i, l]) => { const e = document.getElementById(i), c = document.getElementById(l); return { by: e.getAttribute('aria-labelledby'), cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; }, [id, lab]);
+        check(`RMA-57 ${L}: #${id}'s name comes from the visible caption #${lab}, no aria-label and no placeholder`, r.by === lab && r.cap === cap && r.capShown && r.al === null && r.ph === null, JSON.stringify(r));
+      }
+      for (const [sl, nb, v] of [['topEndR', 'topEnd', '12'], ['curveR', 'curve', '-20']]) {
+        const before = await p.evaluate(() => document.getElementById('draw').innerHTML);
+        await p.evaluate(([i, val]) => { const r = document.getElementById(i); r.value = val; r.dispatchEvent(new Event('input', { bubbles: true })); }, [sl, v]);
+        await p.waitForTimeout(300);
+        const r = await p.evaluate(([i, b0]) => ({ box: document.getElementById(i).value, S: __dbg.S[i], drew: document.getElementById('draw').innerHTML !== b0 }), [nb, before]);
+        check(`RMA-57 ${L}: moving #${sl} to ${v} moves #${nb} and the drawing`, +r.box === +v && +r.S === +v && r.drew, JSON.stringify(r));
+      }
+      check(`RMA-57 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
   // RMA-58 (#665, TE-B-1529): in the v61 layout the dock bar is filled with --accent, the global focus ring's colour, so the ring
   // on ☰ and the view switch vanished. Inside .dockbar the keyboard ring is now --accent-ink (the bar's text colour), same 2px width
   // and offset. A mouse click still shows no ring. In the window layout the bar isn't shown and ☰ lives in the top bar with the
