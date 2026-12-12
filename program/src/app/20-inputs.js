@@ -336,6 +336,9 @@ function mountSliders() {
     const th = el.querySelector('.th[data-end="val"]');
     if (th) { th.id = key + 'Slider'; if (lab && lab.id && r.hasAttribute('aria-labelledby')) { th.setAttribute('aria-labelledby', lab.id); th.removeAttribute('aria-label'); } }
     r.hidden = true; r.tabIndex = -1; r.setAttribute('aria-hidden', 'true');
+    // with the limits boxes (?limits=1) the row's box is − 70 mm +, wider than the 72 px column: the column fits it, so the slider
+    // never lies under its − button (found by filebad.mjs: the pink zone took the box's click)
+    const sd = r.closest('.slide'); if (sd && sd.querySelector('.te-num')) sd.style.gridTemplateColumns = 'minmax(0, 1fr) auto';
     items.set(key, { el, api: P.mountSlider(el, { unit: '', onInput: e => onInput(key, e) }) });
   }
   function paintAll() { queued = false; if (busy) return; for (const [key, it] of items) { try { it.api.paint(stateOf(key)); } catch (e) {} } }
