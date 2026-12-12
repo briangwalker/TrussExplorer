@@ -110,8 +110,10 @@ const arm = async () => {   // a highlight in the results card, then a press (no
     const e = document.getElementById('stats') || document.getElementById('msgs'); if (!e || !e.textContent.trim()) return false;
     const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); return String(getSelection()).length > 0; });
   const q = await emptyDrawing(); if (!made || !q) return false;
-  await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.waitForTimeout(60);
-  return (await sel()) === '';   // the press cleared the highlight: it is armed
+  await p.mouse.move(q.x, q.y); await p.mouse.down();
+  // the press cleared the highlight: it is armed. Wait for that state instead of reading it after a fixed pause, so a slow
+  // runner can't read it too early (BPD-45, TE-B-1603: alpha.13's deploy attempt 1 read armed:false); false only on time-out.
+  return p.waitForFunction(() => String(getSelection()) === '', null, { timeout: 4000 }).then(() => true, () => false);
 };
 // (a) the plain case still works: the release's click is eaten once, and the next click acts
 let a0 = await t43(), armed = await arm(); await p.mouse.up(); await p.waitForTimeout(80); let a1 = await t43();
