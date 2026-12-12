@@ -23,7 +23,7 @@ function caseDir(files) {
 }
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const NS = 'xmlns="http://www.w3.org/2000/svg"';
-const SVG_OK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120" class="te-catpic" role="img" aria-label="Load"><g data-in="book1"><rect width="10" height="5"/></g><g data-in="book2"><rect width="10" height="5"/></g><use href="#a"/></svg>';
+const SVG_OK = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120" class="te-catpic" role="img" aria-label="Load"><g data-in="book1"><rect id="tp-a" width="10" height="5"/></g><g data-in="book2"><rect width="10" height="5"/></g><use href="#tp-a"/></svg>';
 
 test('theme-pack: the built-in themes pack, each under the 400 KB budget (fonts counted apart)', () => {
   const r = runPack(THEMES);
@@ -82,6 +82,12 @@ const REFUSE = [
   ['a picture with an attribute not on the list', { 't/pictures/load.svg': `<svg ${NS}><rect formaction="x"/></svg>` }, /not allowed \(formaction\)/],
   ['a picture with a data-* value that is not plain', { 't/pictures/load.svg': `<svg ${NS}><g data-lean-origin="x:y"/></svg>` }, /not allowed in data-lean-origin/],
   ['a picture with a transform that is not numbers', { 't/pictures/load.svg': `<svg ${NS}><g transform="translate(var(--x))"/></svg>` }, /not allowed in transform/],
+  // SEC-015 (fix in themepack.py): ids, classes and #references stay inside the picture
+  ['a picture with a page id', { 't/pictures/load.svg': `<svg ${NS}><g id="facts"><title>x</title></g></svg>` }, /id that does not start 'tp-' \(facts\)/],
+  ['a picture with a <use> of a page id', { 't/pictures/load.svg': `<svg ${NS}><use href="#draw"/></svg>` }, /not in this picture \(draw\)/],
+  ['a picture with a url() to an id not in the file', { 't/pictures/load.svg': `<svg ${NS}><rect fill="url(#notInFile)"/></svg>` }, /not in this picture \(notInFile\)/],
+  ['a picture with a page class', { 't/pictures/load.svg': `<svg ${NS}><rect class="hl dimPop"/></svg>` }, /class that is not allowed \(dimPop\)/],
+  ['a picture with an aria id list pointing at the page', { 't/pictures/load.svg': `<svg ${NS}><g aria-labelledby="facts"/></svg>` }, /not in this picture \(facts\)/],
 ];
 for (const [name, files, why] of REFUSE) {
   test(`theme-pack refuses ${name}`, () => { const r = runPack(caseDir(files)); assert.strictEqual(r.code, 1, r.out); assert.match(r.out, /^REFUSED/m); assert.match(r.out, why); });
@@ -108,6 +114,10 @@ test('theme-pack: the built-in pictures sit under one key, notebook-calc/noteboo
   assert.deepStrictEqual(Object.keys(e).sort(), ['books', 'css', 'd3', 'geo', 'load', 'mat', 'rules', 'shape', 'sticks', 'sup', 'topchord-note', 'woodpile']);
   const idx = JSON.parse(fs.readFileSync(path.join(THEMES, 'index.json'), 'utf8'));
   assert.deepStrictEqual(idx.themes.filter(t => /^notebook-calc/.test(t.id)).map(t => t.css), Array(3).fill('notebook-calc/notebook-calc.css'));
+});
+test('theme-pack: SEC-015, a picture may define tp- ids and point at them', () => {
+  const r = runPack(caseDir({ 't/pictures/load.svg': `<svg ${NS} viewBox="0 0 300 120"><defs><linearGradient id="tp-g"/></defs><rect class="hl tp-x" fill="url(#tp-g)"/><use href="#tp-g"/></svg>` }));
+  assert.strictEqual(r.code, 0, r.out);
 });
 test('theme-pack: two ids sharing one css share one pictures entry, and a picture is packed as its checked tree', () => {
   const d = caseDir({ 't/pictures/load.svg': `<!-- a note --><svg ${NS} viewBox="0 0 300 120"><rect width="1"></rect></svg>` });

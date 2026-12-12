@@ -129,7 +129,17 @@ test('markupOk / drawPic / svg(): text outside the allow list is never handed on
     '<svg viewBox="0 0 10 10"><a href=https://example.com><rect/></a></svg>',
     '<svg viewBox="0 0 10 10"><rect fill="&#114;ed"/></svg>',
     '<!DOCTYPE svg><svg viewBox="0 0 10 10"><rect/></svg>',
+    // SEC-015 (fix in themepack.py and pictures.js): ids, classes and #references stay inside the picture
+    '<svg viewBox="0 0 10 10"><g id="facts"><title>x</title></g></svg>',
+    '<svg viewBox="0 0 10 10"><g ID="facts"/></svg>',
+    '<svg viewBox="0 0 10 10"><g xml:id="facts"/></svg>',
+    '<svg viewBox="0 0 10 10"><use href="#draw"/></svg>',
+    '<svg viewBox="0 0 10 10"><rect fill="url(#notInFile)"/></svg>',
+    '<svg viewBox="0 0 10 10"><rect class="hl dimPop"/></svg>',
+    '<svg viewBox="0 0 10 10"><g aria-labelledby="facts"/></svg>',
   ]) { assert.strictEqual(P.markupOk(bad), false, bad); assert.strictEqual(P.drawPic(bad), null, bad); }
+  // SEC-015: a picture's own tp- ids and references to them are fine
+  assert.strictEqual(P.markupOk('<svg viewBox="0 0 10 10"><defs><linearGradient id="tp-g"/></defs><rect class="hl tp-x" fill="url(#tp-g)"/><use href="#tp-g"/></svg>'), true);
   // nothing may close the drawing's own <svg> early: an inner </svg> or <svg> refuses the picture
   assert.strictEqual(P.drawPic('<svg viewBox="0 0 10 10"><rect/></svg><g/></svg>'), null);
   assert.strictEqual(P.drawPic('<svg viewBox="0 0 10 10"><svg><rect/></svg></svg>'), null);

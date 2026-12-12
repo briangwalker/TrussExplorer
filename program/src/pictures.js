@@ -41,7 +41,25 @@ function markupOk(text) {
   for (const m of text.matchAll(/<\/?\s*([^\s/>]*)/g)) if (!ELEMENTS.has(m[1])) return false;
   if (/[\s/"']on[a-z]+\s*=/i.test(text) || /[\s/"']style\s*=/i.test(text)) return false;
   for (const m of text.matchAll(/href\s*=\s*["']?([^"'\s>]*)/gi)) if (!/^#[A-Za-z][\w.-]*$/.test(m[1])) return false;
-  return true;
+  return scopeOk(text);
+}
+
+// SEC-015 (fix in themepack.py and pictures.js): the packer's rule again on the page side. Every id starts 'tp-', every
+// class word is on PIC_CLASSES or starts 'tp-', and every '#id' (href, url(#id), an aria id list) names an id defined in
+// the same text.
+const PIC_ID = /^tp-[A-Za-z0-9_.-]+$/;
+const PIC_CLASSES = new Set(['te-catpic', 'te-drawpic', 'te-notepic', 'hl', 'hand', 'lit']);
+const attrValues = (text, name) => Array.from(text.matchAll(new RegExp(`(?:^|[\\s"'/:])(?:${name})\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'>]+))`, 'gi')),
+  m => (m[1] !== undefined ? m[1] : m[2] !== undefined ? m[2] : m[3]));
+function scopeOk(text) {
+  const ids = new Set();
+  for (const v of attrValues(text, 'id')) { if (!PIC_ID.test(v)) return false; ids.add(v); }
+  for (const v of attrValues(text, 'class')) for (const w of v.split(/\s+/).filter(Boolean)) if (!PIC_CLASSES.has(w) && !PIC_ID.test(w)) return false;
+  const refs = [];
+  for (const m of text.matchAll(/href\s*=\s*["']?#([^"'\s>]*)/gi)) refs.push(m[1]);
+  for (const m of text.matchAll(/url\(\s*["']?\s*([^"')\s]*)/gi)) { if (m[1][0] !== '#') return false; refs.push(m[1].slice(1)); }
+  for (const v of attrValues(text, 'aria-(?:labelledby|describedby|controls|owns|flowto|activedescendant|details|errormessage)')) refs.push(...v.split(/\s+/).filter(Boolean));
+  return refs.every(r => ids.has(r));
 }
 
 // The packed text of one picture as { viewBox, inner }, or null: the root <svg ...> must carry a viewBox that passes
@@ -151,6 +169,6 @@ function tilt(svgEl, deg) {
   return n;
 }
 
-const api = { IDS, DRAW, use, svg, css, drawPic, markupOk, light, unlight, books, leanMatrix, tilt };
+const api = { IDS, DRAW, use, svg, css, drawPic, markupOk, scopeOk, light, unlight, books, leanMatrix, tilt };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrussPictures = api;
 })(typeof window !== 'undefined' ? window : globalThis);

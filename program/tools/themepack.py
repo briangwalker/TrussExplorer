@@ -58,6 +58,11 @@ SVG_ATTRS = {
                           'paint-order display visibility role focusable'.split()},
     **{a: _ID for a in 'id class'.split()},
 }
+# SEC-015 (fix in themepack.py): the id, class and #reference rule of _scope_problems.
+PIC_ID = re.compile(r'^tp-[A-Za-z0-9_.-]+$')
+PIC_CLASSES = frozenset('te-catpic te-drawpic te-notepic hl hand lit'.split())
+_ARIA_IDREFS = frozenset('aria-labelledby aria-describedby aria-controls aria-owns aria-flowto aria-activedescendant '
+                         'aria-details aria-errormessage'.split())
 
 
 def _local(name):
@@ -125,9 +130,36 @@ def svg_check(text):
             if rule is None: p.append(f'an attribute that is not allowed ({local})')
             elif not rule.match(v): p.append(f'a value that is not allowed in {local} ({v[:30]})')
     if p: return None, sorted(set(p))
+    p = _scope_problems(root)
+    if p: return None, p
     ET.register_namespace('', SVG_NS); ET.register_namespace('xlink', XLINK_NS)
     out = ET.tostring(root, encoding='unicode', short_empty_elements=True)
     return out, []
+
+
+def _scope_problems(root):
+    """SEC-015 (fix in themepack.py): every id starts 'tp-', every class word is on PIC_CLASSES or starts 'tp-', and every
+    '#id' in href, url(#id) or an aria id list names an id defined in the same file."""
+    p, ids, refs = [], set(), []
+    for el in root.iter():
+        if not isinstance(el.tag, str): continue
+        for k, v in el.attrib.items():
+            local = _local(k)
+            if k == 'id':
+                if not PIC_ID.match(v): p.append(f"an id that does not start 'tp-' ({v[:30]})")
+                ids.add(v)
+            elif k == 'class':
+                for w in v.split():
+                    if w not in PIC_CLASSES and not PIC_ID.match(w): p.append(f"a class that is not allowed ({w[:30]})")
+            elif local == 'href':
+                refs.append(v[1:])
+            elif local in _ARIA_IDREFS:
+                refs.extend(v.split())
+            else:
+                refs.extend(re.findall(r'url\(\s*#([^)\s]*)\s*\)', v))
+    for r in refs:
+        if r not in ids: p.append(f'a #reference to an id that is not in this picture ({r[:30]})')
+    return sorted(set(p))
 
 
 def svg_problems(text):
