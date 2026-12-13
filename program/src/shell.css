@@ -183,6 +183,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #g-rules[data-ground="dark"]>summary .rulechip{background:#fff}
 #stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules{padding-left:6px}
 #stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules>summary{position:relative;z-index:1}
+/* UI-K4 (QA MUST on #713 at 5863f2e): when Tab scrolls the cards' area, a header stops 8 px inside it, so its ring (offset + width, up to 7 px) keeps its top edge */
+#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>summary{scroll-margin:8px}
 #stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules::before{content:"";position:absolute;left:0;top:0;bottom:0;width:6px;border-radius:10px 0 0 10px;background:repeating-linear-gradient(-45deg,transparent 0 3px,var(--rule,#c8288c) 3px 5px)}
 #stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules[data-ground="dark"]::before{background:repeating-linear-gradient(-45deg,#fff 0 3px,var(--rule,#c8288c) 3px 5px)}
 /* FVL MUST on #586: a column never runs past its card in any theme (Notebook + Calculator's calc keys set the chips in a wider type): the

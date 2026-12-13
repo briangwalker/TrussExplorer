@@ -107,7 +107,7 @@ function sections(P) {
     { id: 'win-i', title: 'Window: icons only (I)', rules: ['UI-A4', 'UI-W15'], html: frame(win('g-icons', 'Inputs (icons)', 'left', 'I', body, ICONS) + win('g-icons-r', 'Drawing (icons)', 'right', 'I', '', ICONS)) },
     { id: 'win-t', title: 'Window: edge tab (T)', rules: ['UI-A4', 'UI-W15', 'ART-K8'], html: frame(win('g-tab', 'Inputs (tab)', 'left', 'T', body, ICONS) + win('g-tab-b', 'Sweep (tab)', 'bottom', 'T', '', [])) },
     { id: 'win-peek', title: 'Peek: hover a tab', rules: ['UI-W9', 'UI-W17'], note: 'Shown open; move the pointer over and off the tab to see it close after 400 ms.', html: frame(win('g-peek', 'Inputs (peek)', 'left', 'T', body, ICONS), 'g-peekframe') },
-    { id: 'win-move', title: 'Grip: only on a window that moves', rules: ['UI-W20', 'UI-W16'], note: 'Only the ✎ value editor and the PIP can be moved, so only they show ⋮⋮. Fixed windows (left) show none.',
+    { id: 'win-move', title: 'Grip: only on a window that moves', rules: ['UI-W20', 'UI-W16'], note: 'Only the ✎ value editor and the PIP can be moved, so only they show ⋮⋮. Fixed windows (left) show none. The right one really moves: drag its ⋮⋮ (it stays inside the frame); double-click ⋮⋮ sends it home.',
       html: frame(win('g-fixed', 'Inputs (fixed)', 'left', 'W', '<p class="g-txt">A fixed home: no grip.</p>', []) + win('g-move', 'Editor (movable)', 'right', 'W', '<p class="g-txt">Can be moved: grip shown.</p>', [], true)) },
     { id: 'stick', title: 'Stick buttons', rules: ['ART-S1', 'ART-S2', 'ART-S3', 'ART-S4', 'ART-S5', 'ART-S6', 'ART-S10'], note: 'Hover one to see it lift; press Tab to see the focus ring.', html: `<div class="g-row">${btnRow('stick')}</div>` },
     { id: 'icon', title: 'Icon buttons', rules: ['ART-I2', 'ART-S3', 'ART-S4'], html: `<div class="g-row">${btnRow('icon')}</div>` },
@@ -116,11 +116,14 @@ function sections(P) {
       html: `<div class="g-row">${P.toggleHTML({ label: 'Off', checked: false })}${P.toggleHTML({ label: 'On', checked: true })}${P.toggleHTML({ label: 'Disabled', checked: false, disabled: true })}</div>` },
     { id: 'tabs', title: 'Tabs', rules: ['UI-S6', 'UI-K7', 'ART-W13'], note: 'Arrow keys move and pick; Home and End go to the ends.',
       html: P.tabsHTML({ label: 'Analysis', idPrefix: 'g-tabs', selected: 'hist', tabs: [{ id: 'wood', label: 'Required wood' }, { id: 'hist', label: 'History' }, { id: 'win', label: 'Winners' }, { id: 'mem', label: 'Members' }] }) },
-    { id: 'slider', title: 'Sliders', rules: ['UI-I1', 'UI-I2', 'UI-I3', 'ART-W1', 'ART-W5', 'ART-K16'], html: '<div class="g-sliders">'
-      + `<div class="g-cell"><span class="g-lab">one value</span>${P.sliderHTML({ key: 'n', label: 'Panels', min: 2, max: 12, step: 1, value: 6 })}</div>`
-      + `<div class="g-cell"><span class="g-lab">swept range</span>${slider({ value: 80, from: 60, to: 100 })}</div>`
-      + `<div class="g-cell"><span class="g-lab">past a course rule (never clamped)</span>${slider({ key: 'h2', value: 120 })}</div>`
-      + `<div class="g-cell"><span class="g-lab">at a model limit (stops at the wall)</span>${slider({ key: 'h3', value: 0 })}</div></div>` },
+    // the slider setting's two looks (ART-W6, ART-O6, UI-I11; UIE-22): A stick in a tray (the default) and B calculator
+    { id: 'slider', title: 'Sliders: A · stick in a tray, B · calculator', rules: ['UI-I1', 'UI-I2', 'UI-I3', 'UI-I11', 'ART-W1', 'ART-W3', 'ART-W5', 'ART-W6', 'ART-K16'],
+      note: 'The slider look is its own setting (☰ › Look and controls › Theme). A: the stick is the swept range; push its ends together for one value, pull the block apart to sweep. B: three handle shapes. Each handle is a Tab stop; Shift + ← → moves the other end.',
+      html: ['a', 'b'].map(look => `<div class="g-sliders" data-look-row="${look}">`
+      + `<div class="g-cell"><span class="g-lab">${look.toUpperCase()} · one value</span>${slider({ key: 'g' + look + '-n', look, label: 'Panels', unit: '', min: 2, max: 12, step: 1, value: 6, wall: null, rule: null, noSweep: true })}</div>`
+      + `<div class="g-cell"><span class="g-lab">${look.toUpperCase()} · swept range</span>${slider({ key: look === 'b' ? 'h' : 'ga-s', look, value: 80, from: 40, to: 100, sstep: 10 })}</div>`
+      + `<div class="g-cell"><span class="g-lab">${look.toUpperCase()} · past a course rule (never clamped)</span>${slider({ key: 'g' + look + '-r', look, value: 120 })}</div>`
+      + `<div class="g-cell"><span class="g-lab">${look.toUpperCase()} · at a model limit (stops at the wall)</span>${slider({ key: 'g' + look + '-w', look, value: 0 })}</div></div>`).join('') },
     { id: 'results', title: 'Results card: passes, fails, unstable', rules: ['UI-W2', 'UI-A17', 'UI-A18', 'ART-W3', 'ART-T2'], html: '<div class="g-col">'
       + P.resultsHTML({ verdict: 'pass', checks: [{ value: '18.6', op: '>=', limit: '5.0', unit: 'kg', ok: true }, { value: '0.131', op: '<=', limit: '2', unit: 'mm', ok: true }] })
       + P.resultsHTML({ verdict: 'fail', checks: [{ value: '3.9', op: '>=', limit: '5.0', unit: 'kg', ok: false }, { value: '0.131', op: '<=', limit: '2', unit: 'mm', ok: true }] })
@@ -257,7 +260,7 @@ const CSS = `
 #gallery .g-row{display:flex;flex-wrap:wrap;gap:14px;align-items:center}
 #gallery .g-cell{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 #gallery .g-lab{font-size:13px;color:var(--te-muted)}
-#gallery .g-sliders{display:grid;grid-template-columns:repeat(2,minmax(220px,280px));gap:14px 24px}
+#gallery .g-sliders{display:grid;grid-template-columns:repeat(2,minmax(220px,280px));gap:14px 24px}#gallery .g-sliders+.g-sliders{margin-top:18px}
 #gallery .g-sliders .te-slider{width:100%}
 #gallery .g-col{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
 #gallery .g-popframe{position:relative;min-height:120px;width:420px;max-width:100%}

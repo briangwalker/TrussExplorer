@@ -32,6 +32,8 @@ try {
   for (const vp of [{ width: 1366, height: 900 }, { width: 390, height: 844 }]) {
     const tag = vp.width + 'x' + vp.height;
     const p = await openPage(b, srv.url, vp); await p.waitForTimeout(700);
+    // these checks are about the built-in drawing: run them in Wireframe (no theme pictures, RMA-61); Notebook's picture is checked below
+    await p.evaluate(() => __shell.applyTheme('wireframe')); await p.waitForTimeout(500);
     const r = await p.evaluate(probe);
     check(`${tag}: two books drawn as books (book1 under book2)`, r.bk.length === 2 && r.bk[0].id === 'book1' && r.bk[1].id === 'book2' && r.bk[1].y < r.bk[0].y - 0.1, JSON.stringify(r.bk));
     check(`${tag}: the wood pile is on the drawing`, !!r.pile && r.pile.n >= 1 && r.pile.w > 0, JSON.stringify(r.pile));
@@ -59,6 +61,13 @@ try {
       const bad = await pics(true); await p.waitForTimeout(300); const bad2 = await p.evaluate(() => ({ pic: !!document.querySelector('#draw svg.te-drawpic'), builtin: !!document.querySelector('#draw [data-book]') }));
       check(`${tag}: a picture with a plain viewBox is used, one with a hostile viewBox falls back (WH-T4)`, ok2.pic && !bad2.pic && bad2.builtin, JSON.stringify({ ok2, bad2 }));
       await p.evaluate(() => { delete window.TrussDrawPics; });
+    }
+    if (vp.width === 1366) {
+      // RMA-61 (ART-H5): in Notebook + Calculator the books slot holds the theme's picture, and the wood pile is still drawn
+      await p.evaluate(() => __shell.applyTheme('notebook-calc')); await p.waitForTimeout(700);
+      const nb = await p.evaluate(() => { const s = document.getElementById('draw'), k = s.querySelector('[data-keep="books"]'), pile = s.querySelector('[data-pile]');
+        return { pic: !!(k && k.querySelector('svg.te-drawpic')), pile: pile ? +pile.dataset.pile : 0 }; });
+      check('1366x900 Notebook + Calculator: the books slot holds the theme picture and the wood pile is drawn (n >= 1)', nb.pic && nb.pile >= 1, JSON.stringify(nb));
     }
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
