@@ -305,7 +305,9 @@ function mountSliders() {
   function stateOf(key) {
     const k = swk(key), r = $(key + 'R');
     const o = { value: +S[key], swept: false, wall: walls(key, r) };
-    if (k) { o.swept = swOn(k); o.from = +$('sw' + k + '0').value; o.to = +$('sw' + k + '1').value; o.sstep = +$('sw' + k + 's').value; }
+    // ⇄ is read from the switch itself, not S.swOn: a real click or Space runs the paint microtask between listeners, before the app's
+    // own change handler has set S.swOn, so S.swOn still held the previous state (UI Designer and QA MUST on #711 at fbeca2b, UI-I11)
+    if (k) { const cb = swBox(k); o.swept = cb ? cb.checked : swOn(k); o.from = +$('sw' + k + '0').value; o.to = +$('sw' + k + '1').value; o.sstep = +$('sw' + k + 's').value; }
     return o;
   }
   function onInput(key, e) {

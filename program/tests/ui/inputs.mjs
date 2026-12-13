@@ -169,6 +169,19 @@ try {
       check(L + `${key} ${v} → ${v}: ⇄ on opens the default range ${f} → ${t} (2 values), the stick open, never 'not swept' (UI-I11)`, b2.on && b2.f === f && b2.t === t && r.swept && r.vis === 'from,to' && r.ro === ro && r.S === v, JSON.stringify([r, b2]));
       await q.evaluate(k => document.getElementById('swOn' + k).click(), k); await q.waitForTimeout(100);
     }
+    // UI Designer and QA MUST on #711 at fbeca2b: ⇄ turned by a REAL click or Space (dispatched by the browser, so microtasks run between
+    // listeners) must leave the slider, its handles and their aria-valuetext in the same state as ⇄. Red on fbeca2b: the opposite state.
+    for (const [key, k, how] of [['ratio', 'R', 'click'], ['ratio', 'R', 'Space'], ['height', 'H', 'click'], ['height', 'H', 'Space']]) {
+      await q.evaluate(k => { const c = document.getElementById('swOn' + k); if (c.checked) c.click(); }, k); await q.waitForTimeout(100);
+      const turn = async () => { if (how === 'click') await q.click('#swOn' + k, { force: true }); else { await q.focus('#swOn' + k); await q.keyboard.press('Space'); } await q.waitForTimeout(150); };
+      const at = () => q.evaluate(([key, k]) => { const el = document.querySelector(`.te-slider[data-for="${key}"]`), th = e => el.querySelector(`.th[data-end="${e}"]`);
+        return { on: document.getElementById('swOn' + k).checked, swept: el.dataset.swept != null, ro: el.querySelector('.ro').textContent, vis: ['from', 'to', 'val'].filter(e => !th(e).hidden).join(','),
+          vt: (th('val').hidden ? '' : th('val').getAttribute('aria-valuetext') || '') + '|' + (th('from').hidden ? '' : th('from').getAttribute('aria-valuetext') || '') }; }, [key, k]);
+      await turn(); let a = await at();
+      check(L + `${key}: ⇄ on by a real ${how}: the slider opens with ⇄ (from and to handles, a range readout, nothing says 'not swept')`, a.on && a.swept && a.vis === 'from,to' && !/not swept/.test(a.ro + a.vt), JSON.stringify(a));
+      await turn(); a = await at();
+      check(L + `${key}: ⇄ off by a real ${how}: the slider closes with ⇄ (one block, 'one value · not swept', its valuetext says so)`, !a.on && !a.swept && a.vis === 'val' && a.ro === 'one value · not swept' && /not swept/.test(a.vt), JSON.stringify(a));
+    }
     // Physics on #711: Δh steps as its number box does (0.5 mm), so 12.5 reads 12.5 on the slider
     await q.evaluate(() => { const n = document.getElementById('topEnd'); n.value = '12.5'; n.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
     t = await one('topEnd');
