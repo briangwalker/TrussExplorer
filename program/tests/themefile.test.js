@@ -135,9 +135,11 @@ test('check: ink on line-soft is a pair (a refused number box value, inputs.js; 
   assert.ok(T.PAIRS.some(([f, b, n]) => f === 'ink' && b === 'line-soft' && n === 4.5));
   assert.ok(T.check({ 'line-soft': w.ink }, w).errors.includes('contrast:ink/line-soft'), 'line-soft = ink hides the value');
   assert.ok(T.check({ ink: w['line-soft'] }, w).errors.includes('contrast:ink/line-soft'), 'ink = line-soft by the text');
-  // the plain ink and line-soft of each built-in (shell.css Wireframe, themes/*.css), each with the other from the same block
+  // the plain ink and line-soft of each built-in (shell.css Wireframe, and each css file themes/index.json names, once per
+  // path: a theme's css may sit in its own folder, e.g. notebook-calc/notebook-calc.css), each with the other from the same block
   const dir = path.join(__dirname, '..', 'themes');
-  const css = [fs.readFileSync(path.join(__dirname, '..', 'src', 'shell.css'), 'utf8')].concat(fs.readdirSync(dir).filter(f => f.endsWith('.css')).map(f => fs.readFileSync(path.join(dir, f), 'utf8')));
+  const paths = [...new Set(JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf8')).themes.map(t => t.css).filter(Boolean))];
+  const css = [fs.readFileSync(path.join(__dirname, '..', 'src', 'shell.css'), 'utf8')].concat(paths.map(f => fs.readFileSync(path.join(dir, f), 'utf8')));
   let seen = 0;
   for (const c of css) for (const blk of c.matchAll(/\{([^{}]*--te-line-soft:[^{}]*)\}/g)) {
     const ink = /--te-ink:([^;}]+)/.exec(blk[1]), soft = /--te-line-soft:([^;}]+)/.exec(blk[1]);
