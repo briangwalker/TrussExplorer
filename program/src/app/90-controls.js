@@ -27,7 +27,7 @@ function attachOrbit(cv, v, redraw, o) {
   cv.addEventListener('contextmenu', ev => ev.preventDefault());
   cv.addEventListener('mousedown', ev => {
     if (o.live && !o.live()) return;
-    ev.preventDefault(); cv.focus({ preventScroll: true });
+    ev.preventDefault(); cv.focus({ preventScroll: true, focusVisible: false });
     let mode = navMode(ev, true) || 'rot';
     if (ev.button === 0 && o.leftPan && o.leftPan() && mode === 'rot') mode = 'pan';
     if (ev.button === 1) { const t = performance.now(); if (t - lastMid < 350) { home(); lastMid = 0; return; } lastMid = t; }

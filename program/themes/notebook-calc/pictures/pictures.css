@@ -1,0 +1,12 @@
+/* Inputs-screen pictures, Notebook + Calculator (ART-H1 to H5). Each picture is an inline SVG, class te-catpic
+   (te-notepic for the top-chord note, te-drawpic for the drawing's books and wood pile).
+   Parts that belong to an input are <g data-in="key ..."> groups, keyed by the Inputs page's input ids (S keys);
+   the page adds class "lit" to the hot input's groups (ART-H2). A lit part gets a highlighter stroke under it
+   (its .hl copies) and its words get a highlighter band. */
+.te-catpic, .te-notepic { display: block; width: 100%; height: auto; overflow: visible; }
+.te-catpic .hand, .te-notepic .hand { font-family: var(--te-font-hand, "Kalam", cursive); }
+.te-catpic .hl, .te-notepic .hl { stroke: transparent; stroke-width: 10; stroke-linecap: round; transition: stroke 160ms; }
+.te-catpic g.lit > .hl, .te-notepic g.lit > .hl { stroke: rgba(255, 153, 51, .55); }
+.te-catpic g.lit > text { stroke: rgba(255, 153, 51, .55); stroke-width: 7px; stroke-linejoin: round; paint-order: stroke; }
+.te-catpic g.dim, .te-notepic g.dim { opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .te-catpic .hl, .te-notepic .hl { transition: none; } }

@@ -19,14 +19,18 @@ const clear = () => p.evaluate(() => getSelection().removeAllRanges());
 const rectOf = q => p.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, q);
 const drag = async (x0, y0, x1, y1) => { await p.mouse.move(x0, y0); await p.mouse.down(); await p.mouse.move((x0 + x1) / 2, (y0 + y1) / 2, { steps: 4 }); await p.mouse.move(x1, y1, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(80); };
 // a point on the drawing with nothing under it: inside #drawWrap, not on a member, label or control, and not under a window
-const emptyDrawing = () => p.evaluate(() => {
+// (deep: start a third of the way down, away from the top bar's keys; BPD-45, QA's MUST on #706)
+const emptyDrawing = (deep = false) => p.evaluate(deep => {
   const w = document.getElementById('drawWrap').getBoundingClientRect();
-  for (let y = w.top + 20; y < w.bottom - 20; y += 9) for (let x = w.left + 20; x < w.right - 20; x += 9) {
+  for (let y = deep ? w.top + Math.max(20, w.height / 3) : w.top + 20; y < w.bottom - 20; y += 9) for (let x = w.left + 20; x < w.right - 20; x += 9) {
     const e = document.elementFromPoint(x, y);
     if (e && e.closest('#drawWrap') && !e.closest('.mem, .dimlab, .navpad, .navcube, .infobtn, .infobox, .dimpop, button, a, input, label, text, circle')) return { x, y };
   }
   return null;
-});
+}, deep);
+// is (x, y) still empty drawing right now? (the same test as emptyDrawing, at one point)
+const stillEmpty = q => p.evaluate(({ x, y }) => { const e = document.elementFromPoint(x, y);
+  return !!(e && e.closest('#drawWrap') && !e.closest('.mem, .dimlab, .navpad, .navcube, .infobtn, .infobox, .dimpop, button, a, input, label, text, circle')); }, q);
 const viewBox = () => p.evaluate(() => document.getElementById('draw').getAttribute('viewBox'));
 
 // 1. the app's own words and the picture: a drag selects nothing
@@ -103,36 +107,49 @@ await p.evaluate(() => {   // a key the test can count, and a counter that sees 
   k.style.cssText = 'position:fixed;left:6px;bottom:6px;z-index:99999'; window.__t43 = 0; window.__t43clicks = 0;
   k.addEventListener('click', () => { window.__t43++; }); document.body.appendChild(k);
   window.addEventListener('click', () => { window.__t43clicks++; }, true);   // added after the app's, so an eaten click never gets here
+  window.addEventListener('pointerdown', ev => { const t = ev.target;   // what the last press landed on, so a failed arm says why
+    window.__t43on = t ? t.tagName + (t.id ? '#' + t.id : '') + (typeof t.className === 'string' && t.className ? '.' + t.className.trim().split(/\s+/).join('.') : '') : null; }, true);
 });
+let armOn = null;   // what arm()'s press landed on
 const t43 = () => p.evaluate(() => ({ key: window.__t43, clicks: window.__t43clicks }));
 const arm = async () => {   // a highlight in the results card, then a press (not yet let go) on empty drawing
   const made = await p.evaluate(() => { document.activeElement && document.activeElement.blur && document.activeElement.blur();
     const e = document.getElementById('stats') || document.getElementById('msgs'); if (!e || !e.textContent.trim()) return false;
     const r = document.createRange(); r.selectNodeContents(e); getSelection().removeAllRanges(); getSelection().addRange(r); return String(getSelection()).length > 0; });
-  const q = await emptyDrawing(); if (!made || !q) return false;
-  await p.mouse.move(q.x, q.y); await p.mouse.down(); await p.waitForTimeout(60);
-  return (await sel()) === '';   // the press cleared the highlight: it is armed
+  if (!made) return false;
+  // pick a point well inside the drawing, and check again just before pressing that nothing has been drawn over it since
+  // (QA's MUST on #706: under load the press landed on #navLast or a status pill, and UI-A23 rightly never armed)
+  let q = null;
+  for (let i = 0; i < 5 && !q; i++) { const c = await emptyDrawing(true); if (c) await p.mouse.move(c.x, c.y);
+    if (c && await stillEmpty(c)) q = c; else await p.waitForTimeout(100); }
+  armOn = null; if (!q) return false;
+  await p.evaluate(() => { window.__t43on = null; }); await p.mouse.down();
+  // UI-A23 eats an armed press before the recorder sees it, so nothing recorded means the app took it
+  armOn = (await p.evaluate(() => window.__t43on)) || 'eaten by UI-A23';
+  // the press cleared the highlight: it is armed. Wait for that state instead of reading it after a fixed pause, so a slow
+  // runner can't read it too early (BPD-45, TE-B-1603: alpha.13's deploy attempt 1 read armed:false); false only on time-out.
+  return p.waitForFunction(() => String(getSelection()) === '', null, { timeout: 4000 }).then(() => true, () => false);
 };
 // (a) the plain case still works: the release's click is eaten once, and the next click acts
 let a0 = await t43(), armed = await arm(); await p.mouse.up(); await p.waitForTimeout(80); let a1 = await t43();
 await p.click('#t43key'); await p.waitForTimeout(80); let a2 = await t43();
-check('BPD-43: a press on empty drawing still eats only that one click; the next click acts', armed && a1.clicks === a0.clicks && a2.key === a1.key + 1, JSON.stringify({ armed, a0, a1, a2 }));
+check('BPD-43: a press on empty drawing still eats only that one click; the next click acts', armed && a1.clicks === a0.clicks && a2.key === a1.key + 1, JSON.stringify({ armed, a0, a1, a2, on: armOn }));
 // (b) the press is lost (pointercancel): nothing is eaten afterwards, and a scripted click acts
 a0 = await t43(); armed = await arm();
 await p.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { pointerId: 1, isPrimary: true })));
 await p.mouse.up(); await p.waitForTimeout(80); a1 = await t43();
 await p.evaluate(() => document.getElementById('t43key').click()); await p.waitForTimeout(80); a2 = await t43();
-check('BPD-43: after pointercancel the next click is not eaten, and button.click() still acts', armed && a1.clicks === a0.clicks + 1 && a2.key === a1.key + 1, JSON.stringify({ armed, a0, a1, a2 }));
+check('BPD-43: after pointercancel the next click is not eaten, and button.click() still acts', armed && a1.clicks === a0.clicks + 1 && a2.key === a1.key + 1, JSON.stringify({ armed, a0, a1, a2, on: armOn }));
 // (c) the window loses focus mid-press (switching apps): disarmed too
 a0 = await t43(); armed = await arm();
 await p.evaluate(() => window.dispatchEvent(new Event('blur')));
 await p.mouse.up(); await p.waitForTimeout(80); a1 = await t43();
-check('BPD-43: after the window loses focus the next click is not eaten', armed && a1.clicks === a0.clicks + 1, JSON.stringify({ armed, a0, a1 }));
+check('BPD-43: after the window loses focus the next click is not eaten', armed && a1.clicks === a0.clicks + 1, JSON.stringify({ armed, a0, a1, on: armOn }));
 // (d) armed, then Enter on a focused key: the key acts (and the key disarms the press)
 a0 = await t43(); armed = await arm();
 await p.evaluate(() => document.getElementById('t43key').focus()); await p.keyboard.press('Enter'); await p.waitForTimeout(80); a1 = await t43();
 await p.mouse.up(); await p.waitForTimeout(80); a2 = await t43();
-check('BPD-43: armed, Enter on a focused key still acts; no later click is eaten', armed && a1.key === a0.key + 1 && a2.clicks === a1.clicks + 1, JSON.stringify({ armed, a0, a1, a2 }));
+check('BPD-43: armed, Enter on a focused key still acts; no later click is eaten', armed && a1.key === a0.key + 1 && a2.clicks === a1.clicks + 1, JSON.stringify({ armed, a0, a1, a2, on: armOn }));
 // (e) an empty table's 'nothing here yet' line: a drag over it selects nothing; a filled table's cell stays copyable
 await p.evaluate(() => {
   const P = window.TrussPieces, box = document.createElement('div'); box.id = 't43box';

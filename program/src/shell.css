@@ -33,6 +33,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    ring here, and in Notebook + Calculator the theme's dashed ring in its own --te-focus (themes/notebook-calc.css draws its buttons that way) */
 #stage #sweepCount:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 #stage[data-theme^="notebook-calc"] #sweepCount:focus-visible{outline:3px dashed var(--te-focus);outline-offset:4px}
+/* UI-K4 (BPD-44, #667): the picture stops F6 lands on (Truss 2D #drawWrap, Truss 3D #c3d, Analysis 3D #c3Canvas) each fill the whole stage, so a ring
+   outside them sat on the viewport edge under the windows and was never seen. Their ring is drawn INSIDE the picture's edge (offset -3 px, as UI-K4 allows
+   for the lit place pill), so it shows round the free part of the stage. :focus-visible only: a mouse click on the picture shows none. Notebook + Calculator
+   keeps its dashed ring shape, 3 px, in its own --te-focus. */
+#stage :is(#drawWrap,#c3d,#c3Canvas):focus-visible{outline:3px solid var(--te-focus);outline-offset:-3px}
+#stage[data-theme^="notebook-calc"] :is(#drawWrap,#c3d,#c3Canvas):focus-visible{outline-style:dashed}
 /* UI-K4 (the UI Designer's MUST on #593): when focusBack (60-sweep.js) scrolls the control it hands focus to back into view, the control stops short of its
    scroll box's edge by at least the ring's outset plus its width (3 + 3 px; Notebook + Calculator's dashed ring 4 + 3 px), so the edge never clips the ring.
    Nothing moves when the control is already shown with that room. The sweep section's controls, in both layouts (the ⋯ panel's body scrolls at 1366x900) */

@@ -159,6 +159,33 @@ try {
   check('the controls worked inside the gallery', await p.evaluate(() => document.getElementById('win-g-left').dataset.state === 'I' && document.getElementById('g-tabs-mem').getAttribute('aria-selected') === 'true'));
   check('the app didn\'t react: still in the same place, gallery still open', await p.evaluate(() => __shell.state.place === 'truss' && TrussGallery.active && !!document.getElementById('gallery')));
 
+  // ---------- UIE-23 (TE-B-1628, UI-W20, UI-G3): the movable window sample really moves by its grip ----------
+  {
+    await p.evaluate(() => document.getElementById('win-g-move').scrollIntoView({ block: 'center' })); await p.waitForTimeout(150);
+    const box = () => p.evaluate(() => { const w = document.getElementById('win-g-move').getBoundingClientRect(), f = document.getElementById('win-g-move').closest('.g-frame'), r = f.getBoundingClientRect();
+      return { x: w.left, y: w.top, w: w.width, h: w.height, inside: w.left >= r.left + f.clientLeft - 0.5 && w.top >= r.top + f.clientTop - 0.5 && w.right <= r.left + f.clientLeft + f.clientWidth + 0.5 && w.bottom <= r.top + f.clientTop + f.clientHeight + 0.5 }; });
+    const gripAt = () => p.evaluate(() => { const g = document.querySelector('#win-g-move .s-ph .grip').getBoundingClientRect(); return { x: g.left + g.width / 2, y: g.top + g.height / 2 }; });
+    const drag = async (dx, dy) => { const g = await gripAt(); await p.mouse.move(g.x, g.y); await p.mouse.down(); await p.mouse.move(g.x + dx / 2, g.y + dy / 2, { steps: 4 }); await p.mouse.move(g.x + dx, g.y + dy, { steps: 4 }); await p.mouse.up(); };
+    const b0 = await box();
+    // the sample sits at its right-hand home, 12 px from the frame's edge, so the 80 px sideways step goes left (80 px right would meet the wall, tested next)
+    await drag(-80, 40); const b1 = await box();
+    check('the movable window moves by its ⋮⋮ grip: 80 px across and 40 px down, box moved by that (±1 px) (UI-W20, UIE-23)', Math.abs(b1.x - b0.x + 80) <= 1 && Math.abs(b1.y - b0.y - 40) <= 1 && b1.w === b0.w && b1.h === b0.h, JSON.stringify({ b0, b1 }));
+    await drag(80, 40); const b1b = await box();
+    check('...and 80 px right and 40 px down from there, same (±1 px)', Math.abs(b1b.x - b1.x - 80) <= 1 && Math.abs(b1b.y - b1.y - 40) <= 1, JSON.stringify({ b1, b1b }));
+    await drag(900, 600); const b2 = await box();
+    check('dragged far past the frame\'s edge it stays whole inside the frame', b2.inside && b2.w === b0.w && b2.h === b0.h, JSON.stringify(b2));
+    await drag(-2000, -2000); const b2b = await box();
+    check('...past the other corner too', b2b.inside, JSON.stringify(b2b));
+    await p.dblclick('#win-g-move .s-ph .grip'); const b3 = await box();
+    check('a double-click on the grip sends it home', Math.abs(b3.x - b0.x) <= 1 && Math.abs(b3.y - b0.y) <= 1, JSON.stringify({ b0, b3 }));
+    const fixed = await p.evaluate(() => { const w = document.getElementById('win-g-fixed'), r = w.getBoundingClientRect(); return { grip: !!w.querySelector('.grip'), movable: w.hasAttribute('data-movable'), x: r.left, y: r.top }; });
+    const ph = await p.evaluate(() => { const r = document.querySelector('#win-g-fixed .s-ph .wt').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await p.mouse.move(ph.x, ph.y); await p.mouse.down(); await p.mouse.move(ph.x + 80, ph.y + 40, { steps: 6 }); await p.mouse.up();
+    const fixed2 = await p.evaluate(() => { const r = document.getElementById('win-g-fixed').getBoundingClientRect(); return { x: r.left, y: r.top }; });
+    check('\'Inputs (fixed)\' has no grip and does not move when its title row is dragged (UI-W20, UI-W16)', !fixed.grip && !fixed.movable && fixed2.x === fixed.x && fixed2.y === fixed.y, JSON.stringify({ fixed, fixed2 }));
+    check('the app\'s own fixed windows carry no grip and no move (Inputs, Drawing)', await p.evaluate(() => ['win-inputs', 'win-drawing'].every(id => { const w = document.getElementById(id); return !w || (!w.hasAttribute('data-movable') && !w.querySelector('.s-ph .grip')); })));
+  }
+
   // ---------- themes, through the shell's no-save door when it exists (UI-G3, UI-G4) ----------
   const door = await p.evaluate(() => TrussGallery.door);
   if (door) {

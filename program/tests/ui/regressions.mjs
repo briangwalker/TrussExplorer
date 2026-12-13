@@ -585,6 +585,73 @@ try {
     await p.close();
   });
 
+  // RMA-57 (#641, TE-B-1513): five Inputs boxes are named by the caption you can see once their row shows (aria-labelledby on the
+  // existing span.lbl, no second copy of the words, no placeholder). The number box and its slider share the one caption; their roles
+  // differ (spinbutton, slider). #fricK's row is hidden today, so the test un-hides it. A slider still moves its box and the drawing.
+  await section('RMA-57 five Inputs boxes named by their captions', async () => {
+    const want = [['topEnd', 'spinbutton', 'topEndLab', 'Δh · top chord at the desk edges'], ['topEndR', 'slider', 'topEndLab', 'Δh · top chord at the desk edges'],
+      ['curve', 'spinbutton', 'curveLab', 'p · bottom chord at mid-span (mm)'], ['curveR', 'slider', 'curveLab', 'p · bottom chord at mid-span (mm)'],
+      ['fricK', 'spinbutton', 'fricKLab', 'Brace friction stiffness (N/mm)']];
+    for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
+      const p = await openPage(b, s2.url);
+      await p.evaluate(() => { document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click(); document.getElementById('fricK').closest('.row').hidden = false; });
+      await p.waitForTimeout(300);
+      for (const [id, role, lab, cap] of want) {
+        const box = p.getByRole(role, { name: cap, exact: true });
+        const n = await box.count();
+        check(`RMA-57 ${L}: #${id} is ${role} '${cap}'`, n === 1 && await box.evaluate(e => e.id) === id, await p.locator('#' + id).ariaSnapshot());
+        const r = await p.evaluate(([i, l]) => { const e = document.getElementById(i), c = document.getElementById(l); return { by: e.getAttribute('aria-labelledby'), cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; }, [id, lab]);
+        check(`RMA-57 ${L}: #${id}'s name comes from the visible caption #${lab}, no aria-label and no placeholder`, r.by === lab && r.cap === cap && r.capShown && r.al === null && r.ph === null, JSON.stringify(r));
+      }
+      for (const [sl, nb, v] of [['topEndR', 'topEnd', '12'], ['curveR', 'curve', '-20']]) {
+        const before = await p.evaluate(() => document.getElementById('draw').innerHTML);
+        await p.evaluate(([i, val]) => { const r = document.getElementById(i); r.value = val; r.dispatchEvent(new Event('input', { bubbles: true })); }, [sl, v]);
+        await p.waitForTimeout(300);
+        const r = await p.evaluate(([i, b0]) => ({ box: document.getElementById(i).value, S: __dbg.S[i], drew: document.getElementById('draw').innerHTML !== b0 }), [nb, before]);
+        check(`RMA-57 ${L}: moving #${sl} to ${v} moves #${nb} and the drawing`, +r.box === +v && +r.S === +v && r.drew, JSON.stringify(r));
+      }
+      check(`RMA-57 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
+  // RMA-58 (#665, TE-B-1529): in the v61 layout the dock bar is filled with --accent, the global focus ring's colour, so the ring
+  // on ☰ and the view switch vanished. Inside .dockbar the keyboard ring is now --accent-ink (the bar's text colour), same 2px width
+  // and offset. A mouse click still shows no ring. In the window layout the bar isn't shown and ☰ lives in the top bar with the
+  // shell's own ring, which this doesn't touch.
+  await section('RMA-58 dock bar focus ring', async () => {
+    for (const scheme of ['light', 'dark']) {
+      const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p);
+      const ring = sel => p.evaluate(s => {
+        const e = document.querySelector(s), bar = e.closest('.dockbar'), cs = getComputedStyle(e), probe = document.createElement('i');
+        const rgb = v => { probe.style.color = ''; probe.style.color = v; document.body.appendChild(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; };
+        const bs = getComputedStyle(bar);
+        return { fv: e.matches(':focus-visible'), color: cs.outlineColor, style: cs.outlineStyle, width: cs.outlineWidth, offset: cs.outlineOffset,
+          ink: rgb(bs.getPropertyValue('--accent-ink').trim()), accent: rgb(bs.getPropertyValue('--accent').trim()) };
+      }, sel);
+      // ☰ is the bar's rounded left end: its ring sits inside the button (offset -3px) so all of it lands on the bar's fill.
+      for (const [sel, what, offset] of [['#dockBtn', '☰ (#dockBtn)', '-3px'], ['#viewSwitch [data-view][aria-checked="false"]', 'an unchecked view-switch button', '2px']]) {
+        await p.keyboard.press('Tab'); await p.focus(sel); await p.waitForTimeout(100);
+        const r = await ring(sel);
+        check(`RMA-58 v61 ${scheme}: keyboard focus on ${what} draws its ring in the bar's --accent-ink, not --accent, offset ${offset}`, r.fv && r.style === 'solid' && r.width === '2px' && r.offset === offset && r.color === r.ink && r.color !== r.accent, JSON.stringify(r));
+      }
+      for (const sel of ['#viewSwitch [data-view][aria-checked="true"]', '#dockBtn']) {
+        await p.click(sel); await p.waitForTimeout(150);
+        const r = await ring(sel);
+        check(`RMA-58 v61 ${scheme}: no ring after a mouse click on ${sel}`, !r.fv && r.style === 'none', JSON.stringify(r));
+      }
+      check(`RMA-58 v61 ${scheme}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
+    const s2 = await serve(undefined, { shell: true }), p = await openPage(b, s2.url);
+    await p.keyboard.press('Tab'); await p.focus('#dockBtn'); await p.waitForTimeout(100);
+    const r = await p.evaluate(() => { const e = document.getElementById('dockBtn'), cs = getComputedStyle(e); return { fv: e.matches(':focus-visible'), inBar: !!e.closest('.dockbar'), barShown: document.querySelector('.dockbar').checkVisibility(), width: cs.outlineWidth }; });
+    check('RMA-58 window layout: the dock bar is not shown, ☰ is in the top bar and keeps the shell\'s 3px ring', r.fv && !r.inBar && !r.barShown && r.width === '3px', JSON.stringify(r));
+    check('RMA-58 window layout: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close(); s2.close();
+  });
+
   // RMA-59 (#641, TE-B-1549): 37 more Inputs boxes are named by the caption you can see (aria-labelledby on the row's existing span.lbl,
   // no aria-label, no placeholder, no second copy of the words), in the v61 layout and the window layout. A slider and its number box
   // share one caption (roles slider, spinbutton). #width and #width3d both read 'Bridge width (mm)', so that name finds exactly those
@@ -620,6 +687,65 @@ try {
       check(`RMA-59 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
       await p.close(); if (shell) s2.close();
     }
+  });
+
+  // BPD-44 (#667, UI-K4): F6 to the picture (Truss 2D #drawWrap, Truss 3D #c3d, Analysis 3D #c3Canvas) shows a 3 px ring in --te-focus drawn
+  // INSIDE the picture's edge (each fills the whole stage, so a ring outside it sat under the windows); a mouse click shows none; #drawWrap is named;
+  // the F6 order is UI-K1's (the picture comes after Inputs and before the view control)
+  await section('BPD-44 the picture ring', async () => {
+    const s2 = await serve(undefined, { shell: true });   // the balsaPixel window layout (F6 and the stage are the shell's)
+    try {
+    const VIEWS = { 'Truss 2D': '#drawWrap', 'Truss 3D': '#c3d', 'Analysis 3D': '#c3Canvas' };
+    for (const [w, h] of [[1366, 768], [390, 844]]) for (const [view, sel] of Object.entries(VIEWS)) {
+      const p = await openPage(b, s2.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(400);
+      if (view === 'Truss 3D') await p.evaluate(() => { const s = document.querySelector('#shellNav [data-sw="t:3"]'); if (s) s.click(); });
+      if (view === 'Analysis 3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:2"]'); if (s) s.click(); __shell.go('analysis'); }); await p.waitForTimeout(400);
+        await p.evaluate(() => { const s = document.querySelector('[data-sw="a:3"]'); if (s) s.click(); }); }
+      await p.waitForTimeout(1200);
+      const tag = `BPD-44 ${w}x${h} ${view}`;
+      const where = () => { const a = document.activeElement; if (!a || a === document.body) return 'body';
+        if (a.matches('#drawWrap, #c3d, #c3Canvas, #tradeCanvas')) return 'pic'; if (a.closest('#shellNav, #navTabBox')) return 'bar'; if (a.closest('#resCard')) return 'card';
+        if (a.closest('.navpad, .navcube')) return 'ctl'; if (a.closest('#win-inputs') || (a.closest('.tabE') && a.closest('.tabE').dataset.tab === 'inputs')) return 'inputs';
+        if (a.closest('#win-view') || (a.closest('.tabE') && a.closest('.tabE').dataset.tab === 'view')) return 'view';
+        if (a.closest('#win-drawing') || (a.closest('.tabE') && a.closest('.tabE').dataset.tab === 'drawing')) return 'drawing';
+        if (a.closest('#win-sweep') || (a.closest('.tabE') && a.closest('.tabE').dataset.tab === 'sweep')) return 'sweep';
+        if (a.closest('#win-pip') || (a.dataset && a.dataset.tab === 'pip')) return 'pip'; if (a.id === 'infoBtn') return 'info'; return a.id || a.tagName; };
+      await p.evaluate(() => document.activeElement && document.activeElement.blur());
+      const seen = [];
+      for (let k = 0; k < 12; k++) { await p.keyboard.press('F6'); seen.push(await p.evaluate(where)); if (k > 0 && seen[k] === seen[0]) break; }
+      const round = seen.slice(0, seen.lastIndexOf(seen[0]) > 0 ? seen.lastIndexOf(seen[0]) : seen.length);
+      const iP = round.indexOf('pic'), order = round.join(' > ');
+      check(`${tag}: F6 reaches the picture (${sel})`, iP >= 0, order);
+      // UI-K1: top bar, results card, Inputs, the picture, the view control, ... (no change to the order)
+      check(`${tag}: F6 order is UI-K1's (bar first, the picture after card / Inputs and right before the view control)`,
+        round[0] === 'bar' && iP > round.indexOf('card') && iP > round.indexOf('inputs') && (round.indexOf('ctl') < 0 || round.indexOf('ctl') === iP + 1), order);
+      while (await p.evaluate(where) !== 'pic' && seen.length < 30) { await p.keyboard.press('F6'); seen.push('x'); }
+      const ring = () => p.evaluate(s => { const e = document.querySelector(s), c = getComputedStyle(e);
+        const probe = document.createElement('i'); probe.style.color = 'var(--te-focus)'; document.getElementById('stage').appendChild(probe); const focus = getComputedStyle(probe).color; probe.remove();
+        return { active: document.activeElement === e, fv: e.matches(':focus-visible'), w: c.outlineWidth, style: c.outlineStyle, off: parseFloat(c.outlineOffset), color: c.outlineColor, focus, shadow: c.boxShadow }; }, sel);
+      const k = await ring();
+      const inset = /inset/.test(k.shadow) && k.shadow.includes(k.focus);
+      check(`${tag}: F6 on the picture: a 3 px ring drawn inside its edge in --te-focus`,
+        k.active && k.fv && ((k.style !== 'none' && k.w === '3px' && k.off < 0 && k.color === k.focus) || inset), JSON.stringify(k));
+      // a mouse click on a free part of the picture: no ring
+      await p.evaluate(() => document.activeElement && document.activeElement.blur());
+      const pt = await p.evaluate(s => { const e = document.querySelector(s), r = e.getBoundingClientRect();
+        for (let y = r.bottom - 20; y > r.top + 20; y -= 17) for (let x = r.left + 20; x < r.right - 20; x += 23) { const t = document.elementFromPoint(x, y);
+          if (t && (t === e || (e.contains(t) && !t.closest('button, input, select, a, .navpad, .navcube, .dimpop, .infobox, [tabindex]:not(#drawWrap)')))) return { x, y }; }
+        return null; }, sel);
+      if (pt) { await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(200); }
+      const m = await ring();
+      check(`${tag}: a mouse click on the picture shows no ring`, !!pt && !m.fv && (m.style === 'none' || m.w === '0px' || !m.active), JSON.stringify({ pt, ...m }));
+      if (view === 'Truss 2D') {
+        const nm = await p.evaluate(() => document.getElementById('drawWrap').getAttribute('aria-label'));
+        const byRole = await p.getByRole('group', { name: '2D drawing of the bridge', exact: true }).count();
+        check(`${tag}: #drawWrap is named '2D drawing of the bridge' (the inner svg keeps its own label)`, nm === '2D drawing of the bridge' && byRole === 1
+          && await p.evaluate(() => document.getElementById('draw').getAttribute('aria-label') === 'Truss side view with member forces'), JSON.stringify({ nm, byRole }));
+      }
+      check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
+    } finally { s2.close(); }
   });
 
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
