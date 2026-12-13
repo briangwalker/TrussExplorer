@@ -147,6 +147,32 @@ try {
       return out;
     });
     check(`8a ${w}x${h}: every card header's focus ring shows on all four sides, inside the cards' area (UI-K4)`, ring.length === 0, ring.join(' | '));
+    // UI-K4 (QA's MUST on #713 at 5863f2e): arriving at a first-row header BY TAB once the cards' area has scrolled (QA: scrollTop 12-15 at
+    // 1920 x 1080 after Shape's controls), the browser scrolls the header only just into view; its scroll margin keeps the ring's top edge inside the area
+    const theme0 = await q.evaluate(() => document.getElementById('stage').dataset.theme || '');
+    for (const th of ['wireframe', 'blueprint']) {
+      await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(250);
+      const seen = {};
+      for (const [from, to] of [['g-shape', 'g-geo'], ['g-geo', 'g-desk'], ['g-desk', 'g-loads']]) {
+        await q.evaluate(([from]) => { let bd = document.querySelector('#inputsPane > details.grp').parentElement; while (bd && !/auto|scroll|hidden/.test(getComputedStyle(bd).overflowY)) bd = bd.parentElement;
+          const fo = [...document.querySelectorAll('#' + from + ' :is(input,select,button,textarea,summary,[tabindex]):not([tabindex="-1"]):not([disabled])')].filter(e => e.offsetParent && !e.hidden);
+          fo.at(-1).focus({ preventScroll: true }); bd.scrollTop = 15; }, [from]);
+        await q.keyboard.press('Tab'); await q.waitForTimeout(50);
+        seen[to] = await q.evaluate(() => { const s = document.activeElement; if (!s || s.tagName !== 'SUMMARY') return { at: s ? (s.id || s.tagName) : '' };
+          let bd = s.parentElement.parentElement; while (bd && !/auto|scroll|hidden/.test(getComputedStyle(bd).overflowY)) bd = bd.parentElement;
+          const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), r = s.getBoundingClientRect(), B = bd.getBoundingClientRect();
+          return { at: s.parentElement.id, top: Math.round((r.top - o - B.top - bd.clientTop) * 10) / 10, st: bd.scrollTop }; });
+      }
+      // the guard itself: every card header's scroll margin is at least its ring's offset + width (this headless Chromium scrolls a
+      // header fully into view on focus, so the Tab path alone can't show QA's flush scroll; the margin is what keeps it in any browser)
+      const sm = await q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp > summary')].filter(s => { const cs = getComputedStyle(s);
+        return parseFloat(cs.scrollMarginTop) < parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth) || cs.outlineWidth === '0px' && parseFloat(cs.scrollMarginTop) < 4; }).map(s => s.parentElement.id));
+      check(`8a ${w}x${h} ${th}: every card header's scroll margin is at least its focus ring's offset + width (UI-K4)`, sm.length === 0, sm.join(','));
+      const bad = Object.entries(seen).filter(([k, m]) => m.at !== k || !(m.top >= 0));
+      check(`8a ${w}x${h} ${th}: by Tab into Geometry's, Supports' and Load's headers with the cards' area scrolled, each ring keeps its top edge inside the area (UI-K4)`, bad.length === 0, JSON.stringify(seen));
+      await q.evaluate(() => document.activeElement && document.activeElement.blur());
+    }
+    if (theme0) { await q.evaluate(t => __shell.applyTheme(t), theme0); await q.waitForTimeout(250); }
     // Pass rules' pink on a dark card (Graphics' and QA's MUST on #713): Blueprint, light and dark, the chip's words are 4.5:1 or more on their ground
     for (const scheme of ['light', 'dark']) {
       await q.emulateMedia({ colorScheme: scheme }); await q.evaluate(() => __shell.applyTheme('blueprint')); await q.waitForTimeout(250);
