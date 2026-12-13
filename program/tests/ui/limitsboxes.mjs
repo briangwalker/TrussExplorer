@@ -96,7 +96,10 @@ try {
   check('ratio 1.5 drops it under 100: no mark, no 100 mm line', s.state === '' && !e.flag && e.top <= 100, JSON.stringify([s, e]));
   await p.fill('#ratio-tb', r0); await p.press('#ratio-tb', 'Enter'); s = await st('height'); e = await out();
   check(`ratio back to ${r0}: pink again with the result`, s.state === 'rule' && e.flag, JSON.stringify([s, e]));
-  await p.fill('#topEndR', '0'); await p.waitForTimeout(50); s = await st('height'); e = await out();
+  // since #711 the native #topEndR is hidden behind its pieces slider: its value handle (#topEndSlider) is moved with the keys to 0
+  await p.focus('#topEndSlider');
+  for (let i = 0; i < 400; i++) { const n = +await p.getAttribute('#topEndSlider', 'aria-valuenow'); if (n === 0) break; await p.keyboard.press(n > 0 ? 'ArrowLeft' : 'ArrowRight'); }
+  await p.waitForTimeout(50); s = await st('height'); e = await out();
   check('the topEnd slider back to 0: the height box follows the result and the mark goes', s.state === '' && !e.flag && e.top <= 100, JSON.stringify([s, e]));
   await p.click('#topShape button[data-v="flat"]'); await p.waitForTimeout(50);
   await p.fill('#height-tb', '201'); s = await st('height');
