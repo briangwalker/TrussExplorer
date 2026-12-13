@@ -698,6 +698,65 @@ try {
     } finally { await p.close(); s2.close(); }
   });
 
+  // RMA-59 (#641, TE-B-1549): 37 more Inputs boxes are named by the caption you can see (aria-labelledby on the row's existing span.lbl,
+  // no aria-label, no placeholder, no second copy of the words), in the v61 layout and the window layout. A slider and its number box
+  // share one caption (roles slider, spinbutton). #width and #width3d both read 'Bridge width (mm)', so that name finds exactly those
+  // two boxes. #impDir, the 38th box of the #690 scan, has no visible caption of its own and is left out (PR). A slider still moves its box and the drawing.
+  // RMA-65 (TE-B-1753, #696): since #711 (UIE-22) the sliders are on by default. Each native #<key>R stays in its row hidden, aria-hidden and
+  // out of the Tab order, and the visible slider is the pieces slider's value handle #<key>Slider, named by reference to the same <key>Lab.
+  // height and overlap are swept by default, so on look A their rows show the from/to handles ('<caption> from/to') instead of the value
+  // handle: that's checked first, then their ⇄ goes off (as RMA-57 does for p) so each of the 9 rows shows its one value handle. Under
+  // ?sliders=0 the checks on the native #<key>R are today's, unchanged.
+  await section('RMA-59 37 Inputs boxes named by their captions', async () => {
+    const pairs = [['height', 'h · height at mid-span'], ['botEnd', 'Δp · bottom chord at the desk edges'], ['panels', 'Panels across the span'],
+      ['ratio', 'Panel width taper'], ['sideAngle', 'Angle of the sides'], ['deskPanels', 'Panels on each desk'], ['overlap', 'Overlap onto each desk'],
+      ['supportOffset', 'Support distance from the desk edge'], ['bookLen', 'Book length']];
+    const singles = [['bookWidth', 'Book width (mm)'], ['bookThick', 'Book thickness (mm)'], ['tableThick', 'Table top thickness (mm)'],
+      ['braceDepth', 'Brace depth below the top (mm)'], ['mBook1', 'Book 1 (kg)'], ['mBook2', 'Book 2 (kg)'], ['FS', 'Factor of safety'],
+      ['nTruss', 'Side trusses'], ['width', 'Bridge width (mm)', 2], ['deflLimit', 'Deflection limit (mm)'], ['minOverlap', 'Min. overlap on desk (mm)'],
+      ['E', 'E (MPa)'], ['rho', 'Density (kg/m³)'], ['sigT', 'σ tension (MPa)'], ['sigC', 'σ crushing (MPa)'], ['bS', 'Stick b (mm)'], ['hS', 'Stick h (mm)'],
+      ['tilt3d', 'Tilt in y (°, + leans in)'], ['width3d', 'Bridge width (mm)', 2]];
+    const want = [...pairs.flatMap(([id, cap]) => [[id + 'R', 'slider', id + 'Lab', cap], [id, 'spinbutton', id + 'Lab', cap]]), ...singles.map(([id, cap, same]) => [id, 'spinbutton', id + 'Lab', cap, same])];
+    check('RMA-59: the list holds 37 boxes (the 38 of the scan less #impDir)', want.length === 37, String(want.length));
+    // with the sliders on, a pair's visible slider is #<key>Slider (same role, caption and label id); #<key>R is checked as hidden below
+    const wantOn = want.map(w => (w[1] === 'slider' ? [w[0].replace(/R$/, 'Slider'), ...w.slice(1)] : w));
+    for (const on of [true, false]) for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = (shell ? 'window layout' : 'v61 layout') + (on ? '' : ', ?sliders=0');
+      const p = await openPage(b, on ? s2.url : s2.url + (s2.url.includes('?') ? '&' : '?') + 'sliders=0');
+      await p.evaluate(() => { document.querySelector('#bottom [data-v="parabola"]').click(); document.querySelector('#deskMode [data-v="length"]').click(); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); });
+      await p.waitForTimeout(300);
+      if (on) {
+        // the swept rows (height and overlap by default): the shown from/to handles' names start with the row's caption
+        const sw = await p.evaluate(ps => ps.map(([k, cap]) => { const el = document.querySelector(`.te-slider[data-for="${k}"]`); if (!el) return [k, 'no slider']; const v = el.querySelector('.th[data-end="val"]'); if (v && v.checkVisibility()) return null;
+          const ends = [...el.querySelectorAll('.th[data-end="from"], .th[data-end="to"]')].filter(t => t.checkVisibility()).map(t => t.getAttribute('aria-label') || ''); return [k, ends.length === 2 && ends.every(n => n.startsWith(cap + ' ')), ends]; }).filter(Boolean), pairs);
+        check(`RMA-65 ${L}: a swept pair's shown from/to handles are named '<caption> from/to' (${sw.map(x => x[0]).join(', ') || 'none swept'})`, sw.every(x => x[1] === true), JSON.stringify(sw));
+        // then ⇄ off for those rows, so every row shows its one value handle
+        // (the row's ⇄ is the app's own switch for that dimension, as swBox(DIMVARS[key].sw) in 30-drawing.js: height H, overlap O -> #swVaryOv)
+        const swBoxId = { height: 'swOnH', botEnd: 'swOnQ', overlap: 'swVaryOv', supportOffset: 'swOnS', panels: 'swOnN', ratio: 'swOnR', sideAngle: 'swOnA' };
+        await p.evaluate(ids => ids.forEach(i => { const cb = document.getElementById(i); if (cb && cb.checked) cb.click(); }), sw.map(x => swBoxId[x[0]]).filter(Boolean));
+        await p.waitForTimeout(300);
+      }
+      for (const [id, role, lab, cap, same] of on ? wantOn : want) {
+        const ids = await p.getByRole(role, { name: cap, exact: true }).evaluateAll(es => es.map(e => e.id));
+        const ok = same ? ids.length === 2 && ids.includes('width') && ids.includes('width3d') : ids.length === 1 && ids[0] === id;
+        check(`RMA-59 ${L}: #${id} is ${role} '${cap}'${same ? ' (with the other Bridge width box)' : ''}`, ok, ids.join(',') + ' ' + await p.locator('#' + id).ariaSnapshot());
+        const r = await p.evaluate(([i, l]) => { const e = document.getElementById(i), c = document.getElementById(l); return { by: e.getAttribute('aria-labelledby'), cap: c ? c.textContent : null, capShown: !!c && c.checkVisibility(), boxShown: e.checkVisibility(), al: e.getAttribute('aria-label'), ph: e.getAttribute('placeholder') }; }, [id, lab]);
+        check(`RMA-59 ${L}: #${id}'s name comes from the visible caption #${lab}, no aria-label and no placeholder`, r.by === lab && r.cap === cap && r.capShown && r.boxShown && r.al === null && r.ph === null, JSON.stringify(r));
+      }
+      if (on) for (const [k] of pairs) {
+        const r = await p.evaluate(k => { const e = document.getElementById(k + 'R'); return { by: e.getAttribute('aria-labelledby'), hidden: e.hidden, shown: e.checkVisibility(), ah: e.getAttribute('aria-hidden'), ti: e.tabIndex }; }, k);
+        check(`RMA-65 ${L}: the native #${k}R keeps aria-labelledby ${k}Lab but is hidden, aria-hidden and out of the Tab order`, r.by === k + 'Lab' && r.hidden && !r.shown && r.ah === 'true' && r.ti === -1, JSON.stringify(r));
+      }
+      const before = await p.evaluate(() => document.getElementById('draw').innerHTML);
+      await p.evaluate(() => { const r = document.getElementById('heightR'); r.value = '60'; r.dispatchEvent(new Event('input', { bubbles: true })); });
+      await p.waitForTimeout(300);
+      const r = await p.evaluate(b0 => ({ box: document.getElementById('height').value, S: __dbg.S.height, drew: document.getElementById('draw').innerHTML !== b0 }), before);
+      check(`RMA-59 ${L}: moving #heightR to 60 moves #height and the drawing`, +r.box === 60 && +r.S === 60 && r.drew, JSON.stringify(r));
+      check(`RMA-59 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
   // BPD-44 (#667, UI-K4): F6 to the picture (Truss 2D #drawWrap, Truss 3D #c3d, Analysis 3D #c3Canvas) shows a 3 px ring in --te-focus drawn
   // INSIDE the picture's edge (each fills the whole stage, so a ring outside it sat under the windows); a mouse click shows none; #drawWrap is named;
   // the F6 order is UI-K1's (the picture comes after Inputs and before the view control)
