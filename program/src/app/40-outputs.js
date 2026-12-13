@@ -55,6 +55,15 @@ function browserDownload(filename, data) {
     return true;
   } catch (e) { return false; }
 }
+// RMA-66 (#699, UI-K1, UI-K3, WCAG 2.4.3): when a save pop-up closes, focus goes back to what opened it, never to <body>.
+// If that is gone or hidden now (a ☰ menu button: the menu closed under it), it goes to ☰ as RMA-54/56 do, else to the Design name box
+// (shown = laid out on screen: ☰ sits in a fixed bar, where offsetParent is always null)
+function saveFocusBack(o) {
+  const shown = e => !!(e && e.isConnected && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+  if (o && o !== document.body && shown(o) && typeof o.focus === 'function') { o.focus(); return; }
+  const d = $('dockBtn'); if (shown(d)) { d.focus(); return; }
+  const n = $('name'); if (shown(n)) n.focus();
+}
 // the save may not have worked: say so plainly and offer what does work here
 function saveFallback(filename, data) {
   const text = typeof data === 'string';
@@ -62,8 +71,8 @@ function saveFallback(filename, data) {
     ? `This view may have blocked the download of ${filename}. If no file appeared, copy the contents and paste them into a new text file named ${filename}, or try again.`
     : `This view may have blocked the download of ${filename}. If no file appeared, try again in a moment.`;
   $('saveFbCopy').hidden = !text; $('saveFbArea').hidden = true; $('saveFbArea').value = '';
-  $('saveFbModal').hidden = false;
-  const close = () => { $('saveFbModal').hidden = true; $('saveFbArea').value = ''; };
+  const opener = document.activeElement; $('saveFbModal').hidden = false;
+  const close = () => { $('saveFbModal').hidden = true; $('saveFbArea').value = ''; saveFocusBack(opener); };
   $('saveFbClose').onclick = close;
   $('saveFbRetry').onclick = () => { close(); saveNamed(filename, data); };
   $('saveFbCopy').onclick = async () => {
@@ -96,10 +105,11 @@ function askFileName(filename) {
   return new Promise(resolve => {
     const m = filename.match(/^(.*?)((\.bridge|\.sweep)?\.[A-Za-z0-9]+)$/) || [filename, filename, ''];
     const base = m[1], ext = m[2] || '';
-    const md = $('saveModal'); md.hidden = false;
+    const opener = document.activeElement, md = $('saveModal'); md.hidden = false;
     $('saveExt').textContent = ext; $('saveName').value = base; $('saveAsDesign').checked = ext === TrussFormats.KINDS.bridge.ext || ext === '.bridge.json';
     setTimeout(() => { $('saveName').focus(); $('saveName').select(); }, 30);
     const done = ok => { md.hidden = true; $('saveGo').onclick = $('saveNo').onclick = null; $('saveName').onkeydown = null;
+      saveFocusBack(opener);   // RMA-66: for Save and Cancel alike
       if (!ok) { resolve(null); return; }
       const nm = ($('saveName').value || base).trim().replace(/[\\/:*?"<>|]+/g, '_') || base;
       if ($('saveAsDesign').checked && nm !== S.name) { S.name = nm; $('name').value = nm; sizeName(); update(); }
