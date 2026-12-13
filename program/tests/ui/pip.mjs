@@ -276,6 +276,8 @@ for (const [w, h] of SIZES) {
   const home = async p => { await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p); };
   for (const [w, h, moves] of [[1366, 768, true], [1024, 768, true], [1920, 800, false]]) {
     const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    // a layout test of the built-in pile: measured in Wireframe (RMA-61); the Notebook pile's fit comes with Graphics' art/ PR
+    await p.evaluate(() => __shell.applyTheme('wireframe')); await p.waitForTimeout(300);
     const tag = `BPD-41 part 3 ${w}x${h} Truss 2D`;
     await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p); await home(p);
     const a = await p.evaluate(look);

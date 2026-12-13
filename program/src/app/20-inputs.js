@@ -277,3 +277,110 @@ function noResultNow() {
 }
 // a box being fixed doesn't always run update() (a refused value, a file mark cleared): repaint the card when the pane changes
 if (limitRows) $('inputsPane').addEventListener('change', () => setTimeout(() => { try { renderKey(); } catch (e) {} }, 0));
+
+// ---------- UIE-22 (#215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5, ART-W6, UI-I1-I3, UI-I11) ----------
+// ON by default (Dev Lead ruling on #711, TE-B-1690 amended); ?sliders=0 turns it off and leaves the app's own native ranges.
+// The app's own <input type="range"> stays in its row, hidden and out of the Tab order, so update(), setVal(), Undo and the files
+// work as before; each one gets a TrussPieces slider beside it. The slider's single value goes in through the number box (so a
+// course rule is never clamped by the range's max, UI-I2), its ends through the sweep's from / to boxes, and ⇄ through the sweep
+// switch; what the app writes into any of them is painted back on the slider. The look is S.sliderLook ('a' default, 'b'), a screen
+// setting (UI_ONLY), and in the Calculator window it is always B (A never draws on an LCD, ART-W6, UI-T5).
+window.TE_FLAGS.sliders = window.TE_FLAGS.sliders !== false;
+try { const q = new URLSearchParams(location.search).get('sliders'); if (q === '0') window.TE_FLAGS.sliders = false; else if (q === '1') window.TE_FLAGS.sliders = true; } catch (e) {}
+const SLIDE_KEYS = ['height', 'topEnd', 'curve', 'botEnd', 'panels', 'ratio', 'sideAngle', 'deskPanels', 'overlap', 'bookLen', 'supportOffset'];
+// the height's slider runs to the number box's 120 so the course rule (h ≤ 100 mm, UI-I2) shows as its pink zone; Δh and Δp stop at
+// the walls the app sets on their ranges (below the table face, above h: UI-I3)
+const SLIDE_EXTRA = { height: { max: 120, rule: { hi: 100 }, ruleNote: 'Course rule: h ≤ 100 mm' }, topEnd: { walls: true }, botEnd: { walls: true } };
+let sliders = null;
+function sliderLook() { const th = document.getElementById('stage') && document.getElementById('stage').dataset.theme; return th === 'notebook-calc-calc' ? 'b' : S.sliderLook === 'b' ? 'b' : 'a'; }
+function mountSliders() {
+  const P = window.TrussPieces; if (!P || !P.sliderHTML || typeof DIMVARS === 'undefined') return;
+  P.install(document);
+  const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const items = new Map();
+  let busy = false, queued = false;
+  const swk = key => { const v = DIMVARS[key]; return v && v.sw && !v.chips && $('sw' + v.sw + '0') ? v.sw : null; };
+  const fire = (el, ...evs) => evs.forEach(n => el.dispatchEvent(new Event(n, { bubbles: true })));
+  const walls = (key, r) => (SLIDE_EXTRA[key] && SLIDE_EXTRA[key].walls ? { lo: +r.min, hi: +r.max } : null);
+  function stateOf(key) {
+    const k = swk(key), r = $(key + 'R');
+    const o = { value: +S[key], swept: false, wall: walls(key, r) };
+    // ⇄ is read from the switch itself, not S.swOn: a real click or Space runs the paint microtask between listeners, before the app's
+    // own change handler has set S.swOn, so S.swOn still held the previous state (UI Designer and QA MUST on #711 at fbeca2b, UI-I11)
+    if (k) { const cb = swBox(k); o.swept = cb ? cb.checked : swOn(k); o.from = +$('sw' + k + '0').value; o.to = +$('sw' + k + '1').value; o.sstep = +$('sw' + k + 's').value; }
+    return o;
+  }
+  function onInput(key, e) {
+    const k = swk(key), box = $(key);
+    busy = true;
+    try {
+      if (e.end === 'val' || e.end === 'close') { box.value = String(e.value); fire(box, 'input', 'change'); }
+      if (k && (e.end === 'from' || e.end === 'to' || e.end === 'open')) {
+        if (e.end !== 'to') { const f = $('sw' + k + '0'); f.value = String(e.from); fire(f, 'input', 'change'); }
+        if (e.end !== 'from') { const t = $('sw' + k + '1'); t.value = String(e.to); fire(t, 'input', 'change'); }
+      }
+      if (k && (e.end === 'open' || e.end === 'close')) { const cb = swBox(k); if (cb && cb.checked !== e.swept) { cb.checked = e.swept; fire(cb, 'change'); } }
+    } finally { busy = false; }
+    refresh();
+  }
+  function build(key) {
+    const r = $(key + 'R'); if (!r) return;
+    const old = items.get(key); if (old) { old.api.destroy(); old.el.remove(); }
+    const row = r.closest('.row'), lab = r.getAttribute('aria-labelledby') ? $(r.getAttribute('aria-labelledby')) : row && row.querySelector('.lbl');
+    // the slider steps as its number box does (Δh and Δp by 0.5 mm, so 12.5 reads 12.5; Physics on #711)
+    const x = SLIDE_EXTRA[key] || {}, st = stateOf(key), k = swk(key);
+    const min = +r.getAttribute('min'), max = x.max != null ? x.max : +r.getAttribute('max');
+    const o = { key: 'in-' + key, label: (lab ? lab.textContent : key).trim(), look: sliderLook(), min, max, step: +($(key) || {}).step || +r.step || 1, value: st.value,
+      rule: x.rule || null, ruleNote: x.ruleNote, wall: st.wall, wallNote: st.wall ? 'Model limit: the bridge can\'t be built past this' : null, noSweep: !k, sstep: st.sstep };
+    if (st.swept) { o.from = st.from; o.to = st.to; }
+    r.insertAdjacentHTML('afterend', P.sliderHTML(o));
+    const el = r.nextElementSibling; el.dataset.for = key; el.style.flex = '1 1 160px';
+    // the value handle takes the native range's caption by reference (RMA-57: the visible caption, no second copy) and a stable id
+    const th = el.querySelector('.th[data-end="val"]');
+    if (th) { th.id = key + 'Slider'; if (lab && lab.id && r.hasAttribute('aria-labelledby')) { th.setAttribute('aria-labelledby', lab.id); th.removeAttribute('aria-label'); } }
+    r.hidden = true; r.tabIndex = -1; r.setAttribute('aria-hidden', 'true');
+    // with the limits boxes (?limits=1) the row's box is − 70 mm +, wider than the 72 px column: the column fits it, so the slider
+    // never lies under its − button (found by filebad.mjs: the pink zone took the box's click)
+    const sd = r.closest('.slide'); if (sd && sd.querySelector('.te-num')) sd.style.gridTemplateColumns = 'minmax(0, 1fr) auto';
+    items.set(key, { el, api: P.mountSlider(el, { unit: '', onInput: e => onInput(key, e) }) });
+  }
+  function paintAll() { queued = false; if (busy) return; for (const [key, it] of items) { try { it.api.paint(stateOf(key)); } catch (e) {} } }
+  function refresh() { if (queued) return; queued = true; Promise.resolve().then(paintAll); }
+  for (const key of SLIDE_KEYS) {
+    build(key);
+    const r = $(key + 'R'); if (!r) continue;
+    // what the app writes into its own range (update(), Undo, a file) is painted on the slider
+    Object.defineProperty(r, 'value', { configurable: true, get() { return proto.get.call(r); }, set(v) { proto.set.call(r, v); refresh(); } });
+    new MutationObserver(refresh).observe(r, { attributes: true, attributeFilter: ['min', 'max'] });
+  }
+  // UI-I11 (ui-spec 1.5.33): ⇄ on from a closed block whose remembered range is missing or a single point (taper 1 → 1, side angle
+  // 90 → 90, support offset 0 → 0 at start) opens the input's default range: from the single value to one sweep step above it; if
+  // that passes a wall or the slider's end, from one step below it to the value. So ⇄ on never leaves A closed. Runs in the capture
+  // phase, before the app's own handler reads the boxes. A file or Undo sets the switch without a change event, so it keeps its range.
+  function defaultRange(key) {
+    const k = swk(key), it = items.get(key); if (!k || !it) return;
+    const f = $('sw' + k + '0'), t = $('sw' + k + '1'), s = +$('sw' + k + 's').value;
+    if (+f.value !== +t.value || !(s > 0)) return;
+    const d = it.el.dataset, v = +S[key], hiEnd = Math.min(+d.max, d.wallHi != null ? +d.wallHi : Infinity), loEnd = Math.max(+d.min, d.wallLo != null ? +d.wallLo : -Infinity);
+    const r10 = x => +x.toFixed(10);
+    let a = v, z = r10(v + s);
+    if (z > hiEnd + 1e-9) { a = r10(v - s); z = v; if (a < loEnd - 1e-9) return; }
+    f.value = String(a); fire(f, 'input', 'change'); t.value = String(z); fire(t, 'input', 'change');
+  }
+  document.addEventListener('change', ev => {
+    const cb = ev.target; if (!cb || !cb.checked || cb.type !== 'checkbox') return;
+    for (const key of SLIDE_KEYS) { const k = swk(key); if (k && swBox(k) === cb) { defaultRange(key); break; } }
+  }, true);
+  // the sweep boxes and switches, and the number boxes, moved by hand or by the app's events
+  document.addEventListener('input', ev => { if (ev.target && /^(sw[A-Z][01s]|swOn[A-Z]|swVaryOv)$/.test(ev.target.id || '')) refresh(); }, true);
+  document.addEventListener('change', () => refresh(), true);
+  let was = sliderLook();
+  const rebuild = () => { was = sliderLook(); for (const key of SLIDE_KEYS) build(key); };
+  document.addEventListener('te-slider-look', rebuild);
+  // the theme (the shell may build #stage after this runs): the Calculator screen turns every slider to B, and back
+  // any theme or light/dark change also repaints, so B's value key takes its rim on a dark ground (ART-C2)
+  new MutationObserver(() => { if (sliderLook() !== was) rebuild(); else refresh(); }).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', refresh); } catch (e) {}
+  sliders = { items, refresh, rebuild, look: sliderLook };
+}
+if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e) { console.error(e); } }, 0);

@@ -857,6 +857,9 @@ if (!SH_CLASSIC) {
     <span class="dlab" style="margin-top:6px">Theme</span>
     <div class="themerow"><select id="themeSel" aria-label="Theme"></select><span class="pill ogbadge" id="themeBadge" data-part="badge" data-slot="disp" title="The v61 look, kept as it was" hidden>OG</span></div>
     <span class="dnote" id="themeNote"></span>
+    <span class="dlab" style="margin-top:6px">Sliders</span>
+    <select id="sliderLookSel" aria-label="Slider look"><option value="a">A · stick in a tray</option><option value="b">B · calculator</option></select>
+    <span class="dnote" id="sliderLookNote">The slider look is its own setting, not the window look. On the calculator screen the sliders are always B.</span>
     <label class="tsw"><input type="checkbox" id="swClassic"><span class="track"></span>Use the v61 page layout (reloads)</label>`;
   const kb = [...dockMenu.querySelectorAll('details.dsec')].find(d => /Keybinding|Mouse and keys/.test(d.querySelector('summary').textContent));
   if (kb) { kb.querySelector('summary').textContent = 'Mouse and keys'; look.appendChild(kb); kb.classList.add('sub'); }
@@ -885,6 +888,17 @@ if (!SH_CLASSIC) {
     if (id === 'og' && keep && !ogUnlocked()) id = DEFAULT_THEME;   // UI-T6: OG only once it's unlocked (a saved 'og' falls back; a gallery preview may still show it, UI-G3)
     if (id !== 'wireframe' && id !== 'og' && id !== FILE_ID) { const t = THEME_LIST.find(x => x.id === id); if (t) css = THEME_PACK.files[t.css] || ''; else { id = DEFAULT_THEME; const d = THEME_LIST.find(x => x.id === id); css = d && d.css ? THEME_PACK.files[d.css] || '' : ''; } }
     themeStyle.textContent = css; stage.dataset.theme = id;
+    // the theme's packed pictures (UI-T4, ART-H1 to H5; RMA-61): TrussPictures keeps them and sets or clears TrussDrawPics,
+    // which the redraw below reads; pictures.css goes in one <style id="tePicCss">, empty for a theme without pictures
+    // (keyed by the theme's css path, as THEME_PACK.files is: the Notebook variants share one entry; Wireframe, OG and a file theme get none)
+    if (window.TrussPictures) {
+      const pt = THEME_LIST.find(x => x.id === id), pk = pt && pt.css;
+      window.TrussPictures.use(id, pk && THEME_PACK.pictures && Object.prototype.hasOwnProperty.call(THEME_PACK.pictures, pk) ? THEME_PACK.pictures[pk] : null);
+      let pc = document.getElementById('tePicCss');
+      if (!pc) { pc = document.createElement('style'); pc.id = 'tePicCss'; document.head.appendChild(pc); }
+      pc.textContent = window.TrussPictures.css();
+      pipSoon();   // the PIP draws through the same code: repaint it too, so it never keeps the old theme's pictures (ART-H5)
+    }
     // a file theme sits on the Wireframe base: its tokens go on as inline variables (values only, set one by one, never a style string)
     for (const k of Array.from(stage.style)) if (k.startsWith('--te-')) stage.style.removeProperty(k);
     if (id === FILE_ID) for (const k of Object.keys(fileTheme.vars)) stage.style.setProperty(k, fileTheme.vars[k]);
@@ -916,6 +930,10 @@ if (!SH_CLASSIC) {
     return r;
   }
   $('themeSel').addEventListener('change', ev => applyTheme(ev.target.value));
+  // the slider look (UIE-22; ART-W6, ART-O6, UI-I11): A stick in a tray (the default) or B calculator. A screen setting in S.sliderLook,
+  // saved with the page (UI_ONLY: never in a bridge code or file); the Inputs sliders follow it (te-slider-look, 20-inputs.js)
+  $('sliderLookSel').value = S.sliderLook === 'b' ? 'b' : 'a';
+  $('sliderLookSel').addEventListener('change', ev => { S.sliderLook = ev.target.value === 'b' ? 'b' : 'a'; save(); document.dispatchEvent(new CustomEvent('te-slider-look')); });
   // ---------- toasts (UI-W10): one TrussSheets toast box for the shell and the app (step 2b's Undo toasts read it too) ----------
   const SH = window.TrussSheets || null; if (SH) SH.install(document);
   const toasts = SH ? SH.toasts(document) : { show() { return { close() {} }; }, hide() {} };
