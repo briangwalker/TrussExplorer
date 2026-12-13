@@ -122,10 +122,54 @@ try {
     const c = pg.c;
     check(`8a ${w}x${h}: ⤢ opens the page`, pg.page === true);
     check(`8a ${w}x${h}: the cards sit in a grid, Shape · Geometry · Supports · Load across the first row`, c['g-shape'].t === c['g-geo'].t && c['g-geo'].t === c['g-desk'].t && c['g-desk'].t === c['g-loads'].t && c['g-shape'].r < c['g-geo'].l && c['g-geo'].r < c['g-desk'].l && c['g-desk'].r < c['g-loads'].l, JSON.stringify(c));
-    check(`8a ${w}x${h}: Geometry spans both rows: Sticks and material, Pass rules and 3D start the second row, beside and under it, none on top of it`, c['g-sticks'].t > c['g-shape'].b && c['g-sticks'].l === c['g-shape'].l && c['g-rules'].l === c['g-desk'].l && c['g-3d'].l === c['g-loads'].l && c['g-rules'].t === c['g-sticks'].t && c['g-geo'].b <= c['g-sticks'].t + 1 + (c['g-geo'].b - c['g-geo'].t) && !(c['g-sticks'].r > c['g-geo'].l && c['g-sticks'].l < c['g-geo'].r), JSON.stringify(c));
+    // UI-S3 1.5.34 (the UI Designer's MUST on #713 at f7fe2ec): each card sits directly under the card above it in its column, 12 px apart
+    const under = (lo, hi) => c[lo].l === c[hi].l && Math.abs(c[lo].t - c[hi].b - 12) <= 2;
+    check(`8a ${w}x${h}: four columns, each card directly under the one above it, 12 px apart: Shape over Sticks and material, Geometry alone, Supports over Pass rules, Load over 3D (UI-S3 1.5.34)`,
+      under('g-sticks', 'g-shape') && under('g-rules', 'g-desk') && under('g-3d', 'g-loads') && ['g-shape', 'g-desk', 'g-loads', 'g-sticks', 'g-rules', 'g-3d'].every(k => c[k].l !== c['g-geo'].l), JSON.stringify(c));
     check(`8a ${w}x${h}: one screen: the page itself never scrolls; the cards' area does (UI-A24)`, pg.scroll === pg.ih && pg.bdScrolls, JSON.stringify({ scroll: pg.scroll, ih: pg.ih, bd: pg.bdScrolls }));
     check(`8a ${w}x${h}: the Pass rules card's edge is the pink stripes, not a flat tint (ART-K16)`, /repeating-linear-gradient/.test(pg.stripe) && /200, 40, 140/.test(pg.stripe), pg.stripe);
+    // UI-K4 (QA's MUST on #713 at f7fe2ec): a card header's focus ring shows on every side, inside the cards' scrolling area
+    const ring = await q.evaluate(() => {
+      // the box that clips: the nearest scrolling ancestor of the cards (#inputsPane on the page)
+      let bd = document.querySelector('#inputsPane > details.grp').parentElement; while (bd && !/auto|scroll|hidden/.test(getComputedStyle(bd).overflowY)) bd = bd.parentElement;
+      const B = bd.getBoundingClientRect(), out = [];
+      for (const d of document.querySelectorAll('#inputsPane > details.grp')) {
+        const s = d.querySelector(':scope > summary'); s.focus(); const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), r = s.getBoundingClientRect();
+        const x0 = r.left - o - B.left - bd.clientLeft, x1 = r.right + o - B.left - bd.clientLeft, y0 = r.top - o - B.top - bd.clientTop + bd.scrollTop;
+        if (x0 < 0 || x1 > bd.clientWidth || y0 < 0) out.push(d.id + ' ' + [x0, x1, y0].map(Math.round).join('/'));
+        // and nothing paints over the ring: the point just left of the header, inside the ring, is the header or a child of it (not the stripes)
+        if (d.id === 'g-rules') { const hit = document.elementFromPoint(r.left - o + 1, (r.top + r.bottom) / 2); if (hit && hit !== s && !s.contains(hit) && hit !== d) out.push('g-rules: ' + hit.tagName); }
+        s.blur();
+      }
+      return out;
+    });
+    check(`8a ${w}x${h}: every card header's focus ring shows on all four sides, inside the cards' area (UI-K4)`, ring.length === 0, ring.join(' | '));
+    // Pass rules' pink on a dark card (Graphics' and QA's MUST on #713): Blueprint, light and dark, the chip's words are 4.5:1 or more on their ground
+    for (const scheme of ['light', 'dark']) {
+      await q.emulateMedia({ colorScheme: scheme }); await q.evaluate(() => __shell.applyTheme('blueprint')); await q.waitForTimeout(250);
+      const gr = await q.evaluate(() => {
+        const rgb = x => x.match(/[\d.]+/g).map(Number), L = c => c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const g = document.getElementById('g-rules'), chip = g.querySelector('summary .rulechip'), cs = getComputedStyle(chip), bg = rgb(cs.backgroundColor);
+        const ground = bg.length > 3 && bg[3] === 0 ? rgb(getComputedStyle(g).backgroundColor) : bg, a = L(rgb(cs.color)), b2 = L(ground);
+        return { dark: g.dataset.ground || '', ratio: +((Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05)).toFixed(2), stripe: getComputedStyle(g, '::before').backgroundImage };
+      });
+      check(`8a ${w}x${h} Blueprint ${scheme}: 'can stop a pass' is 4.5:1 or more on its ground, and the stripes sit on white (data-ground dark)`, gr.dark === 'dark' && gr.ratio >= 4.5 && /255, 255, 255/.test(gr.stripe), JSON.stringify(gr));
+    }
+    await q.emulateMedia({ colorScheme: 'light' }); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(250);
+    const wf = await q.evaluate(() => document.getElementById('g-rules').dataset.ground || '');
+    check(`8a ${w}x${h}: Wireframe's light card needs no white ground (the pink is 5.07:1 there)`, wf === '', wf);
     check(`8a ${w}x${h}: no page errors`, q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
+  }
+  { // 1200 x 800: three columns, each card in the shortest column, reading order kept, no card on top of another (UI-S3 1.5.34)
+    const q = await openPage(b, srv.url, { width: 1200, height: 800 }); await q.waitForTimeout(600);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    const r = await q.evaluate(() => { const c = [...document.querySelectorAll('#inputsPane > details.grp')].map(d => { const r = d.getBoundingClientRect(); return { id: d.id, l: Math.round(r.left), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width) }; });
+      const ov = []; for (const a of c) for (const o of c) if (a.id < o.id && a.l === o.l && a.t < o.b && o.t < a.b) ov.push(a.id + '/' + o.id);
+      const gaps = []; for (const a of c) { const above = c.filter(o => o.l === a.l && o.b <= a.t).sort((x, y) => y.b - x.b)[0]; if (above && Math.abs(a.t - above.b - 12) > 2) gaps.push(a.id + ':' + (a.t - above.b)); }
+      return { cols: new Set(c.map(x => x.l)).size, ov, gaps, narrow: c.filter(x => x.w < 200).map(x => x.id) }; });
+    check('8a 1200x800: three columns, no card on another, each 12 px under the card above it, none squeezed', r.cols === 3 && !r.ov.length && !r.gaps.length && !r.narrow.length, JSON.stringify(r));
+    check('8a 1200x800: no page errors', q.errs.length === 0, q.errs.join(' | '));
     await q.close();
   }
 } finally { await b.close(); srv.close(); }
