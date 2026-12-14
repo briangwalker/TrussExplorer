@@ -816,6 +816,53 @@ try {
     } finally { s2.close(); }
   });
 
+  // RMA-63 (#641, TE-B-1739): #impDir (3D, which way the chords bow) is named by the caption you can see, 'bow direction' (the UI
+  // Designer's words), as visible text inside the trio's existing <label>, the way 'bow α' and 'sway β' name theirs: no aria-label, and
+  // neither its title nor an option's words is the name. Both layouts, light and dark. Then a scan of every visible input, select and
+  // textarea in #inputsPane (every group open, both curved chords, the brace friction row shown) reads each name from Chromium's
+  // accessibility tree: none is left with no name (1 on the base, #impDir), so #641 can close.
+  await section('RMA-63 #impDir named by its caption', async () => {
+    for (const shell of [false, true]) for (const scheme of ['light', 'dark']) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = `${shell ? 'window layout' : 'v61 layout'} ${scheme}`;
+      const p = await openPage(b, s2.url, { width: 1366, height: 768 }); await p.emulateMedia({ colorScheme: scheme });
+      await p.evaluate(() => { document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click();
+        document.getElementById('fricK').closest('.row').hidden = false; document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); });
+      await p.waitForTimeout(300);
+      const ids = await p.getByRole('combobox', { name: 'bow direction', exact: true }).evaluateAll(es => es.map(e => e.id));
+      check(`RMA-63 ${L}: #impDir is combobox 'bow direction'`, ids.length === 1 && ids[0] === 'impDir', ids.join(',') + ' ' + await p.locator('#impDir').ariaSnapshot());
+      const r = await p.evaluate(() => { const e = document.getElementById('impDir'), l = e.closest('label');
+        return { inLabel: !!l && l.parentElement.id === 'imperfVals', cap: l ? [...l.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim() : null,
+          shown: e.checkVisibility(), al: e.getAttribute('aria-label'), by: e.getAttribute('aria-labelledby'), title: e.title, opts: [...e.options].map(o => o.textContent) }; });
+      check(`RMA-63 ${L}: the name is the visible text in the trio's own <label>, no aria-label or aria-labelledby; title and options unchanged`,
+        r.inLabel && r.cap === 'bow direction' && r.shown && r.al === null && r.by === null && r.title === 'Which way the chords bow' && r.opts.join('|') === 'bow out|bow in', JSON.stringify(r));
+      for (const [id, cap] of [['impAlpha', 'bow α'], ['impBeta', 'sway β']]) {
+        const n = await p.getByRole('spinbutton', { name: cap, exact: true }).evaluateAll(es => es.map(e => e.id));
+        check(`RMA-63 ${L}: the trio's #${id} is still spinbutton '${cap}'`, n.length === 1 && n[0] === id, n.join(','));
+      }
+      const cdp = await p.context().newCDPSession(p);
+      const boxes = await p.evaluate(() => [...document.querySelectorAll('#inputsPane input, #inputsPane select, #inputsPane textarea')]
+        .filter(e => e.type !== 'hidden' && e.checkVisibility()).map((e, i) => { e.dataset.rma63 = i; return { i, id: e.id || e.tagName }; }));
+      const unnamed = [];
+      for (const x of boxes) {
+        const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector('[data-rma63="${x.i}"]')` });
+        const { node } = await cdp.send('DOM.describeNode', { objectId: result.objectId });
+        const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { backendNodeId: node.backendNodeId, fetchRelatives: false });
+        const ax = nodes[0];
+        if (!ax.ignored && !(ax.name && ax.name.value && ax.name.value.trim())) unnamed.push(`#${x.id} (${ax.role && ax.role.value})`);
+      }
+      await cdp.detach();
+      check(`RMA-63 ${L}: a scan of the ${boxes.length} visible boxes in #inputsPane finds 0 with no name`, boxes.length > 50 && unnamed.length === 0, unnamed.join(', ') || String(boxes.length));
+      // 'Bridge width (mm)' still names #width and #width3d (the UI Designer: one value, no separate caption for #width3d)
+      const w = await p.getByRole('spinbutton', { name: 'Bridge width (mm)', exact: true }).evaluateAll(es => es.map(e => e.id).sort());
+      check(`RMA-63 ${L}: 'Bridge width (mm)' still names #width and #width3d`, w.join(',') === 'width,width3d', w.join(','));
+      // the pick list still works: bow in turns the saved direction to -1
+      await p.selectOption('#impDir', '-1'); await p.waitForTimeout(200);
+      check(`RMA-63 ${L}: picking 'bow in' still sets the bow direction`, await p.evaluate(() => __dbg.S.d3.imperf.dir) === -1);
+      check(`RMA-63 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {
