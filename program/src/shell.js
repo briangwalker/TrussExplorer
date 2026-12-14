@@ -269,11 +269,12 @@ if (!SH_CLASSIC) {
   function openPage() {
     if (inPage) return;
     inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true); paintPageBtn(); paintWins();
+    watchCards(); cardRows(); rulesGround();   // step 8a: the cards' columns and Pass rules' ground (below)
     pageBtn.focus({ preventScroll: true });
   }
   function closePage(focus) {
     if (!inPage) return;
-    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins();
+    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); rulesGround();
     if (!focus) return;
     const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
     const t = [pageBtn, tabs.inputs, menuBtn].find(vis); if (t) t.focus({ preventScroll: true });
@@ -287,6 +288,45 @@ if (!SH_CLASSIC) {
     ev.preventDefault(); ev.stopPropagation(); closePage(true);
   }, true);
   paintPageBtn();
+  // step 8a (#215; UI-S3 1.5.34, the UI Designer's MUST on #713 at f7fe2ec): on the page each card sits directly under the card above it
+  // in its column, 12 px apart, never on a line shared across the row. The page's grid rows are 1 px and each card spans its own height
+  // plus the 12 px gap (--rows); shell.css puts the four columns (Shape over Sticks and material, Geometry alone, Supports over Pass rules,
+  // Load over 3D), and on 3 and 2 columns each card takes the shortest column, in reading order. The DOM order (and so Tab) never changes.
+  // A card that opens, closes or rewraps is measured again (ResizeObserver); off the page --rows is unused.
+  const inPane = document.getElementById('inputsPane');
+  let cardObs = null;
+  function cardRows() {
+    if (!inPage || !inPane) return;
+    for (const d of inPane.querySelectorAll(':scope > details.grp')) {
+      const n = String(Math.ceil(d.getBoundingClientRect().height) + 12);
+      if (d.style.getPropertyValue('--rows') !== n) d.style.setProperty('--rows', n);
+    }
+  }
+  function watchCards() {
+    if (cardObs || !inPane || typeof ResizeObserver !== 'function') return;
+    cardObs = new ResizeObserver(cardRows);
+    inPane.querySelectorAll(':scope > details.grp').forEach(d => cardObs.observe(d));
+  }
+  // Pass rules' pink on a dark card (the Graphics Designer's and QA's MUST on #713: Blueprint's card is 2.07:1; ART-K16, ART-C2, WCAG 1.4.3
+  // and 1.4.11): where the course-rule pink is under 4.5:1 against the ground under the card, the card gets data-ground="dark" and its
+  // 'can stop a pass' chip and its stripe strip get a white ground (5.07:1). Checked again on page open and close, on every theme change
+  // and on a light/dark change. The pink itself never changes (a meaning colour, ART-K16).
+  function rulesGround() {
+    const g = document.getElementById('g-rules'), chip = g && g.querySelector('summary .rulechip');
+    if (!chip) return;
+    const rgb = s => { const m = String(s).match(/[\d.]+/g); return m && m.length >= 3 ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] != null ? +m[3] : 1 } : null; };
+    const st = [];
+    for (let e = g; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c.a > 0) st.push(c); if (c && c.a >= 1) break; }
+    const bg = st.reverse().reduce((u, c) => ({ r: c.r * c.a + u.r * (1 - c.a), g: c.g * c.a + u.g * (1 - c.a), b: c.b * c.a + u.b * (1 - c.a) }), { r: 255, g: 255, b: 255 });
+    const lum = c => [c.r, c.g, c.b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+    delete g.dataset.ground;
+    const pink = rgb(getComputedStyle(chip).color); if (!pink) return;
+    const a = lum(pink), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    if (ratio < 4.5) g.dataset.ground = 'dark';
+  }
+  new MutationObserver(rulesGround).observe(stage, { attributes: true, attributeFilter: ['data-theme'] });
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rulesGround); } catch (e) {}
+  setTimeout(rulesGround, 0);
   // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
   const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
   let lastIn = null;
@@ -325,7 +365,7 @@ if (!SH_CLASSIC) {
 
   // icons for the I state
   function icons(id) {
-    if (id === 'inputs') return [...R.pane.querySelectorAll(':scope > details.grp')].map((d, k) => { const h = d.querySelector('summary h3'); const t = h ? h.textContent.trim() : 'Section ' + (k + 1); const m = t.match(/^(\d+)/); return { ic: 'g' + k, g: m ? m[1] : t[0], label: t }; });
+    if (id === 'inputs') return [...R.pane.querySelectorAll(':scope > details.grp')].map((d, k) => { const h = d.querySelector('summary h3'); const t = h ? h.textContent.trim() : 'Section ' + (k + 1); const m = t.match(/^(\d+)/); return { ic: 'g' + k, g: d.dataset.glyph || (m ? m[1] : t[0]), label: t }; });   // step 8a: each category's own glyph
     if (id === 'drawing' && place() === 'truss') return Object.entries(VIEW_ICONS).filter(([k]) => TOGGLES.includes(k) && togShown(k)).map(([k, [g, label]]) => ({ ic: k, g, label, on: $(k).checked }));
     if (id === 'view' && place() === 'analysis') return [...document.querySelectorAll('#trackTabs [role="tab"]')].map(b => ({ ic: 't:' + b.dataset.t, g: TABLE.tabIcons[b.dataset.t] || '•', label: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true' }));
     if (id === 'sweep') return TABLE.sweepIcons.map(x => ({ ...x }));

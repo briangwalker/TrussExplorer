@@ -94,6 +94,113 @@ try {
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 
+  // ---------- step 8a (#215): the seven UI-S3 categories, and the full-screen Inputs page as category cards (UI-S3, UI-A24) ----------
+  const CARDS = [['g-shape', 'Shape'], ['g-geo', 'Geometry'], ['g-desk', 'Supports'], ['g-loads', 'Load'], ['g-sticks', 'Sticks and material'], ['g-rules', 'Pass rules'], ['g-3d', '3D']];
+  // each card holds its category's inputs (the ids the category pictures' data-in groups use, ART-H2)
+  const HOLDS = { 'g-shape': ['name', 'family', 'topShape', 'bottom', 'nTruss', 'pattern', 'vertPreset'], 'g-geo': ['height', 'topEnd', 'curve', 'botEnd', 'panels', 'ratio', 'sideAngle', 'deskMode', 'deskPanels'],
+    'g-desk': ['deskEnds', 'overlap', 'supportMode', 'claw', 'brace', 'tableThick', 'braceDepth', 'fricMu', 'supportOffset'], 'g-loads': ['mBook1', 'mBook2', 'bookLen', 'bookWidth', 'bookThick', 'bookContact', 'addLoad'],
+    'g-sticks': ['focusChips', 'E', 'rho', 'sigT', 'sigC', 'bS', 'hS', 'crossTies', 'resetMat'], 'g-rules': ['FS', 'deflLimit', 'minOverlap', 'width'], 'g-3d': ['tilt3d', 'width3d', 'botTies3d'] };
+  for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+    const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(600);
+    const win = await q.evaluate(([CARDS, HOLDS]) => {
+      const g = [...document.querySelectorAll('#inputsPane > details.grp')];
+      return { ids: g.map(d => d.id).join(','), titles: g.map(d => d.querySelector('summary h3').textContent.trim()).join(','),
+        misplaced: Object.entries(HOLDS).flatMap(([gid, ids]) => ids.filter(id => { const e = document.getElementById(id); return !e || !e.closest('#' + gid); }).map(id => gid + ':' + id)),
+        rows: ['bottom', 'deskEnds', 'mBook1', 'E', 'FS'].filter(id => !document.getElementById(id).closest('.row')),
+        chip: (() => { const c = document.querySelector('#g-rules > summary .rulechip'); return c ? c.textContent.trim() + ' ' + getComputedStyle(c).color : ''; })(),
+        glyphs: g.map(d => d.dataset.glyph || '').join(' '), icons: [...document.querySelectorAll('#win-inputs .s-icons [data-ic]')].map(x => x.textContent).join(' ') };
+    }, [CARDS, HOLDS]);
+    check(`8a ${w}x${h}: the Inputs are seven groups, in UI-S3's order, titled without "1 ·" numbering`, win.ids === CARDS.map(c => c[0]).join(',') && win.titles === CARDS.map(c => c[1]).join(','), JSON.stringify(win));
+    check(`8a ${w}x${h}: every input sits in its category (the pictures' data-in ids)`, win.misplaced.length === 0, win.misplaced.join(' '));
+    check(`8a ${w}x${h}: moved inputs keep a .row, so toasts and sweeps still find their caption`, win.rows.length === 0, win.rows.join(' '));
+    check(`8a ${w}x${h}: Pass rules carries its words, 'can stop a pass', in course-rule pink (UI-A18, ART-K16)`, /^can stop a pass rgb\(200, 40, 140\)$/.test(win.chip), win.chip);
+    check(`8a ${w}x${h}: each group has its own icon glyph, and they all differ`, new Set(win.glyphs.split(' ')).size === 7 && !win.glyphs.split(' ').includes(''), win.glyphs);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    const pg = await q.evaluate(() => {
+      const R = id => { const r = document.getElementById(id).getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
+      const c = {}; for (const id of ['g-shape', 'g-geo', 'g-desk', 'g-loads', 'g-sticks', 'g-rules', 'g-3d']) c[id] = R(id);
+      const bd = document.querySelector('#win-inputs .s-bd'), stripe = getComputedStyle(document.getElementById('g-rules'), '::before').backgroundImage;
+      return { page: __shell.inputsPage, c, scroll: document.scrollingElement.scrollHeight, ih: innerHeight, bdScrolls: bd.scrollHeight > bd.clientHeight && /auto|scroll/.test(getComputedStyle(bd).overflowY), stripe };
+    });
+    const c = pg.c;
+    check(`8a ${w}x${h}: ⤢ opens the page`, pg.page === true);
+    check(`8a ${w}x${h}: the cards sit in a grid, Shape · Geometry · Supports · Load across the first row`, c['g-shape'].t === c['g-geo'].t && c['g-geo'].t === c['g-desk'].t && c['g-desk'].t === c['g-loads'].t && c['g-shape'].r < c['g-geo'].l && c['g-geo'].r < c['g-desk'].l && c['g-desk'].r < c['g-loads'].l, JSON.stringify(c));
+    // UI-S3 1.5.34 (the UI Designer's MUST on #713 at f7fe2ec): each card sits directly under the card above it in its column, 12 px apart
+    const under = (lo, hi) => c[lo].l === c[hi].l && Math.abs(c[lo].t - c[hi].b - 12) <= 2;
+    check(`8a ${w}x${h}: four columns, each card directly under the one above it, 12 px apart: Shape over Sticks and material, Geometry alone, Supports over Pass rules, Load over 3D (UI-S3 1.5.34)`,
+      under('g-sticks', 'g-shape') && under('g-rules', 'g-desk') && under('g-3d', 'g-loads') && ['g-shape', 'g-desk', 'g-loads', 'g-sticks', 'g-rules', 'g-3d'].every(k => c[k].l !== c['g-geo'].l), JSON.stringify(c));
+    check(`8a ${w}x${h}: one screen: the page itself never scrolls; the cards' area does (UI-A24)`, pg.scroll === pg.ih && pg.bdScrolls, JSON.stringify({ scroll: pg.scroll, ih: pg.ih, bd: pg.bdScrolls }));
+    check(`8a ${w}x${h}: the Pass rules card's edge is the pink stripes, not a flat tint (ART-K16)`, /repeating-linear-gradient/.test(pg.stripe) && /200, 40, 140/.test(pg.stripe), pg.stripe);
+    // UI-K4 (QA's MUST on #713 at f7fe2ec): a card header's focus ring shows on every side, inside the cards' scrolling area
+    const ring = await q.evaluate(() => {
+      // the box that clips: the nearest scrolling ancestor of the cards (#inputsPane on the page)
+      let bd = document.querySelector('#inputsPane > details.grp').parentElement; while (bd && !/auto|scroll|hidden/.test(getComputedStyle(bd).overflowY)) bd = bd.parentElement;
+      const B = bd.getBoundingClientRect(), out = [];
+      for (const d of document.querySelectorAll('#inputsPane > details.grp')) {
+        const s = d.querySelector(':scope > summary'); s.focus(); const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), r = s.getBoundingClientRect();
+        const x0 = r.left - o - B.left - bd.clientLeft, x1 = r.right + o - B.left - bd.clientLeft, y0 = r.top - o - B.top - bd.clientTop + bd.scrollTop;
+        if (x0 < 0 || x1 > bd.clientWidth || y0 < 0) out.push(d.id + ' ' + [x0, x1, y0].map(Math.round).join('/'));
+        // and nothing paints over the ring: the point just left of the header, inside the ring, is the header or a child of it (not the stripes)
+        if (d.id === 'g-rules') { const hit = document.elementFromPoint(r.left - o + 1, (r.top + r.bottom) / 2); if (hit && hit !== s && !s.contains(hit) && hit !== d) out.push('g-rules: ' + hit.tagName); }
+        s.blur();
+      }
+      return out;
+    });
+    check(`8a ${w}x${h}: every card header's focus ring shows on all four sides, inside the cards' area (UI-K4)`, ring.length === 0, ring.join(' | '));
+    // UI-K4 (QA's MUST on #713 at 5863f2e): arriving at a first-row header BY TAB once the cards' area has scrolled (QA: scrollTop 12-15 at
+    // 1920 x 1080 after Shape's controls), the browser scrolls the header only just into view; its scroll margin keeps the ring's top edge inside the area
+    const theme0 = await q.evaluate(() => document.getElementById('stage').dataset.theme || '');
+    for (const th of ['wireframe', 'blueprint']) {
+      await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(250);
+      const seen = {};
+      for (const [from, to] of [['g-shape', 'g-geo'], ['g-geo', 'g-desk'], ['g-desk', 'g-loads']]) {
+        await q.evaluate(([from]) => { let bd = document.querySelector('#inputsPane > details.grp').parentElement; while (bd && !/auto|scroll|hidden/.test(getComputedStyle(bd).overflowY)) bd = bd.parentElement;
+          const fo = [...document.querySelectorAll('#' + from + ' :is(input,select,button,textarea,summary,[tabindex]):not([tabindex="-1"]):not([disabled])')].filter(e => e.offsetParent && !e.hidden);
+          fo.at(-1).focus({ preventScroll: true }); bd.scrollTop = 15; }, [from]);
+        await q.keyboard.press('Tab'); await q.waitForTimeout(50);
+        seen[to] = await q.evaluate(() => { const s = document.activeElement; if (!s || s.tagName !== 'SUMMARY') return { at: s ? (s.id || s.tagName) : '' };
+          let bd = s.parentElement.parentElement; while (bd && !/auto|scroll|hidden/.test(getComputedStyle(bd).overflowY)) bd = bd.parentElement;
+          const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), r = s.getBoundingClientRect(), B = bd.getBoundingClientRect();
+          return { at: s.parentElement.id, top: Math.round((r.top - o - B.top - bd.clientTop) * 10) / 10, st: bd.scrollTop }; });
+      }
+      // the guard itself: every card header's scroll margin is at least its ring's offset + width (this headless Chromium scrolls a
+      // header fully into view on focus, so the Tab path alone can't show QA's flush scroll; the margin is what keeps it in any browser)
+      const sm = await q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp > summary')].filter(s => { const cs = getComputedStyle(s);
+        return parseFloat(cs.scrollMarginTop) < parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth) || cs.outlineWidth === '0px' && parseFloat(cs.scrollMarginTop) < 4; }).map(s => s.parentElement.id));
+      check(`8a ${w}x${h} ${th}: every card header's scroll margin is at least its focus ring's offset + width (UI-K4)`, sm.length === 0, sm.join(','));
+      const bad = Object.entries(seen).filter(([k, m]) => m.at !== k || !(m.top >= 0));
+      check(`8a ${w}x${h} ${th}: by Tab into Geometry's, Supports' and Load's headers with the cards' area scrolled, each ring keeps its top edge inside the area (UI-K4)`, bad.length === 0, JSON.stringify(seen));
+      await q.evaluate(() => document.activeElement && document.activeElement.blur());
+    }
+    if (theme0) { await q.evaluate(t => __shell.applyTheme(t), theme0); await q.waitForTimeout(250); }
+    // Pass rules' pink on a dark card (Graphics' and QA's MUST on #713): Blueprint, light and dark, the chip's words are 4.5:1 or more on their ground
+    for (const scheme of ['light', 'dark']) {
+      await q.emulateMedia({ colorScheme: scheme }); await q.evaluate(() => __shell.applyTheme('blueprint')); await q.waitForTimeout(250);
+      const gr = await q.evaluate(() => {
+        const rgb = x => x.match(/[\d.]+/g).map(Number), L = c => c.slice(0, 3).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((t, v, i) => t + v * [0.2126, 0.7152, 0.0722][i], 0);
+        const g = document.getElementById('g-rules'), chip = g.querySelector('summary .rulechip'), cs = getComputedStyle(chip), bg = rgb(cs.backgroundColor);
+        const ground = bg.length > 3 && bg[3] === 0 ? rgb(getComputedStyle(g).backgroundColor) : bg, a = L(rgb(cs.color)), b2 = L(ground);
+        return { dark: g.dataset.ground || '', ratio: +((Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05)).toFixed(2), stripe: getComputedStyle(g, '::before').backgroundImage };
+      });
+      check(`8a ${w}x${h} Blueprint ${scheme}: 'can stop a pass' is 4.5:1 or more on its ground, and the stripes sit on white (data-ground dark)`, gr.dark === 'dark' && gr.ratio >= 4.5 && /255, 255, 255/.test(gr.stripe), JSON.stringify(gr));
+    }
+    await q.emulateMedia({ colorScheme: 'light' }); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(250);
+    const wf = await q.evaluate(() => document.getElementById('g-rules').dataset.ground || '');
+    check(`8a ${w}x${h}: Wireframe's light card needs no white ground (the pink is 5.07:1 there)`, wf === '', wf);
+    check(`8a ${w}x${h}: no page errors`, q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
+  }
+  { // 1200 x 800: three columns, each card in the shortest column, reading order kept, no card on top of another (UI-S3 1.5.34)
+    const q = await openPage(b, srv.url, { width: 1200, height: 800 }); await q.waitForTimeout(600);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    const r = await q.evaluate(() => { const c = [...document.querySelectorAll('#inputsPane > details.grp')].map(d => { const r = d.getBoundingClientRect(); return { id: d.id, l: Math.round(r.left), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width) }; });
+      const ov = []; for (const a of c) for (const o of c) if (a.id < o.id && a.l === o.l && a.t < o.b && o.t < a.b) ov.push(a.id + '/' + o.id);
+      const gaps = []; for (const a of c) { const above = c.filter(o => o.l === a.l && o.b <= a.t).sort((x, y) => y.b - x.b)[0]; if (above && Math.abs(a.t - above.b - 12) > 2) gaps.push(a.id + ':' + (a.t - above.b)); }
+      return { cols: new Set(c.map(x => x.l)).size, ov, gaps, narrow: c.filter(x => x.w < 200).map(x => x.id) }; });
+    check('8a 1200x800: three columns, no card on another, each 12 px under the card above it, none squeezed', r.cols === 3 && !r.ov.length && !r.gaps.length && !r.narrow.length, JSON.stringify(r));
+    check('8a 1200x800: no page errors', q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
+  }
   // ---------- UIE-22 (TE-B-1690; #215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5,
   // ART-W6, ART-O6, UI-I1-I3, UI-I11); on by default since the Dev Lead's ruling on #711, ?sliders=0 turns them off ----------
   for (const scheme of ['light', 'dark']) {

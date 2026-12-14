@@ -67,13 +67,13 @@ try {
   check('a good file after a bad one: the note goes', (await note(p)) === null);
   // QA and UI Designer MUST on #517: Fix opens a collapsed group before it focuses the box
   const EONLY = file('e.bridge.json', { name: 'E only', height: 60, panels: 4, mat: { E: 99999 } });
-  await p.evaluate(() => { document.getElementById('g-loads').open = false; });
+  await p.evaluate(() => { document.getElementById('E').closest('details.grp').open = false; });   // E's group (Sticks and material since step 8a)
   await open(p, EONLY);
   n = await note(p);
   check('E only: the button names E', !!n && /^Fix Stiffness \(E\)/.test(n.btn || ''), JSON.stringify(n));
   await p.click('#fileBad button');
-  const fx = await p.evaluate(() => ({ id: document.activeElement && document.activeElement.id, open: document.getElementById('g-loads').open }));
-  check('E only with Loads collapsed: Fix opens the group and focuses the E box', fx.id === 'E-tb' && fx.open === true, JSON.stringify(fx));
+  const fx = await p.evaluate(() => ({ id: document.activeElement && document.activeElement.id, open: document.getElementById('E').closest('details.grp').open }));
+  check('E only with its group collapsed: Fix opens the group and focuses the E box', fx.id === 'E-tb' && fx.open === true, JSON.stringify(fx));
   // QA MUST on #517 (TE-B-606): a click's recheck (setTimeout 0) never puts the old value back over typing that isn't committed yet
   await open(p, BAD);
   await p.click('#fileBad button'); await p.keyboard.press('Control+A'); await p.keyboard.type('60');

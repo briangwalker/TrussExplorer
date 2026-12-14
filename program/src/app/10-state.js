@@ -4,37 +4,61 @@ const C = TrussCore, X = TrussExport;
 const $ = id => document.getElementById(id);
 // The calls another layer may wrap (balsaPixel's window layout does). Code here calls setFs, renderKey and renderSweep, which go through these.
 const HOOKS = { setFs: k => setFsCore(k), renderKey: () => renderKeyCore(), renderSweep: () => renderSweepCore() };
-// ---------- left panel: three groups. 1 bridge shape, 2 desks and supports, 3 loads and checks (with the pass/fail rules called out)
+// ---------- left panel: the seven UI-S3 categories (step 8a, #215): Shape · Geometry · Supports · Load · Sticks and material · Pass rules · 3D.
+// The same groups in the Inputs window (newspaper columns, UI-I9) and on the full-screen Inputs page (cards, UI-S3; shell.css). The ids
+// g-shape, g-desk (Supports), g-loads (Load) and g-3d are the old three groups' ids, so a saved open/closed map (S.openMap) still applies
+// to the section that took over that job; g-geo, g-sticks and g-rules are new. Every input keeps its id, row and label (the S keys that
+// the category pictures' data-in groups use, ART-H2). No "1 ·" numbering (UI-S3); data-glyph is the group's icon in the icons state.
 (function regroup() {
   const inn = id => $(id).querySelector('.in');
-  const mk = (id, title) => { const d = document.createElement('details'); d.className = 'grp'; d.id = id; d.open = true; d.innerHTML = `<summary><h3>${title}</h3></summary><div class="in"></div>`; return d; };
+  const mk = (id, title, glyph) => { const d = document.createElement('details'); d.className = 'grp'; d.id = id; d.open = true; d.dataset.glyph = glyph; d.innerHTML = `<summary><h3>${title}</h3></summary><div class="in"></div>`; return d; };
   const sub = (box, t, id) => { const h = document.createElement('h4'); h.className = 'subh'; h.textContent = t; if (id) h.id = id; box.appendChild(h); return h; };
-  const g1 = mk('g-shape', '1 · Bridge shape'), g2 = mk('g-desk', '2 · Desks and supports'), g3 = mk('g-loads', '3 · Loads and checks');
-  const first = $('g-design'); first.parentNode.insertBefore(g1, first); g1.after(g2); g2.after(g3);
-  const S1 = g1.querySelector('.in'), S2 = g2.querySelector('.in'), S3 = g3.querySelector('.in');
+  const row = id => $(id).closest('.row');
+  const div = (cls, id) => { const d = document.createElement('div'); d.className = cls; if (id) d.id = id; return d; };
+  const put = (to, ...els) => els.forEach(e => e && to.appendChild(e));
   const moveAll = (from, to) => [...from.children].forEach(ch => to.appendChild(ch));
-  moveAll(inn('g-design'), S1);
-  sub(S1, 'Chords and panels');
-  sub(S2, 'Desk panels and foot style');
-  const deskRow = $('deskMode').closest('.row');
-  let phase = 1;
-  [...inn('g-geom').children].forEach(ch => {
-    if (ch === deskRow) { phase = 2; S2.appendChild(ch); return; }
-    if (phase === 1) { S1.appendChild(ch); return; }
-    if (phase === 2) { phase = 3; sub(S3, 'Books and loads'); }
-    S3.appendChild(ch);
-  });
-  const box = (id, title, from) => { const b = document.createElement('div'); b.id = id; sub(b, title); moveAll(inn(from), b); S1.appendChild(b); };
-  box('diagBox', 'Diagonals', 'diagGrp'); box('vertBox', 'Verticals', 'vertGrp'); box('stickBox', 'Sticks (doubling up)', 'stickGrp');
-  sub(S2, 'Supports, claws and edge braces');
-  moveAll(inn('supGrp'), S2);
-  // the pass/fail rules, in their own box
-  const lim = document.createElement('div'); lim.className = 'limits';
-  lim.innerHTML = '<h4 class="subh" style="border:0;padding:0;margin:0">Project limits <span class="rulechip">pass / fail rules</span></h4><span class="hint">A design passes only if it meets every one of these. Fixed by the project rules: overall length at most 300 mm, at most 100 mm above the deck and 50 mm below it, bridge width 50 to 75 mm.</span><div class="two" id="limitsTwo"></div>';
-  ['FS', 'deflLimit', 'minOverlap', 'width'].forEach(id => lim.querySelector('#limitsTwo').appendChild($(id).closest('.row')));
-  S3.appendChild(lim);
-  sub(S3, 'Books, material and setup');
-  moveAll(inn('loadGrp'), S3);
+  const G = [mk('g-shape', 'Shape', '△'), mk('g-geo', 'Geometry', '↕'), mk('g-desk', 'Supports', '⊥'), mk('g-loads', 'Load', '▤'),
+    mk('g-sticks', 'Sticks and material', '▮'), mk('g-rules', 'Pass rules', '✓')];
+  const first = $('g-design'); G.forEach(g => first.parentNode.insertBefore(g, first));
+  const [SH, GE, SU, LO, ST, RU] = G.map(g => g.querySelector('.in'));
+  // Pass rules: course-rule pink, 'can stop a pass' (UI-S3, UI-A18: the pink never alone, always with its name)
+  { const chip = document.createElement('span'); chip.className = 'rulechip'; chip.textContent = 'can stop a pass'; G[5].querySelector('summary').appendChild(chip); }
+  const geoIn = inn('g-geom'), loadIn = inn('loadGrp');
+  // the bottom chord's shape buttons go to Shape (with their caption, so toasts and sweeps still name them); its sag rows to Geometry
+  const botRow = row('bottom'), botShape = div('row', 'bottomRow');
+  put(botShape, botRow.querySelector(':scope > .lab'), $('bottom'));
+  // the desk-panel row's foot style, overlap and note go to Supports; its panel count stays in Geometry
+  const deskRow = row('deskMode'), foot = deskRow.querySelector(':scope > span.lbl');
+  // 1 · Shape
+  put(SH, row('name'), row('family'));
+  sub(SH, 'Chords');
+  put(SH, $('topRow'), botShape, row('nTruss'));
+  const box = (id, title, from) => { const b = div('', id); sub(b, title); moveAll(inn(from), b); SH.appendChild(b); };
+  box('diagBox', 'Diagonals', 'diagGrp'); box('vertBox', 'Verticals', 'vertGrp');
+  // 2 · Geometry
+  put(GE, row('height'), $('topEndRow'), $('curveRow'), $('botEndRow'), row('panels'), row('ratio'), $('sideRow'));
+  put(GE, deskRow);
+  botRow.remove();
+  // 3 · Supports (the foot on the desk, then supports, claws and edge braces)
+  const footRow = div('row', 'footRow'); put(footRow, foot, $('deskEnds'), $('overlapRow'), $('deskNote')); SU.appendChild(footRow);
+  if (foot) foot.style.marginTop = '0';
+  sub(SU, 'Supports, claws and edge braces');
+  moveAll(inn('supGrp'), SU);
+  // 4 · Load: the two books, then the book's size and how it rests, then the load list (the rest of the old Geometry group)
+  const books = div('two'); put(books, row('mBook1'), row('mBook2')); LO.appendChild(books);
+  put(LO, first.querySelector('.in > .hint'));
+  moveAll(geoIn, LO);
+  // 6 · Pass rules (built before 5 takes the rest of the old material group)
+  const hint = document.createElement('span'); hint.className = 'hint';
+  hint.textContent = 'A design passes only if it meets every one of these. Fixed by the project rules: overall length at most 300 mm, at most 100 mm above the deck and 50 mm below it, bridge width 50 to 75 mm.';
+  const two = div('two', 'limitsTwo'); ['FS', 'deflLimit', 'minOverlap', 'width'].forEach(id => two.appendChild(row(id)));
+  put(RU, hint, two);
+  // 5 · Sticks and material
+  const sticks = div('', 'stickBox'); sub(sticks, 'Sticks (doubling up)'); moveAll(inn('stickGrp'), sticks); ST.appendChild(sticks);
+  sub(ST, 'Material');
+  const mat = div('two', 'matTwo'); ['E', 'rho', 'sigT', 'sigC', 'bS', 'hS'].forEach(id => mat.appendChild(row(id))); ST.appendChild(mat);
+  const oldTwo = loadIn.querySelector(':scope > .two'); if (oldTwo && !oldTwo.children.length) oldTwo.remove();
+  moveAll(loadIn, ST);
   ['g-design', 'g-geom', 'supGrp', 'diagGrp', 'vertGrp', 'stickGrp', 'loadGrp'].forEach(id => $(id).remove());
 })();
 const COURSE = { mat: Object.assign({}, C.DEFAULT_MAT), load: { mBook1: 1.5, mBook2: 1.0, g: 9.81, nTruss: 2 }, opts: { deflLimit: 2.0, width: 60, crossTies: true, minOverlap: 5, tieJoint: 'ontop' } };
