@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.34 · 2026-12-13 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.35 · 2026-12-14 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -183,7 +183,7 @@ The link carries only the release, the model and the 8-character bridge code, ne
 - **UI-I3** **Model limit** (Δh or Δp below the −30 mm table face or above h, support past the overlap, tilt over 30°): the value can't be built. The input stops at the wall and a ⟂ note says why. Sliders show a grey wall zone.
 - **UI-I4** **Software cap** (400 values in one range): never cut silently. Run sweep is blocked, with two choices: a coarser step, or sample 400 evenly.
 - **UI-I5** A swept range shows `asked → run` when the two differ, and ⓘ lists the reasons with counts. Dependent pairs are counted per combination, duplicate designs never run, and the sweep bar shows how many were skipped.
-- **UI-I6** Each category picture lights the input you hover. Theme pictures use `data-in="key …"`. The Load picture shows as many books as the Books input, and the 3D picture shears with Tilt (theme hooks, UI-T4 and ART-H4).
+- **UI-I6** Each category picture lights the input you hover or focus, in that input's own card only. An input counts as its box, picker, ⇄ chip and its sweep range's *from / to / step* boxes (UI-I1), so all of them light the same parts. Theme pictures use `data-in="key …"`. The Load picture shows one book for each Book box with a mass (Book 1 and Book 2: 2 by default, 1 when one is 0 kg; there is no Books count input), and the 3D picture shears with Tilt (theme hooks, UI-T4 and ART-H4).
 - **UI-I7** Inputs content:
   - The books input is one total mass, "Mass of all the books", default 2.5 kg.
   - The truss family of this bridge has its own picker beside the sweep chips.
@@ -381,6 +381,7 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 
 ## Change log
 
+- **1.5.35 · 2026-12-14** UI-I6: the Load picture shows one book for each Book box with a mass (the app has Book 1 and Book 2, no Books count input; the Dev Lead agreed on #723, TE-B-1790), and an input's sweep range boxes light the same parts as its own box (from the #723 walk at e460871).
 - **1.5.34 · 2026-12-13** UI-S3: how the cards sit (four columns, each card directly under the one above, Geometry alone in its column) and help on the page (a hint longer than one line folds to its first sentence + ⓘ, UI-A19). Found walking #713 (step 8a) at f7fe2ec: at 1366 × 768 the second row started at 1730 px under Supports, leaving about 540 px of blank stage under Shape and column 2 empty to the end, and only 4 of 7 categories on the first screen. Spec rules met: UI-S3. UI Designer.
 - **1.5.33 · 2026-12-12** UI-I11: the input's default range is now defined. ⇄ on from a closed block whose remembered range is missing or a single point opens one sweep step above the single value (below it at a wall or the slider's end), so ⇄ and A's block can't disagree. Found walking #711 (UIE-22) at 9128afe: taper (1 → 1), side angle (90 → 90) and support offset (0 → 0) turned ⇄ on and left the stick closed, reading *one value · not swept*. Spec rules met: UI-I11. UI Designer.
 - **1.5.32 · 2026-12-12** New UI-I11 (Brian D43.1 b and D48.1 b; TE-B-1617, TE-B-1640, #704): the slider setting has two looks, A · stick in a tray (default) and B · calculator. While an input is swept its single value lives in the number box on both looks (A has no value handle); ⇄ and A's closed block are one truth both ways; each handle is a Tab stop where ← → move that end and Shift + ← → the other one, and on A's block Shift + ← → pull an end out. This settles the conflict with ART-W5 (rule 3f). Not built yet: UIE-22 builds it. 1.5.31 (#702, the + cursor and the results card's top row) merged first; this version merges it in. UI Designer.
