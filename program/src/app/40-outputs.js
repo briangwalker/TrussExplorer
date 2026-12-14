@@ -61,10 +61,10 @@ function browserDownload(filename, data) {
 function saveFocusBack(o) {
   const shown = e => !!(e && e.isConnected && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
   if (o && o !== document.body && shown(o) && typeof o.focus === 'function') { o.focus(); return; }
-  // the opener was re-drawn (a rename's update() rebuilds #memPanel): the new button with the same id or data-act takes its place
-  if (o && !o.isConnected) {
-    const twin = (o.id && $(o.id)) || (o.dataset && o.dataset.act && [...document.querySelectorAll(`[data-act="${CSS.escape(o.dataset.act)}"]`)].find(shown));
-    if (shown(twin) && typeof twin.focus === 'function') { twin.focus(); return; }
+  // the opener was re-drawn (a rename's update() rebuilds #memPanel): the shown button with the same data-act takes its place (as 93-members.js does)
+  if (o && !o.isConnected && o.dataset && o.dataset.act) {
+    const twin = [...document.querySelectorAll(`[data-act="${CSS.escape(o.dataset.act)}"]`)].find(shown);
+    if (twin) { twin.focus(); return; }
   }
   const d = $('dockBtn'); if (shown(d)) { d.focus(); return; }
   const n = $('name'); if (shown(n)) n.focus();

@@ -236,7 +236,7 @@ try {
     await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
     await p.keyboard.press('Escape'); await settled(); f = await where();
     check('RMA-66 (b): Esc closes the name pop-up, and focus goes back to Download CSV with its ring shown', f.modal && f.act === 'members-csv' && f.fv, JSON.stringify(f));
-    // (b2) QA MUST on #717: 'Also use this as the design name' ticked and a new name: the rename's update() re-draws #memPanel,
+    // (d) QA MUST on #717: 'Also use this as the design name' ticked and a new name: the rename's update() re-draws #memPanel,
     // so the Download CSV that opened the pop-up is replaced; focus goes to the new Download CSV, not <body>
     await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
     await p.evaluate(() => { document.getElementById('saveAsDesign').checked = true; });
@@ -244,7 +244,7 @@ try {
     const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.keyboard.press('Enter')]);
     await settled(); f = await where();
     const nm3 = await p.evaluate(() => document.getElementById('name').value);
-    check('RMA-66 (b2): with the design-name box ticked and a new name, Enter renames and saves, and focus is on the (re-drawn) Download CSV with its ring shown', !!dl3 && nm3 === 'RMA66 renamed' && f.modal && f.act === 'members-csv' && f.fv, JSON.stringify({ ...f, nm3 }));
+    check('RMA-66 (d): with the design-name box ticked and a new name, Enter renames and saves, and focus is on the (re-drawn) Download CSV with its ring shown', !!dl3 && nm3 === 'RMA66 renamed' && f.modal && f.act === 'members-csv' && f.fv, JSON.stringify({ ...f, nm3 }));
     // (c) the ☰ menu's Save bridge file: the menu is gone after the pop-up closes, so focus is on ☰ (Enter and Esc)
     for (const key of ['Enter', 'Escape']) {
       await p.focus('#dockBtn'); await p.keyboard.press('Enter'); await p.waitForSelector('#dockMenu:not([hidden])');
