@@ -61,6 +61,11 @@ function browserDownload(filename, data) {
 function saveFocusBack(o) {
   const shown = e => !!(e && e.isConnected && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
   if (o && o !== document.body && shown(o) && typeof o.focus === 'function') { o.focus(); return; }
+  // the opener was re-drawn (a rename's update() rebuilds #memPanel): the new button with the same id or data-act takes its place
+  if (o && !o.isConnected) {
+    const twin = (o.id && $(o.id)) || (o.dataset && o.dataset.act && [...document.querySelectorAll(`[data-act="${CSS.escape(o.dataset.act)}"]`)].find(shown));
+    if (shown(twin) && typeof twin.focus === 'function') { twin.focus(); return; }
+  }
   const d = $('dockBtn'); if (shown(d)) { d.focus(); return; }
   const n = $('name'); if (shown(n)) n.focus();
 }
@@ -109,10 +114,10 @@ function askFileName(filename) {
     $('saveExt').textContent = ext; $('saveName').value = base; $('saveAsDesign').checked = ext === TrussFormats.KINDS.bridge.ext || ext === '.bridge.json';
     setTimeout(() => { $('saveName').focus(); $('saveName').select(); }, 30);
     const done = ok => { md.hidden = true; $('saveGo').onclick = $('saveNo').onclick = null; $('saveName').onkeydown = null;
-      saveFocusBack(opener);   // RMA-66: for Save and Cancel alike
-      if (!ok) { resolve(null); return; }
+      if (!ok) { saveFocusBack(opener); resolve(null); return; }   // RMA-66: for Save and Cancel alike
       const nm = ($('saveName').value || base).trim().replace(/[\\/:*?"<>|]+/g, '_') || base;
       if ($('saveAsDesign').checked && nm !== S.name) { S.name = nm; $('name').value = nm; sizeName(); update(); }
+      saveFocusBack(opener);   // after the rename: update() may have re-drawn the opener (QA MUST on #717)
       resolve(nm + ext); };
     $('saveGo').onclick = () => done(true); $('saveNo').onclick = () => done(false);
     $('saveName').onkeydown = ev => { if (ev.key === 'Enter') { ev.preventDefault(); done(true); } else if (ev.key === 'Escape') { ev.preventDefault(); done(false); } };
