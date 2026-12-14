@@ -26,6 +26,9 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #fsFill{position:absolute;inset:0}
 #stage .fsfill>.drawwrap{padding:68px 12px 12px}
 #stage .fsfill .chartbox canvas{height:100%!important}
+/* RMA-68 (UI-K4, TE-B-1776): the Members tab's first row of controls gets 6 px of room under the window above it, so a focus ring's top
+   edge is never drawn under that window's frame (Notebook + Calculator's dashed 3 px ring, 4 px out, was hidden; memFit leaves 8 px) */
+#stage #fsFill>#memPanel>.mv-tools:first-child{padding-top:6px}
 #stage .fsbar,#stage .fsfoot{display:none}
 #stage button:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 /* UI-K4 (the UI Designer's and QA's MUST on #590): a sweep started from the keyboard holds focus on the bar's count line while it runs (60-sweep.js

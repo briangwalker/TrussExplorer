@@ -863,6 +863,56 @@ try {
     }
   });
 
+  // RMA-68 (UI-K4, TE-B-1776, QA TE-B-1772): in the window layout, keyboard focus on the Members tab's Download CSV shows all four
+  // edges of its focus ring in every built-in theme. In the two Notebook + Calculator themes the top edge (dashed 3 px, 4 px out) was
+  // drawn under the frame of the window above #memPanel. Found on the real pixels by the ring's own paint: the same clip with focus
+  // and with focus taken away; a column counts when one of the edge's rows changes (so a shadow on its own isn't the ring).
+  await section('RMA-68 Members Download CSV ring shows on all four sides', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    try {
+      const sel = '#memPanel [data-act="members-csv"]';
+      const p0 = await openPage(b, s2.url, { width: 1366, height: 768 });
+      const themes = await p0.evaluate(() => [...document.querySelectorAll('#themeSel option')].map(o => o.value).filter(v => v && v !== 'og' && v !== 'file'));
+      await p0.close();
+      check('RMA-68: the five built-in themes are in the list', ['wireframe', 'blueprint', 'notebook-calc', 'notebook-calc-gen', 'notebook-calc-calc'].every(t => themes.includes(t)), themes.join(','));
+      for (const scheme of ['light', 'dark']) for (const th of themes) {
+        const L = `${th} ${scheme}`;
+        const p = await openPage(b, s2.url, { width: 1366, height: 768 }); await p.emulateMedia({ colorScheme: scheme });
+        await p.evaluate(th => { const s = document.getElementById('themeSel'); s.value = th; s.dispatchEvent(new Event('change', { bubbles: true })); }, th);
+        await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis'));
+        await p.waitForFunction(() => document.querySelector('#trackTabs [data-t="mem"]'));
+        await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+        await p.waitForFunction(s => { const x = document.querySelector(s); return x && x.getClientRects().length && !document.getElementById('memPanel').hidden; }, sel);
+        await p.focus(sel); await p.keyboard.press('Shift+Tab'); await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+        const g = await p.evaluate(s => { const e = document.activeElement, cs = getComputedStyle(e), r = e.getBoundingClientRect(), o = parseFloat(cs.outlineOffset) || 0, w = parseFloat(cs.outlineWidth) || 0;
+          return { ok: e === document.querySelector(s) && e.matches(':focus-visible') && cs.outlineStyle !== 'none' && w > 0,
+            x0: Math.floor(r.left - o - w) - 2, y0: Math.floor(r.top - o - w) - 2, x1: Math.ceil(r.right + o + w) + 2, y1: Math.ceil(r.bottom + o + w) + 2, w: Math.ceil(w) }; }, sel);
+        check(`RMA-68 ${L}: Download CSV has keyboard focus with a ring`, g.ok, JSON.stringify(g));
+        const clip = { x: g.x0, y: g.y0, width: g.x1 - g.x0, height: g.y1 - g.y0 };
+        const on = (await p.screenshot({ clip })).toString('base64');
+        await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(200);
+        const off = (await p.screenshot({ clip })).toString('base64');
+        const e = await p.evaluate(async ([on, off, bw]) => {
+          const px = async b64 => { const im = new Image(); im.src = 'data:image/png;base64,' + b64; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height;
+            const x = c.getContext('2d'); x.drawImage(im, 0, 0); return x.getImageData(0, 0, c.width, c.height); };
+          const A = await px(on), B = await px(off), W = A.width, H = A.height;
+          const d = (x, y) => { const i = (y * W + x) * 4; return Math.abs(A.data[i] - B.data[i]) + Math.abs(A.data[i + 1] - B.data[i + 1]) + Math.abs(A.data[i + 2] - B.data[i + 2]) > 60; };
+          const band = bw + 3, m = bw + 6, xs = [], ys = []; for (let x = m; x < W - m; x++) xs.push(x); for (let y = m; y < H - m; y++) ys.push(y);
+          const any = (f) => { for (let i = 0; i < band; i++) if (f(i)) return true; return false; };
+          const share = (list, f) => +(list.filter(f).length / list.length).toFixed(2);
+          return { top: share(xs, x => any(i => d(x, i))), bottom: share(xs, x => any(i => d(x, H - 1 - i))), left: share(ys, y => any(i => d(i, y))), right: share(ys, y => any(i => d(W - 1 - i, y))) };
+        }, [on, off, g.w]);
+        // a dashed ring paints about 2/3 of each edge's columns, a solid one all of them; the old Notebook top edge painted none
+        check(`RMA-68 ${L}: the ring's top edge shows (not under the window above #memPanel), as much as its bottom edge does`,
+          e.top >= 0.5 && e.top >= e.bottom * 0.75, JSON.stringify(e));
+        check(`RMA-68 ${L}: the ring's left, right and bottom edges show`, e.bottom >= 0.5 && e.left >= 0.5 && e.right >= 0.5, JSON.stringify(e));
+        check(`RMA-68 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+    } finally { s2.close(); }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {
