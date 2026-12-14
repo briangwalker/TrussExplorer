@@ -261,6 +261,45 @@ try {
     check('RMA-66: no page errors', p.errs.length === 0, p.errs.join(' | '));
     await p.close();
   }
+  // ---------- RMA-67 (TE-B-1770, #699 follow-up, UI-K1, UI-K3, WCAG 2.1.2/2.4.3): the two save pop-ups' keys ----------
+  // (a) 'No download?' (the download forced to fail): Esc closes it as Close does, also when focus isn't on one of its buttons
+  // (after a click on its text), and focus goes back to the opener with its ring shown. (b) 'Save as' is aria-modal: Tab and
+  // Shift+Tab stay inside it (3 presses each way), never reaching the page behind it.
+  {
+    const p = await openPage(b, srv.url, { width: 1280, height: 720 });
+    const where = () => p.evaluate(() => { const a = document.activeElement; return { id: a.id, act: a.dataset && a.dataset.act || '', fv: a.matches(':focus-visible'), fb: document.getElementById('saveFbModal').hidden, sm: document.getElementById('saveModal').hidden, inSave: document.getElementById('saveModal').contains(a) }; });
+    await p.evaluate(() => __shell.go('analysis'));
+    await p.waitForFunction(() => document.querySelector('#trackTabs [data-t="mem"]'));
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+    await p.waitForFunction(() => { const x = document.querySelector('#memPanel [data-act="members-csv"]'); return x && x.getClientRects().length && !document.getElementById('memPanel').hidden; });
+    const csvBtn = '#memPanel [data-act="members-csv"]';
+    const nameUp = () => p.waitForFunction(() => !document.getElementById('saveModal').hidden && document.activeElement && document.activeElement.id === 'saveName');
+    // (b) first, while downloads work: the Save as pop-up keeps Tab and Shift+Tab inside
+    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    const back = [];
+    for (let i = 0; i < 3; i++) { await p.keyboard.press('Shift+Tab'); back.push(await where()); }
+    check('RMA-67 (b): Shift+Tab from the file name box stays inside the Save as pop-up (3 presses)', back.every(f => f.inSave && !f.sm), JSON.stringify(back.map(f => f.id || f.act || '?')));
+    await p.focus('#saveNo');
+    const fwd = [];
+    for (let i = 0; i < 3; i++) { await p.keyboard.press('Tab'); fwd.push(await where()); }
+    check('RMA-67 (b): Tab from its last control (Cancel) stays inside the Save as pop-up (3 presses)', fwd.every(f => f.inSave && !f.sm), JSON.stringify(fwd.map(f => f.id || f.act || '?')));
+    await p.focus('#saveName'); await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.getElementById('saveModal').hidden);
+    // (a) the download fails: 'No download?' opens after Save; Esc closes it
+    await p.evaluate(() => { URL.createObjectURL = () => { throw new Error('download blocked (test)'); }; });
+    const fbUp = async () => {
+      await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp(); await p.keyboard.press('Enter');
+      await p.waitForFunction(() => !document.getElementById('saveFbModal').hidden && document.activeElement && document.activeElement.id === 'saveFbCopy');
+    };
+    const settled = () => p.waitForFunction(() => document.getElementById('saveFbModal').hidden && document.activeElement && document.activeElement !== document.body, null, { timeout: 5000 }).catch(() => null);
+    await fbUp(); await p.keyboard.press('Escape'); await settled(); let f = await where();
+    check('RMA-67 (a): Esc on its Copy contents button closes the No download? pop-up, focus back on Download CSV with its ring shown', f.fb && f.act === 'members-csv' && f.fv, JSON.stringify(f));
+    await fbUp(); await p.click('#saveFbText');
+    const mid = await where(); await p.keyboard.press('Escape'); await settled(); f = await where();
+    check('RMA-67 (a): after a click on its text (focus on none of its buttons), Esc still closes it, focus back on Download CSV with its ring shown', !mid.fb && f.fb && f.act === 'members-csv' && f.fv, JSON.stringify({ ...f, before: mid.id || mid.act || 'body' }));
+    check('RMA-67: no page errors', p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} sheets checks pass`);

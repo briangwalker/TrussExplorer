@@ -70,6 +70,7 @@ function saveFocusBack(o) {
   const n = $('name'); if (shown(n)) n.focus();
 }
 // the save may not have worked: say so plainly and offer what does work here
+let saveFbEsc = null;   // the open 'No download?' pop-up's Esc handler (RMA-67)
 function saveFallback(filename, data) {
   const text = typeof data === 'string';
   $('saveFbText').textContent = text
@@ -77,14 +78,19 @@ function saveFallback(filename, data) {
     : `This view may have blocked the download of ${filename}. If no file appeared, try again in a moment.`;
   $('saveFbCopy').hidden = !text; $('saveFbArea').hidden = true; $('saveFbArea').value = '';
   const opener = document.activeElement; $('saveFbModal').hidden = false;
-  const close = () => { $('saveFbModal').hidden = true; $('saveFbArea').value = ''; saveFocusBack(opener); };
+  // RMA-67 (UI-K1, WCAG 2.1.2): Esc closes it as Close does, wherever focus is while it's open (before its first control
+  // takes focus, or after a click on its text); caught first, so no other Esc handler acts on the page behind it
+  if (saveFbEsc) document.removeEventListener('keydown', saveFbEsc, true);
+  const onEsc = ev => { if (ev.key === 'Escape' && !$('saveFbModal').hidden) { ev.preventDefault(); ev.stopPropagation(); close(); } };
+  saveFbEsc = onEsc; document.addEventListener('keydown', onEsc, true);
+  const close = () => { document.removeEventListener('keydown', onEsc, true); if (saveFbEsc === onEsc) saveFbEsc = null;
+    $('saveFbModal').hidden = true; $('saveFbArea').value = ''; saveFocusBack(opener); };
   $('saveFbClose').onclick = close;
   $('saveFbRetry').onclick = () => { close(); saveNamed(filename, data); };
   $('saveFbCopy').onclick = async () => {
     try { await navigator.clipboard.writeText(data); toast(`Copied. Paste it into a new file named ${filename}.`); close(); }
     catch (e) { const a = $('saveFbArea'); a.hidden = false; a.value = data; a.focus(); a.select(); toast('Copy was blocked here. The text is selected; press Ctrl+C or Cmd+C.', true); }
   };
-  $('saveFbModal').onkeydown = ev => { if (ev.key === 'Escape') close(); };
   setTimeout(() => ($('saveFbCopy').hidden ? $('saveFbRetry') : $('saveFbCopy')).focus(), 30);
 }
 async function saveNamed(filename, data) {
@@ -111,9 +117,18 @@ function askFileName(filename) {
     const m = filename.match(/^(.*?)((\.bridge|\.sweep)?\.[A-Za-z0-9]+)$/) || [filename, filename, ''];
     const base = m[1], ext = m[2] || '';
     const opener = document.activeElement, md = $('saveModal'); md.hidden = false;
+    // RMA-67 (UI-K3, WCAG 2.4.3): aria-modal, so Tab and Shift+Tab go round its own controls and never reach the page behind it
+    const trap = ev => {
+      if (ev.key !== 'Tab') return;
+      const f = [...md.querySelectorAll('input, button, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.getClientRects().length);
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (ev.shiftKey ? i <= 0 : i < 0 || i === f.length - 1) { ev.preventDefault(); f[ev.shiftKey ? f.length - 1 : 0].focus(); }
+    };
+    md.addEventListener('keydown', trap);
     $('saveExt').textContent = ext; $('saveName').value = base; $('saveAsDesign').checked = ext === TrussFormats.KINDS.bridge.ext || ext === '.bridge.json';
     setTimeout(() => { $('saveName').focus(); $('saveName').select(); }, 30);
-    const done = ok => { md.hidden = true; $('saveGo').onclick = $('saveNo').onclick = null; $('saveName').onkeydown = null;
+    const done = ok => { md.hidden = true; md.removeEventListener('keydown', trap); $('saveGo').onclick = $('saveNo').onclick = null; $('saveName').onkeydown = null;
       if (!ok) { saveFocusBack(opener); resolve(null); return; }   // RMA-66: for Save and Cancel alike
       const nm = ($('saveName').value || base).trim().replace(/[\\/:*?"<>|]+/g, '_') || base;
       if ($('saveAsDesign').checked && nm !== S.name) { S.name = nm; $('name').value = nm; sizeName(); update(); }
