@@ -214,6 +214,53 @@ try {
     }
     await p.close();
   }
+  // ---------- RMA-66 (#699, UI-K1, UI-K3, WCAG 2.4.3): the Save file-name pop-up gives focus back to what opened it ----------
+  // Opened by keyboard from real openers: the Members tab's Download CSV (stays on screen) and the ☰ menu's Save bridge file (the
+  // menu closes under it, so focus goes to ☰). Enter saves, Esc cancels; after either, focus is never left on <body>.
+  {
+    const p = await openPage(b, srv.url, { width: 1280, height: 720 });
+    const nameUp = () => p.waitForFunction(() => !document.getElementById('saveModal').hidden && document.activeElement && document.activeElement.id === 'saveName');
+    const settled = () => p.waitForFunction(() => document.getElementById('saveModal').hidden && document.activeElement && document.activeElement !== document.body && document.activeElement.id !== 'saveName', null, { timeout: 5000 }).catch(() => null);
+    const where = () => p.evaluate(() => { const a = document.activeElement; return { id: a.id, act: a.dataset && a.dataset.act || '', click: a.dataset && a.dataset.click || '', fv: a.matches(':focus-visible'), modal: document.getElementById('saveModal').hidden }; });
+    await p.evaluate(() => __shell.go('analysis'));
+    await p.waitForFunction(() => document.querySelector('#trackTabs [data-t="mem"]'));
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+    await p.waitForFunction(() => { const x = document.querySelector('#memPanel [data-act="members-csv"]'); return x && x.getClientRects().length && !document.getElementById('memPanel').hidden; });
+    const csvBtn = '#memPanel [data-act="members-csv"]';
+    // (a) Enter saves: focus is back on Download CSV, its ring shown
+    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.keyboard.press('Enter')]);
+    await settled(); let f = await where();
+    check('RMA-66 (a): Enter in the name pop-up saves, and focus goes back to Download CSV with its ring shown', !!dl && f.modal && f.act === 'members-csv' && f.fv, JSON.stringify(f));
+    // (b) Esc cancels: the same
+    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    await p.keyboard.press('Escape'); await settled(); f = await where();
+    check('RMA-66 (b): Esc closes the name pop-up, and focus goes back to Download CSV with its ring shown', f.modal && f.act === 'members-csv' && f.fv, JSON.stringify(f));
+    // (d) QA MUST on #717: 'Also use this as the design name' ticked and a new name: the rename's update() re-draws #memPanel,
+    // so the Download CSV that opened the pop-up is replaced; focus goes to the new Download CSV, not <body>
+    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    await p.evaluate(() => { document.getElementById('saveAsDesign').checked = true; });
+    await p.fill('#saveName', 'RMA66 renamed'); await p.focus('#saveName');
+    const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.keyboard.press('Enter')]);
+    await settled(); f = await where();
+    const nm3 = await p.evaluate(() => document.getElementById('name').value);
+    check('RMA-66 (d): with the design-name box ticked and a new name, Enter renames and saves, and focus is on the (re-drawn) Download CSV with its ring shown', !!dl3 && nm3 === 'RMA66 renamed' && f.modal && f.act === 'members-csv' && f.fv, JSON.stringify({ ...f, nm3 }));
+    // (c) the ☰ menu's Save bridge file: the menu is gone after the pop-up closes, so focus is on ☰ (Enter and Esc)
+    for (const key of ['Enter', 'Escape']) {
+      await p.focus('#dockBtn'); await p.keyboard.press('Enter'); await p.waitForSelector('#dockMenu:not([hidden])');
+      await p.focus('#dockMenu [data-click="saveBridge"]'); await p.keyboard.press('Enter'); await nameUp();
+      const gone = await p.evaluate(() => document.getElementById('dockMenu').hidden);
+      const [d2] = await Promise.all([key === 'Enter' ? p.waitForEvent('download', { timeout: 8000 }).catch(() => null) : Promise.resolve(true), p.keyboard.press(key)]);
+      await settled(); f = await where();
+      check(`RMA-66 (c): ☰ > Save bridge file, ${key === 'Enter' ? 'Enter saves' : 'Esc cancels'}: the menu closed under it, so focus is on ☰, ring shown`, gone && !!d2 && f.modal && f.id === 'dockBtn' && f.fv, JSON.stringify(f));
+    }
+    // the mouse's Save and Cancel take the same way back (done(true) and done(false))
+    await p.click(csvBtn); await p.waitForSelector('#saveModal:not([hidden])');
+    await p.click('#saveNo'); await settled(); f = await where();
+    check('RMA-66: Cancel by mouse also gives focus back to the opener, not <body>', f.modal && f.act === 'members-csv', JSON.stringify(f));
+    check('RMA-66: no page errors', p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} sheets checks pass`);
