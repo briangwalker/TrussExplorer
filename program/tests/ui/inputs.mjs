@@ -190,6 +190,31 @@ try {
     check(`8a ${w}x${h}: no page errors`, q.errs.length === 0, q.errs.join(' | '));
     await q.close();
   }
+  { // UI-K4 by keyboard, the real scroller (BPD-46, TE-B-1774; from the Dev Lead's commit 160143d, written for QA's MUST on #713 at 5863f2e). The check above walks
+    // up to #inputsPane, which never scrolls; this one measures the window body (.s-bd). At 1920 x 1080, when Tab scrolls the cards' area to bring a header in from
+    // above (QA saw scrollTop 12 and 15 on the way from ⤢ into Geometry and Supports), the header's whole ring stays inside that area.
+    // The state is set up directly: the area scrolled so the header sits 2 px above its top edge, focus on the last control of the card before it, then a real Tab
+    for (const theme of ['wireframe', 'blueprint']) for (const scheme of ['light', 'dark']) {
+      const q = await openPage(b, srv.url, { width: 1920, height: 1080 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
+      await q.evaluate(([t]) => __shell.applyTheme(t), [theme]); await q.waitForTimeout(200);
+      await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+      const res = [];
+      for (const [prev, id] of [['g-shape', 'g-geo'], ['g-geo', 'g-desk']]) {
+        const set = await q.evaluate(([prev, id]) => { const s = document.querySelector('#' + id + ' > summary'); let bd = s.parentElement.parentElement; while (bd && !(/auto|scroll/.test(getComputedStyle(bd).overflowY) && bd.scrollHeight > bd.clientHeight)) bd = bd.parentElement; // the window body (.s-bd) scrolls
+          const f = [...document.querySelectorAll('#' + prev + ' :is(input,select,button,textarea,summary,[tabindex]):not([tabindex="-1"]):not([disabled])')].filter(e => e.offsetParent && !e.hidden).pop();
+          bd.scrollTop = s.getBoundingClientRect().top - bd.getBoundingClientRect().top - bd.clientTop + bd.scrollTop + 2; f.focus({ preventScroll: true });
+          return { from: f.id || f.tagName, st: bd.scrollTop, can: bd.scrollHeight > bd.clientHeight }; }, [prev, id]);
+        await q.keyboard.press('Tab'); await q.waitForTimeout(100);
+        const r = await q.evaluate(() => { const s = document.activeElement; let bd = s.parentElement.parentElement; while (bd && !(/auto|scroll/.test(getComputedStyle(bd).overflowY) && bd.scrollHeight > bd.clientHeight)) bd = bd.parentElement; const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth);
+          return { on: s.parentElement.id, top: Math.round(s.getBoundingClientRect().top - o - (bd.getBoundingClientRect().top + bd.clientTop)), st: bd.scrollTop }; });
+        res.push({ id, ...set, ...r });
+      }
+      check(`8a 1920x1080 ${theme} ${scheme}: Tab into Geometry's and Supports' headers from the card before, scrolling the cards' area: each ring keeps its top edge (UI-K4)`,
+        res.every(r => r.can && r.st > 0 && r.on === r.id && r.top >= 0), JSON.stringify(res));
+      check(`8a 1920x1080 ${theme} ${scheme} (Tab path): no page errors`, q.errs.length === 0, q.errs.join(' | '));
+      await q.close();
+    }
+  }
   { // 1200 x 800: three columns, each card in the shortest column, reading order kept, no card on top of another (UI-S3 1.5.34)
     const q = await openPage(b, srv.url, { width: 1200, height: 800 }); await q.waitForTimeout(600);
     await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
