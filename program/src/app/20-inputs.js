@@ -384,3 +384,82 @@ function mountSliders() {
   sliders = { items, refresh, rebuild, look: sliderLook };
 }
 if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e) { console.error(e); } }, 0);
+
+// ---------- BPD-47 (#215 step 8b-3; UI-S3, UI-I6, ART-H1 to H4): each card's category picture on the full-screen Inputs page ----------
+// Under each card's title goes its theme picture, from TrussPictures.svg(id) only (the packed text that themepack.py and markupOk
+// passed); null (Wireframe, Blueprint, OG, a shared theme file) means no picture and the card exactly as before. The picture is
+// parsed as SVG (DOMParser, so nothing in it runs) and imported; it is role=img with its own aria-label, never a Tab stop, and a
+// click on it does nothing. shell.css shows it on the page only (the Inputs window stays as it is). Hover or focus on an input
+// (its box, picker or row) lights that input's parts in its card's picture (light/unlight, ART-H2); the Load picture shows one book
+// per book with a mass (ART-H3), and the 3D picture shears with Tilt (ART-H4, never a rotation). A theme change puts them in again.
+(function catPics() {
+  const PICS = { 'g-shape': ['shape'], 'g-geo': ['geo'], 'g-desk': ['sup'], 'g-loads': ['load'], 'g-sticks': ['sticks', 'mat'], 'g-rules': ['rules'], 'g-3d': ['d3'] };
+  const TP = () => window.TrussPictures;
+  const all = () => Array.from(document.querySelectorAll('#inputsPane > details.grp > .catpics > svg.te-catpic'));
+  const cardOf = el => el && el.closest && el.closest('#inputsPane > details.grp');
+  const picsOf = card => (card ? Array.from(card.querySelectorAll(':scope > .catpics > svg.te-catpic')) : []);
+  function parse(text, fallback) {
+    let doc;
+    try { doc = new DOMParser().parseFromString(text, 'image/svg+xml'); } catch (e) { return null; }
+    const s = doc && doc.documentElement;
+    if (!s || s.localName !== 'svg' || s.namespaceURI !== 'http://www.w3.org/2000/svg' || doc.getElementsByTagName('parsererror').length) return null;
+    const n = document.importNode(s, true);
+    n.classList.add('te-catpic');
+    n.setAttribute('role', 'img');
+    if (!String(n.getAttribute('aria-label') || '').trim()) n.setAttribute('aria-label', fallback);
+    n.setAttribute('focusable', 'false');
+    n.removeAttribute('tabindex');
+    return n;
+  }
+  const bookCount = () => ['mBook1', 'mBook2'].filter(id => { const e = $(id); return e && Number(e.value) > 0; }).length;
+  function shape() {   // the books (ART-H3) and the tilt (ART-H4) follow their inputs
+    const P = TP(); if (!P) return;
+    const t = $('tilt3d'), deg = t ? Number(t.value) || 0 : 0, nb = bookCount();
+    for (const s of all()) { if (s.getAttribute('data-cat') === 'load') P.books(s, nb); if (s.getAttribute('data-cat') === 'd3') P.tilt(s, deg); }
+  }
+  function insert() {
+    const P = TP();
+    document.querySelectorAll('#inputsPane > details.grp > .catpics').forEach(w => w.remove());
+    if (!P) return;
+    for (const gid of Object.keys(PICS)) {
+      const card = $(gid), sum = card && card.querySelector(':scope > summary'); if (!sum) continue;
+      const title = (sum.querySelector('h3') || sum).textContent.trim();
+      const svgs = PICS[gid].map(id => { const t = P.svg(id); return t ? parse(t, title + ': a picture of this card\'s inputs') : null; }).filter(Boolean);
+      if (!svgs.length) continue;
+      const w = document.createElement('div'); w.className = 'catpics';
+      svgs.forEach(s => w.appendChild(s));
+      sum.parentNode.insertBefore(w, sum.nextSibling);
+    }
+    shape(); paint();
+  }
+  // the input a target belongs to: the nearest element (up to its card) whose id a picture part names, or one in its row
+  function keyFor(t) {
+    const card = cardOf(t), pics = picsOf(card); if (!pics.length) return { card: null, key: '' };
+    const has = k => !!k && pics.some(s => Array.from(s.querySelectorAll('g[data-in]')).some(g => String(g.getAttribute('data-in')).split(/\s+/).includes(k)));
+    for (let e = t; e && e !== card; e = e.parentElement) {
+      if (e.id && has(e.id)) return { card, key: e.id };
+      if (e.classList && e.classList.contains('row')) { for (const c of e.querySelectorAll('[id]')) if (has(c.id)) return { card, key: c.id }; }
+    }
+    return { card, key: '' };
+  }
+  let hover = { card: null, key: '' }, focus = { card: null, key: '' };
+  function paint() {
+    const P = TP(); if (!P) return;
+    const on = hover.key ? hover : focus;
+    for (const s of all()) { if (on.key && on.card && on.card.contains(s)) P.light(s, on.key); else P.unlight(s); }
+  }
+  const pane = $('inputsPane');
+  if (pane) {
+    pane.addEventListener('mouseover', ev => { hover = keyFor(ev.target); paint(); });
+    pane.addEventListener('mouseleave', () => { hover = { card: null, key: '' }; paint(); });
+    pane.addEventListener('focusin', ev => { focus = keyFor(ev.target); paint(); });
+    pane.addEventListener('focusout', ev => { if (!ev.relatedTarget || !pane.contains(ev.relatedTarget)) { focus = { card: null, key: '' }; paint(); } });
+  }
+  ['mBook1', 'mBook2', 'tilt3d'].forEach(id => { const e = $(id); if (e) { e.addEventListener('input', shape); e.addEventListener('change', shape); } });
+  document.addEventListener('change', shape);   // a file opened or an Undo sets the boxes and sends change
+  // the shell calls TrussPictures.use() inside applyTheme, before this observer's callback runs
+  let was = null;
+  new MutationObserver(() => { const st = document.getElementById('stage'), t = st && st.dataset.theme; if (t !== was) { was = t; insert(); } })
+    .observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
+  setTimeout(() => { const st = document.getElementById('stage'); was = st && st.dataset.theme; insert(); }, 0);
+})();
