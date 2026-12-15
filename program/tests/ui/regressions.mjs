@@ -913,6 +913,124 @@ try {
     } finally { s2.close(); }
   });
 
+  // BPD-49 (#697, UI-W3, UI-W16, UI-W19, UI-A24): on EVERY Analysis screen, 2D and 3D, the chart and every tab, View options sits on the
+  // right edge, 8 px (±1) under the view control's box (the 2D pad, the cube, or the curve's pad), or 12 px under the top bar's band
+  // when no view control shows; it overlaps no other window, edge tab, the view control, the bar or the results card; the Drawing /
+  // Chart key window (or its tab) starts at or below View options' bottom + 8; Inputs (open) starts at top0, alone on the left edge.
+  // At 1366x768, 1857x960 and 1024x600 (UI-W15: a window that doesn't fit opens smaller on the same edge), Notebook + Calculator and
+  // Wireframe, light, with Inputs open and as its tab. Red on the base in 2D (View options at x 12 there), green after.
+  await section('BPD-49 View options on the right on every Analysis screen', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    try {
+      const screens = [['2', 'trade'], ['2', 'hist'], ['2', 'curve'], ['2', 'mem'], ['3', 'trade'], ['3', 'hist'], ['3', 'curve'], ['3', 'mem']];
+      // BPD-49 update (TE-B-1807): also 1024x560 (the sweep bar check), and Notebook + Calculator dark at two sizes (the ring check)
+      const runs = [];
+      for (const [w, h] of [[1366, 768], [1857, 960], [1024, 600], [1024, 560]]) runs.push(['notebook-calc', 'light', w, h], ['wireframe', 'light', w, h]);
+      runs.push(['notebook-calc', 'dark', 1366, 768], ['notebook-calc', 'dark', 1024, 600]);
+      // BPD-49 update 2 (TE-B-1816): the Design history check also in Blueprint light and at 1440x900 (Design history screens only)
+      for (const [w, h] of [[1366, 768], [1440, 900], [1857, 960], [1024, 600]]) runs.push(['blueprint', 'light', w, h, 'hist']);
+      runs.push(['notebook-calc', 'light', 1440, 900, 'hist'], ['wireframe', 'light', 1440, 900, 'hist']);
+      for (const [theme, scheme, w, h, only] of runs) {
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        // at least one row in Design history, so its newest Load is on the page
+        await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(300);
+        for (const iSt of ['W', 'T']) {
+          await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.waitForTimeout(300);
+          for (const [dim, tab] of screens) {
+            if (only && tab !== only) continue;
+            const L = `BPD-49 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h} Analysis ${dim}D ${tab}, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
+            if (tab === 'trade') await p.evaluate(d => document.querySelector(`#chartDimDock [data-cd="${d === '3' ? 'c3' : 'trade'}"]`).click(), dim);
+            await p.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), tab);
+            await p.mouse.move(w / 2, h - 2); await p.waitForTimeout(400);
+            const m = await p.evaluate(() => {
+              const box = e => { if (!e || e.hidden || e.closest('[hidden]') || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom, id: e.id || e.dataset.tab || e.className } : null; };
+              const V = document.getElementById('win-view'), v = box(V), vt = box(document.querySelector('.tabE[data-tab="view"]'));
+              const vcs = [...document.querySelectorAll('#stage .navpad, #stage .navcube')].map(box).filter(Boolean);
+              const others = [...document.querySelectorAll('#stage [id^="win-"]')].filter(e => e !== V).map(box).filter(Boolean)
+                .concat([...document.querySelectorAll('#stage .tabE')].filter(e => e.dataset.tab !== 'view').map(box).filter(Boolean));
+              const bar = box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), card = box(document.getElementById('resCard'));
+              const top0 = Math.max(bar ? bar.b : 0, 44, card ? card.b : 46) + 8;
+              return { vw: innerWidth, tab: __dbg.S.tab, v: v || vt, open: !!v, vcs, others, bar, card, top0,
+                d: box(document.getElementById('win-drawing')) || box(document.querySelector('.tabE[data-tab="drawing"]')),
+                i: box(document.getElementById('win-inputs')), it: box(document.querySelector('.tabE[data-tab="inputs"]')) };
+            });
+            const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+            const vc = m.vcs.length ? m.vcs.reduce((a, c) => (c.b > a.b ? c : a)) : null;
+            check(`${L}: View options (or its tab) is on screen`, !!m.v, JSON.stringify({ tab: m.tab }));
+            if (!m.v) continue;
+            check(`${L}: UI-W3, UI-A24: View options' left edge is in the right half of the stage, 12 px in from the right edge`, m.v.l >= m.vw / 2 && Math.abs(m.vw - m.v.r - 12) < 1, JSON.stringify({ vw: m.vw, v: m.v }));
+            check(`${L}: UI-W19: View options' top is 8 px (±1) under the view control, or 12 px under the band with none`,
+              vc ? Math.abs(m.v.t - (vc.b + 8)) <= 1 : Math.abs(m.v.t - (m.top0 - 8 + 12)) <= 1, JSON.stringify({ v: m.v, vc, top0: m.top0 }));
+            const hit = m.others.filter(o => ov(m.v, o)).concat(m.vcs.filter(o => ov(m.v, o)), [m.bar, m.card].filter(o => ov(m.v, o)));
+            check(`${L}: UI-W16: View options overlaps no window, edge tab, view control, the bar or the results card`, hit.length === 0, JSON.stringify({ v: m.v, hit }));
+            check(`${L}: UI-W19: the Drawing / Chart key window (or its tab) starts at or below View options' bottom + 8`, !m.d || m.d.t >= m.v.b + 8 - 0.5, JSON.stringify({ v: m.v, d: m.d }));
+            if (iSt === 'W') check(`${L}: UI-W16: Inputs is alone on the left edge, from top0`, !!m.i && Math.abs(m.i.t - m.top0) <= 1 && m.i.r <= m.v.l, JSON.stringify({ i: m.i, top0: m.top0, v: m.v }));
+            // BPD-49 update (TE-B-1807, CI run 49491907290): View options ends 8 px above the sweep bar's top when they share a column
+            const sw = m.others.find(o => o.id === 'win-sweep');
+            check(`${L}: UI-W15, UI-W16: View options' bottom + 8 is at or above the sweep bar's top`, !sw || sw.l >= m.v.r || m.v.l >= sw.r || m.v.b + 8 <= sw.t + 0.5, JSON.stringify({ v: m.v, sw }));
+            // QA's MUST on #728 (WCAG 2.4.11): every Design history control, brought into view the way focus does, is itself at its centre,
+            // never under View options or its tab; BPD-49 update 2 (TE-B-1816, UI Designer's MUST, UI-A24, UI-W16): nor under Inputs (its
+            // window open, or its edge tab), and the page starts 8 px right of it
+            if (tab === 'hist') {
+              const hid = await p.evaluate(() => {
+                const out = [], V = document.getElementById('win-view'), vt = document.querySelector('.tabE[data-tab="view"]');
+                const I = document.getElementById('win-inputs'), it = document.querySelector('.tabE[data-tab="inputs"]');
+                const cs = [...document.querySelectorAll('#fsFill > [data-panel="hist"] :is(button, input)')].filter(c => c.getClientRects().length && !c.closest('[hidden]'));
+                for (const c of cs) {
+                  c.focus(); const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y);
+                  if (e === c || c.contains(e)) continue;
+                  out.push({ c: c.id || 'h' + (c.dataset.h || '') + 'b' + (c.dataset.b || ''), x: Math.round(x), y: Math.round(y), hit: e ? (e.closest('[id]') || e).id || e.className : null, underView: !!e && (V.contains(e) || (!!vt && vt.contains(e))), underInputs: !!e && ((!!I && I.contains(e)) || (!!it && it.contains(e))) });
+                }
+                // Log current design: its four corners (1 px in) and the middle of each of its four ring sides (box + outline offset + width)
+                // are clear of Inputs, its tab, View options and its tab
+                const win = e => !!e && [I, it, V, vt].some(w => w && w.contains(e)), lg = document.getElementById('logDesign'), bad = [];
+                let ring = 0;
+                if (lg && lg.getClientRects().length) {
+                  lg.focus(); const r = lg.getBoundingClientRect(), st = getComputedStyle(lg);
+                  ring = st.outlineStyle === 'none' ? 0 : (parseFloat(st.outlineOffset) || 0) + (parseFloat(st.outlineWidth) || 0);
+                  const cx = r.left + r.width / 2, cy = r.top + r.height / 2, o = Math.max(1, ring - 1);
+                  const pts = [['tl', r.left + 1, r.top + 1], ['tr', r.right - 1, r.top + 1], ['bl', r.left + 1, r.bottom - 1], ['br', r.right - 1, r.bottom - 1],
+                    ['ring-l', r.left - o, cy], ['ring-r', r.right + o, cy], ['ring-t', cx, r.top - o], ['ring-b', cx, r.bottom + o]];
+                  for (const [k, x, y] of pts) { const e = document.elementFromPoint(x, y); if (!e || win(e)) bad.push({ k, x: Math.round(x), y: Math.round(y), hit: e ? (e.closest('[id]') || e).id || e.className : null }); }
+                }
+                const hp = document.querySelector('#fsFill > [data-panel="hist"]'), pl = hp ? hp.getBoundingClientRect().left : null;
+                const ir = I && I.getClientRects().length && !I.closest('[hidden]') ? I.getBoundingClientRect().right : 0, tr = it && !it.hidden && it.getClientRects().length ? it.getBoundingClientRect().right : 0;
+                if (document.activeElement) document.activeElement.blur();
+                return { n: cs.length, out, lg: !!lg, ring, bad, pl, iRight: Math.max(ir, tr) };
+              });
+              check(`${L}: WCAG 2.4.11, UI-W16 (QA and UI Designer MUSTs on #728): every Design history control's centre hits itself (none under View options, Inputs or their tabs)`, hid.n > 1 && hid.out.length === 0, JSON.stringify({ n: hid.n, out: hid.out.slice(0, 3) }));
+              check(`${L}: UI-W16, UI-K4 (TE-B-1816): Log current design's four corners and four ring sides are clear of Inputs, View options and their tabs`, hid.lg && hid.bad.length === 0, JSON.stringify({ ring: hid.ring, bad: hid.bad.slice(0, 4) }));
+              check(`${L}: UI-A24 (TE-B-1816): the Design history page starts at or right of Inputs' (window or tab) right edge + 8`, hid.pl !== null && hid.pl >= hid.iRight + 8 - 0.5, JSON.stringify({ pl: hid.pl, iRight: hid.iRight }));
+            }
+            // QA's MUST on #728 (UI-K4): in Notebook + Calculator every View options control's ring box (its box + outline offset + width)
+            // sits inside #win-view .s-bd, so all four sides of the 3 px dashed ring show
+            if (theme === 'notebook-calc' && m.open) {
+              const rb = await p.evaluate(() => {
+                const bd = document.querySelector('#win-view > .s-bd'), B = bd.getBoundingClientRect(), out = []; let n = 0;
+                for (const c of bd.querySelectorAll('button, input, select, summary')) {
+                  if (!c.getClientRects().length || c.closest('[hidden]') || c.disabled) continue;
+                  c.focus(); if (document.activeElement !== c) continue;
+                  const r = c.getBoundingClientRect(); if (!(r.width > 0)) continue; n++;
+                  const st = getComputedStyle(c); if (st.outlineStyle === 'none') continue;
+                  const e = (parseFloat(st.outlineOffset) || 0) + (parseFloat(st.outlineWidth) || 0);
+                  if (r.top - e < B.top - 0.5 || r.bottom + e > B.bottom + 0.5 || r.left - e < B.left - 0.5 || r.right + e > B.right + 0.5)
+                    out.push({ c: c.id || c.textContent.trim().slice(0, 16), top: Math.round(r.top - e - B.top), bottom: Math.round(B.bottom - r.bottom - e) });
+                }
+                if (document.activeElement) document.activeElement.blur();
+                return { n, out };
+              });
+              check(`${L}: UI-K4 (QA MUST on #728): every View options control's ring sits inside the window's body`, rb.n > 0 && rb.out.length === 0, JSON.stringify({ n: rb.n, out: rb.out.slice(0, 3) }));
+            }
+          }
+        }
+        check(`BPD-49 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+    } finally { s2.close(); }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {

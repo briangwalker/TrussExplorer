@@ -625,14 +625,20 @@ if (!SH_CLASSIC) {
     // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
     // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
-    const V = wins.view, a3 = P === 'analysis' && S.tab === 'c3';
+    // BPD-49 (#697, UI-W3, UI-W16, UI-W19, UI-A24): the same on EVERY Analysis screen, 2D and 3D, the chart and every tab: View options
+    // and its tab sit on the right edge, 8 px under the view control's box (the 2D pad, the cube, or the Required-wood curve's own pad,
+    // which placePad doesn't place: it is only read here, never moved); with no view control on screen, 12 px under the top bar's band.
+    // Truss places have no View options window (UI-W3) and keep the rule below.
+    const V = wins.view, anal = P === 'analysis';
     let vTop = top0, vRB = 0;
-    if (a3) {
-      vTop = cubeB ? cubeB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
+    if (anal) {
+      let vcB = Math.max(padB, cubeB);
+      if (!vcB) for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) vcB = Math.max(vcB, Math.ceil(r.bottom)); }
+      vTop = vcB ? vcB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
       // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
       const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
       const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
-      Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, Math.min(640, Math.floor(vw * 0.4), vw - M - leftKeep)) + 'px', bottom: 'auto' });   // UI-W15: 640 px, 40 % of the stage
+      Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, Math.min(640, Math.floor(vw * 0.4), vw - M - leftKeep)) + 'px', maxHeight: 'none', bottom: 'auto' });   // UI-W15: 640 px, 40 % of the stage
       if (shown('view')) vRB = Math.ceil(V.getBoundingClientRect().bottom);
       if (tabs.view) { tabs.view.style.top = vTop + 'px'; tabs.view.style.left = Math.max(M, vw - M - (tabs.view.offsetWidth || 0)) + 'px'; if (!tabs.view.hidden && tabs.view.getClientRects().length) vRB = Math.max(vRB, Math.ceil(tabs.view.getBoundingClientRect().bottom)); }
     }
@@ -655,12 +661,12 @@ if (!SH_CLASSIC) {
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });
     const dShown = shown('drawing'), rightUsed = dShown ? dW + 2 * M : 0;
-    // view options under the bar on the left (in Analysis 3D it is on the right, placed above)
+    // view options under the bar on the left (on every Analysis screen it is on the right, placed above)
     // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad (or, BPD-27, the cube) is on screen, View options also
     // stops 8 px left of it
     const vMax = Math.max(0, Math.min(vw - 2 * M - rightUsed, (padB || cubeB) && padLeft ? Math.floor(padLeft - 8 - M) : Infinity));
-    if (!a3) Object.assign(V.style, { left: M + 'px', top: vTop + 'px', right: 'auto', width: 'auto', maxWidth: vMax + 'px', bottom: 'auto' });
-    const vB = !a3 && shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
+    if (!anal) Object.assign(V.style, { left: M + 'px', top: vTop + 'px', right: 'auto', width: 'auto', maxWidth: vMax + 'px', maxHeight: '', bottom: 'auto' });
+    const vB = !anal && shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
     // inputs on the left edge, under the view options
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
     if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: 'none' });
@@ -707,6 +713,34 @@ if (!SH_CLASSIC) {
     let sB = M, sMax = Math.round(vh * .55);
     if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
+    // BPD-49 update (TE-B-1807, UI-W15, UI-W16): on an Analysis screen View options ends 8 px above the sweep bar's top when the two share
+    // a column, at any stage height; it keeps its place and width and its body scrolls (the window piece's .s-bd), never the bar
+    if (anal && shown('view') && !V.classList.contains('peek') && W.getClientRects().length) {
+      const sr = W.getBoundingClientRect(), vr = V.getBoundingClientRect();
+      if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8) V.style.maxHeight = Math.max(0, Math.floor(sr.top - 8 - vTop)) + 'px';
+    }
+    // BPD-49 update (QA's MUST on #728, WCAG 2.4.11): the Design history page (in #fsFill on an Analysis screen) starts 8 px under View
+    // options (or its tab) on the right, so no control on it, the newest row's Load first, is ever under that window, and ends 8 px
+    // above the bottom-edge windows (the sweep bar, the PIP and its tab), so a row brought into view never lands under them; it scrolls in
+    // its own box. Other tabs keep their own fit (the charts, and the Members table's memFit).
+    { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && shown('view') ? Math.ceil(V.getBoundingClientRect().bottom) : vRB;
+      const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
+      let low = 0;
+      if (want) for (const e of [W, PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
+      // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
+      // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
+      let lft = 0;
+      if (want) {
+        if (iShown && !I.classList.contains('peek') && I.getClientRects().length) lft = Math.max(lft, Math.ceil(I.getBoundingClientRect().right) + 8);
+        const it = tabs.inputs;
+        if (it && !it.hidden && it.getClientRects().length) { const r = it.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.left < vw / 2) lft = Math.max(lft, Math.ceil(r.right) + 8); }
+      }
+      const key = want + '/' + low + '/' + lft;
+      for (const e of document.querySelectorAll('[data-panel="hist"]')) {
+        if (e === hp && want) { if (e.dataset.vfit !== key) { e.dataset.vfit = key; Object.assign(e.style, { position: 'absolute', top: want + 'px', left: lft + 'px', right: '0px', bottom: low + 'px', width: 'auto', height: 'auto', paddingTop: '8px', paddingBottom: '8px' }); } }
+        else if (e.dataset.vfit) { delete e.dataset.vfit; ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); }
+      }
+    }
     // the PIP window: home in the reserve, or (phone) above the sweep bar, or where the grip put it
     if (pipAt) {
       const w = PIP.offsetWidth, h = PIP.offsetHeight;
@@ -724,7 +758,7 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     if (tabs.drawing) { tabs.drawing.style.top = Math.max(dTop, vh * .35) + 'px'; }
-    if (tabs.view && !a3) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
+    if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
     const sig = vw + 'x' + vh;
