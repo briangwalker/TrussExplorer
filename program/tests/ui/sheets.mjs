@@ -227,18 +227,32 @@ try {
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
     await p.waitForFunction(() => { const x = document.querySelector('#memPanel [data-act="members-csv"]'); return x && x.getClientRects().length && !document.getElementById('memPanel').hidden; });
     const csvBtn = '#memPanel [data-act="members-csv"]';
+    // RMA-71 (TE-B-1798): #memPanel is re-drawn after it first shows (the tab click, setFs's 30 ms timer, the shell's 200 ms
+    // redrawSoon) and when the starter sweep ends (drawTrackers -> renderMembers). One landing between p.focus() and Enter
+    // replaced the focused Download CSV, focus fell to <body>, Enter opened nothing and nameUp() timed out at 30 s (CI, cfc1648).
+    // So before each open: the sweep is over, the panel has been still for 250 ms with the same Download CSV over two frames,
+    // and focus is on that node. The checks after it are unchanged.
+    await p.evaluate(() => { window.__memT = performance.now(); new MutationObserver(() => { window.__memT = performance.now(); }).observe(document.getElementById('memPanel'), { childList: true, subtree: true }); });
+    const memSettled = async () => {
+      await p.waitForFunction(() => __dbg.live.kind === 'none' && (__dbg.rows || []).length > 0, null, { timeout: 60000 });
+      await p.waitForFunction(() => {
+        const x = document.querySelector('#memPanel [data-act="members-csv"]'), same = !!x && x === window.__memX; window.__memX = x;
+        return same && x.isConnected && x.getClientRects().length > 0 && performance.now() - window.__memT >= 250;
+      }, null, { polling: 'raf' });
+    };
+    const focusCsv = async () => { await memSettled(); await p.focus(csvBtn); await p.waitForFunction(() => document.activeElement === window.__memX && window.__memX.isConnected); };
     // (a) Enter saves: focus is back on Download CSV, its ring shown
-    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    await focusCsv(); await p.keyboard.press('Enter'); await nameUp();
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.keyboard.press('Enter')]);
     await settled(); let f = await where();
     check('RMA-66 (a): Enter in the name pop-up saves, and focus goes back to Download CSV with its ring shown', !!dl && f.modal && f.act === 'members-csv' && f.fv, JSON.stringify(f));
     // (b) Esc cancels: the same
-    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    await focusCsv(); await p.keyboard.press('Enter'); await nameUp();
     await p.keyboard.press('Escape'); await settled(); f = await where();
     check('RMA-66 (b): Esc closes the name pop-up, and focus goes back to Download CSV with its ring shown', f.modal && f.act === 'members-csv' && f.fv, JSON.stringify(f));
     // (d) QA MUST on #717: 'Also use this as the design name' ticked and a new name: the rename's update() re-draws #memPanel,
     // so the Download CSV that opened the pop-up is replaced; focus goes to the new Download CSV, not <body>
-    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+    await focusCsv(); await p.keyboard.press('Enter'); await nameUp();
     await p.evaluate(() => { document.getElementById('saveAsDesign').checked = true; });
     await p.fill('#saveName', 'RMA66 renamed'); await p.focus('#saveName');
     const [dl3] = await Promise.all([p.waitForEvent('download', { timeout: 8000 }).catch(() => null), p.keyboard.press('Enter')]);
@@ -255,7 +269,7 @@ try {
       check(`RMA-66 (c): ☰ > Save bridge file, ${key === 'Enter' ? 'Enter saves' : 'Esc cancels'}: the menu closed under it, so focus is on ☰, ring shown`, gone && !!d2 && f.modal && f.id === 'dockBtn' && f.fv, JSON.stringify(f));
     }
     // the mouse's Save and Cancel take the same way back (done(true) and done(false))
-    await p.click(csvBtn); await p.waitForSelector('#saveModal:not([hidden])');
+    await memSettled(); await p.click(csvBtn); await p.waitForSelector('#saveModal:not([hidden])');
     await p.click('#saveNo'); await settled(); f = await where();
     check('RMA-66: Cancel by mouse also gives focus back to the opener, not <body>', f.modal && f.act === 'members-csv', JSON.stringify(f));
     check('RMA-66: no page errors', p.errs.length === 0, p.errs.join(' | '));
