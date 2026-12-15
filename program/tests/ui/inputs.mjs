@@ -483,6 +483,61 @@ try {
       await q.close();
     }
   }
+  // ---------- BPD-48 (TE-B-1788; #215 step 8c-2; UI-W24 place 3, ART-W15): the model-values note under the Material boxes in
+  // Sticks and material: exactly UI-W24's words, once, plain text (not a hint, so help text off keeps it), 13 px or more, UI font,
+  // --te-muted at 4.5:1 or better on its panel, in the Inputs window and on the full-screen page, in every built-in theme, light and dark ----------
+  {
+    const NOTE = "Balsa model values. Changing them doesn't make the results a real design.";
+    const L = 'BPD-48: ';
+    for (const scheme of ['light', 'dark']) {
+      const q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
+      const themes = await q.evaluate(() => __shell.themes.map(t => t.id));
+      check(L + `(${scheme}) five built-in themes to walk`, themes.length >= 5, themes.join(','));
+      const probe = () => q.evaluate(NOTE => {
+        const rgba = c => { const m = c.match(/[\d.]+/g) || [0, 0, 0, 0]; return { r: +m[0], g: +m[1], b: +m[2], a: m[3] == null ? 1 : +m[3] }; };
+        const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+        const over = (top, bot) => ({ r: top.r * top.a + bot.r * (1 - top.a), g: top.g * top.a + bot.g * (1 - top.a), b: top.b * top.a + bot.b * (1 - top.a), a: 1 });
+        const bgOf = el => { const st = []; for (let e = el; e; e = e.parentElement) { const c = rgba(getComputedStyle(e).backgroundColor); if (c.a > 0) st.push(c); if (c.a >= 1) break; }
+          return st.reverse().reduce((acc, c) => over(c, acc), { r: 255, g: 255, b: 255, a: 1 }); };
+        // every text node outside script/style that carries the words (the built page holds its own source in <script>)
+        const hits = []; const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        for (let n; (n = tw.nextNode());) if (!n.parentElement.closest('script,style') && n.nodeValue.includes(NOTE)) hits.push(n.parentElement);
+        const els = [...document.querySelectorAll('#matNote')], el = els[0];
+        if (!el) return { n: 0, hits: hits.length };
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect(), card = document.getElementById('g-sticks'), cr = card.getBoundingClientRect();
+        const bg = bgOf(el.parentElement), fg = over(rgba(cs.color), bg), a = lum(fg), b2 = lum(bg);
+        const muted = getComputedStyle(document.getElementById('stage')).getPropertyValue('--te-muted').trim();
+        const probeC = document.createElement('span'); probeC.style.color = 'var(--te-muted)'; el.parentElement.appendChild(probeC); const mutedRgb = getComputedStyle(probeC).color; probeC.remove();
+        const mat = document.getElementById('matTwo');
+        return { n: els.length, hits: hits.length, inSticks: !!el.closest('#g-sticks'), text: el.textContent, afterMat: mat.nextElementSibling === el,
+          shown: cs.display !== 'none' && cs.visibility === 'visible' && r.width > 0 && r.height > 0 && !el.closest('[hidden]'),
+          inCol: r.left >= cr.left - 0.5 && r.right <= cr.right + 0.5, fs: parseFloat(cs.fontSize), font: cs.fontFamily, ui: getComputedStyle(document.getElementById('stage')).getPropertyValue('--te-font-ui').trim(),
+          colour: cs.color, mutedRgb, muted, ratio: +((Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05)).toFixed(2),
+          tab: el.tabIndex, hint: el.classList.contains('hint'), icon: !!el.querySelector('svg,img,i,[data-ic]') };
+      }, NOTE);
+      const okNote = (r, where) => r.n === 1 && r.hits === 1 && r.inSticks && r.text === NOTE && r.afterMat && r.shown && r.inCol && r.fs >= 13 && r.colour === r.mutedRgb && r.ratio >= 4.5 && r.tab < 0 && !r.hint && !r.icon;
+      for (const th of themes) {
+        await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(250);
+        if (await q.evaluate(() => __shell.inputsPage)) { await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(300); }
+        const win = await probe();
+        check(L + `${th} (${scheme}) Inputs window: the note once in Sticks and material, right after the Material boxes, the exact words, shown, inside the card, ${'>'}= 13 px, --te-muted at 4.5:1 or better, not focusable, no icon`, okNote(win), JSON.stringify(win));
+        await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(400);
+        const pg = await probe();
+        check(L + `${th} (${scheme}) full-screen page: the same on the Sticks and material card`, (await q.evaluate(() => __shell.inputsPage)) === true && okNote(pg), JSON.stringify(pg));
+        await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);
+      }
+      // ☰ › Show help text off: the hints go, the note stays (it isn't help text)
+      await q.evaluate(t => __shell.applyTheme(t), themes[0]); await q.waitForTimeout(200);
+      await q.evaluate(() => { if (!__dbg.S.hideHelp) document.getElementById('toggleHelp').click(); }); await q.waitForTimeout(200);
+      const off = await probe();
+      const hintsGone = await q.evaluate(() => document.body.classList.contains('nohelp') && [...document.querySelectorAll('#g-rules .hint')].every(h => getComputedStyle(h).display === 'none'));
+      check(L + `(${scheme}) help text off: the hints are hidden and the note still shows`, hintsGone && okNote(off), JSON.stringify({ hintsGone, off }));
+      await q.evaluate(() => { if (__dbg.S.hideHelp) document.getElementById('toggleHelp').click(); }); await q.waitForTimeout(150);
+      if (scheme === 'light') { await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(400); await q.screenshot({ path: path.join(SHOTS, 'bpd48-inputs-page-light.png') }); }
+      check(L + `(${scheme}) no page errors`, q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+      await q.close();
+    }
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);
