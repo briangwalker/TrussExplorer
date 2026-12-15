@@ -417,6 +417,72 @@ try {
     check('sliders: ?sliders=0 turns them off: no pieces sliders, the native ranges shown and in the Tab order', off.flag === false && off.n === 0 && !off.hid && off.ti === 0, JSON.stringify(off));
     await o.close();
   }
+
+  // ---------- BPD-47 (#215 step 8b-3; UI-S3, UI-I6, ART-H1 to H4, TE-B-1787): each card on the full-screen Inputs page shows its theme's
+  // category picture, and touching an input lights its parts. Notebook + Calculator, light and dark, at 1440 x 900 with the page open.
+  {
+    const PIC = { 'g-shape': 1, 'g-geo': 1, 'g-desk': 1, 'g-loads': 1, 'g-sticks': 2, 'g-rules': 1, 'g-3d': 1 };
+    const lit = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane svg.te-catpic g.lit')].map(g => g.closest('details.grp').id + ':' + g.getAttribute('data-in')));
+    const books = q => q.evaluate(() => { const s = document.querySelector('#g-loads svg.te-catpic[data-cat="load"]'); if (!s) return -1;
+      return [...s.querySelectorAll('g[data-in], g[data-book-copy]')].filter(g => (g.hasAttribute('data-book-copy') || /(^|\s)book\d+(\s|$)/.test(g.getAttribute('data-in'))) && g.getAttribute('display') !== 'none').length; });
+    const setBox = (q, id, v) => q.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+    for (const scheme of ['light', 'dark']) {
+      const L = `BPD-47 Notebook + Calculator ${scheme}: `;
+      const q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
+      await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.waitForTimeout(300);
+      const inWin = await q.evaluate(() => [...document.querySelectorAll('#inputsPane svg.te-catpic')].filter(s => s.getBoundingClientRect().width > 0).length);
+      check(L + 'in the Inputs window no picture shows (the window stays as it is)', inWin === 0, String(inWin));
+      await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+      const cards = await q.evaluate(PIC => Object.keys(PIC).map(id => { const d = document.getElementById(id), s = [...d.querySelectorAll('svg.te-catpic')];
+        const sum = d.querySelector(':scope > summary'), first = s[0];
+        return { id, n: s.length, want: PIC[id], ok: s.every(x => x.getAttribute('role') === 'img' && String(x.getAttribute('aria-label') || '').trim() !== '' && x.getBoundingClientRect().width > 0 && !x.hasAttribute('tabindex')),
+          under: !!first && first.getBoundingClientRect().top >= sum.getBoundingClientRect().bottom - 1 && first.closest('.catpics').previousElementSibling === sum }; }), PIC);
+      check(L + 'every card has exactly one picture (Sticks and material two), role=img with its own aria-label, shown, under the title, not a Tab stop (ART-H1)',
+        cards.every(c => c.n === c.want && c.ok && c.under), JSON.stringify(cards.filter(c => !(c.n === c.want && c.ok && c.under))));
+      await q.focus('#height'); await q.waitForTimeout(100);
+      let l = await lit(q);
+      check(L + 'focus on Height lights its parts in the Geometry picture, and nothing in another card (UI-I6, ART-H2)', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
+      await q.keyboard.press('Tab'); await q.waitForTimeout(100); l = await lit(q);
+      check(L + 'Tab away from Height clears its parts', !l.some(x => /(^|\s|:)height(\s|$)/.test(x)), JSON.stringify(l));
+      await q.evaluate(() => document.activeElement && document.activeElement.blur()); await q.waitForTimeout(50);
+      await q.hover('#height'); await q.waitForTimeout(100); l = await lit(q);
+      check(L + 'hover on Height lights the same parts, only in Geometry', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
+      await q.hover('#g-shape > summary h3'); await q.waitForTimeout(100); l = await lit(q);
+      check(L + 'moving off to a card title (no input) clears it', l.length === 0, JSON.stringify(l));
+      await q.click('#g-geo svg.te-catpic', { force: true }); await q.waitForTimeout(100);
+      const clk = await q.evaluate(() => ({ page: __shell.inputsPage, open: document.getElementById('g-geo').open, pe: getComputedStyle(document.querySelector('#g-geo .catpics')).pointerEvents }));
+      check(L + 'a click on a picture does nothing (the page and its card stay open)', clk.page === true && clk.open === true && clk.pe === 'none', JSON.stringify(clk));
+      // ART-H3: one book per book with a mass; the stack follows the Book boxes, and TrussPictures.books stacks copies for more
+      const b0 = await books(q);
+      await setBox(q, 'mBook2', 0); await q.waitForTimeout(100); const b1 = await books(q);
+      await setBox(q, 'mBook2', 1); await q.waitForTimeout(100); const b2 = await books(q);
+      const b4 = await q.evaluate(() => { const s = document.querySelector('#g-loads svg.te-catpic[data-cat="load"]'); TrussPictures.books(s, 4);
+        return [...s.querySelectorAll('g[data-in], g[data-book-copy]')].filter(g => (g.hasAttribute('data-book-copy') || /(^|\s)book\d+(\s|$)/.test(g.getAttribute('data-in'))) && g.getAttribute('display') !== 'none').length; });
+      check(L + 'the Load picture shows one book per book with a mass (2, Book 2 at 0 -> 1, back -> 2), and 4 books stack as 4 groups (ART-H3)', b0 === 2 && b1 === 1 && b2 === 2 && b4 === 4, JSON.stringify([b0, b1, b2, b4]));
+      // ART-H4: Tilt 10 shears the 3D picture's trusses, never a rotation
+      await setBox(q, 'tilt3d', 10); await q.waitForTimeout(100);
+      const tl = await q.evaluate(() => { const s = document.querySelector('#g-3d svg.te-catpic[data-cat="d3"]');
+        return [...s.querySelectorAll('[data-lean]')].map(g => ({ k: g.getAttribute('data-lean'), t: g.getAttribute('data-lean') === 'in' ? g.getAttribute('transform') : g.style.transform })); });
+      check(L + 'Tilt 10 sets a shear matrix (no rotate) on the 3D picture\'s trusses and bracing (ART-H4)', tl.length >= 3 && tl.every(x => /^matrix\(1, 0, -?[\d.]+/.test(x.t || '') && !/rotate/.test(x.t)) && tl.some(x => x.k === 'right') && tl.some(x => x.k === 'left'), JSON.stringify(tl));
+      await setBox(q, 'tilt3d', 0); await q.waitForTimeout(100);
+      const sc = await q.evaluate(() => ({ s: document.scrollingElement.scrollHeight, ih: innerHeight }));
+      check(L + 'the page itself never scrolls (UI-A24)', sc.s === sc.ih, JSON.stringify(sc));
+      if (scheme === 'light') {
+        await q.screenshot({ path: path.join(SHOTS, 'bpd47-inputs-page-1440x900.png') });
+        await q.setViewportSize({ width: 1152, height: 1062 }); await q.waitForTimeout(500);
+        await q.screenshot({ path: path.join(SHOTS, 'bpd47-inputs-page-1152x1062.png') });
+        await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
+      }
+      // Wireframe: no picture in any card, and back on Notebook they come again
+      await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
+      const wf = await q.evaluate(() => document.querySelectorAll('#inputsPane svg.te-catpic, #inputsPane .catpics').length);
+      await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.waitForTimeout(300);
+      const nb = await q.evaluate(() => document.querySelectorAll('#inputsPane svg.te-catpic').length);
+      check(L + 'in Wireframe no card has a picture (null from svg()); back on Notebook + Calculator the eight come again', wf === 0 && nb === 8, JSON.stringify({ wf, nb }));
+      check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+      await q.close();
+    }
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);
