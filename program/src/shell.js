@@ -727,9 +727,17 @@ if (!SH_CLASSIC) {
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
       let low = 0;
       if (want) for (const e of [W, PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
-      const key = want + '/' + low;
+      // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
+      // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
+      let lft = 0;
+      if (want) {
+        if (iShown && !I.classList.contains('peek') && I.getClientRects().length) lft = Math.max(lft, Math.ceil(I.getBoundingClientRect().right) + 8);
+        const it = tabs.inputs;
+        if (it && !it.hidden && it.getClientRects().length) { const r = it.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.left < vw / 2) lft = Math.max(lft, Math.ceil(r.right) + 8); }
+      }
+      const key = want + '/' + low + '/' + lft;
       for (const e of document.querySelectorAll('[data-panel="hist"]')) {
-        if (e === hp && want) { if (e.dataset.vfit !== key) { e.dataset.vfit = key; Object.assign(e.style, { position: 'absolute', top: want + 'px', left: '0px', right: '0px', bottom: low + 'px', width: 'auto', height: 'auto', paddingTop: '8px', paddingBottom: '8px' }); } }
+        if (e === hp && want) { if (e.dataset.vfit !== key) { e.dataset.vfit = key; Object.assign(e.style, { position: 'absolute', top: want + 'px', left: lft + 'px', right: '0px', bottom: low + 'px', width: 'auto', height: 'auto', paddingTop: '8px', paddingBottom: '8px' }); } }
         else if (e.dataset.vfit) { delete e.dataset.vfit; ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); }
       }
     }
