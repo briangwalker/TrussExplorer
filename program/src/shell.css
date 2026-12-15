@@ -213,6 +213,18 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .catpics{display:none}
 #stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics{display:flex;flex-direction:column;align-items:center;gap:4px;margin:2px 8px 6px;pointer-events:none}
 #stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics>svg.te-catpic{width:100%;max-width:300px;height:auto}
+/* RMA-70 (#715, UI-K4): an Inputs group header's keyboard ring is 3 px, 3 px out, as '#stage button:focus-visible' (ui.html's 2 px
+   'summary:focus-visible' stays for the classic page). Notebook + Calculator draws it dashed in its own --te-focus, as its buttons, at the
+   same 3 px offset so it fits the 6 px room below. In the Inputs WINDOW #inputsPane (overflow:auto) clips at the headers' edges, so each
+   header gets 6 px (offset + width) each side as margin, and 6 px less padding: its title and +/- stay where they were, no input row moves.
+   The window's scroller is .s-bd: a header Tabbed to from just past its top or bottom edge was scrolled flush with it, ring cut 6 px
+   (CI #727). scroll-margin-block 7 px (6 + 1 for sub-pixel rows) keeps the whole ring in view, as #713's 6 px does on the page.
+   #inputsPane (overflow:auto, no padding) also clips: with g-3d closed it is the pane's last box, ring cut 6 px at the pane's bottom,
+   so the window's pane gets 7 px padding-bottom (the scroll gets 7 px longer; no row moves) */
+#stage #inputsPane summary:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
+#stage[data-theme^="notebook-calc"] #inputsPane summary:focus-visible{outline-style:dashed}
+#stage .s-pan[data-win="inputs"]:not(.page) #inputsPane>details.grp>summary{margin-left:6px;margin-right:6px;padding-left:10px;padding-right:10px;scroll-margin-block:7px}
+#stage .s-pan[data-win="inputs"]:not(.page) #inputsPane{padding-bottom:7px}
 
 /* the sweep bar (UI-A2): one row; the settings fold under it; orange stripe when the results are out of date (UI-S5) */
 /* BPD-29 (TE-B-1083, Brian's bug TE-B-1080): the bar row never shrinks when Sweep settings opens. It clips sideways only (UI-W15),

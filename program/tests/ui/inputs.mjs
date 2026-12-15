@@ -538,6 +538,69 @@ try {
       await q.close();
     }
   }
+
+  // ---------- RMA-70 (#715, TE-B-1793; UI-K4): every Inputs group header's keyboard ring is 3 px and shows all four sides, in the Inputs
+  // WINDOW and on the full-screen PAGE, in all six built-in themes, light and dark, at 1366 x 768. Each header is reached by a real Tab from
+  // the control before it, twice: once with the header scrolled 2 px past its scroller's bottom edge and once 2 px past its top edge, so the
+  // browser's own focus scroll brings it in. Once that scroll has settled (the same scrollTop over two frames; the test scrolls nothing
+  // itself) its ring box (the header inflated by outline offset + width) must sit inside the client box of every ancestor that clips
+  // (overflow not visible) up to the Inputs window: #inputsPane (overflow:auto) in both places, and the window body .s-bd. Red on 619ece7:
+  // 2 px everywhere, and in the window the ring box ran 4 px past #inputsPane on the left and right. Red on ac6a801 (CI run 49462603198 hit
+  // it once, by timing): in the window the focus scroll left each header flush with .s-bd's edge, its ring cut 6 px at the top or bottom.
+  // A third Tab comes with every scroller at the top (Architecture Lead's MUST 2 on #727), and a window-only pass at 1366 x 600 adds
+  // g-3d closed, the last header at the very end of .s-bd's scroll (MUST 1 (b): the room below it is .s-bd's 8 px padding).
+  {
+    const THEMES = ['wireframe', 'og', 'blueprint', 'notebook-calc', 'notebook-calc-gen', 'notebook-calc-calc'];
+    const groups = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp')].map(d => d.id));
+    for (const [H, SCHEMES, WHERES] of [[768, ['light', 'dark'], ['window', 'page']], [600, ['light'], ['window', 'window, g-3d closed']]])
+    for (const theme of THEMES) for (const scheme of SCHEMES) {
+      const q = await openPage(b, srv.url, { width: 1366, height: H }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(500);
+      const on = await q.evaluate(t => { if (t === 'og') __shell.state.unlocks = { firstSweepAt: null, usedMs: 21 * 60000, lastTickMs: null };
+        __shell.applyTheme(t); return document.getElementById('stage').dataset.theme; }, theme); await q.waitForTimeout(250);
+      for (const where of WHERES) {
+        const L = `RMA-70 ${theme} ${scheme} ${where}${H === 768 ? '' : ' 1366x' + H}: `;
+        if (where === 'window, g-3d closed') await q.evaluate(() => { document.getElementById('g-3d').open = false; });
+        if (where === 'page') { await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500); }
+        const seen = [];
+        for (const id of await groups(q)) for (const edge of ['start', 'bottom', 'top']) {
+          await q.evaluate(([id, edge]) => { const s = document.querySelector('#' + id + ' > summary');
+            const all = [...document.querySelectorAll('#stage :is(input,select,button,textarea,summary,a[href],[tabindex]):not([tabindex="-1"]):not([disabled])')].filter(e => e.getClientRects().length && !e.closest('[hidden],[inert]'));
+            all[all.indexOf(s) - 1].focus({ preventScroll: true });
+            if (edge === 'start') { document.querySelectorAll('#stage .s-bd, #inputsPane').forEach(e => { e.scrollTop = 0; }); return; }
+            let sc = s.parentElement; while (sc && !(/auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+            if (!sc) return; const B = sc.getBoundingClientRect(), y = B.top + sc.clientTop, r = s.getBoundingClientRect();
+            sc.scrollTop += edge === 'bottom' ? r.top - (y + sc.clientHeight) + 2 : r.bottom - y - 2; }, [id, edge]);
+          await q.keyboard.press('Tab');
+          await q.waitForFunction(() => new Promise(res => { const sc = [...document.querySelectorAll('#stage .s-bd, #inputsPane')]; const a = sc.map(e => e.scrollTop);
+            requestAnimationFrame(() => requestAnimationFrame(() => res(sc.every((e, i) => e.scrollTop === a[i])))); }), null, { timeout: 5000 });
+          seen.push(await q.evaluate(([id, edge]) => { const s = document.activeElement; if (!s || s.tagName !== 'SUMMARY' || s.parentElement.id !== id) return { id, edge, at: s ? s.id || s.tagName : '' };
+            const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), r = s.getBoundingClientRect(), cut = [];
+            for (let a = s.parentElement; a && a.id !== 'stage'; a = a.parentElement) {
+              const ac = getComputedStyle(a); if (ac.overflowX === 'visible' && ac.overflowY === 'visible') continue;
+              const B = a.getBoundingClientRect(), x = B.left + a.clientLeft, y = B.top + a.clientTop;
+              const d = [r.left - o - x, x + a.clientWidth - r.right - o, r.top - o - y, y + a.clientHeight - r.bottom - o].map(v => Math.round(v * 10) / 10);
+              if (d.some(v => v < 0)) cut.push((a.id || a.className) + ' ' + d.join('/'));
+              if (a.classList.contains('s-pan')) break;
+            }
+            return { id, edge, at: id, w: cs.outlineWidth, st: cs.outlineStyle, cut }; }, [id, edge]));
+        }
+        check(L + `the theme is on, and Tab reaches all ${seen.length / 3} group headers, with the scroll at the top, from past the bottom and from past the top`, on === theme && seen.length === 21 && seen.every(x => x.at === x.id), JSON.stringify({ on, seen: seen.filter(x => x.at !== x.id) }));
+        check(L + 'every header\'s ring is 3 px (UI-K4)' + (theme.startsWith('notebook-calc') ? ', dashed as the theme\'s buttons' : ''),
+          seen.every(x => x.w === '3px' && x.st === (theme.startsWith('notebook-calc') ? 'dashed' : 'solid')), JSON.stringify(seen.map(x => x.id + ' ' + x.w + ' ' + x.st)));
+        check(L + 'every header\'s ring box sits inside each clipping ancestor: all four sides show (UI-K4)', seen.every(x => x.cut && !x.cut.length), JSON.stringify(seen.filter(x => !x.cut || x.cut.length)));
+      }
+      check(`RMA-70 ${theme} ${scheme}: no page errors`, q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+      await q.close();
+    }
+    { // the window's rows stay lined up: each header's title starts where the rows' captions do, 16 px in from #inputsPane, as before
+      const q = await openPage(b, srv.url, { width: 1366, height: 768 }); await q.waitForTimeout(500);
+      const al = await q.evaluate(() => { const P = document.getElementById('inputsPane').getBoundingClientRect().left;
+        return [...document.querySelectorAll('#inputsPane > details.grp')].map(d => ({ id: d.id, h3: Math.round(d.querySelector(':scope > summary h3').getBoundingClientRect().left - P),
+          inn: Math.round(d.querySelector(':scope > .in').getBoundingClientRect().left - P), pad: getComputedStyle(d.querySelector(':scope > .in')).paddingLeft })); });
+      check('RMA-70 window: every header title is still 16 px in from #inputsPane, and the rows (.in) are not moved', al.every(x => x.h3 === 16 && x.inn === 0 && x.pad === '16px'), JSON.stringify(al));
+      await q.close();
+    }
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);
