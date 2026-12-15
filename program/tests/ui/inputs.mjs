@@ -541,9 +541,12 @@ try {
 
   // ---------- RMA-70 (#715, TE-B-1793; UI-K4): every Inputs group header's keyboard ring is 3 px and shows all four sides, in the Inputs
   // WINDOW and on the full-screen PAGE, in all six built-in themes, light and dark, at 1366 x 768. Each header is reached by a real Tab from
-  // the control before it; after scrollIntoView its ring box (the header inflated by outline offset + width) must sit inside the client box
-  // of every ancestor that clips (overflow not visible) up to the Inputs window: #inputsPane (overflow:auto) in both places, and the
-  // window body .s-bd. Red on 619ece7: 2 px everywhere, and in the window the ring box ran 4 px past #inputsPane on the left and right.
+  // the control before it, twice: once with the header scrolled 2 px past its scroller's bottom edge and once 2 px past its top edge, so the
+  // browser's own focus scroll brings it in. Once that scroll has settled (the same scrollTop over two frames; the test scrolls nothing
+  // itself) its ring box (the header inflated by outline offset + width) must sit inside the client box of every ancestor that clips
+  // (overflow not visible) up to the Inputs window: #inputsPane (overflow:auto) in both places, and the window body .s-bd. Red on 619ece7:
+  // 2 px everywhere, and in the window the ring box ran 4 px past #inputsPane on the left and right. Red on ac6a801 (CI run 49462603198 hit
+  // it once, by timing): in the window the focus scroll left each header flush with .s-bd's edge, its ring cut 6 px at the top or bottom.
   {
     const THEMES = ['wireframe', 'og', 'blueprint', 'notebook-calc', 'notebook-calc-gen', 'notebook-calc-calc'];
     const groups = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp')].map(d => d.id));
@@ -555,13 +558,17 @@ try {
         const L = `RMA-70 ${theme} ${scheme} ${where}: `;
         if (where === 'page') { await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500); }
         const seen = [];
-        for (const id of await groups(q)) {
-          await q.evaluate(id => { const s = document.querySelector('#' + id + ' > summary');
+        for (const id of await groups(q)) for (const edge of ['bottom', 'top']) {
+          await q.evaluate(([id, edge]) => { const s = document.querySelector('#' + id + ' > summary');
             const all = [...document.querySelectorAll('#stage :is(input,select,button,textarea,summary,a[href],[tabindex]):not([tabindex="-1"]):not([disabled])')].filter(e => e.getClientRects().length && !e.closest('[hidden],[inert]'));
-            all[all.indexOf(s) - 1].focus({ preventScroll: true }); }, id);
-          await q.keyboard.press('Tab'); await q.waitForTimeout(40);
-          seen.push(await q.evaluate(id => { const s = document.activeElement; if (!s || s.tagName !== 'SUMMARY' || s.parentElement.id !== id) return { id, at: s ? s.id || s.tagName : '' };
-            s.scrollIntoView({ block: 'nearest' });
+            all[all.indexOf(s) - 1].focus({ preventScroll: true });
+            let sc = s.parentElement; while (sc && !(/auto|scroll/.test(getComputedStyle(sc).overflowY) && sc.scrollHeight > sc.clientHeight)) sc = sc.parentElement;
+            if (!sc) return; const B = sc.getBoundingClientRect(), y = B.top + sc.clientTop, r = s.getBoundingClientRect();
+            sc.scrollTop += edge === 'bottom' ? r.top - (y + sc.clientHeight) + 2 : r.bottom - y - 2; }, [id, edge]);
+          await q.keyboard.press('Tab');
+          await q.waitForFunction(() => new Promise(res => { const sc = [...document.querySelectorAll('#stage .s-bd, #inputsPane')]; const a = sc.map(e => e.scrollTop);
+            requestAnimationFrame(() => requestAnimationFrame(() => res(sc.every((e, i) => e.scrollTop === a[i])))); }), null, { timeout: 5000 });
+          seen.push(await q.evaluate(([id, edge]) => { const s = document.activeElement; if (!s || s.tagName !== 'SUMMARY' || s.parentElement.id !== id) return { id, edge, at: s ? s.id || s.tagName : '' };
             const cs = getComputedStyle(s), o = parseFloat(cs.outlineOffset) + parseFloat(cs.outlineWidth), r = s.getBoundingClientRect(), cut = [];
             for (let a = s.parentElement; a && a.id !== 'stage'; a = a.parentElement) {
               const ac = getComputedStyle(a); if (ac.overflowX === 'visible' && ac.overflowY === 'visible') continue;
@@ -570,9 +577,9 @@ try {
               if (d.some(v => v < 0)) cut.push((a.id || a.className) + ' ' + d.join('/'));
               if (a.classList.contains('s-pan')) break;
             }
-            return { id, at: id, w: cs.outlineWidth, st: cs.outlineStyle, cut }; }, id));
+            return { id, edge, at: id, w: cs.outlineWidth, st: cs.outlineStyle, cut }; }, [id, edge]));
         }
-        check(L + `the theme is on, and Tab reaches all ${seen.length} group headers`, on === theme && seen.length === 7 && seen.every(x => x.at === x.id), JSON.stringify({ on, seen: seen.filter(x => x.at !== x.id) }));
+        check(L + `the theme is on, and Tab reaches all ${seen.length / 2} group headers, from past the bottom and past the top`, on === theme && seen.length === 14 && seen.every(x => x.at === x.id), JSON.stringify({ on, seen: seen.filter(x => x.at !== x.id) }));
         check(L + 'every header\'s ring is 3 px (UI-K4)' + (theme.startsWith('notebook-calc') ? ', dashed as the theme\'s buttons' : ''),
           seen.every(x => x.w === '3px' && x.st === (theme.startsWith('notebook-calc') ? 'dashed' : 'solid')), JSON.stringify(seen.map(x => x.id + ' ' + x.w + ' ' + x.st)));
         check(L + 'every header\'s ring box sits inside each clipping ancestor: all four sides show (UI-K4)', seen.every(x => x.cut && !x.cut.length), JSON.stringify(seen.filter(x => !x.cut || x.cut.length)));
