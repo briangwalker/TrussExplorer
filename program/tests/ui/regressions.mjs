@@ -923,14 +923,20 @@ try {
     const s2 = await serve(undefined, { shell: true });
     try {
       const screens = [['2', 'trade'], ['2', 'hist'], ['2', 'curve'], ['2', 'mem'], ['3', 'trade'], ['3', 'hist'], ['3', 'curve'], ['3', 'mem']];
-      for (const theme of ['notebook-calc', 'wireframe']) for (const [w, h] of [[1366, 768], [1857, 960], [1024, 600]]) {
-        const p = await openPage(b, s2.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(400);
+      // BPD-49 update (TE-B-1807): also 1024x560 (the sweep bar check), and Notebook + Calculator dark at two sizes (the ring check)
+      const runs = [];
+      for (const [w, h] of [[1366, 768], [1857, 960], [1024, 600], [1024, 560]]) runs.push(['notebook-calc', 'light', w, h], ['wireframe', 'light', w, h]);
+      runs.push(['notebook-calc', 'dark', 1366, 768], ['notebook-calc', 'dark', 1024, 600]);
+      for (const [theme, scheme, w, h] of runs) {
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
         await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
         await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        // at least one row in Design history, so its newest Load is on the page
+        await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(300);
         for (const iSt of ['W', 'T']) {
           await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.waitForTimeout(300);
           for (const [dim, tab] of screens) {
-            const L = `BPD-49 ${theme} ${w}x${h} Analysis ${dim}D ${tab}, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
+            const L = `BPD-49 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h} Analysis ${dim}D ${tab}, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
             if (tab === 'trade') await p.evaluate(d => document.querySelector(`#chartDimDock [data-cd="${d === '3' ? 'c3' : 'trade'}"]`).click(), dim);
             await p.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), tab);
             await p.mouse.move(w / 2, h - 2); await p.waitForTimeout(400);
@@ -957,9 +963,49 @@ try {
             check(`${L}: UI-W16: View options overlaps no window, edge tab, view control, the bar or the results card`, hit.length === 0, JSON.stringify({ v: m.v, hit }));
             check(`${L}: UI-W19: the Drawing / Chart key window (or its tab) starts at or below View options' bottom + 8`, !m.d || m.d.t >= m.v.b + 8 - 0.5, JSON.stringify({ v: m.v, d: m.d }));
             if (iSt === 'W') check(`${L}: UI-W16: Inputs is alone on the left edge, from top0`, !!m.i && Math.abs(m.i.t - m.top0) <= 1 && m.i.r <= m.v.l, JSON.stringify({ i: m.i, top0: m.top0, v: m.v }));
+            // BPD-49 update (TE-B-1807, CI run 49491907290): View options ends 8 px above the sweep bar's top when they share a column
+            const sw = m.others.find(o => o.id === 'win-sweep');
+            check(`${L}: UI-W15, UI-W16: View options' bottom + 8 is at or above the sweep bar's top`, !sw || sw.l >= m.v.r || m.v.l >= sw.r || m.v.b + 8 <= sw.t + 0.5, JSON.stringify({ v: m.v, sw }));
+            // QA's MUST on #728 (WCAG 2.4.11): every Design history control, brought into view the way focus does, is itself at its centre,
+            // never under View options or its tab (the Inputs window on the left is QA's older finding, on the base too: not checked here)
+            if (tab === 'hist') {
+              const hid = await p.evaluate(() => {
+                const out = [], V = document.getElementById('win-view'), vt = document.querySelector('.tabE[data-tab="view"]');
+                const I = document.getElementById('win-inputs'), it = document.querySelector('.tabE[data-tab="inputs"]');
+                const cs = [...document.querySelectorAll('#fsFill > [data-panel="hist"] :is(button, input)')].filter(c => c.getClientRects().length && !c.closest('[hidden]'));
+                for (const c of cs) {
+                  c.focus(); const r = c.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y);
+                  if (e === c || c.contains(e)) continue;
+                  if (e && ((I && I.contains(e)) || (it && it.contains(e)))) continue;
+                  out.push({ c: c.id || 'h' + (c.dataset.h || '') + 'b' + (c.dataset.b || ''), x: Math.round(x), y: Math.round(y), hit: e ? (e.closest('[id]') || e).id || e.className : null, underView: !!e && (V.contains(e) || (!!vt && vt.contains(e))) });
+                }
+                if (document.activeElement) document.activeElement.blur();
+                return { n: cs.length, out };
+              });
+              check(`${L}: WCAG 2.4.11 (QA MUST on #728): every Design history control's centre hits itself (none under View options or its tab)`, hid.n > 1 && hid.out.length === 0, JSON.stringify({ n: hid.n, out: hid.out.slice(0, 3) }));
+            }
+            // QA's MUST on #728 (UI-K4): in Notebook + Calculator every View options control's ring box (its box + outline offset + width)
+            // sits inside #win-view .s-bd, so all four sides of the 3 px dashed ring show
+            if (theme === 'notebook-calc' && m.open) {
+              const rb = await p.evaluate(() => {
+                const bd = document.querySelector('#win-view > .s-bd'), B = bd.getBoundingClientRect(), out = []; let n = 0;
+                for (const c of bd.querySelectorAll('button, input, select, summary')) {
+                  if (!c.getClientRects().length || c.closest('[hidden]') || c.disabled) continue;
+                  c.focus(); if (document.activeElement !== c) continue;
+                  const r = c.getBoundingClientRect(); if (!(r.width > 0)) continue; n++;
+                  const st = getComputedStyle(c); if (st.outlineStyle === 'none') continue;
+                  const e = (parseFloat(st.outlineOffset) || 0) + (parseFloat(st.outlineWidth) || 0);
+                  if (r.top - e < B.top - 0.5 || r.bottom + e > B.bottom + 0.5 || r.left - e < B.left - 0.5 || r.right + e > B.right + 0.5)
+                    out.push({ c: c.id || c.textContent.trim().slice(0, 16), top: Math.round(r.top - e - B.top), bottom: Math.round(B.bottom - r.bottom - e) });
+                }
+                if (document.activeElement) document.activeElement.blur();
+                return { n, out };
+              });
+              check(`${L}: UI-K4 (QA MUST on #728): every View options control's ring sits inside the window's body`, rb.n > 0 && rb.out.length === 0, JSON.stringify({ n: rb.n, out: rb.out.slice(0, 3) }));
+            }
           }
         }
-        check(`BPD-49 ${theme} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        check(`BPD-49 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
         await p.close();
       }
     } finally { s2.close(); }

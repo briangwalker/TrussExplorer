@@ -313,3 +313,8 @@ body.shell :is(#stats,#msgs,td,.bugcard .kv dd,[data-copy]) :is(button,label,kbd
 body.shell :is(#draw,#pipDraw,#c3d,canvas,svg){-webkit-user-select:none;user-select:none}
 /* a table's 'nothing here yet' line (pieces.js tr.empty) is the app's own words, so it stays off (BPD-43, TE-B-1509) */
 body.shell tr.empty>td,body.shell tr.empty>td *{-webkit-user-select:none;user-select:none}
+/* BPD-49 update (UI-K4, QA's MUST on #728, TE-B-1807): in the Notebook + Calculator looks a focus ring is 3 px dashed, 4 px out, so View
+   options' body keeps 8 px (offset + width + 1) above its first row and under its last, and 8 px between wrapped rows: every side of
+   every control's ring shows inside the window and never crosses a neighbour's (the selected tab under it); when the body scrolls (a short stage, TE-B-1807) a control focused
+   into view keeps the same 8 px */
+#stage[data-theme^="notebook-calc"] #win-view>.s-bd{padding-top:8px;padding-bottom:8px;row-gap:8px;scroll-padding:8px}
