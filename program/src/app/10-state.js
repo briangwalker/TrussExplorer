@@ -57,6 +57,10 @@ const HOOKS = { setFs: k => setFsCore(k), renderKey: () => renderKeyCore(), rend
   const sticks = div('', 'stickBox'); sub(sticks, 'Sticks (doubling up)'); moveAll(inn('stickGrp'), sticks); ST.appendChild(sticks);
   sub(ST, 'Material');
   const mat = div('two', 'matTwo'); ['E', 'rho', 'sigT', 'sigC', 'bS', 'hS'].forEach(id => mat.appendChild(row(id))); ST.appendChild(mat);
+  // BPD-48 (#215 step 8c-2; UI-W24 place 3, ART-W15): the model-values note, plain text right under the Material boxes, always shown
+  // (not a hint: ☰ › Show help text off doesn't hide it), not focusable, muted UI type (.smut). The words are UI-W24's, exactly.
+  const MODEL_NOTE = "Balsa model values. Changing them doesn't make the results a real design.";
+  const note = document.createElement('p'); note.className = 'smut matnote'; note.id = 'matNote'; note.textContent = MODEL_NOTE; ST.appendChild(note);
   const oldTwo = loadIn.querySelector(':scope > .two'); if (oldTwo && !oldTwo.children.length) oldTwo.remove();
   moveAll(loadIn, ST);
   ['g-design', 'g-geom', 'supGrp', 'diagGrp', 'vertGrp', 'stickGrp', 'loadGrp'].forEach(id => $(id).remove());

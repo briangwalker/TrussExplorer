@@ -101,6 +101,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .mrow{display:flex;align-items:center;gap:8px;min-height:32px;font:500 14px var(--te-font-ui);cursor:pointer;border:0;background:none;width:100%;text-align:left;padding:0 4px;border-radius:6px;color:var(--te-ink)}
 #stage .mrow:hover{background:var(--te-surface-2)}
 #stage .smut{font:400 13px var(--te-font-ui);color:var(--te-muted)}
+/* BPD-48 (UI-W24 place 3, ART-W15): the model-values note under the Material boxes keeps the UI font and --te-muted in every theme (the themes' own .smut label rules don't reach it) */
+#stage #matNote.smut{font:400 13px/1.35 var(--te-font-ui);color:var(--te-muted);margin:6px 0 0;overflow-wrap:anywhere}
 #stage .toast{z-index:95}
 /* the app's own controls, tagged with the contract classes (not in OG, which keeps the v61 look) */
 #stage:not([data-theme="og"]) .s-b{box-sizing:border-box;min-height:32px;border:1px solid var(--te-ctl-line);background:var(--te-ctl-bg);color:var(--te-ink);border-radius:6px;padding:0 12px;font:600 14px var(--te-font-ui);letter-spacing:0;cursor:pointer}
