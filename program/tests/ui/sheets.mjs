@@ -300,6 +300,58 @@ try {
     check('RMA-67: no page errors', p.errs.length === 0, p.errs.join(' | '));
     await p.close();
   }
+  // ---------- RMA-69 (TE-B-1784, #699 follow-up, UI-K1, UI-K3, WCAG 2.1.2/2.4.3): the three save pop-ups' keys agree ----------
+  // (a) 'Save as' says 'Esc cancels': Esc on the checkbox, Save or Cancel closes it with nothing saved, focus back on Download CSV.
+  // (b) 'No download?' is aria-modal: Tab from Close and Shift+Tab from its first control stay inside (3 presses each way).
+  // (c) over the documents dialog, one Esc closes only 'No download?' (the dialog stays open, focus inside it); a second Esc closes the dialog.
+  {
+    const p = await openPage(b, srv.url, { width: 1280, height: 720 });
+    const where = () => p.evaluate(() => { const a = document.activeElement; return { id: a.id, act: a.dataset && a.dataset.act || '', fv: a.matches(':focus-visible'), fb: document.getElementById('saveFbModal').hidden, sm: document.getElementById('saveModal').hidden, inFb: document.getElementById('saveFbModal').contains(a), dm: document.getElementById('docModal').hidden, inDoc: document.getElementById('docModal').contains(a) }; });
+    await p.evaluate(() => __shell.go('analysis'));
+    await p.waitForFunction(() => document.querySelector('#trackTabs [data-t="mem"]'));
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+    await p.waitForFunction(() => { const x = document.querySelector('#memPanel [data-act="members-csv"]'); return x && x.getClientRects().length && !document.getElementById('memPanel').hidden; });
+    const csvBtn = '#memPanel [data-act="members-csv"]';
+    const nameUp = () => p.waitForFunction(() => !document.getElementById('saveModal').hidden && document.activeElement && document.activeElement.id === 'saveName');
+    let downloads = 0; p.on('download', () => { downloads++; });
+    // (a) Esc from each of the Save as pop-up's other controls cancels it
+    for (const sel of ['#saveAsDesign', '#saveGo', '#saveNo']) {
+      await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+      await p.focus(sel); const n0 = downloads; await p.keyboard.press('Escape');
+      await p.waitForFunction(() => document.getElementById('saveModal').hidden && document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => null);
+      await p.waitForTimeout(300);   // a download, if one wrongly started, would have fired by now
+      const f = await where();
+      check(`RMA-69 (a): Esc with focus on ${sel} closes the Save as pop-up, nothing saved, focus back on Download CSV with its ring shown`, f.sm && downloads === n0 && f.act === 'members-csv' && f.fv, JSON.stringify({ ...f, saved: downloads - n0 }));
+    }
+    // (b) the download fails: 'No download?' keeps Tab and Shift+Tab inside
+    await p.evaluate(() => { window.__rma69url = URL.createObjectURL; URL.createObjectURL = () => { throw new Error('download blocked (test)'); }; });
+    const fbIn = () => p.waitForFunction(() => !document.getElementById('saveFbModal').hidden && document.activeElement && document.activeElement.id === 'saveFbCopy');
+    await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp(); await p.keyboard.press('Enter'); await fbIn();
+    const back = [];
+    for (let i = 0; i < 3; i++) { await p.keyboard.press('Shift+Tab'); back.push(await where()); }
+    check('RMA-69 (b): Shift+Tab from its first control (Copy contents) stays inside the No download? pop-up (3 presses)', back.every(f => f.inFb && !f.fb), JSON.stringify(back.map(f => f.id || f.act || 'body')));
+    await p.focus('#saveFbClose');
+    const fwd = [];
+    for (let i = 0; i < 3; i++) { await p.keyboard.press('Tab'); fwd.push(await where()); }
+    check('RMA-69 (b): Tab from Close stays inside the No download? pop-up (3 presses)', fwd.every(f => f.inFb && !f.fb), JSON.stringify(fwd.map(f => f.id || f.act || 'body')));
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.getElementById('saveFbModal').hidden);
+    // (c) over the documents dialog: Esc closes only the top pop-up
+    await p.focus('#dockBtn'); await p.keyboard.press('Enter'); await p.waitForSelector('#dockMenu:not([hidden])');
+    await p.focus('#dockMenu [data-click="openDocs"]'); await p.keyboard.press('Enter');
+    await p.waitForFunction(() => !document.getElementById('docModal').hidden && document.getElementById('docModal').contains(document.activeElement));
+    await p.focus('#docGo'); await p.keyboard.press('Enter'); await nameUp(); await p.keyboard.press('Enter'); await fbIn();
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.getElementById('saveFbModal').hidden && document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => null);
+    let f = await where();
+    check('RMA-69 (c): over the documents dialog, one Esc closes only No download?: the dialog stays open and focus is inside it', f.fb && !f.dm && f.inDoc, JSON.stringify(f));
+    await p.keyboard.press('Escape');
+    await p.waitForFunction(() => document.getElementById('docModal').hidden, null, { timeout: 3000 }).catch(() => null);
+    f = await where();
+    check('RMA-69 (c): a second Esc closes the documents dialog', f.dm && f.fb, JSON.stringify(f));
+    check('RMA-69: no page errors', p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} sheets checks pass`);

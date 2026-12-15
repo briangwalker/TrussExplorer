@@ -71,6 +71,7 @@ function saveFocusBack(o) {
 }
 // the save may not have worked: say so plainly and offer what does work here
 let saveFbEsc = null;   // the open 'No download?' pop-up's Esc handler (RMA-67)
+let saveFbTrap = null;  // and its Tab trap (RMA-69)
 function saveFallback(filename, data) {
   const text = typeof data === 'string';
   $('saveFbText').textContent = text
@@ -83,7 +84,20 @@ function saveFallback(filename, data) {
   if (saveFbEsc) document.removeEventListener('keydown', saveFbEsc, true);
   const onEsc = ev => { if (ev.key === 'Escape' && !$('saveFbModal').hidden) { ev.preventDefault(); ev.stopPropagation(); close(); } };
   saveFbEsc = onEsc; document.addEventListener('keydown', onEsc, true);
+  // RMA-69 (UI-K3, WCAG 2.4.3): aria-modal, so Tab and Shift+Tab go round its own shown controls (Copy contents when shown,
+  // Try again, Close, the text area when shown) and never reach ☰ or the page behind it; the same trap as 'Save as' (RMA-67)
+  const fbMd = $('saveFbModal');
+  if (saveFbTrap) fbMd.removeEventListener('keydown', saveFbTrap);
+  const trap = ev => {
+    if (ev.key !== 'Tab') return;
+    const f = [...fbMd.querySelectorAll('input, button, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.getClientRects().length);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (ev.shiftKey ? i <= 0 : i < 0 || i === f.length - 1) { ev.preventDefault(); f[ev.shiftKey ? f.length - 1 : 0].focus(); }
+  };
+  saveFbTrap = trap; fbMd.addEventListener('keydown', trap);
   const close = () => { document.removeEventListener('keydown', onEsc, true); if (saveFbEsc === onEsc) saveFbEsc = null;
+    fbMd.removeEventListener('keydown', trap); if (saveFbTrap === trap) saveFbTrap = null;
     $('saveFbModal').hidden = true; $('saveFbArea').value = ''; saveFocusBack(opener); };
   $('saveFbClose').onclick = close;
   $('saveFbRetry').onclick = () => { close(); saveNamed(filename, data); };
@@ -118,7 +132,9 @@ function askFileName(filename) {
     const base = m[1], ext = m[2] || '';
     const opener = document.activeElement, md = $('saveModal'); md.hidden = false;
     // RMA-67 (UI-K3, WCAG 2.4.3): aria-modal, so Tab and Shift+Tab go round its own controls and never reach the page behind it
+    // RMA-69 (UI-K1): 'Esc cancels' from any of its controls (the name box, the checkbox, Save, Cancel), not only the name box
     const trap = ev => {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(false); return; }
       if (ev.key !== 'Tab') return;
       const f = [...md.querySelectorAll('input, button, select, textarea, a[href], [tabindex]:not([tabindex="-1"])')].filter(e => !e.disabled && e.getClientRects().length);
       if (!f.length) return;
@@ -291,7 +307,8 @@ function closeDocModal() {
 }
 $('openDocs').addEventListener('click', () => { if (!res.stable) { toast('Make the design stable first: the build documents need a working bridge.', true); return; } openDocModal(); });
 document.addEventListener('keydown', ev => {
-  const md = $('docModal'); if (md.hidden || !$('saveModal').hidden) return;   // the name pop-up handles its own keys
+  // the name pop-up and 'No download?' handle their own keys (RMA-69: Esc closes only the top pop-up, Tab stays in it)
+  const md = $('docModal'); if (md.hidden || !$('saveModal').hidden || !$('saveFbModal').hidden) return;
   if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeDocModal(); return; }
   if (ev.key === 'Tab') {
     const f = docFocusables(); if (!f.length) return;
