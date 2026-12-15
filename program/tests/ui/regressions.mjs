@@ -913,6 +913,58 @@ try {
     } finally { s2.close(); }
   });
 
+  // BPD-49 (#697, UI-W3, UI-W16, UI-W19, UI-A24): on EVERY Analysis screen, 2D and 3D, the chart and every tab, View options sits on the
+  // right edge, 8 px (±1) under the view control's box (the 2D pad, the cube, or the curve's pad), or 12 px under the top bar's band
+  // when no view control shows; it overlaps no other window, edge tab, the view control, the bar or the results card; the Drawing /
+  // Chart key window (or its tab) starts at or below View options' bottom + 8; Inputs (open) starts at top0, alone on the left edge.
+  // At 1366x768, 1857x960 and 1024x600 (UI-W15: a window that doesn't fit opens smaller on the same edge), Notebook + Calculator and
+  // Wireframe, light, with Inputs open and as its tab. Red on the base in 2D (View options at x 12 there), green after.
+  await section('BPD-49 View options on the right on every Analysis screen', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    try {
+      const screens = [['2', 'trade'], ['2', 'hist'], ['2', 'curve'], ['2', 'mem'], ['3', 'trade'], ['3', 'hist'], ['3', 'curve'], ['3', 'mem']];
+      for (const theme of ['notebook-calc', 'wireframe']) for (const [w, h] of [[1366, 768], [1857, 960], [1024, 600]]) {
+        const p = await openPage(b, s2.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(400);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        for (const iSt of ['W', 'T']) {
+          await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.waitForTimeout(300);
+          for (const [dim, tab] of screens) {
+            const L = `BPD-49 ${theme} ${w}x${h} Analysis ${dim}D ${tab}, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
+            if (tab === 'trade') await p.evaluate(d => document.querySelector(`#chartDimDock [data-cd="${d === '3' ? 'c3' : 'trade'}"]`).click(), dim);
+            await p.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), tab);
+            await p.mouse.move(w / 2, h - 2); await p.waitForTimeout(400);
+            const m = await p.evaluate(() => {
+              const box = e => { if (!e || e.hidden || e.closest('[hidden]') || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom, id: e.id || e.dataset.tab || e.className } : null; };
+              const V = document.getElementById('win-view'), v = box(V), vt = box(document.querySelector('.tabE[data-tab="view"]'));
+              const vcs = [...document.querySelectorAll('#stage .navpad, #stage .navcube')].map(box).filter(Boolean);
+              const others = [...document.querySelectorAll('#stage [id^="win-"]')].filter(e => e !== V).map(box).filter(Boolean)
+                .concat([...document.querySelectorAll('#stage .tabE')].filter(e => e.dataset.tab !== 'view').map(box).filter(Boolean));
+              const bar = box(document.getElementById(__shell.state.bar === 'T' ? 'navTabBox' : 'shellNav')), card = box(document.getElementById('resCard'));
+              const top0 = Math.max(bar ? bar.b : 0, 44, card ? card.b : 46) + 8;
+              return { vw: innerWidth, tab: __dbg.S.tab, v: v || vt, open: !!v, vcs, others, bar, card, top0,
+                d: box(document.getElementById('win-drawing')) || box(document.querySelector('.tabE[data-tab="drawing"]')),
+                i: box(document.getElementById('win-inputs')), it: box(document.querySelector('.tabE[data-tab="inputs"]')) };
+            });
+            const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
+            const vc = m.vcs.length ? m.vcs.reduce((a, c) => (c.b > a.b ? c : a)) : null;
+            check(`${L}: View options (or its tab) is on screen`, !!m.v, JSON.stringify({ tab: m.tab }));
+            if (!m.v) continue;
+            check(`${L}: UI-W3, UI-A24: View options' left edge is in the right half of the stage, 12 px in from the right edge`, m.v.l >= m.vw / 2 && Math.abs(m.vw - m.v.r - 12) < 1, JSON.stringify({ vw: m.vw, v: m.v }));
+            check(`${L}: UI-W19: View options' top is 8 px (±1) under the view control, or 12 px under the band with none`,
+              vc ? Math.abs(m.v.t - (vc.b + 8)) <= 1 : Math.abs(m.v.t - (m.top0 - 8 + 12)) <= 1, JSON.stringify({ v: m.v, vc, top0: m.top0 }));
+            const hit = m.others.filter(o => ov(m.v, o)).concat(m.vcs.filter(o => ov(m.v, o)), [m.bar, m.card].filter(o => ov(m.v, o)));
+            check(`${L}: UI-W16: View options overlaps no window, edge tab, view control, the bar or the results card`, hit.length === 0, JSON.stringify({ v: m.v, hit }));
+            check(`${L}: UI-W19: the Drawing / Chart key window (or its tab) starts at or below View options' bottom + 8`, !m.d || m.d.t >= m.v.b + 8 - 0.5, JSON.stringify({ v: m.v, d: m.d }));
+            if (iSt === 'W') check(`${L}: UI-W16: Inputs is alone on the left edge, from top0`, !!m.i && Math.abs(m.i.t - m.top0) <= 1 && m.i.r <= m.v.l, JSON.stringify({ i: m.i, top0: m.top0, v: m.v }));
+          }
+        }
+        check(`BPD-49 ${theme} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+    } finally { s2.close(); }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {

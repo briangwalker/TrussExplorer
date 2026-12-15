@@ -625,10 +625,16 @@ if (!SH_CLASSIC) {
     // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
     // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
-    const V = wins.view, a3 = P === 'analysis' && S.tab === 'c3';
+    // BPD-49 (#697, UI-W3, UI-W16, UI-W19, UI-A24): the same on EVERY Analysis screen, 2D and 3D, the chart and every tab: View options
+    // and its tab sit on the right edge, 8 px under the view control's box (the 2D pad, the cube, or the Required-wood curve's own pad,
+    // which placePad doesn't place: it is only read here, never moved); with no view control on screen, 12 px under the top bar's band.
+    // Truss places have no View options window (UI-W3) and keep the rule below.
+    const V = wins.view, a3 = P === 'analysis';
     let vTop = top0, vRB = 0;
     if (a3) {
-      vTop = cubeB ? cubeB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
+      let vcB = Math.max(padB, cubeB);
+      if (!vcB) for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) vcB = Math.max(vcB, Math.ceil(r.bottom)); }
+      vTop = vcB ? vcB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
       // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
       const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
       const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
