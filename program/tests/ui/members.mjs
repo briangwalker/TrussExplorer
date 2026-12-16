@@ -129,8 +129,8 @@ try {
     const mine = low.bad.filter(x => !x.app), app = low.bad.filter(x => x.app);
     check(`${scheme}: table text is 13 px or more (UI-T1)`, low.small.length === 0, low.small.slice(0, 3).join(' | '));
     check(`${scheme}: table text is at least 4.5 : 1, zebra and lit rows too (ART-C1)`, mine.length === 0, mine.slice(0, 4).map(x => x.t).join(' | '));
-    // KNOWN (CODE-T3): in dark mode the app's meaning colours switch to their dark values on the light stage (#393)
-    check(`${scheme}: the app's T/C and fail colours read at 4.5 : 1`, app.length === 0, app.slice(0, 3).map(x => x.t).join(' | '), '#393');
+    // KNOWN (CODE-T3): the C (--comp) reads 4.41 : 1 on Notebook's zebra rows, in the app as well as here, light and dark alike (#741, RMA-77)
+    check(`${scheme}: the app's T/C and fail colours read at 4.5 : 1`, app.length === 0, app.slice(0, 3).map(x => x.t).join(' | '), '#741');
     await d.close();
   }
 } finally { await b.close(); srv.close(); }
