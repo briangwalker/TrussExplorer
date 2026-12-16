@@ -1085,27 +1085,35 @@ try {
               if (r.right + e > right + 0.5) side.push('right ' + (right - r.right - e).toFixed(1));
               return { inside: true, id: a.id || (a.type === 'radio' ? 'radio' + a.dataset.b : a.textContent.trim() + (a.dataset.h || a.dataset.b || '')), idx: cs.indexOf(a), last: cs.indexOf(a) === cs.length - 1, ring: e, cut, side, st: hp.scrollTop };
             });
-            await p.focus('#logDesign'); await p.keyboard.press('Tab'); await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(80);
-            const down = [], up = []; let r = await ringAt(), ringSeen = r.ring > 0, reachedLast = false, back = false;
-            if (r.cut.length) down.push(r);
-            if (r.side && r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
-            for (let k = 0; k < 40; k++) {
-              await p.keyboard.press('Tab'); await p.waitForTimeout(60); r = await ringAt();
-              if (!r.inside) break;
-              if (r.ring > 0) ringSeen = true;
+            // the app saves a copy about 15 s after changes settle and re-draws the table, which can drop focus to <body> (a test-timing case, not
+            // the ring): a walk cut short that way starts again, at most 3 times; the ring results are from the walk that ran to the end
+            let down = [], up = [], ringSeen = false, reachedLast = false, back = false, dropped = 0; const lostAt = [];
+            for (let tryN = 0; tryN < 3; tryN++) {
+              down = []; up = []; reachedLast = false; back = false; let lost = false;
+              await p.focus('#logDesign'); await p.keyboard.press('Tab'); await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(80);
+              let r = await ringAt(); ringSeen = r.ring > 0;
               if (r.cut.length) down.push(r);
-              if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
-              if (r.last) { reachedLast = true; break; }
-            }
-            for (let k = 0; k < 40; k++) {
-              await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(60); r = await ringAt();
-              if (!r.inside) break;
-              if (r.cut.length) up.push(r);
-              if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
-              if (r.id === 'logDesign') { back = true; break; }
+              if (r.side && r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
+              for (let k = 0; k < 40; k++) {
+                await p.keyboard.press('Tab'); await p.waitForTimeout(60); r = await ringAt();
+                if (!r.inside) { lost = true; lostAt.push(r.id); break; }
+                if (r.ring > 0) ringSeen = true;
+                if (r.cut.length) down.push(r);
+                if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
+                if (r.last) { reachedLast = true; break; }
+              }
+              for (let k = 0; k < 40; k++) {
+                await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(60); r = await ringAt();
+                if (!r.inside) { lost = true; lostAt.push(r.id); break; }
+                if (r.cut.length) up.push(r);
+                if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
+                if (r.id === 'logDesign') { back = true; break; }
+              }
+              if (!lost) break;
+              dropped++; await p.waitForTimeout(300);
             }
             walks++;
-            check(`${L}: the walk is by keyboard with a ring showing, Tab reaches the last control and Shift+Tab comes back to Log current design`, ringSeen && reachedLast && back, JSON.stringify({ ringSeen, reachedLast, back, last: info.last }));
+            check(`${L}: the walk is by keyboard with a ring showing, Tab reaches the last control and Shift+Tab comes back to Log current design`, ringSeen && reachedLast && back, JSON.stringify({ ringSeen, reachedLast, back, dropped, lostAt, last: info.last }));
             check(`${L}: UI-K4, WCAG 2.4.11 (TE-B-1820): going DOWN (Tab) every focused control's ring lies inside the scroller`, down.length === 0, JSON.stringify(down.slice(0, 3)));
             check(`${L}: UI-K4, WCAG 2.4.11 (TE-B-1820): going UP (Shift+Tab) every focused control's ring lies inside the scroller`, up.length === 0, JSON.stringify(up.slice(0, 3)));
             await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
