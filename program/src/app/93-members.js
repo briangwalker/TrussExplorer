@@ -134,6 +134,16 @@ function memFit() {
   if (!box.closest('#fsFill')) { [box, $('memWrap'), $('tbl3Wrap'), t3].forEach(x => { if (x) ['style', 'data-fit'].forEach(a => x.removeAttribute(a)); }); if ($('tbl3Wrap')) $('tbl3Wrap').style.cssText = 'max-height:420px;overflow:auto'; return; }
   const H = innerHeight, W = innerWidth;
   const e = memFree(H, W);
+  // TE-B-1833 (QA MUST #731 7758828268): the body observer runs memFit on every style / hidden / data-state change outside #memPanel
+  // (a sweep, a window folding, the menus hiding on a click). (1) When nothing memFit reads has changed since its last fit (the free
+  // box, the window size, the table, Design facts, the ⓘ, and the css it left on the box and the list), it writes nothing. (2) When it
+  // does lay out again, it first puts the non-short box back to measure, and that clamps the scroll of #memPanel and the list: both
+  // are kept across it, and focus inside #memPanel is brought back into view (fitKeep below).
+  const facts0 = box.querySelector('.mv-facts');
+  const fitKey = () => [H, W, e.t, e.r, e.b, e.l, whole, facts0 ? facts0.open : '', memHelpOpen, box.scrollHeight, w.scrollHeight, w.clientHeight].join();
+  const last = memFit.last;
+  if (last && last.w === w && box.getAttribute('data-fit') === last.bs && w.getAttribute('data-fit') === last.ws && last.k === fitKey()) return;
+  const keep = { b: box.scrollTop, w: w.scrollTop, l: w.scrollLeft };
   const set = (x, css) => { if (x && x.getAttribute('data-fit') !== css) { x.setAttribute('data-fit', css); x.style.cssText = css; } };
   // the box itself is the free box less 8 px (its margin), with 8 px of padding for focus rings: so when the short-height case
   // scrolls the box, nothing it holds is ever drawn under a window or the top bar (an overflow clips at the padding box)
@@ -161,6 +171,28 @@ function memFit() {
     set(w, `flex:0 0 auto;height:${need}px;overflow:auto;${sp}`);
     box.dataset.short = '1';
   } else delete box.dataset.short;
+  fitKeep(box, w, keep);
+  memFit.last = { w, bs: box.getAttribute('data-fit'), ws: w.getAttribute('data-fit'), k: fitKey() };
+}
+// TE-B-1833 (2): the scroll of #memPanel (short state) and of the list as they were before memFit laid out again (the browser clamps
+// what no longer fits), then the focused element inside #memPanel back into view: in the list first, under its pinned header
+// (scroll-padding), then in #memPanel. Only these two scroll; the page never does (no scrollIntoView, which scrolls every ancestor).
+function fitKeep(box, w, keep) {
+  w.scrollTop = keep.w; w.scrollLeft = keep.l; if (box.dataset.short) box.scrollTop = keep.b;
+  const a = document.activeElement; if (!a || a === box || !box.contains(a)) return;
+  const cs = getComputedStyle(a), ring = Math.max(0, (parseFloat(cs.outlineWidth) || 0) + (parseFloat(cs.outlineOffset) || 0));
+  const near = (c, x) => {   // scroll c the least that shows the focused element (its ring included) inside c's scroll-padding
+    const s = getComputedStyle(c), q = c.getBoundingClientRect(), r = a.getBoundingClientRect();
+    const pad = k => parseFloat(s['scrollPadding' + k]) || 0;
+    if (x) {
+      const l = q.left + c.clientLeft + pad('Left'), rr = q.left + c.clientLeft + c.clientWidth - pad('Right');
+      if (r.left - ring < l) c.scrollLeft -= l - (r.left - ring); else if (r.right + ring > rr) c.scrollLeft += Math.min(r.right + ring - rr, r.left - ring - l);
+    }
+    const t = q.top + c.clientTop + pad('Top'), b = q.top + c.clientTop + c.clientHeight - pad('Bottom');
+    if (r.top - ring < t) c.scrollTop -= t - (r.top - ring); else if (r.bottom + ring > b) c.scrollTop += Math.min(r.bottom + ring - b, r.top - ring - t);
+  };
+  if (w.contains(a)) near(w, true);
+  if (box.dataset.short) near(box, false);
 }
 window.addEventListener('resize', () => { clearTimeout(memFit.t); memFit.t = setTimeout(memFit, 120); });
 // a window opened, folded or moved changes the free part of the screen
