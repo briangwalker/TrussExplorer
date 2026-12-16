@@ -328,9 +328,22 @@ try {
     const csvBtn = '#memPanel [data-act="members-csv"]';
     const nameUp = () => p.waitForFunction(() => !document.getElementById('saveModal').hidden && document.activeElement && document.activeElement.id === 'saveName');
     let downloads = 0; p.on('download', () => { downloads++; });
+    // RMA-72 (TE-B-1804): the same cause as RMA-71. The starter sweep's end re-draws #memPanel (drawTrackers -> renderMembers);
+    // landing after Esc gave focus back to Download CSV, it replaced that button and focus fell to <body> (CI, ac6a801). So each
+    // (a) loop starts as RMA-66's does: the sweep is over, the panel still for 250 ms with the same Download CSV over two
+    // frames, and focus on that node (RMA-71's helper, repeated here because it lives in RMA-66's block). Checks unchanged.
+    await p.evaluate(() => { window.__memT = performance.now(); new MutationObserver(() => { window.__memT = performance.now(); }).observe(document.getElementById('memPanel'), { childList: true, subtree: true }); });
+    const memSettled = async () => {
+      await p.waitForFunction(() => __dbg.live.kind === 'none' && (__dbg.rows || []).length > 0, null, { timeout: 60000 });
+      await p.waitForFunction(() => {
+        const x = document.querySelector('#memPanel [data-act="members-csv"]'), same = !!x && x === window.__memX; window.__memX = x;
+        return same && x.isConnected && x.getClientRects().length > 0 && performance.now() - window.__memT >= 250;
+      }, null, { polling: 'raf' });
+    };
+    const focusCsv = async () => { await memSettled(); await p.focus(csvBtn); await p.waitForFunction(() => document.activeElement === window.__memX && window.__memX.isConnected); };
     // (a) Esc from each of the Save as pop-up's other controls cancels it
     for (const sel of ['#saveAsDesign', '#saveGo', '#saveNo']) {
-      await p.focus(csvBtn); await p.keyboard.press('Enter'); await nameUp();
+      await focusCsv(); await p.keyboard.press('Enter'); await nameUp();
       await p.focus(sel); const n0 = downloads; await p.keyboard.press('Escape');
       await p.waitForFunction(() => document.getElementById('saveModal').hidden && document.activeElement && document.activeElement !== document.body, null, { timeout: 3000 }).catch(() => null);
       await p.waitForTimeout(300);   // a download, if one wrongly started, would have fired by now
