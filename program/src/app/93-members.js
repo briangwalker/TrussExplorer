@@ -52,7 +52,7 @@ function renderMembers() {
   const pick = is3 ? `<div class="mv-tools" data-pc role="group" aria-label="Which table">${P.buttonHTML({ kind: 'chip', label: 'Side truss (2D)', act: 'mem-side', pressed: !whole })}${P.buttonHTML({ kind: 'chip', label: 'Whole bridge (3D)', act: 'mem-whole', pressed: whole })}</div>` : '';
   box.innerHTML = V.toolbarHTML(P, { all: memView.all, switchId: 'memAll' }) + pick
     // BPD-50 (UI-A24, UI-A19): the help line's first sentence stays; the rest sits in its own span that a short height folds behind ⓘ (memFit)
-    + (whole ? '' : `<p class="hint mv-help" id="memHelp" style="margin:0 0 8px"${memHelpFold ? ' data-fold' : ''}>Sticks: use − and + to double up a member (its mirror twin changes with it).<span class="mv-more" id="memHelpMore"> Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep's focus list. Tap a member in the drawing to find its row.</span> <button type="button" class="mv-info" data-act="mem-help" aria-expanded="${memHelpOpen}" aria-controls="memHelpMore" aria-label="More help on sticks">ⓘ</button></p>`)
+    + (whole ? '' : `<p class="hint mv-help" id="memHelp" style="margin:0 0 8px"${memHelpFold ? ' data-fold' : ''}>Sticks: use − and + to double up a member (its mirror twin changes with it).<span class="mv-more" id="memHelpMore"> Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep's focus list. Tap a member in the drawing to find its row.</span> <button type="button" class="mv-info" id="memHelpBtn" aria-expanded="${memHelpOpen}" aria-controls="memHelpMore" aria-label="More help on sticks">ⓘ</button></p>`)
     // BPD-50 (UI-A24): every fixed part (Design facts, the note) sits ABOVE the list, so the list is last and takes all the height left
     // down to the bottom-edge windows; the DOM order is the reading and Tab order, so nothing is moved by CSS alone
     + `<details class="mv-facts" style="margin:0 0 8px"><summary>Design facts (hand-check)</summary><dl class="kv" id="facts" style="margin:8px 0 0"></dl></details>`
@@ -83,14 +83,14 @@ function renderMembers() {
 // and the edge tabs floating over it (the next step stays visible, UI-A21), and it scrolls inside itself.
 // BPD-50 (#698, UI-A24, UI-S6): the list is the base layer, laid out in the part of the stage the windows leave free. memFree() takes
 // every window, edge tab, the top bar and the results strip on the stage (8 px clear of each, and of the stage's edges) and picks the
-// clear box at least MEM_MIN_W wide with the most room for rows (height² × width, width counted up to MEM_FULL_W, about what the
+// clear box at least MEM_MIN_W wide (or 85 % of a narrower stage, halving down to 120 px when nothing that wide is clear) with the most room for rows (height² × width, width counted up to MEM_FULL_W, about what the
 // table's columns use). With Inputs as its tab that is UI-A24's box: from the tab to
 // 8 px left of the right-edge stack (View options, the PIP and their tabs), from under the top band down to 8 px above the Sweep bar.
 // With Inputs open beside a wide View options it is the box between them that still reads (e.g. under View options, left of the PIP).
 // Only #memWrap (or the 3D Whole bridge table) scrolls; the page never does. A short height (fewer than 3 rows) first folds the help
 // line to its first sentence + ⓘ, then closes Design facts; if 3 rows still don't fit, the whole tab scrolls inside #memPanel.
 const MEM_MIN_W = 480, MEM_FULL_W = 1000;
-function memFree(H, W) {
+function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
   const st = document.getElementById('stage'), obs = [];
   if (st) for (const e of st.children) {
     if (getComputedStyle(e).position !== 'absolute') continue; const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
@@ -101,7 +101,7 @@ function memFree(H, W) {
   const Ts = uniq([8, ...obs.map(o => o.b)]).filter(v => v < H - 8);
   let best = null;
   for (const l of Ls) for (const r of Rs) {
-    if (r - l < MEM_MIN_W) continue;
+    if (r - l < minW) continue;
     const cols = obs.filter(o => o.l < r && o.r > l);   // what stands in this column of the stage
     for (const t of Ts) {
       if (cols.some(o => o.t <= t && o.b > t)) continue;   // the top is inside something
@@ -111,6 +111,7 @@ function memFree(H, W) {
       if (!best || sc > best.sc + 0.5) best = { l, t, r, b, sc };
     }
   }
+  if (!best && minW > 120) return memFree(H, W, Math.max(120, Math.floor(minW / 2)));   // a narrow stage (phone): a narrower box
   return best ? { t: best.t, r: W - best.r, b: H - best.b, l: best.l } : { t: 8, r: 8, b: 8, l: 8 };
 }
 // rows of the list that fit in its scroller now (header row and caption excluded)
@@ -154,6 +155,8 @@ window.addEventListener('resize', () => { clearTimeout(memFit.t); memFit.t = set
 new MutationObserver(recs => { const box = $('memPanel'); if (!box || box.hidden || recs.every(x => box.contains(x.target))) return; cancelAnimationFrame(memFit.f); memFit.f = requestAnimationFrame(memFit); })
   .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state', 'style', 'hidden'] });
 $('memPanel').addEventListener('click', ev => {
+  const hb = ev.target.closest('#memHelpBtn');   // BPD-50: the folded help line's ⓘ (not a data-act key: it changes no design)
+  if (hb) { memHelpOpen = !memHelpOpen; hb.setAttribute('aria-expanded', String(memHelpOpen)); memFit(); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const row = b.closest('tr'), k = row ? +row.dataset.key : null;
   if (b.dataset.act === 'mem-less') memStep(k, -1);
@@ -161,7 +164,6 @@ $('memPanel').addEventListener('click', ev => {
   else if (b.dataset.act === 'mem-bundle') memBundle(k);
   else if (b.dataset.act === 'mem-focus') memFocusToggle(k);
   else if (b.dataset.act === 'mem-reset') memResetSticks();
-  else if (b.dataset.act === 'mem-help') { memHelpOpen = !memHelpOpen; b.setAttribute('aria-expanded', String(memHelpOpen)); memFit(); }
   else if (b.dataset.act === 'mem-whole' || b.dataset.act === 'mem-side') { memWhole = b.dataset.act === 'mem-whole'; renderMembers(); const nb = document.querySelector(`#memPanel [data-act="${b.dataset.act}"]`); if (nb) nb.focus(); }
   else if (b.dataset.act === 'members-copy') copy(S.anaMode === '3d' && memWhole ? csv3Text() : csvText(), 'Copied the table as CSV.');
   else if (b.dataset.act === 'members-csv') S.anaMode === '3d' && memWhole ? saveFile(fileBase() + '_members_3d.csv', csv3Text()) : saveFile(fileBase() + '_members.csv', csvText());
