@@ -442,8 +442,13 @@ try {
       await q.focus('#height'); await q.waitForTimeout(100);
       let l = await lit(q);
       check(L + 'focus on Height lights its parts in the Geometry picture, and nothing in another card (UI-I6, ART-H2)', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
-      await q.keyboard.press('Tab'); await q.waitForTimeout(100); l = await lit(q);
-      check(L + 'Tab away from Height clears its parts', !l.some(x => /(^|\s|:)height(\s|$)/.test(x)), JSON.stringify(l));
+      // UI-I6 1.5.35 (BPD-51): Height's own sweep block (from / to / step, chips) lights Height too, so Tab on past all of it (⇄ stays on, the default)
+      const inHeightSweep = () => q.evaluate(() => { let r = document.getElementById('height');
+        while (r && !(r.nextElementSibling && r.nextElementSibling.classList.contains('swblock'))) r = r.parentElement;
+        const a = document.activeElement; return !!r && !!a && a.id !== 'height' && (r.contains(a) || r.nextElementSibling.contains(a)); });
+      let tabs = 0; do { await q.keyboard.press('Tab'); tabs++; } while (tabs < 20 && await inHeightSweep());
+      await q.waitForTimeout(100); l = await lit(q);
+      check(L + 'Tab away from Height (past its own sweep block) clears its parts', tabs < 20 && !l.some(x => /(^|\s|:)height(\s|$)/.test(x)), JSON.stringify({ tabs, l }));
       await q.evaluate(() => document.activeElement && document.activeElement.blur()); await q.waitForTimeout(50);
       await q.hover('#height'); await q.waitForTimeout(100); l = await lit(q);
       check(L + 'hover on Height lights the same parts, only in Geometry', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
