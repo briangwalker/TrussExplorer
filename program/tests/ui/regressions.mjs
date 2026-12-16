@@ -1031,6 +1031,195 @@ try {
     } finally { s2.close(); }
   });
 
+  // BPD-50 (#698, TE-B-1792, UI-A24, UI-S6): Analysis 2D > Members uses all the height it has and only the table scrolls, never the page.
+  // At 1366x768, 1440x900, 1857x960 and 1024x600, Notebook + Calculator and Wireframe, light and dark, Inputs as its tab (each size's
+  // default) and, at 1366x768 and 1024x600, open: 2D shows at least as many whole rows as 3D (Side truss); the document is exactly the
+  // window's height; the list's scroller (#memWrap, or #memPanel when a short height makes the whole tab scroll) ends 8 px (±1) above the
+  // Sweep bar's top, or above the stage's bottom with the bar as its tab; no part of the list is under a window, edge tab, the bar or the
+  // results strip; a wheel over the table scrolls #memWrap and not the page. Red on 17aa790 in 2D, green after.
+  await section('BPD-50 Members uses all the height it has', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    try {
+      const runs = [];
+      for (const [w, h] of [[1366, 768], [1440, 900], [1857, 960], [1024, 600]]) for (const theme of ['notebook-calc', 'wireframe']) for (const scheme of ['light', 'dark']) runs.push([theme, scheme, w, h, 'T']);
+      runs.push(['notebook-calc', 'light', 1366, 768, 'W'], ['wireframe', 'light', 1366, 768, 'W'], ['notebook-calc', 'light', 1024, 600, 'W']);
+      for (const [theme, scheme, w, h, iSt] of runs) {
+        const L = `BPD-50 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ''}`;
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(300);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        const got = {};
+        for (const ana of ['2d', '3d']) {
+          await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+          await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+          await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
+          await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+          got[ana] = await p.evaluate(() => {
+            const box = document.getElementById('memPanel'), w = document.getElementById('memWrap'), short = box.dataset.short === '1';
+            const sc = (short ? box : w).getBoundingClientRect(), wr = w.getBoundingClientRect(), H = innerHeight;
+            const rect = e => { if (!e || e.hidden || !e.getClientRects().length || getComputedStyle(e).position !== 'absolute') return null; const q = e.getBoundingClientRect(); return q.width >= 2 && q.height >= 2 ? { l: q.left, t: q.top, r: q.right, b: q.bottom, id: e.id || e.className } : null; };
+            const obs = [...document.getElementById('stage').children].map(rect).filter(Boolean);
+            const sw = obs.find(o => o.id === 'win-sweep') || obs.find(o => o.id === 'tabE b');
+            const head = w.querySelector('thead'), top = head ? head.getBoundingClientRect().bottom : wr.top;
+            const rows = [...w.querySelectorAll('tbody tr')].filter(r => { const q = r.getBoundingClientRect(); return q.top >= top - 0.5 && q.bottom <= wr.bottom + 0.5; }).length;
+            // the list as drawn: the scroller's box, clipped by #memPanel when the whole tab scrolls
+            const bx = box.getBoundingClientRect(), vis = { l: Math.max(wr.left, bx.left), t: Math.max(wr.top, bx.top), r: Math.min(wr.right, bx.right), b: Math.min(wr.bottom, bx.bottom) };
+            const ov = obs.filter(o => vis.l < o.r - 0.5 && o.l < vis.r - 0.5 && vis.t < o.b - 0.5 && o.t < vis.b - 0.5).map(o => o.id);
+            return { rows, short, sh: document.scrollingElement.scrollHeight, H, scB: sc.bottom, swT: sw ? sw.t : null, swId: sw ? sw.id : null, ov, vis };
+          });
+        }
+        const [g2, g3] = [got['2d'], got['3d']];
+        check(`${L}: UI-A24: Analysis 2D > Members shows at least as many rows as 3D > Members (Side truss), and at least 3`, g2.rows >= g3.rows && g2.rows >= 3, JSON.stringify({ d2: g2.rows, d3: g3.rows }));
+        for (const [D, g] of [['2D', g2], ['3D', g3]]) {
+          check(`${L} ${D}: UI-A24: the page never scrolls (scrollingElement.scrollHeight = innerHeight)`, g.sh === g.H, JSON.stringify({ sh: g.sh, H: g.H }));
+          const want = g.swT !== null && g.swT < g.H - 8 ? g.swT - 8 : g.H - 8;
+          check(`${L} ${D}: UI-A24: the list's scroller ends 8 px (±1) above the Sweep bar (or its tab)`, Math.abs(g.scB - want) <= 1, JSON.stringify({ scB: g.scB, want, sw: g.swId, short: g.short }));
+          check(`${L} ${D}: UI-A24, UI-W16: no part of the list is under a window, edge tab, the bar or the results strip`, g.ov.length === 0, JSON.stringify({ ov: g.ov, vis: g.vis }));
+        }
+        // a wheel over the table (back in 2D) scrolls the table, not the page
+        await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click()); await p.waitForTimeout(400);
+        await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(400);
+        // (on a short height the whole tab scrolls inside #memPanel first, so the table's bottom is in view)
+        const c = await p.evaluate(() => { const m = document.getElementById('memWrap'); m.scrollIntoView({ block: 'nearest' }); const r = m.getBoundingClientRect(), bx = document.getElementById('memPanel').getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: Math.min(r.bottom, bx.bottom) - 12, s0: m.scrollTop }; });
+        await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, 240); await p.waitForTimeout(400);
+        const wh = await p.evaluate(() => ({ s: document.getElementById('memWrap').scrollTop, page: document.scrollingElement.scrollTop, y: scrollY }));
+        check(`${L}: UI-A24: a wheel over the table scrolls #memWrap, not the page`, wh.s > c.s0 && wh.page === 0 && wh.y === 0, JSON.stringify({ before: c.s0, after: wh }));
+        check(`${L}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+    } finally { s2.close(); }
+  });
+
+  // BPD-50 update (TE-B-1826, QA MUST #731 7753985322): Design facts (hand-check) stays open when the person opens it. On e39db50 and
+  // efb9c24 a click or Enter on its summary closed it again at once at 1366x768 Wireframe, 1366x768 Notebook + Calculator with Inputs
+  // open and 1024x600: the click made the shell hide its menus, the body observer ran memFit in the next frame, and memFit's short-height
+  // step closed it. 2D and 3D (Side truss), Wireframe, Notebook + Calculator and Blueprint light, 1366x768, 1440x900, 1024x600 and
+  // 1024x560, Inputs as its tab and open: opened by click and by Enter, it is open after 2 frames, after a forced re-draw
+  // (__dbg.drawTrackers()) and after a window resize; while it is open the list shows 3 rows or the tab scrolls inside #memPanel
+  // (data-short) and the page never scrolls; closed again by click, the list gets its room back. Red on efb9c24, green after.
+  await section('BPD-50 Design facts stays open when the person opens it', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))));
+    let shortSeen = 0;
+    try {
+      for (const [w, h] of [[1366, 768], [1440, 900], [1024, 600], [1024, 560]]) {
+        // one page per size (the sweep builds once); each theme and Inputs state is set on it in turn
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: 'light' }); await waitRows(p); await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        for (const theme of ['wireframe', 'notebook-calc', 'blueprint']) for (const iSt of ['T', 'W']) {
+          const L = `BPD-50 facts ${theme} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ', Inputs as its tab'}`;
+          await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
+          for (const ana of ['2d', '3d']) {
+            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+            await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+            await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+            const st = () => p.evaluate(() => {
+              const box = document.getElementById('memPanel'), f = box.querySelector('.mv-facts'), mw = document.getElementById('memWrap');
+              const head = mw.querySelector('thead'), top = head ? head.getBoundingClientRect().bottom : mw.getBoundingClientRect().top, wb = mw.getBoundingClientRect().bottom;
+              const rows = [...mw.querySelectorAll('tbody tr')].filter(r => { const q = r.getBoundingClientRect(); return q.top >= top - 0.5 && q.bottom <= wb + 0.5; }).length;
+              return { open: !!(f && f.open), short: box.dataset.short === '1', rows, hw: mw.clientHeight, sh: document.scrollingElement.scrollHeight, H: innerHeight, y: scrollY };
+            });
+            const D = `${L} ${ana.toUpperCase()}`, s0 = await st();
+            check(`${D}: Design facts starts closed`, !s0.open, JSON.stringify(s0));
+            for (const how of ['click', 'Enter']) {
+              if (how === 'click') await p.click('#memPanel .mv-facts summary');
+              else { await p.focus('#memPanel .mv-facts summary'); await p.keyboard.press('Enter'); }
+              await frames(p); const a = await st();
+              check(`${D}: opened by ${how}, Design facts is open after 2 frames`, a.open, JSON.stringify(a));
+              await p.evaluate(() => __dbg.drawTrackers()); await frames(p); const r = await st();
+              check(`${D}: opened by ${how}, it stays open after a re-draw (__dbg.drawTrackers())`, r.open, JSON.stringify(r));
+              await p.setViewportSize({ width: w, height: h - 24 }); await p.waitForTimeout(350); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(450);
+              const z = await st();
+              check(`${D}: opened by ${how}, it stays open after a window resize`, z.open, JSON.stringify(z));
+              check(`${D}: opened by ${how}, the list shows 3 rows or the tab scrolls inside #memPanel (data-short), and the page never scrolls`, (z.short || z.rows >= 3) && z.sh === z.H && z.y === 0, JSON.stringify(z));
+              if (z.short) shortSeen++;
+              await p.click('#memPanel .mv-facts summary'); await frames(p); const c = await st();
+              check(`${D}: closed again by click (after ${how}), the list gets its room back`, !c.open && c.short === s0.short && c.hw >= s0.hw - 1 && c.rows >= s0.rows, JSON.stringify({ before: s0, after: c }));
+            }
+          }
+        }
+        check(`BPD-50 facts ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+      check('BPD-50 facts: at least one size makes the open Design facts scroll the tab (step 3 is tested)', shortSeen > 0, String(shortSeen));
+    } finally { s2.close(); }
+  });
+
+  // BPD-50 update 2 (TE-B-1833, QA MUST #731 7758828268): in the short state (#memPanel scrolls), a change elsewhere on the page must
+  // not move #memPanel's scroll, and the focused grid cell stays in view. On fd750ab memFit put the non-short box back first on every
+  // style / hidden / data-state change outside #memPanel, and that reset the scroll (QA: 212 to 50, 105 to 0). 2D and 3D (Side truss)
+  // > Members; Wireframe, Notebook + Calculator, Blueprint light and Notebook dark; 1024x600, 1024x560 and 1366x768; Inputs open and
+  // as its tab; Design facts open and closed. Keyboard only: Tab into the grid, Down x4, then one style change outside #memPanel
+  // (a style on #stage, then a hidden toggle on an element outside it), 2 frames each: the focused cell, ring included, is still inside
+  // the visible part of #memWrap (under its pinned header) and of #memPanel, the scroll didn't drop, and the page never scrolls.
+  // Once while a sweep runs (5 samples). Red on fd750ab, green after.
+  await section('BPD-50 short-state scroll kept', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))));
+    // where the focused cell is against what can be seen of it: #memWrap's client box under its pinned header, and #memPanel's client box
+    const look = p => p.evaluate(() => {
+      const box = document.getElementById('memPanel'), mw = document.getElementById('memWrap'), a = document.activeElement;
+      const inGrid = !!(a && a.closest && a.closest('#memTbl tbody'));
+      const cs = a ? getComputedStyle(a) : null, ring = cs ? Math.max(0, (parseFloat(cs.outlineWidth) || 0) + (parseFloat(cs.outlineOffset) || 0)) : 0;
+      const q = a ? a.getBoundingClientRect() : { top: 0, bottom: 0 };
+      const cl = e => { const r = e.getBoundingClientRect(); return { t: r.top + e.clientTop, b: r.top + e.clientTop + e.clientHeight }; };
+      const head = mw.querySelector('thead'), W = cl(mw), B = cl(box);
+      const vt = Math.max(W.t + (head ? head.getBoundingClientRect().height : 0), B.t), vb = Math.min(W.b, B.b);
+      return { inGrid, short: box.dataset.short === '1', bTop: Math.round(box.scrollTop), wTop: Math.round(mw.scrollTop), ct: Math.round(q.top - ring), cb: Math.round(q.bottom + ring), vt: Math.round(vt), vb: Math.round(vb),
+        seen: inGrid && q.top - ring >= vt - 0.5 && q.bottom + ring <= vb + 0.5, y: scrollY, sh: document.scrollingElement.scrollHeight, H: innerHeight };
+    });
+    let shortScrolled = 0, sweepDone = false;
+    try {
+      for (const [w, h] of [[1024, 600], [1024, 560], [1366, 768]]) {
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: 'light' }); await waitRows(p); await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        await p.evaluate(() => { const d = document.createElement('div'); d.id = 'bpd50Outside'; d.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px'; document.body.appendChild(d); });
+        for (const [theme, scheme] of [['wireframe', 'light'], ['notebook-calc', 'light'], ['blueprint', 'light'], ['notebook-calc', 'dark']]) for (const iSt of ['T', 'W']) {
+          await p.emulateMedia({ colorScheme: scheme }); await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
+          for (const ana of ['2d', '3d']) for (const facts of [false, true]) {
+            const D = `BPD-50 scroll ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ', Inputs as its tab'} ${ana.toUpperCase()}, Design facts ${facts ? 'open' : 'closed'}`;
+            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+            await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+            await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+            // keyboard only: Design facts by Enter on its summary, then Tab into the grid and Down x4
+            await p.focus('#memPanel .mv-facts summary');
+            if ((await p.evaluate(() => document.querySelector('#memPanel .mv-facts').open)) !== facts) { await p.keyboard.press('Enter'); await frames(p); }
+            for (let i = 0; i < 12 && !(await p.evaluate(() => !!document.activeElement.closest('#memTbl tbody'))); i++) await p.keyboard.press('Tab');
+            for (let i = 0; i < 4; i++) await p.keyboard.press('ArrowDown');
+            await frames(p); const s0 = await look(p);
+            check(`${D}: Tab and Down x4 put focus on a grid cell that is in view`, s0.seen, JSON.stringify(s0));
+            await p.evaluate(() => { const s = document.getElementById('stage'); s.style.setProperty('--bpd50', String(Math.random())); }); await frames(p); const s1 = await look(p);
+            await p.evaluate(() => { const d = document.getElementById('bpd50Outside'); d.hidden = !d.hidden; }); await frames(p); const s2b = await look(p);
+            for (const [what, s] of [['a style on #stage', s1], ['a hidden toggle outside #memPanel', s2b]]) {
+              check(`${D}: after ${what}, the focused cell (ring included) is still in view`, s.seen, JSON.stringify({ before: s0, after: s }));
+              check(`${D}: after ${what}, the scroll didn't drop (#memPanel ${s0.bTop} -> ${s.bTop}, list ${s0.wTop} -> ${s.wTop}) and the page never scrolls`, s.short === s0.short && s.bTop >= s0.bTop - 1 && s.wTop >= s0.wTop - 1 && (!(s0.bTop > 0) || s.bTop > 0) && s.y === 0 && s.sh === s.H, JSON.stringify({ before: s0, after: s }));
+            }
+            if (s0.short && s0.bTop > 0) shortScrolled++;
+            // once, while a sweep runs (the observer fires dozens of times): 5 samples, focus stays in view and the scroll doesn't reset
+            if (!sweepDone && s0.short && s0.bTop > 0) {
+              sweepDone = true;
+              await p.evaluate(() => document.getElementById('runSweep').click());
+              for (let i = 0; i < 5; i++) {
+                await p.waitForTimeout(250); const s = await look(p);
+                check(`${D}: while a sweep runs (sample ${i + 1} of 5), the focused cell is in view and #memPanel's scroll isn't reset`, s.seen && s.short && s.bTop > 0 && s.y === 0, JSON.stringify({ before: s0, now: s }));
+              }
+              await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await p.waitForTimeout(400);
+            }
+            // leave Design facts closed for the next state
+            await p.focus('#memPanel .mv-facts summary'); if (await p.evaluate(() => document.querySelector('#memPanel .mv-facts').open)) { await p.keyboard.press('Enter'); await frames(p); }
+          }
+        }
+        check(`BPD-50 scroll ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+      check('BPD-50 scroll: the short state with #memPanel scrolled is tested (at least 8 states)', shortScrolled >= 8, String(shortScrolled));
+      check('BPD-50 scroll: a sweep ran in the short state with #memPanel scrolled', sweepDone, String(sweepDone));
+    } finally { s2.close(); }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {

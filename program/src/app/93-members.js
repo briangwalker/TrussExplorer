@@ -8,7 +8,11 @@ let memMount = null, memPicked = null;
 // Its own small key, not the app state, so saved bridge files never change (rule 4i); a blocked storage just forgets.
 const MEM_VIEW_KEY = 'te-members-view';
 let memView = { all: false, dir: 'descending' };
-let memWhole = false;   // 3D only: the Whole bridge (3D) table is showing (UI-S10 5); not kept between visits, the side truss is the default
+let memWhole = false;
+let memHelpFold = false, memHelpOpen = false;   // BPD-50: the help line folded to its first sentence + ⓘ on a short height; ⓘ opened by the viewer   // 3D only: the Whole bridge (3D) table is showing (UI-S10 5); not kept between visits, the side truss is the default
+// BPD-50 (TE-B-1826, QA MUST 7753985322): Design facts (hand-check) as the person left it. The person's toggle wins: it is drawn
+// open again after a re-draw, and the short-height step never closes it while this is true (the tab scrolls instead, step 3)
+let memFactsOpen = false;
 try { const v = JSON.parse(localStorage.getItem(MEM_VIEW_KEY) || 'null'); if (v && typeof v === 'object') memView = { all: v.all === true, dir: v.dir === 'ascending' ? 'ascending' : 'descending' }; } catch (e) {}
 function memViewSave() { try { localStorage.setItem(MEM_VIEW_KEY, JSON.stringify(memView)); } catch (e) {} }
 // UI-S10: the Members tab sets sticks and focus. Each change is a design change: the results update (update()), a toast says what
@@ -47,14 +51,20 @@ function renderMembers() {
   // sort button keep theirs through their own handlers below
   const fCell = box.contains(document.activeElement) ? document.activeElement.closest('#memTbl tbody :is(td,th)') : null;
   const focusKey = fCell ? fCell.parentElement.dataset.key : null, focusCol = fCell ? [...fCell.parentElement.children].indexOf(fCell) : 0;
+  // the person's own toggle (if its 'toggle' event has not run yet): memFit never opens Design facts and closes it only while
+  // memFactsOpen is false, so an open state that differs from memFactsOpen is the person's
+  const oldFacts = box.querySelector('.mv-facts'); if (oldFacts && oldFacts.open !== memFactsOpen) memFactsOpen = oldFacts.open;
   const is3 = S.anaMode === '3d', whole = is3 && memWhole; tbl3Show = whole;
   const pick = is3 ? `<div class="mv-tools" data-pc role="group" aria-label="Which table">${P.buttonHTML({ kind: 'chip', label: 'Side truss (2D)', act: 'mem-side', pressed: !whole })}${P.buttonHTML({ kind: 'chip', label: 'Whole bridge (3D)', act: 'mem-whole', pressed: whole })}</div>` : '';
   box.innerHTML = V.toolbarHTML(P, { all: memView.all, switchId: 'memAll' }) + pick
-    + (whole ? '' : '<p class="hint" style="margin:0 0 8px">Sticks: use − and + to double up a member (its mirror twin changes with it). Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep\'s focus list. Tap a member in the drawing to find its row.</p>')
-    + `<div id="tbl3Box" hidden style="margin-bottom:14px"><p class="hint" id="tbl3Note" style="margin:0 0 8px"></p><div class="tablewrap" style="max-height:420px;overflow:auto"><table id="tbl3"></table></div></div>`
-    + `<div class="tablewrap" id="memWrap"${whole ? ' hidden' : ''}>${V.tableHTML(P, rows, { typeLabel: X.TYPE_LABEL, id: 'memTbl', lit: memPicked, all: memView.all, dir: memView.dir, edit: true, isFocus })}</div>`
-    + `<details class="mv-facts" style="margin:12px 0 0"><summary>Design facts (hand-check)</summary><dl class="kv" id="facts" style="margin:8px 0 0"></dl></details>`
-    + `<p class="note" style="margin:10px 0 0">Forces are under the factored design load (FS already applied), so a member is fine while its use stays under 100%. Use = |F| ÷ the smaller of Euler P<sub>cr</sub> and crushing capacity σ<sub>c</sub>A in compression, or F ÷ σ<sub>t</sub>A in tension. The course script only reports buckling; the crushing and tension checks are extra. The project rules ask you to hand-check member forces, so try a joint or two by hand before you trust this.</p>`;
+    // BPD-50 (UI-A24, UI-A19): the help line's first sentence stays; the rest sits in its own span that a short height folds behind ⓘ (memFit)
+    + (whole ? '' : `<p class="hint mv-help" id="memHelp" style="margin:0 0 8px"${memHelpFold ? ' data-fold' : ''}>Sticks: use − and + to double up a member (its mirror twin changes with it).<span class="mv-more" id="memHelpMore"> Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep's focus list. Tap a member in the drawing to find its row.</span> <button type="button" class="mv-info" id="memHelpBtn" aria-expanded="${memHelpOpen}" aria-controls="memHelpMore" aria-label="More help on sticks">ⓘ</button></p>`)
+    // BPD-50 (UI-A24): every fixed part (Design facts, the note) sits ABOVE the list, so the list is last and takes all the height left
+    // down to the bottom-edge windows; the DOM order is the reading and Tab order, so nothing is moved by CSS alone
+    + `<details class="mv-facts" style="margin:0 0 8px"${memFactsOpen ? ' open' : ''}><summary>Design facts (hand-check)</summary><dl class="kv" id="facts" style="margin:8px 0 0"></dl></details>`
+    + `<p class="note" style="margin:0 0 8px">Forces are under the factored design load (FS already applied), so a member is fine while its use stays under 100%. Use = |F| ÷ the smaller of Euler P<sub>cr</sub> and crushing capacity σ<sub>c</sub>A in compression, or F ÷ σ<sub>t</sub>A in tension. The course script only reports buckling; the crushing and tension checks are extra. The project rules ask you to hand-check member forces, so try a joint or two by hand before you trust this.</p>`
+    + `<div id="tbl3Box" hidden><p class="hint" id="tbl3Note" style="margin:0 0 8px"></p><div class="tablewrap" id="tbl3Wrap" style="max-height:420px;overflow:auto"><table id="tbl3"></table></div></div>`
+    + `<div class="tablewrap" id="memWrap"${whole ? ' hidden' : ''}>${V.tableHTML(P, rows, { typeLabel: X.TYPE_LABEL, id: 'memTbl', lit: memPicked, all: memView.all, dir: memView.dir, edit: true, isFocus })}</div>`;
   renderTable(); renderTable3();
   const sw = $('memAll'); if (sw) P.mountToggle(sw, { onChange: on => { memView.all = !!on; memViewSave(); renderMembers(); const s2 = $('memAll'); if (s2) s2.focus(); } });
   const w = $('memWrap'); w.scrollLeft = sx; w.scrollTop = sy;
@@ -77,28 +87,127 @@ function renderMembers() {
 }
 // As the full-screen picture (UI-A3), the table sits in the free part of the screen: clear of the top bar, the windows
 // and the edge tabs floating over it (the next step stays visible, UI-A21), and it scrolls inside itself.
+// BPD-50 (#698, UI-A24, UI-S6): the list is the base layer, laid out in the part of the stage the windows leave free. memFree() takes
+// every window, edge tab, the top bar and the results strip on the stage (8 px clear of each, and of the stage's edges) and picks the
+// clear box at least MEM_MIN_W wide (or 85 % of a narrower stage, halving down to 120 px when nothing that wide is clear) with the most room for rows (height² × width, width counted up to MEM_FULL_W, about what the
+// table's columns use). With Inputs as its tab that is UI-A24's box: from the tab to
+// 8 px left of the right-edge stack (View options, the PIP and their tabs), from under the top band down to 8 px above the Sweep bar.
+// With Inputs open beside a wide View options it is the box between them that still reads (e.g. under View options, left of the PIP).
+// Only #memWrap (or the 3D Whole bridge table) scrolls; the page never does. A short height (fewer than 3 rows) first folds the help
+// line to its first sentence + ⓘ, then closes Design facts (only if the person did not open it: TE-B-1826); if 3 rows still don't
+// fit, the whole tab scrolls inside #memPanel.
+const MEM_MIN_W = 480, MEM_FULL_W = 1000;
+function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
+  const st = document.getElementById('stage'), obs = [];
+  if (st) for (const e of st.children) {
+    if (getComputedStyle(e).position !== 'absolute') continue; const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
+    obs.push({ l: q.left - 8, t: q.top - 8, r: q.right + 8, b: q.bottom + 8 });
+  }
+  const uniq = a => [...new Set(a)];
+  const Ls = uniq([8, ...obs.map(o => o.r)]).filter(v => v < W - 8), Rs = uniq([W - 8, ...obs.map(o => o.l)]).filter(v => v > 8);
+  const Ts = uniq([8, ...obs.map(o => o.b)]).filter(v => v < H - 8);
+  let best = null;
+  for (const l of Ls) for (const r of Rs) {
+    if (r - l < minW) continue;
+    const cols = obs.filter(o => o.l < r && o.r > l);   // what stands in this column of the stage
+    for (const t of Ts) {
+      if (cols.some(o => o.t <= t && o.b > t)) continue;   // the top is inside something
+      let b = H - 8; for (const o of cols) if (o.t >= t && o.t < b) b = o.t;   // down to the nearest thing below it in the column
+      const h = b - t; if (h <= 0) continue;
+      const sc = h * h * Math.min(r - l, MEM_FULL_W);   // rows count most; width counts up to what the table can use
+      if (!best || sc > best.sc + 0.5) best = { l, t, r, b, sc };
+    }
+  }
+  if (!best && minW > 120) return memFree(H, W, Math.max(120, Math.floor(minW / 2)));   // a narrow stage (phone): a narrower box
+  return best ? { t: best.t, r: W - best.r, b: H - best.b, l: best.l } : { t: 8, r: 8, b: 8, l: 8 };
+}
+// rows of the list that fit in its scroller now (header row and caption excluded)
+function memRowsFit(w) {
+  const tb = w.querySelector('tbody tr'); if (!tb) return Infinity;
+  const head = w.querySelector('thead'), cap = w.querySelector('caption'), rh = tb.getBoundingClientRect().height || 1;
+  const fixed = (head ? head.getBoundingClientRect().height : 0) + (cap ? cap.getBoundingClientRect().height : 0);
+  return Math.floor((w.clientHeight - fixed + 1) / rh);
+}
 function memFit() {
-  const box = $('memPanel'), w = $('memWrap'); if (!box || box.hidden || !w) return;
-  if (!box.closest('#fsFill')) { ['style', 'data-fit'].forEach(a => { box.removeAttribute(a); w.removeAttribute(a); }); return; }
-  const st = document.getElementById('stage'), H = innerHeight, W = innerWidth; let t = 8, b = 8, l = 8, r = 8;
-  if (st) [...st.children].forEach(e => {
-    if (getComputedStyle(e).position !== 'absolute') return; const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) return;
-    if (q.width < 60 && q.height > q.width && q.left < W * 0.2) l = Math.max(l, q.right + 8);   // an edge tab (UI-W2)
-    else if (q.width < 60 && q.height > q.width && q.right > W * 0.8) r = Math.max(r, W - q.left + 8);
-    else if (q.top < H * 0.35 && q.bottom < H * 0.6) t = Math.max(t, q.bottom + 8);
-    else if (q.bottom > H * 0.7 && q.top > H * 0.4) b = Math.max(b, H - q.top + 8);
-    else if (q.left < W * 0.2) l = Math.max(l, q.right + 8);
-    else if (q.right > W * 0.8) r = Math.max(r, W - q.left + 8);
-  });
-  const bs = `display:flex;flex-direction:column;box-sizing:border-box;height:100%;padding:${t}px ${r}px ${b}px ${l}px`, ws = 'flex:1 1 auto;min-height:0;overflow:auto';
-  if (box.getAttribute('data-fit') !== bs) { box.setAttribute('data-fit', bs); box.style.cssText = bs; }
-  if (w.getAttribute('data-fit') !== ws) { w.setAttribute('data-fit', ws); w.style.cssText = ws; }
+  const box = $('memPanel'); if (!box || box.hidden) return;
+  const t3 = $('tbl3Box'), whole = !!t3 && !t3.hidden, w = whole ? $('tbl3Wrap') : $('memWrap'); if (!w) return;
+  if (!box.closest('#fsFill')) { [box, $('memWrap'), $('tbl3Wrap'), t3].forEach(x => { if (x) ['style', 'data-fit'].forEach(a => x.removeAttribute(a)); }); if ($('tbl3Wrap')) $('tbl3Wrap').style.cssText = 'max-height:420px;overflow:auto'; return; }
+  const H = innerHeight, W = innerWidth;
+  const e = memFree(H, W);
+  // TE-B-1833 (QA MUST #731 7758828268): the body observer runs memFit on every style / hidden / data-state change outside #memPanel
+  // (a sweep, a window folding, the menus hiding on a click). (1) When nothing memFit reads has changed since its last fit (the free
+  // box, the window size, the table, Design facts, the ⓘ, and the css it left on the box and the list), it writes nothing. (2) When it
+  // does lay out again, it first puts the non-short box back to measure, and that clamps the scroll of #memPanel and the list: both
+  // are kept across it, and focus inside #memPanel is brought back into view (fitKeep below).
+  const facts0 = box.querySelector('.mv-facts');
+  const fitKey = () => [H, W, e.t, e.r, e.b, e.l, whole, facts0 ? facts0.open : '', memHelpOpen, box.scrollHeight, w.scrollHeight, w.clientHeight].join();
+  const last = memFit.last;
+  if (last && last.w === w && box.getAttribute('data-fit') === last.bs && w.getAttribute('data-fit') === last.ws && last.k === fitKey()) return;
+  const keep = { b: box.scrollTop, w: w.scrollTop, l: w.scrollLeft };
+  const set = (x, css) => { if (x && x.getAttribute('data-fit') !== css) { x.setAttribute('data-fit', css); x.style.cssText = css; } };
+  // the box itself is the free box less 8 px (its margin), with 8 px of padding for focus rings: so when the short-height case
+  // scrolls the box, nothing it holds is ever drawn under a window or the top bar (an overflow clips at the padding box)
+  const px = v => Math.max(0, Math.round(v - 8));
+  // the list's scroll-padding keeps a row (or cell) that focus moves to clear of the pinned header row, and 8 px in (WCAG 2.4.11, UI-W23)
+  const hd = w.querySelector('thead'), sp = `scroll-padding:${Math.ceil(hd ? hd.getBoundingClientRect().height : 0) + 8}px 8px 8px`;
+  const bs = `display:flex;flex-direction:column;box-sizing:border-box;height:calc(100% - ${px(e.t) + px(e.b)}px);overflow:hidden;margin:${px(e.t)}px ${px(e.r)}px ${px(e.b)}px ${px(e.l)}px;padding:8px`, ws = `flex:1 1 auto;min-height:0;overflow:auto;${sp}`;
+  set(box, bs); set(w, ws);
+  if (t3) set(t3, whole ? 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0' : '');
+  // UI-A24 short height: the help line folds first, then Design facts closes, then the tab scrolls inside #memPanel.
+  // TE-B-1826: Design facts closes only for the layout's own sake, never against the person's toggle (memFactsOpen): opened by
+  // the person, it stays open and a short height goes straight to step 3
+  const help = $('memHelp'), facts = box.querySelector('.mv-facts');
+  // measured (TE-B-1826): a click anywhere makes the shell hide its menus (infoBox, dockMenu, lookMenu), so the observer below runs
+  // memFit in the next frame, before the details' own 'toggle' event; take the person's toggle here too (memFit never opens it)
+  if (facts && facts.open !== memFactsOpen) memFactsOpen = facts.open;
+  if (help && help.hasAttribute('data-fold')) { help.removeAttribute('data-fold'); memHelpFold = false; }
+  if (memRowsFit(w) < 3 && help) { help.setAttribute('data-fold', ''); memHelpFold = true; }
+  if (memRowsFit(w) < 3 && facts && facts.open && !memFactsOpen) facts.open = false;
+  if (memRowsFit(w) < 3) {
+    const tb = w.querySelector('tbody tr'), head = w.querySelector('thead'), cap = w.querySelector('caption');
+    const need = Math.ceil((head ? head.getBoundingClientRect().height : 0) + (cap ? cap.getBoundingClientRect().height : 0) + 3 * (tb ? tb.getBoundingClientRect().height : 36) + (w.offsetHeight - w.clientHeight));
+    // the tab scrolls as a whole: its box ends 8 px above the bottom-edge windows too (no bottom padding to scroll rows into)
+    set(box, bs.replace('overflow:hidden', 'overflow:auto;scroll-padding:8px') + `;padding-bottom:0;margin-bottom:${px(e.b) + 8}px;height:calc(100% - ${px(e.t) + px(e.b) + 8}px)`);
+    set(w, `flex:0 0 auto;height:${need}px;overflow:auto;${sp}`);
+    box.dataset.short = '1';
+  } else delete box.dataset.short;
+  fitKeep(box, w, keep);
+  memFit.last = { w, bs: box.getAttribute('data-fit'), ws: w.getAttribute('data-fit'), k: fitKey() };
+}
+// TE-B-1833 (2): the scroll of #memPanel (short state) and of the list as they were before memFit laid out again (the browser clamps
+// what no longer fits), then the focused element inside #memPanel back into view: in the list first, under its pinned header
+// (scroll-padding), then in #memPanel. Only these two scroll; the page never does (no scrollIntoView, which scrolls every ancestor).
+function fitKeep(box, w, keep) {
+  w.scrollTop = keep.w; w.scrollLeft = keep.l; if (box.dataset.short) box.scrollTop = keep.b;
+  const a = document.activeElement; if (!a || a === box || !box.contains(a)) return;
+  const cs = getComputedStyle(a), ring = Math.max(0, (parseFloat(cs.outlineWidth) || 0) + (parseFloat(cs.outlineOffset) || 0));
+  const near = (c, x) => {   // scroll c the least that shows the focused element (its ring included) inside c's scroll-padding
+    const s = getComputedStyle(c), q = c.getBoundingClientRect(), r = a.getBoundingClientRect();
+    const pad = k => parseFloat(s['scrollPadding' + k]) || 0;
+    if (x) {
+      const l = q.left + c.clientLeft + pad('Left'), rr = q.left + c.clientLeft + c.clientWidth - pad('Right');
+      if (r.left - ring < l) c.scrollLeft -= l - (r.left - ring); else if (r.right + ring > rr) c.scrollLeft += Math.min(r.right + ring - rr, r.left - ring - l);
+    }
+    const t = q.top + c.clientTop + pad('Top'), b = q.top + c.clientTop + c.clientHeight - pad('Bottom');
+    if (r.top - ring < t) c.scrollTop -= t - (r.top - ring); else if (r.bottom + ring > b) c.scrollTop += Math.min(r.bottom + ring - b, r.top - ring - t);
+  };
+  if (w.contains(a)) near(w, true);
+  if (box.dataset.short) near(box, false);
 }
 window.addEventListener('resize', () => { clearTimeout(memFit.t); memFit.t = setTimeout(memFit, 120); });
 // a window opened, folded or moved changes the free part of the screen
 new MutationObserver(recs => { const box = $('memPanel'); if (!box || box.hidden || recs.every(x => box.contains(x.target))) return; cancelAnimationFrame(memFit.f); memFit.f = requestAnimationFrame(memFit); })
   .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-state', 'style', 'hidden'] });
+// TE-B-1826: the person opens or closes Design facts (a click or Enter on its summary). A 'toggle' that matches memFactsOpen is
+// the page's own (the markup drawn open, or memFit closing it while memFactsOpen is false); any other is the person's. Fit again
+// at once: closing gives the room back to the list, opening on a short height makes the tab scroll (step 3).
+$('memPanel').addEventListener('toggle', ev => {
+  const f = ev.target; if (!f.classList || !f.classList.contains('mv-facts') || f.open === memFactsOpen) return;
+  memFactsOpen = f.open; memFit();
+}, true);
 $('memPanel').addEventListener('click', ev => {
+  const hb = ev.target.closest('#memHelpBtn');   // BPD-50: the folded help line's ⓘ (not a data-act key: it changes no design)
+  if (hb) { memHelpOpen = !memHelpOpen; hb.setAttribute('aria-expanded', String(memHelpOpen)); memFit(); return; }
   const b = ev.target.closest('[data-act]'); if (!b) return;
   const row = b.closest('tr'), k = row ? +row.dataset.key : null;
   if (b.dataset.act === 'mem-less') memStep(k, -1);
