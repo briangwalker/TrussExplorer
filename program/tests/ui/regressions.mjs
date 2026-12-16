@@ -1091,6 +1091,62 @@ try {
     } finally { s2.close(); }
   });
 
+  // BPD-50 update (TE-B-1826, QA MUST #731 7753985322): Design facts (hand-check) stays open when the person opens it. On e39db50 and
+  // efb9c24 a click or Enter on its summary closed it again at once at 1366x768 Wireframe, 1366x768 Notebook + Calculator with Inputs
+  // open and 1024x600: the click made the shell hide its menus, the body observer ran memFit in the next frame, and memFit's short-height
+  // step closed it. 2D and 3D (Side truss), Wireframe, Notebook + Calculator and Blueprint light, 1366x768, 1440x900, 1024x600 and
+  // 1024x560, Inputs as its tab and open: opened by click and by Enter, it is open after 2 frames, after a forced re-draw
+  // (__dbg.drawTrackers()) and after a window resize; while it is open the list shows 3 rows or the tab scrolls inside #memPanel
+  // (data-short) and the page never scrolls; closed again by click, the list gets its room back. Red on efb9c24, green after.
+  await section('BPD-50 Design facts stays open when the person opens it', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))));
+    let shortSeen = 0;
+    try {
+      for (const [w, h] of [[1366, 768], [1440, 900], [1024, 600], [1024, 560]]) {
+        // one page per size (the sweep builds once); each theme and Inputs state is set on it in turn
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: 'light' }); await waitRows(p); await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        for (const theme of ['wireframe', 'notebook-calc', 'blueprint']) for (const iSt of ['T', 'W']) {
+          const L = `BPD-50 facts ${theme} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ', Inputs as its tab'}`;
+          await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
+          for (const ana of ['2d', '3d']) {
+            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+            await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
+            await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+            const st = () => p.evaluate(() => {
+              const box = document.getElementById('memPanel'), f = box.querySelector('.mv-facts'), mw = document.getElementById('memWrap');
+              const head = mw.querySelector('thead'), top = head ? head.getBoundingClientRect().bottom : mw.getBoundingClientRect().top, wb = mw.getBoundingClientRect().bottom;
+              const rows = [...mw.querySelectorAll('tbody tr')].filter(r => { const q = r.getBoundingClientRect(); return q.top >= top - 0.5 && q.bottom <= wb + 0.5; }).length;
+              return { open: !!(f && f.open), short: box.dataset.short === '1', rows, hw: mw.clientHeight, sh: document.scrollingElement.scrollHeight, H: innerHeight, y: scrollY };
+            });
+            const D = `${L} ${ana.toUpperCase()}`, s0 = await st();
+            check(`${D}: Design facts starts closed`, !s0.open, JSON.stringify(s0));
+            for (const how of ['click', 'Enter']) {
+              if (how === 'click') await p.click('#memPanel .mv-facts summary');
+              else { await p.focus('#memPanel .mv-facts summary'); await p.keyboard.press('Enter'); }
+              await frames(p); const a = await st();
+              check(`${D}: opened by ${how}, Design facts is open after 2 frames`, a.open, JSON.stringify(a));
+              await p.evaluate(() => __dbg.drawTrackers()); await frames(p); const r = await st();
+              check(`${D}: opened by ${how}, it stays open after a re-draw (__dbg.drawTrackers())`, r.open, JSON.stringify(r));
+              await p.setViewportSize({ width: w, height: h - 24 }); await p.waitForTimeout(350); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(450);
+              const z = await st();
+              check(`${D}: opened by ${how}, it stays open after a window resize`, z.open, JSON.stringify(z));
+              check(`${D}: opened by ${how}, the list shows 3 rows or the tab scrolls inside #memPanel (data-short), and the page never scrolls`, (z.short || z.rows >= 3) && z.sh === z.H && z.y === 0, JSON.stringify(z));
+              if (z.short) shortSeen++;
+              await p.click('#memPanel .mv-facts summary'); await frames(p); const c = await st();
+              check(`${D}: closed again by click (after ${how}), the list gets its room back`, !c.open && c.short === s0.short && c.hw >= s0.hw - 1 && c.rows >= s0.rows, JSON.stringify({ before: s0, after: c }));
+            }
+          }
+        }
+        check(`BPD-50 facts ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+      check('BPD-50 facts: at least one size makes the open Design facts scroll the tab (step 3 is tested)', shortSeen > 0, String(shortSeen));
+    } finally { s2.close(); }
+  });
+
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
   // with the exact walk: design numbers stay whole, inside the space and never repeat. Slow, so only with --slow.
   if (slow) await section('TE-063 interrupted large search resumes', async () => {
