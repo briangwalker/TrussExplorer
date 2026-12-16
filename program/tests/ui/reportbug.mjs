@@ -23,7 +23,7 @@ try {
       rel: document.getElementById('bugRel').textContent, model: document.getElementById('bugModel').textContent, code: document.getElementById('bugCode').textContent,
       href: go.href, tech: document.getElementById('bugTech').textContent, target: go.target, relAttr: go.rel, btnOn: r.top >= 0 && r.bottom <= innerHeight, text: card.textContent }; });
   check('UI-W13: a named, modal dialog with focus on its main button', d.open && d.modal === 'true' && d.name === 'Report a bug' && d.focus, JSON.stringify({ ...d, text: undefined }));
-  check('UI-W14: it lists version, model and bridge code, and says no name, email or files go by the link', /^1\.0\.0-alpha\.\d+$/.test(d.rel) && /^[23]D$/.test(d.model) && /^[0-9a-f]{8}$/.test(d.code) && /No name, email or files/.test(d.text), JSON.stringify({ rel: d.rel, model: d.model, code: d.code }));
+  check('UI-W14: it lists version, model and bridge code, and says no name, email or files go by the link', /^1\.0\.0-(alpha|beta|rc)\.\d+$/.test(d.rel) && /^[23]D$/.test(d.model) && /^[0-9a-f]{8}$/.test(d.code) && /No name, email or files/.test(d.text), JSON.stringify({ rel: d.rel, model: d.model, code: d.code }));
   check('White Hat: a plain link in a new tab, noopener noreferrer, to the ONE fixed form address', d.href.startsWith(FORM) && d.target === '_blank' && /noopener/.test(d.relAttr) && /noreferrer/.test(d.relAttr), d.href);
   const q = new URL(d.href).searchParams, keys = [...q.keys()];
   const want = { 'entry.1594388703': d.rel, 'entry.700670228': d.model, 'entry.1525333786': d.code };
