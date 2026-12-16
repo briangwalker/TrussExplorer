@@ -660,7 +660,9 @@ function drawingSVG(design, opts) {
   // UI-A13 / UI-D3: the books are drawn as books, stacked on the deck (ART-D3: cover colour, page edges, spine band); book1 under book2.
   // A theme may supply books.svg (UI-T4, ART-H5): TrussDrawPics.books = { viewBox, inner }; the built-in shapes are the fallback.
   const bkW = Math.max(6, b1 - b0), bkH = 6.5, bkBase = deckY + 12, nBk = 2;
-  const pic = (name, x, yy, w, h, builtin) => { const P = window.TrussDrawPics && window.TrussDrawPics[name]; return P && /^[\d. -]{1,40}$/.test(String(P.viewBox)) && typeof P.inner === 'string' ? `<svg class="te-drawpic" data-pic="${name}" x="${x}" y="${yy}" width="${w}" height="${h}" viewBox="${P.viewBox}" preserveAspectRatio="xMidYMid meet">${P.inner}</svg>` : `<g data-pic="${name}" data-builtin="1">${builtin}</g>`; };
+  // TE-B-1846 (ART-H5, UI-T4): the books picture stretches to the slot ('none') so the drawn books run the full book length,
+  // as the built-in shapes do; other pictures keep their shape ('meet').
+  const pic = (name, x, yy, w, h, builtin, stretch) => { const P = window.TrussDrawPics && window.TrussDrawPics[name]; return P && /^[\d. -]{1,40}$/.test(String(P.viewBox)) && typeof P.inner === 'string' ? `<svg class="te-drawpic" data-pic="${name}" x="${x}" y="${yy}" width="${w}" height="${h}" viewBox="${P.viewBox}" preserveAspectRatio="${stretch ? 'none' : 'xMidYMid meet'}">${P.inner}</svg>` : `<g data-pic="${name}" data-builtin="1">${builtin}</g>`; };
   let bk = '';
   for (let n = 0; n < nBk; n++) {
     const bx = b0 + n * 2.2, bw = bkW - n * 4.4, by = Y(bkBase + (n + 1) * bkH);
@@ -669,7 +671,7 @@ function drawingSVG(design, opts) {
       + `<rect x="${bx}" y="${by}" width="2.6" height="${bkH}" rx=".8" fill="var(--tens)" fill-opacity=".55"/></g>`;
   }
   const bkTop = Y(bkBase + nBk * bkH);
-  o.push(`<g aria-hidden="true" data-keep="books">${pic('books', b0, bkTop, bkW, nBk * bkH, bk)}</g>`);
+  o.push(`<g aria-hidden="true" data-keep="books">${pic('books', b0, bkTop, bkW, nBk * bkH, bk, true)}</g>`);
   o.push(t((b0 + b1) / 2, bkTop - 2.4, `books · ${(b1 - b0).toFixed(0)} mm · ${res.Ptruss.toFixed(2)} N on this truss`, 4.2, 'middle', 'var(--ink)'));
   const maxF = Math.max(...res.Fval.map(f => -f[2]), 1e-9);
   res.Fval.forEach(([n, , v]) => {
