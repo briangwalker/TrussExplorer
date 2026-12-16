@@ -335,3 +335,7 @@ body.shell tr.empty>td,body.shell tr.empty>td *{-webkit-user-select:none;user-se
    every control's ring shows inside the window and never crosses a neighbour's (the selected tab under it); when the body scrolls (a short stage, TE-B-1807) a control focused
    into view keeps the same 8 px */
 #stage[data-theme^="notebook-calc"] #win-view>.s-bd{padding-top:8px;padding-bottom:8px;row-gap:8px;scroll-padding:8px}
+/* BPD-52 (TE-B-1823, TE-B-1820, UI-K4, WCAG 2.4.11/2.4.7): the Design history page scrolls in its own box on short stages (BPD-49's fit);
+   a control Tab or Shift+Tab brings into view keeps 8 px (Notebook + Calculator's ring: 4 px offset + 3 px dashed + 1) inside the box, so
+   every side of its ring shows. The same fix as #728 for #win-view>.s-bd */
+#fsFill > [data-panel="hist"]{scroll-padding:8px}

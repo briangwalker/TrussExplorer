@@ -1031,6 +1031,95 @@ try {
     } finally { s2.close(); }
   });
 
+  // BPD-52 (TE-B-1823, #697, UI-K4, WCAG 2.4.11/2.4.7): the Design history page scrolls in its own box (#fsFill > [data-panel="hist"],
+  // BPD-49) at 1024x600 and 1024x560. QA (TE-B-1820) found a real Tab walk down, then Shift+Tab back up, cut one side of a focus ring
+  // in 10 of 18 layouts: going up, Log current design and Clear history lost the TOP side; going down, the last Load (and the Compare
+  // radio) lost the BOTTOM side. With 4 designs logged, on Analysis 2D and 3D > Design history, in Notebook + Calculator, Wireframe and
+  // Blueprint light and Notebook + Calculator dark, at 1024x600, 1024x560 and 1366x768, Inputs open and as its tab: Tab from Log
+  // current design to the last control on the page, then Shift+Tab back to Log current design; after each press the focused control's
+  // ring box (its box + outline-offset + outline-width) lies inside the scroller's client box, top and bottom (the sides QA found cut);
+  // a left or right cut is printed as a note (the history table's own .tablewrap, out of this row). Red on f314f1b, green after.
+  await section('BPD-52 Design history keeps every focus ring whole', async () => {
+    const s2 = await serve(undefined, { shell: true });
+    try {
+      const runs = [];
+      for (const [w, h] of [[1024, 600], [1024, 560], [1366, 768]]) runs.push(['notebook-calc', 'light', w, h], ['wireframe', 'light', w, h], ['blueprint', 'light', w, h], ['notebook-calc', 'dark', w, h]);
+      let scrolled = 0, walks = 0; const sides = [];
+      for (const [theme, scheme, w, h] of runs) {
+        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
+        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        for (const ana of ['2d', '3d']) {
+          await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(600);
+          await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await p.waitForTimeout(300);
+          // 4 designs in the history (logged by hand; the 3D pass adds 4 more, which only makes the page longer)
+          for (let k = 0; k < 4; k++) { await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(120); }
+          for (const iSt of ['W', 'T']) {
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.waitForTimeout(300);
+            await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click());
+            await p.mouse.move(w / 2, h - 2); await p.waitForTimeout(400);
+            const L = `BPD-52 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h} Analysis ${ana.toUpperCase()} Design history, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
+            const info = await p.evaluate(() => {
+              const hp = document.querySelector('#fsFill > [data-panel="hist"]'); if (!hp) return null;
+              hp.scrollTop = 0;
+              const cs = [...hp.querySelectorAll('button, input, select, a[href], [tabindex]:not([tabindex="-1"])')].filter(c => c.getClientRects().length && !c.closest('[hidden]') && !c.disabled);
+              return { n: cs.length, last: cs.length ? (cs[cs.length - 1].id || cs[cs.length - 1].textContent.trim()) : null, scrolls: hp.scrollHeight > hp.clientHeight + 1 };
+            });
+            check(`${L}: the Design history page is in #fsFill with its controls`, !!info && info.n >= 6, JSON.stringify(info));
+            if (!info || info.n < 6) continue;
+            if (info.scrolls) scrolled++;
+            // one press, then where the focused control's ring is against the scroller's client box
+            const ringAt = () => p.evaluate(() => {
+              const hp = document.querySelector('#fsFill > [data-panel="hist"]'), a = document.activeElement;
+              if (!hp || !a || !hp.contains(a)) return { inside: false, id: a ? a.id || a.tagName : null };
+              const cs = [...hp.querySelectorAll('button, input, select, a[href], [tabindex]:not([tabindex="-1"])')].filter(c => c.getClientRects().length && !c.closest('[hidden]') && !c.disabled);
+              const H = hp.getBoundingClientRect(), top = H.top + hp.clientTop, left = H.left + hp.clientLeft, bottom = top + hp.clientHeight, right = left + hp.clientWidth;
+              const r = a.getBoundingClientRect(), st = getComputedStyle(a), e = st.outlineStyle === 'none' ? 0 : (parseFloat(st.outlineOffset) || 0) + (parseFloat(st.outlineWidth) || 0);
+              const cut = [];
+              if (r.top - e < top - 0.5) cut.push('top ' + (r.top - e - top).toFixed(1));
+              if (r.bottom + e > bottom + 0.5) cut.push('bottom ' + (bottom - r.bottom - e).toFixed(1));
+              // the sides are only noted, not checked: a cut there comes from the table running wider than its own .tablewrap (3D rows
+              // at 1366x768, Inputs as its tab, Wireframe / Blueprint, already on f314f1b), not from this scroller, and is reported apart
+              const side = [];
+              if (r.left - e < left - 0.5) side.push('left ' + (r.left - e - left).toFixed(1));
+              if (r.right + e > right + 0.5) side.push('right ' + (right - r.right - e).toFixed(1));
+              return { inside: true, id: a.id || (a.type === 'radio' ? 'radio' + a.dataset.b : a.textContent.trim() + (a.dataset.h || a.dataset.b || '')), idx: cs.indexOf(a), last: cs.indexOf(a) === cs.length - 1, ring: e, cut, side, st: hp.scrollTop };
+            });
+            await p.focus('#logDesign'); await p.keyboard.press('Tab'); await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(80);
+            const down = [], up = []; let r = await ringAt(), ringSeen = r.ring > 0, reachedLast = false, back = false;
+            if (r.cut.length) down.push(r);
+            if (r.side && r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
+            for (let k = 0; k < 40; k++) {
+              await p.keyboard.press('Tab'); await p.waitForTimeout(60); r = await ringAt();
+              if (!r.inside) break;
+              if (r.ring > 0) ringSeen = true;
+              if (r.cut.length) down.push(r);
+              if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
+              if (r.last) { reachedLast = true; break; }
+            }
+            for (let k = 0; k < 40; k++) {
+              await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(60); r = await ringAt();
+              if (!r.inside) break;
+              if (r.cut.length) up.push(r);
+              if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
+              if (r.id === 'logDesign') { back = true; break; }
+            }
+            walks++;
+            check(`${L}: the walk is by keyboard with a ring showing, Tab reaches the last control and Shift+Tab comes back to Log current design`, ringSeen && reachedLast && back, JSON.stringify({ ringSeen, reachedLast, back, last: info.last }));
+            check(`${L}: UI-K4, WCAG 2.4.11 (TE-B-1820): going DOWN (Tab) every focused control's ring lies inside the scroller`, down.length === 0, JSON.stringify(down.slice(0, 3)));
+            check(`${L}: UI-K4, WCAG 2.4.11 (TE-B-1820): going UP (Shift+Tab) every focused control's ring lies inside the scroller`, up.length === 0, JSON.stringify(up.slice(0, 3)));
+            await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
+          }
+        }
+        check(`BPD-52 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+        await p.close();
+      }
+      check('BPD-52: the Design history page scrolls in its own box in at least 12 walked layouts (the case is tested)', scrolled >= 12, String(scrolled));
+      check('BPD-52: all 48 layouts were walked', walks === 48, String(walks));
+      if (sides.length) console.log(`note  BPD-52: ${new Set(sides).size} ring side(s) cut on the LEFT or RIGHT (not checked here; the table is wider than its .tablewrap): ${[...new Set(sides)].slice(0, 4).join(' | ')}`);
+    } finally { s2.close(); }
+  });
+
   // BPD-50 (#698, TE-B-1792, UI-A24, UI-S6): Analysis 2D > Members uses all the height it has and only the table scrolls, never the page.
   // At 1366x768, 1440x900, 1857x960 and 1024x600, Notebook + Calculator and Wireframe, light and dark, Inputs as its tab (each size's
   // default) and, at 1366x768 and 1024x600, open: 2D shows at least as many whole rows as 3D (Side truss); the document is exactly the
