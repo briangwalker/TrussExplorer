@@ -442,8 +442,13 @@ try {
       await q.focus('#height'); await q.waitForTimeout(100);
       let l = await lit(q);
       check(L + 'focus on Height lights its parts in the Geometry picture, and nothing in another card (UI-I6, ART-H2)', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
-      await q.keyboard.press('Tab'); await q.waitForTimeout(100); l = await lit(q);
-      check(L + 'Tab away from Height clears its parts', !l.some(x => /(^|\s|:)height(\s|$)/.test(x)), JSON.stringify(l));
+      // UI-I6 1.5.35 (BPD-51): Height's own sweep block (from / to / step, chips) lights Height too, so Tab on past all of it (⇄ stays on, the default)
+      const inHeightSweep = () => q.evaluate(() => { let r = document.getElementById('height');
+        while (r && !(r.nextElementSibling && r.nextElementSibling.classList.contains('swblock'))) r = r.parentElement;
+        const a = document.activeElement; return !!r && !!a && a.id !== 'height' && (r.contains(a) || r.nextElementSibling.contains(a)); });
+      let tabs = 0; do { await q.keyboard.press('Tab'); tabs++; } while (tabs < 20 && await inHeightSweep());
+      await q.waitForTimeout(100); l = await lit(q);
+      check(L + 'Tab away from Height (past its own sweep block) clears its parts', tabs < 20 && !l.some(x => /(^|\s|:)height(\s|$)/.test(x)), JSON.stringify({ tabs, l }));
       await q.evaluate(() => document.activeElement && document.activeElement.blur()); await q.waitForTimeout(50);
       await q.hover('#height'); await q.waitForTimeout(100); l = await lit(q);
       check(L + 'hover on Height lights the same parts, only in Geometry', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
@@ -598,6 +603,50 @@ try {
         return [...document.querySelectorAll('#inputsPane > details.grp')].map(d => ({ id: d.id, h3: Math.round(d.querySelector(':scope > summary h3').getBoundingClientRect().left - P),
           inn: Math.round(d.querySelector(':scope > .in').getBoundingClientRect().left - P), pad: getComputedStyle(d.querySelector(':scope > .in')).paddingLeft })); });
       check('RMA-70 window: every header title is still 16 px in from #inputsPane, and the rows (.in) are not moved', al.every(x => x.h3 === 16 && x.inn === 0 && x.pad === '16px'), JSON.stringify(al));
+      await q.close();
+    }
+  }
+  // ---------- BPD-51 (TE-B-1797; #215 step 8b-3 follow-up, UI-I6 1.5.35, ART-H2): an input's ⇄ switch and its sweep range boxes
+  // (from / to / step) light the same picture parts as the input's own box, in its own card only. Notebook + Calculator, light and
+  // dark, 1440 x 900, the full-screen Inputs page open; Height (Geometry, its ⇄ chip in its label line) and Book mass (Load, its
+  // "Sweep total book mass" switch in its block). Wireframe has no pictures: nothing breaks there. ----------
+  {
+    const lit = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane svg.te-catpic g.lit')].map(g => g.closest('details.grp').id + ':' + g.getAttribute('data-in')).sort());
+    const INS = [{ name: 'Height', box: 'height', k: 'H', card: 'g-geo' }, { name: 'Book mass', box: 'mBook1', k: 'M', card: 'g-loads' }];
+    for (const scheme of ['light', 'dark']) {
+      const L0 = `BPD-51 Notebook + Calculator ${scheme}: `;
+      const q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
+      await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.waitForTimeout(300);
+      await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+      const clear = async () => { await q.evaluate(() => document.activeElement && document.activeElement.blur()); await q.mouse.move(2, 2); await q.waitForTimeout(60); };
+      for (const it of INS) {
+        const L = L0 + it.name + ': ';
+        const on = await q.evaluate(k => { const c = document.getElementById('swOn' + k); if (!c) return null; if (!c.checked) c.click(); return c.checked; }, it.k);
+        await q.waitForTimeout(200);
+        const ctl = ['swOn' + it.k, 'sw' + it.k + '0', 'sw' + it.k + '1', 'sw' + it.k + 's'];
+        const shown = await q.evaluate(ids => ids.map(id => { const e = document.getElementById(id), r = e && (e.closest('label') || e).getBoundingClientRect(); return { id, ok: !!r && r.width > 0 && r.height > 0 }; }), ctl);
+        check(L + '⇄ is on and its switch and from / to / step boxes show on the page', on === true && shown.every(x => x.ok), JSON.stringify({ on, shown }));
+        await clear(); await q.focus('#' + it.box); await q.waitForTimeout(100);
+        const want = await lit(q);
+        check(L + 'focus on its own box lights its parts, only in its card (the set the others must match)', want.length > 0 && want.every(x => x.startsWith(it.card + ':')), JSON.stringify(want));
+        const byFocus = [], byHover = [];
+        for (const id of ctl) {
+          await clear(); await q.focus('#' + id); await q.waitForTimeout(100); byFocus.push({ id, at: await q.evaluate(() => document.activeElement && document.activeElement.id), l: await lit(q) });
+          await clear(); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(100); byHover.push({ id, l: await lit(q) });
+        }
+        const same = x => JSON.stringify(x.l) === JSON.stringify(want);
+        check(L + 'focus on ⇄, from, to and step each lights the same parts as its own box, and nothing in another card (UI-I6)', byFocus.every(x => x.at === x.id && same(x)), JSON.stringify(byFocus.filter(x => !(x.at === x.id && same(x)))));
+        check(L + 'hover on ⇄, from, to and step does the same', byHover.every(same), JSON.stringify(byHover.filter(x => !same(x))));
+        await clear(); await q.focus('#sw' + it.k + 's'); await q.waitForTimeout(80); await q.keyboard.press('Tab'); await q.waitForTimeout(100);
+        const away = await q.evaluate(() => document.activeElement && document.activeElement.id), after = await lit(q);
+        check(L + 'Tab away from step clears its parts', away !== 'sw' + it.k + 's' && !after.some(x => want.includes(x)), JSON.stringify({ away, after }));
+      }
+      // Wireframe: no pictures, so focus and hover on the range boxes light nothing and throw nothing
+      await clear(); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
+      for (const id of ['swH0', 'swOnM', 'swM1']) { await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
+      const wf = await q.evaluate(() => ({ pics: document.querySelectorAll('#inputsPane svg.te-catpic').length, lit: document.querySelectorAll('#inputsPane g.lit').length }));
+      check(L0 + 'in Wireframe (no pictures) focus and hover on ⇄ and the range boxes light nothing', wf.pics === 0 && wf.lit === 0, JSON.stringify(wf));
+      check(L0 + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
       await q.close();
     }
   }

@@ -432,13 +432,21 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     }
     shape(); paint();
   }
-  // the input a target belongs to: the nearest element (up to its card) whose id a picture part names, or one in its row
+  // the input a target belongs to: the nearest element (up to its card) whose id a picture part names, or one in its row.
+  // BPD-51 (UI-I6 1.5.35): an input's sweep block (its ⇄ switch, its from / to / step boxes, its chips) is the .swblock that
+  // 60-sweep.js puts right after the input's own row (row.after(blk); a later block for the same row goes in front of it), so
+  // anything in a block takes the key of that row, the first element before it that is not a block; in its own card only.
   function keyFor(t) {
     const card = cardOf(t), pics = picsOf(card); if (!pics.length) return { card: null, key: '' };
     const has = k => !!k && pics.some(s => Array.from(s.querySelectorAll('g[data-in]')).some(g => String(g.getAttribute('data-in')).split(/\s+/).includes(k)));
+    const inRow = r => { if (r.id && has(r.id)) return r.id; for (const c of r.querySelectorAll('[id]')) if (has(c.id)) return c.id; return ''; };
     for (let e = t; e && e !== card; e = e.parentElement) {
       if (e.id && has(e.id)) return { card, key: e.id };
-      if (e.classList && e.classList.contains('row')) { for (const c of e.querySelectorAll('[id]')) if (has(c.id)) return { card, key: c.id }; }
+      if (e.classList && e.classList.contains('row')) { const k = inRow(e); if (k) return { card, key: k }; }
+      if (e.classList && e.classList.contains('swblock')) {
+        let r = e.previousElementSibling; while (r && r.classList.contains('swblock')) r = r.previousElementSibling;
+        return { card, key: r ? inRow(r) : '' };
+      }
     }
     return { card, key: '' };
   }
