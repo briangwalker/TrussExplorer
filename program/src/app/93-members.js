@@ -51,6 +51,13 @@ function renderMembers() {
   // sort button keep theirs through their own handlers below
   const fCell = box.contains(document.activeElement) ? document.activeElement.closest('#memTbl tbody :is(td,th)') : null;
   const focusKey = fCell ? fCell.parentElement.dataset.key : null, focusCol = fCell ? [...fCell.parentElement.children].indexOf(fCell) : 0;
+  // RMA-73 (#729, WCAG 2.4.3, UI-K3): a re-draw while a control that isn't a cell has focus (the All columns switch, a toolbar
+  // button, Side truss / Whole bridge, or −, +, 2×2, ◎ in a row whose cell isn't being edited) puts focus back on the same
+  // control: same data-act (or id), same row. One that is gone or disabled falls back to its row's cell (the rule above), or,
+  // in the toolbar, to the All columns switch; never to <body>
+  const fEl = box.contains(document.activeElement) ? document.activeElement : null;
+  const fRow = fEl && fEl.closest('#memTbl tbody tr[data-key]');
+  const fCtl = fEl && !editing && (fEl.id === 'memAll' || fEl.matches('[data-act]')) ? { id: fEl.id === 'memAll' ? 'memAll' : null, act: fEl.dataset.act || null, key: fRow ? fRow.dataset.key : null } : null;
   // the person's own toggle (if its 'toggle' event has not run yet): memFit never opens Design facts and closes it only while
   // memFactsOpen is false, so an open state that differs from memFactsOpen is the person's
   const oldFacts = box.querySelector('.mv-facts'); if (oldFacts && oldFacts.open !== memFactsOpen) memFactsOpen = oldFacts.open;
@@ -80,8 +87,12 @@ function renderMembers() {
     },
     onSort: () => { memView.dir = memView.dir === 'descending' ? 'ascending' : 'descending'; memViewSave(); renderMembers(); const b = document.querySelector('#memTbl .te-sort'); if (b) b.focus(); },
   });
+  const usable = x => !!x && !x.disabled && !x.hidden && x.getClientRects().length > 0;
+  const fNew = !fCtl ? null : fCtl.id ? $(fCtl.id) : box.querySelector((fCtl.key != null ? `#memTbl tbody tr[data-key="${CSS.escape(fCtl.key)}"] ` : '') + `[data-act="${CSS.escape(fCtl.act)}"]`);
   if (memMount && editing) memMount.focusKey(editing.key, { col: editing.col, focus: true, edit: editing.edit });
+  else if (usable(fNew)) fNew.focus({ preventScroll: true });
   else if (memMount && focusKey != null) memMount.focusKey(focusKey, { col: focusCol, focus: true });
+  else if (fCtl && usable($('memAll'))) $('memAll').focus({ preventScroll: true });
   if (memMount && memPicked != null && rows.some(r => String(r.k) === String(memPicked))) memMount.light(memPicked);
   memFit();
 }

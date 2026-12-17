@@ -78,6 +78,45 @@ try {
     check('no script errors' + tag, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // RMA-73 (TE-B-1813; #729, QA TE-B-1809, WCAG 2.4.3, UI-K3): a Members panel re-draw (renderMembers, here __dbg.drawTrackers(),
+  // as the sweep's end and redrawSoon do it) keeps keyboard focus on the control that had it: the All columns switch, each toolbar
+  // button, Side truss / Whole bridge in 3D, and −, +, ◎ in a row; same data-act, same row, :focus-visible, the page not scrolled.
+  // It re-draws on purpose, with no wait-out of re-draws. A + that the re-draw disables (4 sticks) falls back to its row's cell.
+  for (const theme of ['wireframe', 'notebook-calc']) for (const mode of ['2d', '3d']) {
+    const p = await openPage(b, srv.url, { width: 1280, height: 720 }), L = `RMA-73 ${theme} ${mode}`;
+    await p.emulateMedia({ colorScheme: 'light' });
+    await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(400);
+    await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+    await p.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), mode); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(500);
+    const k = await p.evaluate(() => document.querySelector('#memTbl tbody tr[data-key]').dataset.key);
+    const inRow = a => `#memTbl tbody tr[data-key="${k}"] [data-act="${a}"]`;
+    await p.evaluate(s => document.querySelector(s).click(), inRow('mem-more')); await p.waitForTimeout(300);   // 2 sticks: − and + both live
+    const ctls = [['All columns switch', '#memAll'], ['All members to 1 stick', '#memPanel [data-act="mem-reset"]'],
+      ['Copy table', '#memPanel [data-act="members-copy"]'], ['Download CSV', '#memPanel [data-act="members-csv"]']];
+    if (mode === '3d') ctls.push(['Side truss (2D)', '#memPanel [data-act="mem-side"]'], ['Whole bridge (3D)', '#memPanel [data-act="mem-whole"]']);
+    ctls.push([`Fewer sticks, member ${k}`, inRow('mem-less')], [`More sticks, member ${k}`, inRow('mem-more')], [`Focus member ${k}`, inRow('mem-focus')]);
+    const who = () => p.evaluate(() => { const a = document.activeElement, tr = a && a.closest && a.closest('#memTbl tbody tr[data-key]');
+      return { tag: a ? a.tagName : null, act: a ? (a.dataset.act || a.id || '') : '', key: tr ? tr.dataset.key : null, col: tr && a.parentElement === tr ? [...tr.children].indexOf(a) : -1,
+        fv: !!a && a.matches(':focus-visible'), page: (document.scrollingElement || document.documentElement).scrollTop }; });
+    for (const [name, sel] of ctls) {
+      await p.keyboard.press('Shift'); await p.focus(sel);   // a key first, so the focus is a keyboard one (:focus-visible)
+      const was = await who();
+      await p.evaluate(() => __dbg.drawTrackers()); await p.waitForTimeout(80);
+      const now = await who();
+      check(`${L}: a re-draw keeps focus on '${name}' (same control, same row, ring on, page not scrolled)`,
+        was.act !== '' && now.act === was.act && now.key === was.key && now.tag === 'BUTTON' && now.fv && now.page === was.page, JSON.stringify({ was, now }));
+    }
+    // the disabled case: + at 3 sticks, pressed, re-draws with + disabled (4 sticks): focus goes to that row's Sticks cell
+    await p.evaluate(s => document.querySelector(s).click(), inRow('mem-more')); await p.waitForTimeout(300);
+    await p.keyboard.press('Shift'); await p.focus(inRow('mem-more'));
+    const col = await p.evaluate(s => { const td = document.querySelector(s).closest('td,th'); return [...td.parentElement.children].indexOf(td); }, inRow('mem-more'));
+    await p.evaluate(s => document.querySelector(s).click(), inRow('mem-more')); await p.waitForTimeout(300);
+    const dis = await who(), off = await p.evaluate(s => { const x = document.querySelector(s); return !!x && x.disabled; }, inRow('mem-more'));
+    check(`${L}: a + the re-draw disables (4 sticks) gives focus to its row's Sticks cell, never <body>`, off && dis.tag !== 'BODY' && dis.key === k && dis.col === col, JSON.stringify({ off, col, dis }));
+    check(`${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} Members tab checks passed`);
