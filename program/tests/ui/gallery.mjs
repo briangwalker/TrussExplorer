@@ -251,10 +251,10 @@ try {
     if (defTheme !== 'wireframe') { const o = inDefault.filter(x => !x.known); console.log(`NOTE ${scheme} mode, default theme ${defTheme}: ${o.length} computed-colour readings under 4.5:1 (pictures and pressed keys read 1.00 here; QA measures them on the pixels)${o.length ? ': ' + o.slice(0, 4).map(x => x.t).join(' | ') : ''}`); }
     await d.evaluate(() => window.__shell && __shell.previewTheme('wireframe')); await d.waitForTimeout(400);
     const low = await measure();
-    // KNOWN (CODE-T3): in dark mode the app's pass/fail colours switch to their dark values on the light stage (#393)
+    // the results card's pass/fail colours are the app's (ART-K14), so they get their own line; #393's fix keeps them light on a light stage
     const other = low.filter(x => !x.known), known = low.filter(x => x.known);
     check(`${scheme} mode (Wireframe): every line of gallery text is at least 4.5 : 1 on what's behind it (ART-C1)`, other.length === 0, other.slice(0, 4).map(x => x.t).join(' | ') + (other.length > 4 ? ` (+${other.length - 4})` : ''));
-    check(`${scheme} mode: the results card's pass/fail colours (the app's)`, known.length === 0, known.map(x => x.t).join(' | '), '#393');
+    check(`${scheme} mode: the results card's pass/fail colours (the app's)`, known.length === 0, known.map(x => x.t).join(' | '));
     await d.close();
   }
 
