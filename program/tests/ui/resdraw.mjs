@@ -68,6 +68,17 @@ try {
       const nb = await p.evaluate(() => { const s = document.getElementById('draw'), k = s.querySelector('[data-keep="books"]'), pile = s.querySelector('[data-pile]');
         return { pic: !!(k && k.querySelector('svg.te-drawpic')), pile: pile ? +pile.dataset.pile : 0 }; });
       check('1366x900 Notebook + Calculator: the books slot holds the theme picture and the wood pile is drawn (n >= 1)', nb.pic && nb.pile >= 1, JSON.stringify(nb));
+      // TE-B-1846 (FVL HOLD on the beta.1 gate; ART-H5, UI-T4): the books picture runs the full book length, as the built-in books do
+      const span = [];
+      for (const L of [120, 242, 290]) {
+        span.push(await p.evaluate(L => { const e = document.getElementById('bookLen'); e.value = L; e.dispatchEvent(new Event('change', { bubbles: true }));
+          const k = document.querySelector('#draw [data-keep="books"]'), sv = k && k.querySelector('svg.te-drawpic'); if (!sv) return { L, pic: false };
+          const kids = [...sv.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 0), l = Math.min(...kids.map(r => r.left)), r = Math.max(...kids.map(r => r.right));
+          return { L, pic: true, slot: +sv.getBoundingClientRect().width.toFixed(1), drawn: +(r - l).toFixed(1) }; }, L));
+        await p.waitForTimeout(150);
+      }
+      check('1366x900 Notebook + Calculator: the drawn books fill their slot (>= 80%) and grow with Book length 120 -> 242 -> 290 mm (TE-B-1846)',
+        span.every(q => q.pic && q.drawn >= 0.8 * q.slot) && span[0].drawn < span[1].drawn && span[1].drawn < span[2].drawn, JSON.stringify(span));
     }
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
