@@ -117,6 +117,48 @@ try {
     check(`${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // RMA-76 (TE-B-1854; QA TE-B-1847, #736 follow-up, WCAG 2.4.3, UI-K3): a re-draw also keeps keyboard focus on the Design facts
+  // summary, the table's sort button and the help line's ⓘ (#memHelpBtn, shown in 3D at 1024x600 when the help line folds):
+  // same control, :focus-visible, the page not scrolled. An ⓘ that the re-draw's fit hides (the line unfolds) falls back to the
+  // All columns switch, never <body>. It re-draws on purpose, with no wait-out of re-draws, as the RMA-73 block does.
+  for (const theme of ['wireframe', 'notebook-calc']) for (const mode of ['2d', '3d']) for (const vp of [{ width: 1280, height: 720 }, { width: 1024, height: 600 }]) {
+    const p = await openPage(b, srv.url, vp), L = `RMA-76 ${theme} ${mode} ${vp.width}x${vp.height}`;
+    await p.emulateMedia({ colorScheme: 'light' });
+    await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(400);
+    await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+    await p.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), mode); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(600);
+    const who = () => p.evaluate(() => { const a = document.activeElement;
+      return { tag: a ? a.tagName : null, id: a ? a.id : '', cls: a ? String(a.className) : '', sort: a && a.dataset ? a.dataset.sort || '' : '', inFacts: !!a && !!a.closest && !!a.closest('.mv-facts'),
+        fv: !!a && a.matches(':focus-visible'), page: (document.scrollingElement || document.documentElement).scrollTop }; });
+    const ctls = [['Design facts (hand-check)', '#memPanel .mv-facts > summary', n => n.tag === 'SUMMARY' && n.inFacts],
+      ['the sort button', '#memTbl .te-sort', (n, w) => n.tag === 'BUTTON' && /\bte-sort\b/.test(n.cls) && n.sort === w.sort]];
+    const help = mode === '3d' && vp.width === 1024;
+    if (help) ctls.push(['More help on sticks (ⓘ)', '#memHelpBtn', n => n.id === 'memHelpBtn']);
+    if (help) check(`${L}: the help line is folded, so ⓘ shows (the case under test)`, await p.evaluate(() => { const x = document.getElementById('memHelpBtn'); return !!x && x.getClientRects().length > 0; }));
+    for (const [name, sel, same] of ctls) {
+      await p.keyboard.press('Shift'); await p.focus(sel);   // a key first, so the focus is a keyboard one (:focus-visible)
+      const was = await who();
+      await p.evaluate(() => __dbg.drawTrackers()); await p.waitForTimeout(80);
+      const now = await who();
+      check(`${L}: a re-draw keeps focus on '${name}' (same control, ring on, page not scrolled)`, same(was, was) && same(now, was) && now.fv && now.page === was.page, JSON.stringify({ was, now }));
+    }
+    if (help) {
+      // the ⓘ gone: everything else on the stage out of the way in the same task, so the re-draw's fit has room and unfolds the line
+      await p.keyboard.press('Shift'); await p.focus('#memHelpBtn');
+      const r = await p.evaluate(() => {
+        const st = document.getElementById('stage'), box = document.getElementById('memPanel'), off = [];
+        for (const e of st.children) if (getComputedStyle(e).position === 'absolute' && !e.contains(box) && !e.hidden) { e.hidden = true; off.push(e); }
+        __dbg.drawTrackers();
+        const x = document.getElementById('memHelpBtn'), a = document.activeElement, out = { gone: !x || x.getClientRects().length === 0, id: a ? a.id : '', tag: a ? a.tagName : '' };
+        off.forEach(e => { e.hidden = false; });
+        return out;
+      });
+      check(`${L}: an ⓘ the re-draw hides (the line unfolds) gives focus to the All columns switch, never <body>`, r.gone && r.id === 'memAll', JSON.stringify(r));
+    }
+    check(`${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} Members tab checks passed`);
