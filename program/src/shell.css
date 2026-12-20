@@ -204,7 +204,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg .pgval+.pg-sw,#stage #inputsPane.pg .pgchip+.pg-sw{margin-left:0}
 #stage #inputsPane.pg .pg-swgap{flex:0 0 24px;order:9}
 #stage #inputsPane.pg .pg-sw::before{content:"⇄";font-size:13px;line-height:1}
-#stage #inputsPane.pg .pg-sw:has(input:checked){background:var(--te-ink);color:var(--te-surface);border-color:var(--te-ink)}
+#stage #inputsPane.pg .pg-sw:has(input:checked){background:var(--te-strong);color:var(--te-on-strong);border-color:var(--te-strong)}
 #stage #inputsPane.pg .pg-sw>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 #stage #inputsPane.pg .pg-sw:focus-within{outline:3px solid var(--te-focus);outline-offset:2px}
 /* the range pop-up and a choice's pop-up (UI-I1, UI-W8): over the card, by its row */
