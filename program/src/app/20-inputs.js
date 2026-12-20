@@ -460,6 +460,7 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     const inRow = r => { if (r.id && has(r.id)) return r.id; for (const c of r.querySelectorAll('[id]')) if (has(c.id)) return c.id; return ''; };
     for (let e = t; e && e !== card; e = e.parentElement) {
       if (e.id && has(e.id)) return { card, key: e.id };
+      if (e.dataset && e.dataset.lit && has(e.dataset.lit)) return { card, key: e.dataset.lit };   // a page row without its own box (Total book mass)
       if (e.classList && e.classList.contains('row')) { const k = inRow(e); if (k) return { card, key: k }; }
       // BPD-53: the page's range pop-up (UI-I1) holds the input's from / to / step and slider; it lights that input (data-for)
       if (e.classList && e.classList.contains('pgpop') && e.dataset.for && has(e.dataset.for)) return { card, key: e.dataset.for };
@@ -506,6 +507,14 @@ const InputsPage = (function () {
   const HELP = 'Hover or change an input and its part lights up. Click a category title to open it full screen.';
   const KEY = '▭ the input you\'re on, and its part in the picture · ⇄ dark = swept';
   const RULES_HELP = 'Changing a rule re-checks the last sweep instantly.';
+  // Short page labels (UI-S3, the UI Designer's rule on #748, TE-B-1905): a row whose window label doesn't fit on its card line
+  // shows the label's first words, the letter symbol kept, no unit and no ellipsis. The full window label stays the label's tooltip
+  // and the control's accessible name, and the Inputs window keeps its long labels. (Meant for strings.js as inputs.page.<id>:
+  // that file isn't in TE-B-1897's Files, so they are held here until the Dev Lead adds it.)
+  const SHORT = { height: 'h · height', topEnd: 'Δh · top ends', botEnd: 'Δp · bottom ends', supportOffset: 'Support from edge', braceDepth: 'Brace depth',
+    bookContact: 'On a curved top', loadList: 'Deck loads', panels: 'Panels', overlap: 'Overlap' };
+  // the swept total book mass (M), as text: the boxes stay on Book 1 and Book 2 (UI Designer (a) on #748)
+  const kgTotal = () => { const a = +($('mBook1') || {}).value || 0, b = +($('mBook2') || {}).value || 0; return `${+(a + b).toFixed(3)} kg`; };
   const cbOf = id => { const c = $(id); return c && c.type === 'checkbox' ? c : null; };
   const chsw = key => { const w = $('chsw_' + key); return w ? { cb: w.querySelector('input[type=checkbox]'), body: w.querySelector('.chips') } : null; };
   const swk = k => ({ cb: k === 'O' ? $('swVaryOv') : $('swOn' + k), body: () => { const b = document.querySelector(`.swblock[data-k="${k}"] .swbody > div`); return b; }, k });
@@ -533,10 +542,11 @@ const InputsPage = (function () {
       { check: 'edgeBear', label: 'Ends bear on the table edge', sw: () => chsw('edgeBear') }, { choice: 'brace', label: 'Edge braces', sw: () => swk('B') },
       { num: 'supportOffset', sw: () => swk('S') }, { num: 'tableThick' }, { num: 'braceDepth' }, { num: 'fricMu', label: 'Table–balsa friction μ' }],
     'g-loads': [
-      { num: 'mBook1', sw: () => swk('M') }, { num: 'mBook2' }, { num: 'bookLen' }, { num: 'bookWidth' }, { num: 'bookThick' },
+      { num: 'mBook1' }, { num: 'mBook2' }, { num: 'bookLen' }, { num: 'bookWidth' }, { num: 'bookThick' },
       { choice: 'bookContact', label: 'Book on a curved top', sw: () => chsw('bookContact') },
       { pop: 'loadList', also: ['addLoad'], label: 'Loads on the deck', sum: () => ($('loadNote') || {}).textContent || '', sw: () => swk('L') },
-      { label: 'Load position', sum: () => 'mid-span', sw: () => swk('X') }],
+      { label: 'Load position', sum: () => 'mid-span', sw: () => swk('X') },
+      { label: 'Total book mass (M)', key: 'mTotal', lit: 'mBook1', sum: kgTotal, sw: () => swk('M') }],
     'g-sticks': [
       { label: 'By member type', sum: () => 'as set', sw: () => swk('K') },
       { pop: 'focusChips', label: 'Focused members', sum: () => chipSum('focusChips'), sw: () => swk('F') }],
@@ -594,11 +604,13 @@ const InputsPage = (function () {
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   function makeRow(card, host, spec) {
     const id = spec.num || spec.choice || spec.check || spec.pop || '';
-    const r = el('div', 'row pgrow'); r.dataset.for = id || spec.label;
-    const lab = el('span', 'lbl', spec.label || labelOf(id)); lab.id = 'pg-' + (id || spec.label.replace(/\W+/g, '')) + '-lab'; r.appendChild(lab);
+    const r = el('div', 'row pgrow'); r.dataset.for = id || spec.key || spec.label; if (spec.lit) r.dataset.lit = spec.lit;
+    const full = spec.label || labelOf(id), short = SHORT[id];
+    const lab = el('span', 'lbl', short || full); lab.id = 'pg-' + (id || spec.key || spec.label.replace(/\W+/g, '')) + '-lab'; r.appendChild(lab);
+    if (short) { lab.title = full; lab.dataset.full = full; }
     const tip = id ? hintOf(id) : ''; if (tip) r.title = tip;
     const val = el('span', 'pgval'); r.appendChild(val);
-    const it = { spec, r, val, lab, card, hint: tip };
+    const it = { spec, r, val, lab, card, hint: tip, full };
     if (spec.num) { const e = $(spec.num); borrow(e.closest('.te-num') || e, val); }
     else if (spec.check) { const e = $(spec.check); borrow(e, val); e.setAttribute('aria-labelledby', lab.id); it.lbd = e; }
     else if (spec.choice || spec.pop || spec.sum) {
@@ -619,7 +631,7 @@ const InputsPage = (function () {
       const tl = sw.cb.closest('label');
       borrow(tl || sw.cb, r, 'pg-sw');
       sw.cb.dataset.pgName = sw.cb.getAttribute('aria-label') || '';
-      sw.cb.setAttribute('aria-label', 'Sweep ' + (spec.label || labelOf(id)).split(' · ')[0]);
+      sw.cb.setAttribute('aria-label', 'Sweep ' + full.split(' · ')[0]);
       it.swLabel = tl;
       sw.cb.addEventListener('change', it.onSw = () => { paint(); if (sw.cb.checked && it.chip && on) openRange(it, it.chip); });
     }
@@ -642,12 +654,12 @@ const InputsPage = (function () {
       setH(r, !!(src && (src.hidden || src.closest('[hidden]'))));
       if (it.pick && spec.choice) {
         const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]'));
-        setT(it.pick, p ? p.textContent.trim() : '—');
-        setA(it.pick, 'aria-label', `${it.lab.textContent}: ${it.pick.textContent}. Change`);
-      } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'aria-label', `${it.lab.textContent}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
+        setT(it.pick, p ? p.textContent.trim() : '—'); setA(it.pick, 'title', it.pick.textContent);
+        setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}. Change`);
+      } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'title', it.pick.textContent); setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
       if (it.sw) {
         const swept = !!it.sw.cb.checked; if (r.classList.contains('swept') !== swept) r.classList.toggle('swept', swept);
-        if (it.chip) { setH(it.chip, !swept); const t = swept ? chipText(it.sw) : ''; setT(it.chip, t); setA(it.chip, 'aria-label', `${it.lab.textContent.split(' · ')[0]} sweep range ${t}. Change`); }
+        if (it.chip) { setH(it.chip, !swept); const t = swept ? chipText(it.sw) : ''; setT(it.chip, t); setA(it.chip, 'aria-label', `${it.full.split(' · ')[0]} sweep range ${t}. Change`); }
       }
     }
   }
@@ -661,13 +673,13 @@ const InputsPage = (function () {
   function newPop(it, opener, title) {
     closePop(false);
     const p = el('div', 'pgpop'); p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', title); p.dataset.slot = 'win';
-    const fid = it.spec.num || it.spec.choice || it.spec.check || it.spec.pop; if (fid) p.dataset.for = fid;
+    const fid = it.spec.num || it.spec.choice || it.spec.check || it.spec.pop || it.spec.lit || it.spec.key; if (fid) p.dataset.for = fid;
     const mark = borrowed.length;
     it.card.appendChild(p); opener.setAttribute('aria-expanded', 'true');
     pop = { p, opener, mark, it }; return p;
   }
   function openRange(it, chip) {
-    const name = it.lab.textContent.split(' · ')[0];
+    const name = it.full.split(' · ')[0];
     const p = newPop(it, chip, name + ': sweep range');
     if (it.hint) p.appendChild(el('p', 'pghint', it.hint));
     const body = it.sw.body;
@@ -678,8 +690,8 @@ const InputsPage = (function () {
     const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });
   }
   function openPick(it, b) {
-    const p = newPop(it, b, it.lab.textContent);
-    if (it.spec.choice) { p.classList.add('row'); const l = el('span', 'lbl pgcap', it.lab.textContent); p.appendChild(l); borrow($(it.spec.choice), p); }
+    const p = newPop(it, b, it.full);
+    if (it.spec.choice) { p.classList.add('row'); const l = el('span', 'lbl pgcap', it.full); p.appendChild(l); borrow($(it.spec.choice), p); }
     if (it.spec.pop) { const e = $(it.spec.pop); borrow(it.spec.parent ? e.closest('.d3in') || e : e, p); (it.spec.also || []).forEach(x => borrow($(x), p)); }
     placePop(p, b);
     const f = p.querySelector('[aria-pressed="true"], select, button, input'); if (f) f.focus({ preventScroll: true });

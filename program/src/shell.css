@@ -199,6 +199,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg .pgrow[hidden]{display:none}
 #stage #inputsPane.pg .pgrow>.lbl{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
 #stage #inputsPane.pg .pgrow>.pgval{flex:0 1 auto;display:flex;justify-content:flex-end;min-width:0}
+#stage #inputsPane.pg .pgrow:has(>.pgval>.pgpick)>.lbl{flex-shrink:0}   /* a choice or summary gives way (its ellipsis), never the label (BPD-53 part 2, TE-B-1905) */
 /* a number box never shrinks for its label: the label gives way (UI-I9; the FVL's SHOULD 2 on #748, Overlap read '48.'); a choice's
    value text may still shorten with its … */
 #stage #inputsPane.pg .pgrow>.pgval:has(input[type=number]){flex-shrink:0}

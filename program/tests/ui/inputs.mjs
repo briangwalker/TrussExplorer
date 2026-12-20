@@ -254,6 +254,24 @@ try {
     }
     check(L + 'every input row is one line, nothing under its line', pg.n >= 50 && !pg.tall.length && !pg.under.length, JSON.stringify({ n: pg.n, tall: pg.tall, under: pg.under }));
     check(L + 'no slider, no from / to / step block and no sweep note on a card; the value boxes are in their rows', pg.ranges === 0 && !pg.boxes.length, JSON.stringify(pg));
+    // part 2 (the UI Designer's (a) on #748): Total book mass (M) is its own row, last on the Load card: the total as text, its chip and
+    // ⇄; Book 1 and Book 2 are plain rows. Short page labels (UI-S3, TE-B-1905): no label is cut off; the full words are the tooltip and
+    // stay the box's accessible name.
+    const p2 = await q.evaluate(() => {
+      const rows = [...document.querySelectorAll('#g-loads .pgrow')], tot = document.querySelector('#g-loads .pgrow[data-for="mTotal"]');
+      const kg = (+document.getElementById('mBook1').value || 0) + (+document.getElementById('mBook2').value || 0);
+      const lab = id => { const l = document.querySelector(`.pgrow[data-for="${id}"] .lbl`); return l && { t: l.textContent, tip: l.title }; };
+      const cut = [...document.querySelectorAll('#inputsPane .pgrow:not([hidden]) .lbl')].filter(l => l.scrollWidth > l.clientWidth + 1).map(l => l.closest('.pgrow').dataset.for);
+      const nm = document.getElementById(document.getElementById('height').getAttribute('aria-labelledby') || 'x');
+      return { last: rows.filter(r => !r.hidden).pop() === tot, lab: tot && tot.querySelector('.lbl').textContent, val: tot && tot.querySelector('.pgpick').textContent, kg: +kg.toFixed(3) + ' kg',
+        sw: !!(tot && tot.querySelector('#swOnM')), chip: !!(tot && tot.querySelector('.pgchip')), books: ['mBook1', 'mBook2'].map(id => !!document.querySelector(`.pgrow[data-for="${id}"] .pg-sw, .pgrow[data-for="${id}"] .pgchip`)),
+        h: lab('height'), bot: lab('botEnd'), sup: lab('supportOffset'), ld: lab('loadList'), cut, name: nm && nm.textContent.trim() };
+    });
+    check(L + 'Total book mass (M) is its own row, last on the Load card: the total as text, the chip and ⇄; Book 1 and Book 2 have no ⇄ (UI Designer (a))',
+      p2.last && p2.lab === 'Total book mass (M)' && p2.val === p2.kg && p2.sw && p2.chip && !p2.books.some(Boolean), JSON.stringify(p2));
+    check(L + 'short page labels with the full window words as their tooltip; the height box keeps its window label as its name (UI-S3, TE-B-1905)',
+      p2.h.t === 'h · height' && /^h · height at mid-span/.test(p2.h.tip) && p2.bot.t === 'Δp · bottom ends' && p2.sup.t === 'Support from edge' && p2.ld.t === 'Deck loads' && p2.ld.tip === 'Loads on the deck' && /^h · height at mid-span/.test(p2.name || ''), JSON.stringify(p2));
+    if (w >= 1366) check(L + 'no row\'s label is cut off (the FVL\'s SHOULD 1, TE-B-1905)', !p2.cut.length, JSON.stringify(p2.cut));
     check(L + 'Design name is off the page; one help line on top and the key line under the cards', !pg.name && /^Hover or change an input/.test(pg.help) && /⇄ dark = swept/.test(pg.key), JSON.stringify({ name: pg.name, help: pg.help, key: pg.key }));
     if (theme === 'notebook-calc' || w === 1024) {
       // the range chip opens the range pop-up with the input's from / to / step and its slider; a change is live and on the chip; Esc closes, focus on the chip
@@ -726,7 +744,7 @@ try {
   // "Sweep total book mass" switch in its block). Wireframe has no pictures: nothing breaks there. ----------
   {
     const lit = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane svg.te-catpic g.lit')].map(g => g.closest('details.grp').id + ':' + g.getAttribute('data-in')).sort());
-    const INS = [{ name: 'Height', box: 'height', k: 'H', card: 'g-geo' }, { name: 'Book mass', box: 'mBook1', k: 'M', card: 'g-loads' }];
+    const INS = [{ name: 'Height', box: 'height', row: 'height', k: 'H', card: 'g-geo' }, { name: 'Book mass', box: 'mBook1', row: 'mTotal', k: 'M', card: 'g-loads' }];   // M's chip is on its own row since BPD-53 part 2
     for (const scheme of ['light', 'dark']) {
       const L0 = `BPD-51 Notebook + Calculator ${scheme}: `;
       const q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
@@ -738,7 +756,7 @@ try {
         const on = await q.evaluate(k => { const c = document.getElementById('swOn' + k); if (!c) return null; if (!c.checked) c.click(); return c.checked; }, it.k);
         await q.waitForTimeout(200);
         // BPD-53 (UI-I1 1.5.38): on the page the from / to / step boxes live in the input's range pop-up, opened from its chip (or by ⇄ turning on)
-        await q.evaluate(([k, box]) => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#sw' + k + '0')) document.querySelector(`.pgrow[data-for="${box}"] .pgchip`).click(); }, [it.k, it.box]);
+        await q.evaluate(([k, box]) => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#sw' + k + '0')) document.querySelector(`.pgrow[data-for="${box}"] .pgchip`).click(); }, [it.k, it.row]);
         await q.waitForTimeout(150);
         const ctl = ['swOn' + it.k, 'sw' + it.k + '0', 'sw' + it.k + '1', 'sw' + it.k + 's'];
         const shown = await q.evaluate(ids => ids.map(id => { const e = document.getElementById(id), r = e && (e.closest('label') || e).getBoundingClientRect(); return { id, ok: !!r && r.width > 0 && r.height > 0 }; }), ctl);
@@ -760,7 +778,7 @@ try {
       }
       // Wireframe: no pictures, so focus and hover on the range boxes light nothing and throw nothing
       await clear(); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
-      await q.evaluate(() => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#swM0')) document.querySelector('.pgrow[data-for="mBook1"] .pgchip').click(); }); await q.waitForTimeout(150);
+      await q.evaluate(() => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#swM0')) document.querySelector('.pgrow[data-for="mTotal"] .pgchip').click(); }); await q.waitForTimeout(150);
       for (const id of ['swM0', 'swOnM', 'swM1']) { await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
       const wf = await q.evaluate(() => ({ pics: document.querySelectorAll('#inputsPane svg.te-catpic').length, lit: document.querySelectorAll('#inputsPane g.lit').length }));
       check(L0 + 'in Wireframe (no pictures) focus and hover on ⇄ and the range boxes light nothing', wf.pics === 0 && wf.lit === 0, JSON.stringify(wf));
