@@ -189,7 +189,8 @@ if (!SH_CLASSIC) {
   // which gives the PIP its own viewBox and never moves the main view. Numbers only, no words (UI-W7): Σ mm and kg under the drawing.
   // Words state: the drawing at a constant height (UI-H8), whatever it shows; icons state: the numbers and ⧉; tab: ◂ ⧉ PIP. The tab is
   // on screen in every state (UI-W7): it shows the PIP, or folds it back to the tab. Nothing in the window is a control but the tab, the
-  // state keys and the ⋮⋮ grip (UI-W20: a drag moves the window; in memory only, like a peek, so nothing new is saved).
+  // state keys, the ⋮⋮ grip (UI-W20: a drag moves the window; in memory only, like a peek, so nothing new is saved), and UIE-24's ▾ picker,
+  // ⛶ (Analysis only) and the picture as one swap stop (Truss only), below.
   // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
   const PIP = wins.pip, pipTab = tabs.pip;
   PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
@@ -218,12 +219,62 @@ if (!SH_CLASSIC) {
     const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
     const prev = !!pipPrev, tape = $('pipTape'), svg = $('pipDraw');
     PIP.classList.toggle('pip-prev', prev); tape.hidden = !prev; tape.textContent = prev ? 'NOT LOADED' : '';
-    svg.setAttribute('aria-label', prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small');
+    // UIE-24 (UI-H8): in Truss the picture is the swap's one Tab stop, named '<what it shows>: swap with the main view'; in Analysis it is
+    // a picture again (⛶ swaps there). The drawing's own words follow, so NOT LOADED still reaches a screen reader (QA, UIE-19).
+    const said = prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small', inT = place() === 'truss';
+    svg.setAttribute('aria-label', inT ? `${pipName(pipWhat())}: swap with the main view. ${said}` : said);
+    svg.setAttribute('role', inT ? 'button' : 'img'); if (inT) svg.setAttribute('tabindex', '0'); else svg.removeAttribute('tabindex');
+    PIP.classList.toggle('pip-swap', inT); pipFull.hidden = inT; paintPipPick();
     // the icons state has no drawing and no tape, so its numbers stay the loaded bridge's: a preview never looks loaded (UI-A11)
     const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
     if (open && !PIP.hidden) { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
   }
   function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
+  // ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap ----------
+  // What the PIP shows is a key: 'truss' or an Analysis tab ('trade', 'hist', 'curve', 'mem', from #trackTabs). By default it is the other
+  // screen (UI-W7): Analysis' current tab on Truss, Truss on Analysis. ▾ picks another, never what the main view shows (one PIP at a time,
+  // and the height stays as it is, UI-H8). The SWAP puts what the PIP shows in the main view through go() and the Analysis tab buttons, so
+  // both views keep their own state (zoom, scroll, the focused row) as any trip does, and the PIP then shows what the main view showed.
+  // Truss: no ⛶; a click on the picture, or Enter / Space on it, swaps. Analysis: ⛶ in the title row swaps; the picture is a picture.
+  // UI-H7: nothing in the PIP opens another PIP, and the picker's last line says so. In memory only: nothing new is saved (RMA-35).
+  // Part 1: the picture is still the loaded bridge whatever is picked (the app's door draws only the bridge into another <svg>); the
+  // chart and the other tabs drawn small, a dot click in a PIP chart (UI-H6) and Inputs in the picker are part 2.
+  let pipShow = null;   // the picked key, or null: the other screen
+  const pipTabs = () => [...document.querySelectorAll('#trackTabs [data-t]')].map(b => [b.dataset.t, b.textContent.trim()]);
+  const curTab = () => (S.tab === 'c3' ? 'trade' : S.tab) || 'trade';
+  const mainShows = () => place() === 'truss' ? 'truss' : curTab();
+  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m ? pipShow : m === 'truss' ? curTab() : 'truss'; }
+  function pipName(k) { if (k === 'truss') return 'Truss'; const t = pipTabs().find(x => x[0] === k); return t ? t[1] : k; }
+  const pipPick = el('select', 'te-pip-pick'); pipPick.setAttribute('aria-label', 'What the PIP shows'); pipPick.title = 'What the PIP shows';
+  const pipFull = el('button', 's-ic sm te-pip-full'); pipFull.type = 'button'; pipFull.textContent = '⛶';
+  pipFull.setAttribute('aria-label', 'Swap the PIP with the main view'); pipFull.title = 'Swap the PIP with the main view';
+  { const stp = PIP.querySelector('.s-ph .stp'); stp.parentNode.insertBefore(pipPick, stp); stp.parentNode.insertBefore(pipFull, stp); }
+  function paintPipPick() {
+    const m = mainShows(), w = pipWhat(), keys = [['truss', 'Truss']].concat(pipTabs()).filter(k => k[0] !== m);
+    const sig = keys.map(k => k.join(':')).join('|') + '#' + w;
+    if (pipPick.dataset.sig !== sig) {
+      pipPick.textContent = '';
+      keys.forEach(([k, t]) => { const o = el('option'); o.value = k; o.textContent = t; pipPick.appendChild(o); });
+      const no = el('option'); no.disabled = true; no.value = ''; no.textContent = 'No PIP inside the PIP'; pipPick.appendChild(no);   // UI-H7
+      pipPick.value = w; pipPick.dataset.sig = sig;
+    }
+    const wt = PIP.querySelector('.s-ph .wt'); if (wt) wt.textContent = 'PIP · ' + pipName(w);
+  }
+  pipPick.addEventListener('change', () => { if (pipPick.value) { pipShow = pipPick.value; pipSoon(); } });
+  function pipSwap() {
+    const was = mainShows(), to = pipWhat(), ps = S.shell.w[place()].pip;
+    if (to === 'truss') go('truss');
+    else { if (place() !== 'analysis') go('analysis'); if (curTab() !== to) { const b = document.querySelector(`#trackTabs [data-t="${to}"]`); if (b) b.click(); } }
+    // the PIP stays as it was (each place keeps its own window states, but a swap is one PIP trading places, UI-H8)
+    if (S.shell.w[place()].pip !== ps) setState('pip', ps);
+    pipShow = was; paintPip();
+    // focus stays on the swap control that the new place offers (UI-K2: never <body>)
+    const f = place() === 'truss' ? $('pipDraw') : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
+  }
+  pipFull.addEventListener('click', pipSwap);
+  { const svg = $('pipDraw');
+    svg.addEventListener('click', () => { if (place() === 'truss') pipSwap(); });
+    svg.addEventListener('keydown', ev => { if (place() === 'truss' && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); pipSwap(); } }); }
   // the ⋮⋮ grip: drag the window anywhere on the stage (kept whole inside it); a double-click on the grip sends it home
   const pipGrip = PIP.querySelector('.s-ph .grip');
   if (pipGrip) {

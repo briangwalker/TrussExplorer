@@ -445,6 +445,61 @@ for (const [w, h] of [[1366, 900], [800, 700]]) {
   }
 }
 
+// ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap (part 1: the picture is still the loaded bridge) ----------
+for (const [w, h] of [[1366, 768], [1024, 600]]) {
+  for (const d of ['2D', '3D']) {
+    const p = await openPage(b, srv.url, { width: w, height: h });
+    await settle(p);
+    if (d === '3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:3"]'); if (s) s.click(); }); await settle(p); }
+    await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+    const tag = `${w}x${h} ${d} UIE-24`;
+    const st = () => p.evaluate(() => {
+      const W = document.getElementById('win-pip'), svg = document.getElementById('pipDraw'), pick = W.querySelector('.te-pip-pick'), full = W.querySelector('.te-pip-full');
+      const vis = e => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+      const a = document.activeElement;
+      return { place: __shell.state.place, tab: __dbg.S.tab, h: Math.round(W.getBoundingClientRect().height), title: W.querySelector('.s-ph .wt').textContent,
+        opts: pick ? [...pick.options].map(o => ({ v: o.value, t: o.textContent, off: o.disabled })) : null, val: pick && pick.value, pickVis: vis(pick), fullVis: vis(full),
+        role: svg.getAttribute('role'), tabi: svg.getAttribute('tabindex'), name: svg.getAttribute('aria-label'), vb: document.getElementById('draw').getAttribute('viewBox'),
+        focus: a === document.body ? 'body' : a === svg ? 'picture' : a === full ? 'full' : (a.id || a.className || a.tagName),
+        ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) };
+    });
+    const t0 = await st();
+    check(`${tag} Truss: no ⛶ (UI-H8)`, t0.place === 'truss' && !t0.fullVis, JSON.stringify(t0));
+    check(`${tag} Truss: the picture is one Tab stop named '<what it shows>: swap with the main view'`, t0.role === 'button' && t0.tabi === '0' && /^[^:]+: swap with the main view/.test(t0.name), t0.name);
+    check(`${tag} Truss: the PIP shows the other screen by default (the Analysis tab)`, t0.val === 'trade' && /^PIP · /.test(t0.title), JSON.stringify({ val: t0.val, title: t0.title }));
+    check(`${tag} ▾ lists Truss's other choices, never what the main view shows`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && ['trade', 'hist', 'curve', 'mem'].every(k => t0.opts.some(o => o.v === k && !o.off)), JSON.stringify(t0.opts));
+    check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && /No PIP inside the PIP/.test(o.t)), JSON.stringify(t0.opts));
+    const hs = [];
+    for (const k of ['hist', 'curve', 'mem', 'trade']) {
+      await p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await settle(p);
+      const s = await st(); hs.push([k, s.h, s.title]);
+    }
+    check(`${tag} UI-H8: each choice keeps the PIP's height`, hs.every(x => x[1] === t0.h), JSON.stringify({ h0: t0.h, hs }));
+    check(`${tag} the title names what the PIP shows`, /Design history/.test(hs[0][2]) && /Members/.test(hs[2][2]), JSON.stringify(hs));
+    check(`${tag} picking saves nothing (in memory only)`, (await st()).ls === t0.ls);
+    // swap from Truss: Enter on the picture, the PIP showing Design history
+    await p.evaluate(() => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = 'hist'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await settle(p);
+    await p.evaluate(() => document.getElementById('pipDraw').focus()); await p.keyboard.press('Enter'); await settle(p);
+    const a1 = await st();
+    check(`${tag} Enter on the picture swaps: the main view shows Design history, the PIP shows Truss`, a1.place === 'analysis' && a1.tab === 'hist' && a1.val === 'truss', JSON.stringify({ place: a1.place, tab: a1.tab, val: a1.val }));
+    check(`${tag} Analysis: ⛶ is there and the picture is a picture again`, a1.fullVis && a1.role === 'img' && a1.tabi === null, JSON.stringify({ full: a1.fullVis, role: a1.role, tabi: a1.tabi }));
+    check(`${tag} after the swap focus is on ⛶, never <body>`, a1.focus === 'full', a1.focus);
+    check(`${tag} the swap keeps the PIP's height`, a1.h === t0.h, JSON.stringify({ h0: t0.h, now: a1.h }));
+    await p.evaluate(() => document.getElementById('pipDraw').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await settle(p);
+    check(`${tag} Analysis: a click on the picture does not swap`, (await st()).place === 'analysis');
+    await p.evaluate(() => document.querySelector('#win-pip .te-pip-full').click()); await settle(p);
+    const t1 = await st();
+    check(`${tag} ⛶ swaps back: Truss in the main view, the PIP shows Design history`, t1.place === 'truss' && t1.val === 'hist', JSON.stringify({ place: t1.place, val: t1.val }));
+    check(`${tag} the swap kept the Truss view's zoom (viewBox)`, t1.vb === t0.vb, JSON.stringify({ before: t0.vb, now: t1.vb }));
+    check(`${tag} after the swap back focus is on the picture`, t1.focus === 'picture', t1.focus);
+    await p.evaluate(() => document.getElementById('pipDraw').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await settle(p);
+    const a2 = await st();
+    check(`${tag} Truss: a click on the picture swaps too`, a2.place === 'analysis' && a2.tab === 'hist', JSON.stringify({ place: a2.place, tab: a2.tab }));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);

@@ -296,6 +296,11 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage #win-pip>.te-pip-inum{display:none;white-space:pre-line;padding:0 6px 6px;font-size:13px;line-height:1.35}
 #stage #win-pip[data-state="I"]:not(.peek)>.te-pip-inum{display:block}
 #stage #win-pip .s-ph .grip{cursor:grab;touch-action:none;user-select:none}
+#stage #win-pip .te-pip-pick{flex:0 1 auto;min-width:0;max-width:44%;font:500 12px var(--te-font-ui);text-transform:none;letter-spacing:0}
+#stage #win-pip[data-state="I"]:not(.peek) :is(.te-pip-pick,.te-pip-full){display:none}
+#stage #win-pip .te-pip-full[hidden]{display:none}
+#stage #win-pip.pip-swap .te-pip-draw{cursor:pointer}
+#stage #win-pip.pip-swap .te-pip-draw:focus-visible{outline:2px solid var(--te-focus);outline-offset:2px}
 /* UIE-19 (UI-H1, UI-A11): a preview in the PIP never looks loaded. The drawing is dashed and paler, a masking-tape strip
    across its top-left corner says NOT LOADED (ART-P1: tape is light, it comes and goes); the loaded bridge stays solid. Theme tokens only. */
 #stage #win-pip>.s-bd{position:relative}
