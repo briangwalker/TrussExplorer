@@ -233,6 +233,7 @@ function update() {
   res = S.anaMode === '3d' ? apply3D(tr, res2d, S.load, d3opts(null)) : res2d;
   clearTimeout(update.bk); update.bk = setTimeout(() => { try { if (res && res.stable) backupBridge('after your changes'); } catch (e) {} }, 15000);
   paintInputs(); if (typeof sizeName === 'function') sizeName(); renderDiagChips(); renderVertChips(); renderDrawing(); renderStats(); renderTable(); renderExport(); updateSweepCount(); renderHistory(); render3D(); if (S.tab === 'mem') renderMembers();
+  if (window.__catPicsShape) window.__catPicsShape();   // RMA-80 (#734): the Load and 3D cards' pictures follow every load
   save();
 }
 let res2d = null;
@@ -411,12 +412,19 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     n.removeAttribute('tabindex');
     return n;
   }
-  const bookCount = () => ['mBook1', 'mBook2'].filter(id => { const e = $(id); return e && Number(e.value) > 0; }).length;
-  function shape() {   // the books (ART-H3) and the tilt (ART-H4) follow their inputs
+  // RMA-80 (#734): the books (ART-H3) and the tilt (ART-H4) follow the STATE (S.load.mBook1/mBook2, S.d3.tilt), and update() calls
+  // shape() through window.__catPicsShape, so every load (a bridge file, History, a backup, a preset, a .tsweep's bridge) shows at once:
+  // those set S and call update(), and the boxes get their values from setVal(), which sends no event. While a person types in a Book
+  // or Tilt box, its 'input' event shows the box's own value before its 'change' reaches S and update().
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  function shape(ev) {
     const P = TP(); if (!P) return;
-    const t = $('tilt3d'), deg = t ? Number(t.value) || 0 : 0, nb = bookCount();
-    for (const s of all()) { if (s.getAttribute('data-cat') === 'load') P.books(s, nb); if (s.getAttribute('data-cat') === 'd3') P.tilt(s, deg); }
+    const ld = (S && S.load) || {}, v = { mBook1: num(ld.mBook1), mBook2: num(ld.mBook2), tilt3d: num(S && S.d3 && S.d3.tilt) };
+    const t = ev && ev.type === 'input' && ev.target; if (t && t.id in v) v[t.id] = num(t.value);
+    const nb = (v.mBook1 > 0) + (v.mBook2 > 0);
+    for (const s of all()) { if (s.getAttribute('data-cat') === 'load') P.books(s, nb); if (s.getAttribute('data-cat') === 'd3') P.tilt(s, v.tilt3d); }
   }
+  window.__catPicsShape = () => shape();
   function insert() {
     const P = TP();
     document.querySelectorAll('#inputsPane > details.grp > .catpics').forEach(w => w.remove());
@@ -464,7 +472,7 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     pane.addEventListener('focusout', ev => { if (!ev.relatedTarget || !pane.contains(ev.relatedTarget)) { focus = { card: null, key: '' }; paint(); } });
   }
   ['mBook1', 'mBook2', 'tilt3d'].forEach(id => { const e = $(id); if (e) { e.addEventListener('input', shape); e.addEventListener('change', shape); } });
-  document.addEventListener('change', shape);   // a file opened or an Undo sets the boxes and sends change
+  document.addEventListener('change', () => shape());   // an Undo sends change; a load is caught by update() (RMA-80)
   // the shell calls TrussPictures.use() inside applyTheme, before this observer's callback runs
   let was = null;
   new MutationObserver(() => { const st = document.getElementById('stage'), t = st && st.dataset.theme; if (t !== was) { was = t; insert(); } })
