@@ -268,6 +268,23 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    (fitPics) set --pg-pic, a shorter band that keeps the page on one screen (UI-S3); the picture keeps its shape in it. */
 #stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics>svg.te-catpic{display:block;width:100%;max-width:none;height:var(--pg-pic,auto);aspect-ratio:300/120;flex:none}
 #stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules>.catpics{margin-left:2px}   /* the stripe's 6 px: Pass rules' band is as wide as the others' */
+/* BPD-53 (the FVL's MUST on #748 at cef86fd, answer (b)): the band never goes under 72 px, and the rows give way first. When four
+   columns are taller than the stage, fitPics sets .pg-tight: an input row's pitch goes from 21 px to 18 px (label, choice, chip and ⇄
+   lose their spare 1-3 px; the ⇄ key stays 24 px wide) and the card's own padding tightens. Only then does the band shrink, never
+   under 72 px (--pg-pic). The title rows of a row of cards are one height (fitPics, the FVL's SHOULD: the bands in a row are level). */
+#stage #inputsPane.pg.pg-tight>details.grp>summary{padding-top:2px}
+#stage .s-pan[data-win="inputs"].page #inputsPane.pg-tight>details.grp>.catpics{margin-top:1px;margin-bottom:3px}
+#stage #inputsPane.pg.pg-tight .pgrows{padding-bottom:2px}
+#stage #inputsPane.pg.pg-tight .pgrow{min-height:18px}
+#stage #inputsPane.pg.pg-tight .pgrow>.lbl,#stage #inputsPane.pg.pg-tight .pgpick{line-height:16px}
+#stage #inputsPane.pg.pg-tight .pgpick{padding-top:0;padding-bottom:0}
+#stage #inputsPane.pg.pg-tight .pg-sw,#stage #inputsPane.pg.pg-tight .pgrow label.check{height:17px}
+#stage #inputsPane.pg.pg-tight .pgchip{padding-top:0;padding-bottom:0;line-height:14px}
+#stage #inputsPane.pg.pg-tight .pgrow>.pgval>input[type=number],#stage #inputsPane.pg.pg-tight .pgrow>.pgval>.te-num{padding-top:0;padding-bottom:0;height:17px;box-sizing:border-box}
+/* tight, and only where it clears the centred picture (fitPics chipClear): Pass rules' chip at the band's top right, on two short lines,
+   so its title row is one line like the others' (the FVL's SHOULD on #748 at cef86fd); the subtitle still shows whole */
+#stage #inputsPane.pg.pg-chipband>#g-rules>summary{flex-wrap:nowrap}
+#stage #inputsPane.pg.pg-chipband>#g-rules>summary .rulechip{position:absolute;top:calc(100% + 1px);right:4px;width:max-content;max-width:56px;white-space:normal;text-wrap:balance;text-align:center;line-height:12px;padding:1px 4px}
 /* RMA-70 (#715, UI-K4): an Inputs group header's keyboard ring is 3 px, 3 px out, as '#stage button:focus-visible' (ui.html's 2 px
    'summary:focus-visible' stays for the classic page). Notebook + Calculator draws it dashed in its own --te-focus, as its buttons, at the
    same 3 px offset so it fits the 6 px room below. In the Inputs WINDOW #inputsPane (overflow:auto) clips at the headers' edges, so each

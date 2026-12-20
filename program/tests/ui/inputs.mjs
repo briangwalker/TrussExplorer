@@ -540,17 +540,30 @@ try {
       // the Future Vision Lead's MUST on #748 at 6044c40: each picture fills its band, the card's width less the band's 8 px sides, never
       // a thumbnail centred in an empty band; every band in a row of cards is the same height. The band is the picture's own 300 x 120
       // shape unless four columns would then be taller than the stage (UI-S3: one screen at 1366 x 768 and up), when fitPics makes it
-      // shorter by just what is over: at 1440 x 900 and 1857 x 960 it is still most of the full height; at 1366 x 768 the page still
-      // fits (the band there is the open question on #748).
+      // shorter by just what is over: at 1440 x 900 and 1857 x 960 it is still most of the full height. The FVL's MUST on #748 at
+      // cef86fd ((b), TE-B-1909): at 1366 x 768 the band is never under 72 px; the rows give way first (pg-tight, an 18 px pitch), and
+      // the bands in a row are level (their tops line up: the title rows are one height, Pass rules' chip at the band's top right).
       for (const [w, h, minR] of [[1857, 960, 0.3], [1440, 900, 0.3], [1366, 768, 0]]) {
         await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500);
         const band = await q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp')].map(d => { const c = d.getBoundingClientRect(), s = d.querySelector('svg.te-catpic'), r = s && s.getBoundingClientRect();
-          return { id: d.id, top: Math.round(c.top), cw: Math.round(c.width), pw: r ? Math.round(r.width) : 0, ph: r ? Math.round(r.height) : 0 }; }));
+          return { id: d.id, top: Math.round(c.top), cw: Math.round(c.width), pw: r ? Math.round(r.width) : 0, ph: r ? Math.round(r.height) : 0, pt: r ? Math.round(r.top) : 0 }; }));
         const fit = await q.evaluate(() => { const bd = document.getElementById('inputsPane').parentElement; return { over: bd.scrollHeight - bd.clientHeight, doc: document.scrollingElement.scrollHeight, ih: innerHeight }; });
-        const rowsH = {}; band.forEach(c => (rowsH[c.top] = rowsH[c.top] || []).push(c.ph));
-        check(L + `${w}x${h}: every picture fills its card's band (width ≥ card − 24 px, height ≤ its 300 x 120 shape${minR ? ', ≥ 0.3 of the width' : ''}), the same height across each row, and the page still fits (FVL MUST on #748, UI-S3)`,
-          band.every(c => c.pw >= c.cw - 24 && c.ph <= c.pw * 0.4 + 1 && c.ph >= Math.max(24, c.pw * minR)) && Object.values(rowsH).every(a => Math.max(...a) - Math.min(...a) <= 1) && fit.over <= 0 && fit.doc === fit.ih,
-          JSON.stringify({ fit, band: band.map(c => `${c.id} ${c.cw}:${c.pw}x${c.ph}`) }));
+        const rowsH = {}, rowsT = {}; band.forEach(c => { (rowsH[c.top] = rowsH[c.top] || []).push(c.ph); (rowsT[c.top] = rowsT[c.top] || []).push(c.pt); });
+        const spread = o => Object.values(o).every(a => Math.max(...a) - Math.min(...a) <= 1);
+        check(L + `${w}x${h}: every picture fills its card's band (width ≥ card − 24 px, height ≤ its 300 x 120 shape, ≥ 72 px${minR ? ' and ≥ 0.3 of the width' : ''}), the same height and level across each row, and the page still fits (FVL MUSTs on #748, UI-S3)`,
+          band.every(c => c.pw >= c.cw - 24 && c.ph <= c.pw * 0.4 + 1 && c.ph >= Math.max(72, c.pw * minR)) && spread(rowsH) && spread(rowsT) && fit.over <= 0 && fit.doc === fit.ih,
+          JSON.stringify({ fit, band: band.map(c => `${c.id} ${c.cw}:${c.pw}x${c.ph}@${c.pt}`) }));
+        if (w === 1366) {
+          // the rows gave way first: an 18 px pitch (never under), the card's words still whole; Pass rules' chip sits in the band's top
+          // right, clear of the centred picture and inside its card, on its words (UI-A18), and the subtitle still shows whole
+          const tight = await q.evaluate(() => { const p = document.getElementById('inputsPane'), g = document.getElementById('g-rules'), c = g.querySelector('summary .rulechip'),
+            s = g.querySelector('svg.te-catpic'), sub = g.querySelector('summary .pgsub'), k = c.getBoundingClientRect(), r = s.getBoundingClientRect(), d = g.getBoundingClientRect(), pw = Math.min(r.width, r.height * 2.5);
+            const rows = [...p.querySelectorAll('.pgrow')].filter(x => x.offsetHeight).map(x => x.getBoundingClientRect().height);
+            return { cls: p.className, minRow: Math.min(...rows), maxRow: Math.max(...rows), clear: k.left >= r.left + (r.width + pw) / 2 && k.top >= r.top - 1 && k.bottom <= r.bottom && k.right <= d.right,
+              txt: c.textContent.trim(), sub: sub.scrollWidth <= sub.clientWidth + 1, cut: [...p.querySelectorAll('.pgrow>.lbl')].filter(l => l.offsetWidth && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent) }; });
+          check(L + '1366x768: the rows gave way first (pitch 18 px, no label cut), and Pass rules\' chip sits at its band\'s top right, clear of the picture, its subtitle whole (FVL MUST and SHOULD on #748 at cef86fd)',
+            /pg-tight/.test(tight.cls) && tight.minRow >= 17.5 && tight.maxRow <= 18.5 && tight.clear && tight.txt === 'can stop a pass' && tight.sub && !tight.cut.length, JSON.stringify(tight));
+        }
       }
       await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
       await q.focus('#height'); await q.waitForTimeout(100);

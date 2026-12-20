@@ -792,15 +792,41 @@ const InputsPage = (function () {
   // cards' area scrolls instead (UI-S3) and the pictures stay full size. Measured again whenever the stage or the cards change size
   // (a theme puts its pictures in again, a card opens alone).
   let fitObs = null, fitting = false;
+  const PIC_FLOOR = 72;   // the band's floor in px (the FVL's MUST on #748 at cef86fd)
+  function levelHeads() {   // the FVL's SHOULD on #748 at cef86fd: the title rows of a row of cards are one height, so the bands are level
+    const heads = [...pane.querySelectorAll(':scope > details.grp > summary')];
+    heads.forEach(h => h.style.removeProperty('min-height'));
+    if (solo) return;
+    const byTop = new Map();
+    heads.filter(h => h.offsetHeight).forEach(h => { const k = Math.round(h.parentElement.getBoundingClientRect().top); (byTop.get(k) || byTop.set(k, []).get(k)).push(h); });
+    for (const hs of byTop.values()) { const m = Math.max(...hs.map(h => h.getBoundingClientRect().height)); hs.forEach(h => { if (h.getBoundingClientRect().height < m - 0.5) h.style.minHeight = m + 'px'; }); }
+  }
   function fitPics() {
     if (!on || !pane) return;
     const bd = pane.parentElement;
-    pane.style.removeProperty('--pg-pic');
+    pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband');
+    levelHeads();
+    if (!bd || solo || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
+    let over = bd.scrollHeight - bd.clientHeight; if (over <= 0) return;
+    // the rows give way first (the FVL's (b), TE-B-1909): an 18 px row pitch and a tighter card, then the band, never under 72 px
+    pane.classList.add('pg-tight'); levelHeads();
+    over = bd.scrollHeight - bd.clientHeight;
     const s = pane.querySelector(':scope > details.grp > .catpics > svg.te-catpic');
-    if (!bd || !s || solo || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
-    const over = bd.scrollHeight - bd.clientHeight; if (over <= 0) return;
+    if (over <= 0 || !s) return;
+    // Pass rules' 'can stop a pass' chip takes its own line on a narrow card; when tight it sits at the band's top right instead, in
+    // the room the centred picture leaves (the FVL's second way), so the bottom row's title rows are one line, not two
+    pane.classList.add('pg-chipband'); levelHeads();
     const full = s.getBoundingClientRect().height;
-    pane.style.setProperty('--pg-pic', Math.max(24, Math.floor(full - Math.ceil(over / 2))) + 'px');
+    over = bd.scrollHeight - bd.clientHeight;
+    if (over > 0) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, Math.floor(full - Math.ceil(over / 2))) + 'px');
+    if (!chipClear()) { pane.classList.remove('pg-chipband'); levelHeads(); over = bd.scrollHeight - bd.clientHeight;   // it would sit on the picture
+      pane.style.removeProperty('--pg-pic'); if (over > 0) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, Math.floor(full - Math.ceil(over / 2))) + 'px'); }
+  }
+  function chipClear() {   // the chip is clear of the picture drawn in its band (300 x 120, centred: preserveAspectRatio's default)
+    const g = pane.querySelector(':scope > #g-rules'), c = g && g.querySelector(':scope > summary .rulechip'), s = g && g.querySelector(':scope > .catpics > svg.te-catpic');
+    if (!c || !s) return true;
+    const r = s.getBoundingClientRect(), k = c.getBoundingClientRect(), w = Math.min(r.width, r.height * 2.5);
+    return k.left >= r.left + (r.width + w) / 2 + 2 && k.bottom <= r.bottom;
   }
   function watchFit() {
     fitPics();
@@ -808,7 +834,7 @@ const InputsPage = (function () {
     fitObs = new ResizeObserver(() => { if (fitting) return; fitting = true; requestAnimationFrame(() => { fitPics(); requestAnimationFrame(() => { fitting = false; }); }); });
     fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
   }
-  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) pane.style.removeProperty('--pg-pic'); }
+  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
   return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
 })();
 window.TrussInputsPage = InputsPage;
