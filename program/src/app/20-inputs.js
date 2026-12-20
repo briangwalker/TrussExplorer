@@ -765,6 +765,30 @@ const InputsPage = (function () {
     for (const [card, was] of opened) card.open = was; opened.clear();
     pane.classList.remove('pg');
   }
-  return { open, close, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
+  // The picture band (the Future Vision Lead's MUST on #748; UI-S3 (2), UI-A24): each card's picture fills its band, the card's full
+  // width at its own shape, so its words read. Only where that would make the four-column page taller than the stage (UI-S3: at
+  // 1366 x 768 and larger the whole page fits with no scroll) does the band get shorter, by just what is over, shared by the two
+  // rows of cards; the picture keeps its shape, centred in the band, every band in a row the same height. On 2 and 1 columns the
+  // cards' area scrolls instead (UI-S3) and the pictures stay full size. Measured again whenever the stage or the cards change size
+  // (a theme puts its pictures in again, a card opens alone).
+  let fitObs = null, fitting = false;
+  function fitPics() {
+    if (!on || !pane) return;
+    const bd = pane.parentElement;
+    pane.style.removeProperty('--pg-pic');
+    const s = pane.querySelector(':scope > details.grp > .catpics > svg.te-catpic');
+    if (!bd || !s || solo || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
+    const over = bd.scrollHeight - bd.clientHeight; if (over <= 0) return;
+    const full = s.getBoundingClientRect().height;
+    pane.style.setProperty('--pg-pic', Math.max(24, Math.floor(full - Math.ceil(over / 2))) + 'px');
+  }
+  function watchFit() {
+    fitPics();
+    if (fitObs || typeof ResizeObserver !== 'function') return;
+    fitObs = new ResizeObserver(() => { if (fitting) return; fitting = true; requestAnimationFrame(() => { fitPics(); requestAnimationFrame(() => { fitting = false; }); }); });
+    fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
+  }
+  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) pane.style.removeProperty('--pg-pic'); }
+  return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
 })();
 window.TrussInputsPage = InputsPage;

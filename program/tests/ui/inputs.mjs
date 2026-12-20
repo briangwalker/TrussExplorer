@@ -519,6 +519,22 @@ try {
           under: !!first && first.getBoundingClientRect().top >= sum.getBoundingClientRect().bottom - 1 && first.closest('.catpics').previousElementSibling === sum }; }), PIC);
       check(L + 'every card has exactly one picture (Sticks and Material one each since BPD-53), role=img with its own aria-label, shown, under the title, not a Tab stop (ART-H1)',
         cards.every(c => c.n === c.want && c.ok && c.under), JSON.stringify(cards.filter(c => !(c.n === c.want && c.ok && c.under))));
+      // the Future Vision Lead's MUST on #748 at 6044c40: each picture fills its band, the card's width less the band's 8 px sides, never
+      // a thumbnail centred in an empty band; every band in a row of cards is the same height. The band is the picture's own 300 x 120
+      // shape unless four columns would then be taller than the stage (UI-S3: one screen at 1366 x 768 and up), when fitPics makes it
+      // shorter by just what is over: at 1440 x 900 and 1857 x 960 it is still most of the full height; at 1366 x 768 the page still
+      // fits (the band there is the open question on #748).
+      for (const [w, h, minR] of [[1857, 960, 0.3], [1440, 900, 0.3], [1366, 768, 0]]) {
+        await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500);
+        const band = await q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp')].map(d => { const c = d.getBoundingClientRect(), s = d.querySelector('svg.te-catpic'), r = s && s.getBoundingClientRect();
+          return { id: d.id, top: Math.round(c.top), cw: Math.round(c.width), pw: r ? Math.round(r.width) : 0, ph: r ? Math.round(r.height) : 0 }; }));
+        const fit = await q.evaluate(() => { const bd = document.getElementById('inputsPane').parentElement; return { over: bd.scrollHeight - bd.clientHeight, doc: document.scrollingElement.scrollHeight, ih: innerHeight }; });
+        const rowsH = {}; band.forEach(c => (rowsH[c.top] = rowsH[c.top] || []).push(c.ph));
+        check(L + `${w}x${h}: every picture fills its card's band (width ≥ card − 24 px, height ≤ its 300 x 120 shape${minR ? ', ≥ 0.3 of the width' : ''}), the same height across each row, and the page still fits (FVL MUST on #748, UI-S3)`,
+          band.every(c => c.pw >= c.cw - 24 && c.ph <= c.pw * 0.4 + 1 && c.ph >= Math.max(24, c.pw * minR)) && Object.values(rowsH).every(a => Math.max(...a) - Math.min(...a) <= 1) && fit.over <= 0 && fit.doc === fit.ih,
+          JSON.stringify({ fit, band: band.map(c => `${c.id} ${c.cw}:${c.pw}x${c.ph}`) }));
+      }
+      await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
       await q.focus('#height'); await q.waitForTimeout(100);
       let l = await lit(q);
       check(L + 'focus on Height lights its parts in the Geometry picture, and nothing in another card (UI-I6, ART-H2)', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
@@ -557,6 +573,21 @@ try {
         await q.setViewportSize({ width: 1152, height: 1062 }); await q.waitForTimeout(500);
         await q.screenshot({ path: path.join(SHOTS, 'bpd47-inputs-page-1152x1062.png') });
         await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
+      }
+      // the FVL's SHOULDs 2 and 3 on #748: no value box on the page is cut off (Overlap showed '48.' for 48.4 in Wireframe and Blueprint,
+      // UI-I9), and the Pass rules subtitle shows whole with the 'can stop a pass' chip after it, in every theme, at 1366 x 768
+      if (scheme === 'light') {
+        await q.setViewportSize({ width: 1366, height: 768 }); await q.waitForTimeout(300);
+        for (const th of ['notebook-calc', 'wireframe', 'blueprint']) {
+          await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(300);
+          const cut = await q.evaluate(() => {
+            const g = document.getElementById('g-rules'), sub = g.querySelector('summary .pgsub'), chip = g.querySelector('summary .rulechip');
+            return { boxes: [...document.querySelectorAll('#inputsPane .pgrow input[type=number]')].filter(i => i.offsetWidth > 0 && i.scrollWidth > i.clientWidth + 1).map(i => i.id + '=' + i.value),
+              sub: !!sub && sub.scrollWidth <= sub.clientWidth + 1, after: !!sub && !!chip && (chip.getBoundingClientRect().top >= sub.getBoundingClientRect().bottom - 1 || chip.getBoundingClientRect().left >= sub.getBoundingClientRect().right) };
+          });
+          check(L + `${th} 1366x768: no value box is cut off, and Pass rules' subtitle shows whole with its chip after it (FVL SHOULDs 2, 3 on #748)`, cut.boxes.length === 0 && cut.sub && cut.after, JSON.stringify(cut));
+        }
+        await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
       }
       // Wireframe: no picture in any card, and back on Notebook they come again
       await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);

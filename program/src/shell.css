@@ -186,13 +186,19 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg>details.grp>summary h3{text-transform:uppercase;letter-spacing:.06em;font-size:13px;margin:0;white-space:nowrap}
 #stage #inputsPane.pg .pgsub{color:var(--te-muted);font-size:12px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #stage #inputsPane.pg .pgx{margin-left:auto;font-size:14px;color:var(--te-muted)}
+/* Pass rules on the page (the FVL's SHOULD 3 on #748): the subtitle shows whole, and the 'can stop a pass' chip comes after it, on the
+   next line when the card is too narrow for both; ⤢ keeps its place at the title row's right end */
+#stage #inputsPane.pg>#g-rules>summary{flex-wrap:wrap;row-gap:2px;padding-right:30px}
+#stage #inputsPane.pg>#g-rules>summary .pgsub{flex:0 1 auto;margin-right:auto}
+#stage #inputsPane.pg>#g-rules>summary .rulechip{margin-left:0}
+#stage #inputsPane.pg>#g-rules>summary .pgx{position:absolute;right:10px;top:4px}
 #stage #inputsPane.pg>p.pghelp{grid-column:1/-1;margin:0 2px;font-size:12px}
 #stage #inputsPane.pg>p.pgkey{grid-column:1/-1;margin:0 2px;font-size:12px;color:var(--te-muted)}
 #stage #inputsPane.pg .pgrows{display:flex;flex-direction:column;padding:0 10px 4px 12px}
 #stage #inputsPane.pg .pgrow{display:flex;align-items:center;gap:6px;min-height:21px;margin:0;padding:0;border-top:1px solid var(--te-line-soft,transparent)}
 #stage #inputsPane.pg .pgrow[hidden]{display:none}
 #stage #inputsPane.pg .pgrow>.lbl{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
-#stage #inputsPane.pg .pgrow>.pgval{flex:0 1 auto;display:flex;justify-content:flex-end;min-width:0}
+#stage #inputsPane.pg .pgrow>.pgval{flex:0 0 auto;display:flex;justify-content:flex-end;min-width:0}   /* the label gives way, never the box (UI-I9; the FVL's SHOULD 2 on #748) */
 #stage #inputsPane.pg .pgrow>.pgval>input[type=number],#stage #inputsPane.pg .pgrow>.pgval>.te-num{width:auto;min-width:52px;max-width:96px;field-sizing:content;margin:0;padding-top:1px;padding-bottom:1px}
 #stage #inputsPane.pg .pgrow>.pgval>input[type=checkbox]{margin:0}
 #stage #inputsPane.pg .pgpick{font:inherit;font-size:13px;border:0;background:none;color:var(--te-ink);padding:1px 2px;cursor:pointer;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-decoration:underline dotted;text-underline-offset:3px}
@@ -252,7 +258,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    keeps its 300 x 120 shape, never wider than the card's column, and takes no pointer, so a click on it does nothing. */
 #stage .catpics{display:none}
 #stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics{display:flex;flex-direction:column;align-items:center;gap:4px;margin:2px 8px 6px;pointer-events:none}
-#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics>svg.te-catpic{width:100%;max-width:300px;height:var(--pg-pic,38px)}
+/* BPD-53 fix (the Future Vision Lead's MUST on #748 at 6044c40): each picture fills its band, the card's full width less the band's
+   8 px sides, at its own shape (300 x 120, so its words read and a lit part shows); every card in a row is the same width, so the
+   band's height is the same across the row. Only where four columns would be taller than the stage does 20-inputs.js
+   (fitPics) set --pg-pic, a shorter band that keeps the page on one screen (UI-S3); the picture keeps its shape in it. */
+#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics>svg.te-catpic{display:block;width:100%;max-width:none;height:var(--pg-pic,auto);aspect-ratio:300/120;flex:none}
+#stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules>.catpics{margin-left:2px}   /* the stripe's 6 px: Pass rules' band is as wide as the others' */
 /* RMA-70 (#715, UI-K4): an Inputs group header's keyboard ring is 3 px, 3 px out, as '#stage button:focus-visible' (ui.html's 2 px
    'summary:focus-visible' stays for the classic page). Notebook + Calculator draws it dashed in its own --te-focus, as its buttons, at the
    same 3 px offset so it fits the 6 px room below. In the Inputs WINDOW #inputsPane (overflow:auto) clips at the headers' edges, so each
