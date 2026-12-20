@@ -200,6 +200,45 @@ try {
     check(`BPD-54 ${vp.width}x${vp.height} ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // RMA-81 (TE-B-1911; #735, Chaos Tester, WCAG 2.4.3, UI-K3): a window resize (1 px; 1366x768 -> 1024x600 -> back; a browser
+  // zoom, emulated as device metrics at 110, 125, 150 and 90 %) and a sweep Run re-draw the Members panel; keyboard focus stays on the same control
+  // (its new copy): the All columns switch, the sort button, the Design facts summary and 'All members to 1 stick'. Never <body>.
+  // Measured on 14b98bf (beta.1, before #736): every cell lost focus to <body>; RMA-73 (#736) and RMA-76 (#744) fixed it.
+  {
+    const ctls = [['All columns', '#memAll'], ['the sort button', '#memTbl .te-sort'], ['Design facts (hand-check)', '#memPanel .mv-facts > summary'],
+      ['All members to 1 stick', '#memPanel [data-act="mem-reset"]']];
+    const acts = [
+      ['a 1 px resize', async p => { await p.setViewportSize({ width: 1366, height: 767 }); }],
+      ['1366x768 -> 1024x600 -> back', async p => { await p.setViewportSize({ width: 1024, height: 600 }); await p.waitForTimeout(400); await p.setViewportSize({ width: 1366, height: 768 }); }],
+      ['a browser zoom (110, 125, 150, 90 %)', async (p, i) => { const z = [1.1, 1.25, 1.5, 0.9][i]; p.cdp = p.cdp || await p.context().newCDPSession(p);
+        await p.cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.round(1366 / z), height: Math.round(768 / z), deviceScaleFactor: z, mobile: false }); }],
+      ['a sweep Run', async p => { await p.evaluate(() => document.getElementById('runSweep').click());
+        await p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.rows.length > 0 && !/Running/.test(document.getElementById('sweepMsg').textContent), null, { timeout: 120000 }); }]];
+    const who = p => p.evaluate(() => { const a = document.activeElement;
+      return { tag: a ? a.tagName : null, id: a ? a.id : '', act: a && a.dataset ? a.dataset.act || '' : '', sort: !!a && !!a.classList && a.classList.contains('te-sort'),
+        facts: !!a && !!a.closest && !!a.closest('#memPanel .mv-facts') && a.tagName === 'SUMMARY', copy: !!a && !a.__rma81, fv: !!a && a.matches(':focus-visible') }; });
+    for (const theme of ['notebook-calc', 'wireframe']) for (const [an, act] of acts) {   // each control its own zoom step, so each is a real resize
+      const p = await openPage(b, srv.url, { width: 1366, height: 768 }), L = `RMA-81 ${theme}, ${an}`;
+      await p.emulateMedia({ colorScheme: 'light' });
+      await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
+      await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+      await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(600);
+      await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 }).catch(() => {});   // the starter sweep done
+      const k = await p.evaluate(() => document.querySelector('#memTbl tbody tr[data-key]').dataset.key);
+      await p.evaluate(k => document.querySelector(`#memTbl tbody tr[data-key="${k}"] [data-act="mem-more"]`).click(), k); await p.waitForTimeout(300);   // 'All members to 1 stick' live
+      for (const [i, [cn, sel]] of ctls.entries()) {
+        if (an === '1366x768 -> 1024x600 -> back' || an === 'a 1 px resize') await p.setViewportSize({ width: 1366, height: 768 });
+        await p.waitForTimeout(400);
+        await p.keyboard.press('Shift'); await p.focus(sel);   // a key first, so the focus is a keyboard one (:focus-visible)
+        await p.evaluate(() => { document.activeElement.__rma81 = 1; });
+        const was = await who(p); await act(p, i); await p.waitForTimeout(700); const now = await who(p);
+        const same = sel === '#memAll' ? now.id === 'memAll' : sel.includes('te-sort') ? now.sort : sel.includes('mv-facts') ? now.facts : now.act === 'mem-reset';
+        check(`${L}: focus stays on '${cn}' (its new copy), ring on, never <body>`, now.tag !== 'BODY' && same && now.copy && now.fv, JSON.stringify({ was, now }));
+      }
+      check(`${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} Members tab checks passed`);
