@@ -57,7 +57,12 @@ function renderMembers() {
   // in the toolbar, to the All columns switch; never to <body>
   const fEl = box.contains(document.activeElement) ? document.activeElement : null;
   const fRow = fEl && fEl.closest('#memTbl tbody tr[data-key]');
-  const fCtl = fEl && !editing && (fEl.id === 'memAll' || fEl.matches('[data-act]')) ? { id: fEl.id === 'memAll' ? 'memAll' : null, act: fEl.dataset.act || null, key: fRow ? fRow.dataset.key : null } : null;
+  // RMA-76 (TE-B-1854, QA TE-B-1847): three more controls with no data-act are found again by a stable key: the Design facts
+  // summary, the table's sort button (by its column) and the help line's ⓘ; one that is gone or hidden falls back as above
+  const fSel = fEl && !editing ? (fEl.matches('#memPanel .mv-facts > summary') ? '.mv-facts > summary'
+    : fEl.matches('#memTbl .te-sort') ? `#memTbl .te-sort[data-sort="${CSS.escape(fEl.dataset.sort || '')}"]`
+    : fEl.id === 'memHelpBtn' ? '#memHelpBtn' : null) : null;
+  const fCtl = fEl && !editing && (fSel || fEl.id === 'memAll' || fEl.matches('[data-act]')) ? { sel: fSel, id: fEl.id === 'memAll' ? 'memAll' : null, act: fEl.dataset.act || null, key: fRow ? fRow.dataset.key : null } : null;
   // the person's own toggle (if its 'toggle' event has not run yet): memFit never opens Design facts and closes it only while
   // memFactsOpen is false, so an open state that differs from memFactsOpen is the person's
   const oldFacts = box.querySelector('.mv-facts'); if (oldFacts && oldFacts.open !== memFactsOpen) memFactsOpen = oldFacts.open;
@@ -88,13 +93,15 @@ function renderMembers() {
     onSort: () => { memView.dir = memView.dir === 'descending' ? 'ascending' : 'descending'; memViewSave(); renderMembers(); const b = document.querySelector('#memTbl .te-sort'); if (b) b.focus(); },
   });
   const usable = x => !!x && !x.disabled && !x.hidden && x.getClientRects().length > 0;
-  const fNew = !fCtl ? null : fCtl.id ? $(fCtl.id) : box.querySelector((fCtl.key != null ? `#memTbl tbody tr[data-key="${CSS.escape(fCtl.key)}"] ` : '') + `[data-act="${CSS.escape(fCtl.act)}"]`);
+  const fNew = !fCtl ? null : fCtl.sel ? box.querySelector(fCtl.sel) : fCtl.id ? $(fCtl.id) : box.querySelector((fCtl.key != null ? `#memTbl tbody tr[data-key="${CSS.escape(fCtl.key)}"] ` : '') + `[data-act="${CSS.escape(fCtl.act)}"]`);
   if (memMount && editing) memMount.focusKey(editing.key, { col: editing.col, focus: true, edit: editing.edit });
   else if (usable(fNew)) fNew.focus({ preventScroll: true });
   else if (memMount && focusKey != null) memMount.focusKey(focusKey, { col: focusCol, focus: true });
   else if (fCtl && usable($('memAll'))) $('memAll').focus({ preventScroll: true });
   if (memMount && memPicked != null && rows.some(r => String(r.k) === String(memPicked))) memMount.light(memPicked);
   memFit();
+  // RMA-76: memFit may unfold the help line and so hide the ⓘ focus was just put back on: then the All columns switch, never <body>
+  if (fCtl && fCtl.sel && fNew === document.activeElement && !usable(fNew) && usable($('memAll'))) $('memAll').focus({ preventScroll: true });
 }
 // As the full-screen picture (UI-A3), the table sits in the free part of the screen: clear of the top bar, the windows
 // and the edge tabs floating over it (the next step stays visible, UI-A21), and it scrolls inside itself.
