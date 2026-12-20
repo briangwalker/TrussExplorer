@@ -268,12 +268,14 @@ if (!SH_CLASSIC) {
   }
   function openPage() {
     if (inPage) return;
-    inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true); paintPageBtn(); paintWins();
-    watchCards(); cardRows(); rulesGround();   // step 8a: the cards' columns and Pass rules' ground (below)
+    inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true);
+    if (window.TrussInputsPage) window.TrussInputsPage.open();   // BPD-53: one row per input on the eight cards (20-inputs.js)
+    paintPageBtn(); paintWins(); rulesGround();   // Pass rules' ground (below)
     pageBtn.focus({ preventScroll: true });
   }
   function closePage(focus) {
     if (!inPage) return;
+    if (window.TrussInputsPage) window.TrussInputsPage.close();   // BPD-53: every borrowed control back in the Inputs window
     inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); rulesGround();
     if (!focus) return;
     const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
@@ -288,25 +290,8 @@ if (!SH_CLASSIC) {
     ev.preventDefault(); ev.stopPropagation(); closePage(true);
   }, true);
   paintPageBtn();
-  // step 8a (#215; UI-S3 1.5.34, the UI Designer's MUST on #713 at f7fe2ec): on the page each card sits directly under the card above it
-  // in its column, 12 px apart, never on a line shared across the row. The page's grid rows are 1 px and each card spans its own height
-  // plus the 12 px gap (--rows); shell.css puts the four columns (Shape over Sticks and material, Geometry alone, Supports over Pass rules,
-  // Load over 3D), and on 3 and 2 columns each card takes the shortest column, in reading order. The DOM order (and so Tab) never changes.
-  // A card that opens, closes or rewraps is measured again (ResizeObserver); off the page --rows is unused.
-  const inPane = document.getElementById('inputsPane');
-  let cardObs = null;
-  function cardRows() {
-    if (!inPage || !inPane) return;
-    for (const d of inPane.querySelectorAll(':scope > details.grp')) {
-      const n = String(Math.ceil(d.getBoundingClientRect().height) + 12);
-      if (d.style.getPropertyValue('--rows') !== n) d.style.setProperty('--rows', n);
-    }
-  }
-  function watchCards() {
-    if (cardObs || !inPane || typeof ResizeObserver !== 'function') return;
-    cardObs = new ResizeObserver(cardRows);
-    inPane.querySelectorAll(':scope > details.grp').forEach(d => cardObs.observe(d));
-  }
+  // BPD-53 (UI-S3 1.5.38): the page's eight cards sit in the canvas board's two rows of four, every card in a row the same height
+  // (shell.css); step 8a's masonry columns (cardRows, 1.5.34) are gone with the seven-card layout.
   // Pass rules' pink on a dark card (the Graphics Designer's and QA's MUST on #713: Blueprint's card is 2.07:1; ART-K16, ART-C2, WCAG 1.4.3
   // and 1.4.11): where the course-rule pink is under 4.5:1 against the ground under the card, the card gets data-ground="dark" and its
   // 'can stop a pass' chip and its stripe strip get a white ground (5.07:1). Checked again on page open and close, on every theme change

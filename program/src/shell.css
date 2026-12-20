@@ -167,23 +167,58 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    columns (UI-I9). Above the other windows and their tabs, under the top bar, the results card and the drawer. ⤢ shows in the words state only. */
 #stage .s-pan[data-win="inputs"].page{z-index:78;max-width:none;max-height:none;width:auto!important;right:12px!important}
 #stage .s-pan[data-win="inputs"].page .stp [data-step]{display:none}
-/* step 8a (#215, UI-S3 1.5.34, UI-A24): on the page the seven categories are CARDS on one screen: Shape · Geometry · Supports · Load ·
-   Sticks and material · Pass rules (course-rule pink, 'can stop a pass') · 3D. Each card sits directly under the card above it in its
-   column, 12 px apart (the UI Designer's MUST on #713): the grid's rows are 1 px and each card spans its height + 12 px (--rows, set by
-   shell.js). Four columns: Shape over Sticks and material, Geometry alone, Supports over Pass rules, Load over 3D; on three and two columns
-   each card takes the shortest column, in reading order; one under 640 px. The page never scrolls; the cards' area does when they don't fit.
-   The grid is padded by the focus ring's offset + width (6 px), so a card header's ring shows on every side (UI-K4, QA's MUST on #713). */
-#stage .s-pan[data-win="inputs"].page #inputsPane{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1px;grid-auto-flow:row dense;column-gap:12px;row-gap:0;align-items:start;align-content:start;padding:6px}
-#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp{position:relative;margin:0;min-width:0;border:1px solid var(--te-line);border-radius:10px;background:var(--te-surface);grid-row-end:span var(--rows,1)}
-@media (min-width:1281px){
-#stage .s-pan[data-win="inputs"].page #inputsPane>#g-shape,#stage .s-pan[data-win="inputs"].page #inputsPane>#g-sticks{grid-column:1}
-#stage .s-pan[data-win="inputs"].page #inputsPane>#g-geo{grid-column:2}
-#stage .s-pan[data-win="inputs"].page #inputsPane>#g-desk,#stage .s-pan[data-win="inputs"].page #inputsPane>#g-rules{grid-column:3}
-#stage .s-pan[data-win="inputs"].page #inputsPane>#g-loads,#stage .s-pan[data-win="inputs"].page #inputsPane>#g-3d{grid-column:4}}
+/* BPD-53 (#215, ui-spec 1.5.38 UI-S3, UI-A24; the canvas's InputsFull board): on the page the categories are EIGHT CARDS in two rows of
+   four, every card in a row the same height (the grid stretches them), 12 px apart: Shape · Geometry · Supports · Load, then Sticks ·
+   Material · Pass rules · 3D. Two columns on a stage under 1100 px, one under 640 px, in the same reading order. One help line above
+   the cards and the one-line key under them span the grid. The page never scrolls; the cards' area does when they don't fit. The grid
+   is padded by the focus ring's offset + width (6 px), so a card header's ring shows on every side (UI-K4, QA's MUST on #713). */
+#stage .s-pan[data-win="inputs"].page #inputsPane{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:auto;gap:12px;align-items:stretch;align-content:start;padding:6px}
+#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp{position:relative;margin:0;min-width:0;border:1px solid var(--te-line);border-radius:10px;background:var(--te-surface)}
 #stage .s-pan[data-win="inputs"].page #inputsPane>.fsrow{display:none}
-@media (max-width:1280px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:960px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:1100px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){#stage .s-pan[data-win="inputs"].page #inputsPane{grid-template-columns:minmax(0,1fr)}}
+/* a card on the page: its title row (capitals, a grey subtitle, ⤢), its picture band, then one row per input (20-inputs.js InputsPage);
+   the group's own body (sliders, from / to / step blocks, checkboxes, explanations) stays in the Inputs window and is not shown here */
+#stage #inputsPane.pg>details.grp>.in{display:none}
+#stage #inputsPane.pg>details.grp>summary{display:flex;align-items:baseline;gap:8px;padding:4px 10px 0 12px;cursor:zoom-in;white-space:nowrap}
+#stage #inputsPane.pg>details.grp>.catpics{margin:0 8px;flex-direction:row;justify-content:center}
+#stage #inputsPane.pg>details.grp>summary::after{content:none}
+#stage #inputsPane.pg>details.grp>summary h3{text-transform:uppercase;letter-spacing:.06em;font-size:13px;margin:0;white-space:nowrap}
+#stage #inputsPane.pg .pgsub{color:var(--te-muted);font-size:12px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#stage #inputsPane.pg .pgx{margin-left:auto;font-size:14px;color:var(--te-muted)}
+#stage #inputsPane.pg>p.pghelp{grid-column:1/-1;margin:0 2px;font-size:12px}
+#stage #inputsPane.pg>p.pgkey{grid-column:1/-1;margin:0 2px;font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgrows{display:flex;flex-direction:column;padding:0 10px 4px 12px}
+#stage #inputsPane.pg .pgrow{display:flex;align-items:center;gap:6px;min-height:21px;margin:0;padding:0;border-top:1px solid var(--te-line-soft,transparent)}
+#stage #inputsPane.pg .pgrow[hidden]{display:none}
+#stage #inputsPane.pg .pgrow>.lbl{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+#stage #inputsPane.pg .pgrow>.pgval{flex:0 1 auto;display:flex;justify-content:flex-end;min-width:0}
+#stage #inputsPane.pg .pgrow>.pgval>input[type=number],#stage #inputsPane.pg .pgrow>.pgval>.te-num{width:auto;min-width:52px;max-width:96px;field-sizing:content;margin:0;padding-top:1px;padding-bottom:1px}
+#stage #inputsPane.pg .pgrow>.pgval>input[type=checkbox]{margin:0}
+#stage #inputsPane.pg .pgpick{font:inherit;font-size:13px;border:0;background:none;color:var(--te-ink);padding:1px 2px;cursor:pointer;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-decoration:underline dotted;text-underline-offset:3px}
+#stage #inputsPane.pg .pgpick:disabled{cursor:default;text-decoration:none;color:var(--te-muted)}
+#stage #inputsPane.pg .pgchip{flex:0 0 auto;font:11px var(--te-font-mono);border:1px solid var(--te-ctl-line);border-radius:6px;background:var(--te-surface);color:var(--te-ink);padding:1px 5px;cursor:pointer;white-space:nowrap}
+#stage #inputsPane.pg .pgchip[hidden]{display:none}
+/* ⇄ at the far right of the row: the app's own sweep switch, its words kept as the accessible name; dark = swept */
+#stage #inputsPane.pg .pg-sw{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;margin:0 0 0 auto;padding:0;border:1px solid var(--te-ctl-line);border-radius:6px;font-size:0;color:var(--te-ink);background:var(--te-surface);cursor:pointer;order:9}
+#stage #inputsPane.pg .pgval+.pg-sw,#stage #inputsPane.pg .pgchip+.pg-sw{margin-left:0}
+#stage #inputsPane.pg .pg-swgap{flex:0 0 24px;order:9}
+#stage #inputsPane.pg .pg-sw::before{content:"⇄";font-size:13px;line-height:1}
+#stage #inputsPane.pg .pg-sw:has(input:checked){background:var(--te-ink);color:var(--te-surface);border-color:var(--te-ink)}
+#stage #inputsPane.pg .pg-sw>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+#stage #inputsPane.pg .pg-sw:focus-within{outline:3px solid var(--te-focus);outline-offset:2px}
+/* the range pop-up and a choice's pop-up (UI-I1, UI-W8): over the card, by its row */
+#stage #inputsPane.pg .pgpop{position:absolute;z-index:5;display:grid;gap:8px;padding:10px;border:1px solid var(--te-ctl-line);border-radius:10px;background:var(--te-surface);color:var(--te-ink);box-shadow:0 8px 28px rgba(20,30,40,.25)}
+#stage #inputsPane.pg .pgpop .pghint{margin:0;font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop>.pgcap{font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#stage #inputsPane.pg .pgpop .trio input{width:100%}
+#stage #inputsPane.pg .pgpop .seg{display:flex;flex-wrap:wrap}
+#stage #inputsPane.pg .pgpop .te-slider{min-width:0}
+/* a category alone, full size (its title or ⤢; ⤡ or Esc gives back the grid) */
+#stage #inputsPane.pg.pg-solo>details.grp:not(.pg-alone){display:none}
+#stage #inputsPane.pg.pg-solo>details.grp.pg-alone{grid-column:1/-1}
+#stage #inputsPane.pg.pg-solo>details.grp.pg-alone>summary{cursor:zoom-out}
 /* Pass rules: the course-rule pink (ART-K16, a meaning colour, never a --te-* token) as its 2 px diagonal stripes with a 3 px gap down the
    card's left edge, and always with its words: the 'can stop a pass' chip in pink (UI-A18: never colour alone). The header sits over the
    stripes, so its focus ring is never painted over (UI-K4). On a dark card (data-ground="dark", shell.js: the pink under 4.5:1 there, as
@@ -217,7 +252,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    keeps its 300 x 120 shape, never wider than the card's column, and takes no pointer, so a click on it does nothing. */
 #stage .catpics{display:none}
 #stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics{display:flex;flex-direction:column;align-items:center;gap:4px;margin:2px 8px 6px;pointer-events:none}
-#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics>svg.te-catpic{width:100%;max-width:300px;height:auto}
+#stage .s-pan[data-win="inputs"].page #inputsPane>details.grp>.catpics>svg.te-catpic{width:100%;max-width:300px;height:var(--pg-pic,38px)}
 /* RMA-70 (#715, UI-K4): an Inputs group header's keyboard ring is 3 px, 3 px out, as '#stage button:focus-visible' (ui.html's 2 px
    'summary:focus-visible' stays for the classic page). Notebook + Calculator draws it dashed in its own --te-focus, as its buttons, at the
    same 3 px offset so it fits the 6 px room below. In the Inputs WINDOW #inputsPane (overflow:auto) clips at the headers' edges, so each

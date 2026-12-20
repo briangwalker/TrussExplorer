@@ -392,8 +392,26 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
 // click on it does nothing. shell.css shows it on the page only (the Inputs window stays as it is). Hover or focus on an input
 // (its box, picker or row) lights that input's parts in its card's picture (light/unlight, ART-H2); the Load picture shows one book
 // per book with a mass (ART-H3), and the 3D picture shears with Tilt (ART-H4, never a rotation). A theme change puts them in again.
+// BPD-53 (ui-spec 1.5.38 UI-S3, TE-B-1868): Sticks and Material are two categories, as on the design canvas's InputsFull board. The
+// Material boxes, the model-values note (UI-W24), the cross-ties switch and Reset to course values leave 'Sticks and material' for
+// a new 'Material' group right after it, in the Inputs window and on the page alike. Every input keeps its id and its .row.
+(function splitMaterial() {
+  const st = $('g-sticks'); if (!st || $('g-mat')) return;
+  const h = st.querySelector('summary h3'); if (h) h.textContent = 'Sticks';
+  const d = document.createElement('details'); d.className = 'grp'; d.id = 'g-mat'; d.dataset.glyph = 'ρ';
+  d.open = !(S.openMap && 'g-mat' in S.openMap) || !!S.openMap['g-mat'];
+  d.innerHTML = '<summary><h3>Material</h3></summary><div class="in"></div>';
+  const inn = d.querySelector('.in'), stIn = st.querySelector('.in');
+  const subh = [...stIn.querySelectorAll(':scope > h4.subh')].find(x => x.textContent.trim() === 'Material'); if (subh) subh.remove();
+  const cross = $('crossTies') && $('crossTies').closest('label'), reset = $('resetMat');
+  const resetHint = reset && reset.previousElementSibling && reset.previousElementSibling.matches('span.hint') ? reset.previousElementSibling : null;
+  [$('matTwo'), $('matNote'), cross, resetHint, reset].forEach(e => e && inn.appendChild(e));
+  st.after(d);
+  let was = d.open;
+  d.addEventListener('toggle', () => { if (d.open !== was) { was = d.open; S.openMap['g-mat'] = d.open; save(); } });
+})();
 (function catPics() {
-  const PICS = { 'g-shape': ['shape'], 'g-geo': ['geo'], 'g-desk': ['sup'], 'g-loads': ['load'], 'g-sticks': ['sticks', 'mat'], 'g-rules': ['rules'], 'g-3d': ['d3'] };
+  const PICS = { 'g-shape': ['shape'], 'g-geo': ['geo'], 'g-desk': ['sup'], 'g-loads': ['load'], 'g-sticks': ['sticks'], 'g-mat': ['mat'], 'g-rules': ['rules'], 'g-3d': ['d3'] };
   const TP = () => window.TrussPictures;
   const all = () => Array.from(document.querySelectorAll('#inputsPane > details.grp > .catpics > svg.te-catpic'));
   const cardOf = el => el && el.closest && el.closest('#inputsPane > details.grp');
@@ -443,6 +461,8 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     for (let e = t; e && e !== card; e = e.parentElement) {
       if (e.id && has(e.id)) return { card, key: e.id };
       if (e.classList && e.classList.contains('row')) { const k = inRow(e); if (k) return { card, key: k }; }
+      // BPD-53: the page's range pop-up (UI-I1) holds the input's from / to / step and slider; it lights that input (data-for)
+      if (e.classList && e.classList.contains('pgpop') && e.dataset.for && has(e.dataset.for)) return { card, key: e.dataset.for };
       if (e.classList && e.classList.contains('swblock')) {
         let r = e.previousElementSibling; while (r && r.classList.contains('swblock')) r = r.previousElementSibling;
         return { card, key: r ? inRow(r) : '' };
@@ -471,3 +491,280 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     .observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
   setTimeout(() => { const st = document.getElementById('stage'); was = st && st.dataset.theme; insert(); }, 0);
 })();
+
+// ---------- BPD-53 (#215, ui-spec 1.5.38 UI-S3, UI-I1, UI-W8; TE-B-1868, Brian D53.1 b): the full-screen Inputs page as the canvas board ----------
+// The page is the Inputs window's own groups as eight cards (shell.css). While the page is open each card shows ONE ROW PER INPUT and
+// nothing else: label · value box (or a choice's value as text) · the range chip 'from→to · N' when swept · ⇄ (dark = swept). The rows
+// BORROW the app's real controls (the number box, the picker, the ⇄ switch) and give them back exactly where they were when the page
+// closes, so update(), setVal(), Undo and its toasts (96-undo-toasts.js, which listens on #inputsPane), the sweep and the files all
+// keep working on the same elements. A choice's picker, and an input's from / to / step boxes with its slider (UI-I11), are borrowed
+// into a pop-up only while it is open (UI-W8: Esc or a pointer-down outside closes it and does nothing else; focus goes back to its
+// opener). The Inputs WINDOW is never changed: off the page nothing is borrowed. shell.js calls open() and close().
+const InputsPage = (function () {
+  const pane = $('inputsPane');
+  const SUB = { 'g-shape': 'family and web', 'g-geo': 'mm', 'g-desk': 'desk and table', 'g-loads': 'books and safety', 'g-sticks': 'doubling up', 'g-mat': 'balsa stick', 'g-rules': 'what makes a truss pass', 'g-3d': 'two trusses' };
+  const HELP = 'Hover or change an input and its part lights up. Click a category title to open it full screen.';
+  const KEY = '▭ the input you\'re on, and its part in the picture · ⇄ dark = swept';
+  const RULES_HELP = 'Changing a rule re-checks the last sweep instantly.';
+  const cbOf = id => { const c = $(id); return c && c.type === 'checkbox' ? c : null; };
+  const chsw = key => { const w = $('chsw_' + key); return w ? { cb: w.querySelector('input[type=checkbox]'), body: w.querySelector('.chips') } : null; };
+  const swk = k => ({ cb: k === 'O' ? $('swVaryOv') : $('swOn' + k), body: () => { const b = document.querySelector(`.swblock[data-k="${k}"] .swbody > div`); return b; }, k });
+  // the rows of each card, in the canvas's order. num: a number box; choice: a picker shown as its value; check: a switch; pop: an
+  // editor too big for a line (the per-panel chips, the load list), shown as a short summary that opens it in a pop-up. sw: its ⇄.
+  // row: the element whose hidden state hides the row (Δh, p, Δp and the overlap follow the shape, as in the window).
+  const ROWS = {
+    'g-shape': [
+      { choice: 'family', label: 'Truss family' },
+      { choice: 'topShape', label: 'Top chord', sw: () => chsw('topShape') },
+      { choice: 'bottom', label: 'Bottom chord', sw: () => chsw('bottom') },
+      { num: 'nTruss', label: 'Side trusses' },
+      { choice: 'pattern', label: 'Diagonals', sw: () => swk('P') },
+      { pop: 'diagChips', label: 'Diagonals per panel', sum: () => chipSum('diagChips') },
+      { choice: 'vertPreset', label: 'Verticals', sw: () => swk('V') },
+      { pop: 'vertChips', label: 'Verticals per joint', sum: () => chipSum('vertChips') }],
+    'g-geo': [
+      { num: 'height', sw: () => swk('H') }, { num: 'topEnd', row: 'topEndRow', sw: () => swk('T') }, { num: 'curve', row: 'curveRow', sw: () => swk('D') },
+      { num: 'botEnd', row: 'botEndRow', sw: () => swk('Q') }, { num: 'panels', sw: () => swk('N') }, { num: 'ratio', sw: () => swk('R') },
+      { num: 'sideAngle', sw: () => swk('A') }, { choice: 'sideLean', label: 'Side lean', row: 'sideRow', sw: () => chsw('sideLean') },
+      { choice: 'deskMode', label: 'Desk panels' }, { num: 'deskPanels' }],
+    'g-desk': [
+      { choice: 'deskEnds', label: 'Foot style', sw: () => chsw('deskEnds') }, { num: 'overlap', row: 'overlapRow', sw: () => swk('O') },
+      { choice: 'supportMode', label: 'Supports', sw: () => chsw('supportMode') }, { choice: 'claw', label: 'Claws', sw: () => swk('C') },
+      { check: 'edgeBear', label: 'Ends bear on the table edge', sw: () => chsw('edgeBear') }, { choice: 'brace', label: 'Edge braces', sw: () => swk('B') },
+      { num: 'supportOffset', sw: () => swk('S') }, { num: 'tableThick' }, { num: 'braceDepth' }, { num: 'fricMu', label: 'Table–balsa friction μ' }],
+    'g-loads': [
+      { num: 'mBook1', sw: () => swk('M') }, { num: 'mBook2' }, { num: 'bookLen' }, { num: 'bookWidth' }, { num: 'bookThick' },
+      { choice: 'bookContact', label: 'Book on a curved top', sw: () => chsw('bookContact') },
+      { pop: 'loadList', also: ['addLoad'], label: 'Loads on the deck', sum: () => ($('loadNote') || {}).textContent || '', sw: () => swk('L') },
+      { label: 'Load position', sum: () => 'mid-span', sw: () => swk('X') }],
+    'g-sticks': [
+      { label: 'By member type', sum: () => 'as set', sw: () => swk('K') },
+      { pop: 'focusChips', label: 'Focused members', sum: () => chipSum('focusChips'), sw: () => swk('F') }],
+    'g-mat': [{ num: 'E' }, { num: 'rho' }, { num: 'sigT' }, { num: 'sigC' }, { num: 'bS' }, { num: 'hS' }, { check: 'crossTies', label: 'Count deck cross-ties' }],
+    'g-rules': [{ num: 'FS' }, { num: 'deflLimit' }, { num: 'minOverlap' }, { num: 'width' }],
+    'g-3d': [
+      { num: 'tilt3d', sw: () => ({ cb: $('swOnY'), body: () => $('swOnY').closest('.sw3row').querySelector('.trio'), k: 'Y' }) },
+      { num: 'width3d', sw: () => ({ cb: $('swOnW'), body: () => $('swOnW').closest('.sw3row').querySelector('.trio'), k: 'W' }) },
+      { check: 'botTies3d', label: 'Bottom ties', sw: () => ({ cb: $('swOnU') }) },
+      { check: 'imperf3d', label: 'Imperfection loads' }, { num: 'impAlpha', label: 'Bow α' }, { num: 'impBeta', label: 'Sway β' },
+      { choice: 'impDir', label: 'Bow direction' },
+      { pop: 'd3Top', label: 'Lateral bracing', parent: true, sum: () => 'top, bottom and frames', sw: () => ({ cb: $('swOnZ'), body: () => $('swBrace3') }) }]
+  };
+  let on = false, borrowed = [], rows = [], pop = null, solo = null, mo = null, opened = new Map();
+  // borrow an element into host (a comment marks its place), and give everything back in reverse order
+  function borrow(el, host, cls) {
+    if (!el || !host) return el;
+    const mark = document.createComment('bpd53'); el.parentNode.insertBefore(mark, el); host.appendChild(el);
+    if (cls) el.classList.add(cls);
+    borrowed.push({ el, mark, cls }); return el;
+  }
+  function giveBack(upTo) {
+    while (borrowed.length > upTo) {
+      const b = borrowed.pop();
+      if (b.cls) b.el.classList.remove(b.cls);
+      if (b.mark.parentNode && (b.el.isConnected || !b.el.classList.contains('te-slider'))) b.mark.parentNode.replaceChild(b.el, b.mark); else b.mark.remove();
+    }
+  }
+  const labelOf = id => {
+    const e = $(id); if (!e) return id;
+    const l = e.getAttribute('aria-labelledby') && $(e.getAttribute('aria-labelledby').split(' ')[0]);
+    const r = e.closest('.row'), t = (l || (r && r.querySelector('.lbl')) || {}).textContent || e.getAttribute('aria-label') || id;
+    return String(t).trim();
+  };
+  const hintOf = id => { const e = $(id), r = e && e.closest('.row'), h = r && r.querySelector(':scope > .lab > .hint:not(.val)'); return h ? h.textContent.trim() : (e && e.title) || ''; };
+  function chipSum(id) {
+    const c = $(id); if (!c) return '';
+    const all = [...c.querySelectorAll('button')], n = all.filter(b => b.classList.contains('on')).length;
+    return all.length ? `${n} of ${all.length} set` : 'none';
+  }
+  // the range chip's words: from→to · N for a number range; 'all N' or 'K of N' for chips (choices, panels, patterns)
+  function chipText(sw) {
+    const body = sw.body; if (!body) return '';
+    const trio = body.matches('.trio') ? body : body.querySelector('.trio');
+    const chips = [...body.querySelectorAll('.chips > button, :scope > button.chip, :scope.chips > button')];
+    if (trio && !chips.length) {
+      const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
+      const n = s > 0 && isFinite(f) && isFinite(t) ? Math.floor(Math.abs(t - f) / s + 1e-9) + 1 : 1;
+      return `${f}→${t} · ${n}`;
+    }
+    const cs = chips.length ? chips : [...body.querySelectorAll('button')];
+    const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
+    return n === cs.length ? `all ${n}` : `${n} of ${cs.length}`;
+  }
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  function makeRow(card, host, spec) {
+    const id = spec.num || spec.choice || spec.check || spec.pop || '';
+    const r = el('div', 'row pgrow'); r.dataset.for = id || spec.label;
+    const lab = el('span', 'lbl', spec.label || labelOf(id)); lab.id = 'pg-' + (id || spec.label.replace(/\W+/g, '')) + '-lab'; r.appendChild(lab);
+    const tip = id ? hintOf(id) : ''; if (tip) r.title = tip;
+    const val = el('span', 'pgval'); r.appendChild(val);
+    const it = { spec, r, val, lab, card, hint: tip };
+    if (spec.num) { const e = $(spec.num); borrow(e.closest('.te-num') || e, val); }
+    else if (spec.check) { const e = $(spec.check); borrow(e, val); e.setAttribute('aria-labelledby', lab.id); it.lbd = e; }
+    else if (spec.choice || spec.pop || spec.sum) {
+      const b = el('button', 'pgpick'); b.type = 'button'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+      if (!spec.choice && !spec.pop) { b.disabled = true; b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded'); }
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (pop && pop.opener === b) closePop(true); else openPick(it, b); });
+      val.appendChild(b); it.pick = b;
+    }
+    const sw = spec.sw && spec.sw();
+    if (sw && sw.cb) {
+      if (typeof sw.body === 'function') sw.body = sw.body();   // held now: a pop-up borrows it out of its block
+      it.sw = sw;
+      if (sw.body) {
+        const c = el('button', 'pgchip'); c.type = 'button'; c.setAttribute('aria-haspopup', 'dialog'); c.setAttribute('aria-expanded', 'false');
+        c.addEventListener('click', ev => { ev.stopPropagation(); if (pop && pop.opener === c) closePop(true); else openRange(it, c); });
+        r.appendChild(c); it.chip = c;
+      }
+      const tl = sw.cb.closest('label');
+      borrow(tl || sw.cb, r, 'pg-sw');
+      sw.cb.dataset.pgName = sw.cb.getAttribute('aria-label') || '';
+      sw.cb.setAttribute('aria-label', 'Sweep ' + (spec.label || labelOf(id)).split(' · ')[0]);
+      it.swLabel = tl;
+      sw.cb.addEventListener('change', it.onSw = () => { paint(); if (sw.cb.checked && it.chip && on) openRange(it, it.chip); });
+    }
+    if (!it.sw) r.appendChild(el('span', 'pg-swgap'));   // keeps every value in one column, left of the ⇄ column
+    host.appendChild(r); return it;
+  }
+  // writes only what changed, and drops its own mutation records, so the observer below never loops on paint
+  const setA = (e, a, v) => { if (e.getAttribute(a) !== v) e.setAttribute(a, v); };
+  const setT = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  const setH = (e, v) => { if (e.hidden !== v) e.hidden = v; };
+  function paint() {
+    if (!on) return;
+    paintRows();
+    if (mo) mo.takeRecords();
+  }
+  function paintRows() {
+    for (const it of rows) {
+      const { spec, r } = it;
+      const src = spec.row ? $(spec.row) : null;
+      setH(r, !!(src && (src.hidden || src.closest('[hidden]'))));
+      if (it.pick && spec.choice) {
+        const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]'));
+        setT(it.pick, p ? p.textContent.trim() : '—');
+        setA(it.pick, 'aria-label', `${it.lab.textContent}: ${it.pick.textContent}. Change`);
+      } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'aria-label', `${it.lab.textContent}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
+      if (it.sw) {
+        const swept = !!it.sw.cb.checked; if (r.classList.contains('swept') !== swept) r.classList.toggle('swept', swept);
+        if (it.chip) { setH(it.chip, !swept); const t = swept ? chipText(it.sw) : ''; setT(it.chip, t); setA(it.chip, 'aria-label', `${it.lab.textContent.split(' · ')[0]} sweep range ${t}. Change`); }
+      }
+    }
+  }
+  // ---- pop-ups (UI-W8, UI-I1): one at a time, inside the card (so #inputsPane's listeners see every change), placed by its opener
+  function placePop(p, opener) {
+    const card = opener.closest('details.grp'), cr = card.getBoundingClientRect(), orr = opener.closest('.pgrow').getBoundingClientRect();
+    p.style.left = '8px'; p.style.right = '8px';
+    const below = orr.bottom - cr.top + 2, h = p.offsetHeight, room = pane.getBoundingClientRect().bottom - orr.bottom;
+    p.style.top = (h > room - 8 && orr.top - cr.top - h - 2 > 0 ? orr.top - cr.top - h - 2 : below) + 'px';
+  }
+  function newPop(it, opener, title) {
+    closePop(false);
+    const p = el('div', 'pgpop'); p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', title); p.dataset.slot = 'win';
+    const fid = it.spec.num || it.spec.choice || it.spec.check || it.spec.pop; if (fid) p.dataset.for = fid;
+    const mark = borrowed.length;
+    it.card.appendChild(p); opener.setAttribute('aria-expanded', 'true');
+    pop = { p, opener, mark, it }; return p;
+  }
+  function openRange(it, chip) {
+    const name = it.lab.textContent.split(' · ')[0];
+    const p = newPop(it, chip, name + ': sweep range');
+    if (it.hint) p.appendChild(el('p', 'pghint', it.hint));
+    const body = it.sw.body;
+    const slider = it.spec.num && document.querySelector(`.te-slider[data-for="${it.spec.num}"]`);
+    if (slider) borrow(slider, p);
+    if (body) borrow(body, p);
+    placePop(p, chip);
+    const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });
+  }
+  function openPick(it, b) {
+    const p = newPop(it, b, it.lab.textContent);
+    if (it.spec.choice) { p.classList.add('row'); const l = el('span', 'lbl pgcap', it.lab.textContent); p.appendChild(l); borrow($(it.spec.choice), p); }
+    if (it.spec.pop) { const e = $(it.spec.pop); borrow(it.spec.parent ? e.closest('.d3in') || e : e, p); (it.spec.also || []).forEach(x => borrow($(x), p)); }
+    placePop(p, b);
+    const f = p.querySelector('[aria-pressed="true"], select, button, input'); if (f) f.focus({ preventScroll: true });
+  }
+  function closePop(focus) {
+    if (!pop) return;
+    const { p, opener, mark } = pop; pop = null;
+    giveBack(mark); p.remove(); opener.setAttribute('aria-expanded', 'false'); paint();
+    if (focus && opener.isConnected) opener.focus({ preventScroll: true });
+  }
+  // a choice closes its pop-up once the picker's own handler has run (the value is live, with its Undo toast)
+  function onPopClick(ev) {
+    if (!pop || !pop.p.contains(ev.target) || !pop.it.spec.choice) return;
+    if (ev.target.closest('.seg button[data-v]')) setTimeout(() => closePop(true), 0);
+  }
+  function onPopChange(ev) { if (pop && pop.it.spec.choice && ev.target.tagName === 'SELECT' && pop.p.contains(ev.target)) setTimeout(() => closePop(true), 0); }
+  // UI-W8: a pointer-down outside the pop-up closes it and does nothing else (the click that follows is swallowed once)
+  let swallow = false;
+  // The one exception is the change's own toast: its Undo (UI-W10) acts on what the pop-up just changed, so it is not 'outside'.
+  function onDown(ev) {
+    if (!pop || pop.p.contains(ev.target) || pop.opener.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest('.te-toast, #toast')) return;
+    closePop(false); swallow = true; ev.preventDefault(); ev.stopPropagation();
+  }
+  function onClick(ev) { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } }
+  function onKey(ev) {
+    if (!on || ev.key !== 'Escape') return;
+    if (pop) { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
+    if (solo) { ev.preventDefault(); ev.stopPropagation(); setSolo(null); }
+  }
+  // a category title (or its ⤢) opens that card alone, full size; again, ⤡ or Esc gives back the grid (UI-S3)
+  function setSolo(card) {
+    closePop(false);
+    const prev = solo; solo = card;
+    pane.classList.toggle('pg-solo', !!card);
+    pane.querySelectorAll(':scope > details.grp').forEach(d => { d.classList.toggle('pg-alone', d === card); const x = d.querySelector(':scope > summary .pgx'); if (x) { x.textContent = d === card ? '⤡' : '⤢'; x.setAttribute('aria-label', (d === card ? 'Back to every category' : 'Open ' + d.querySelector('summary h3').textContent.trim() + ' full screen')); x.setAttribute('aria-expanded', String(d === card)); } });
+    const f = (card || prev) && (card || prev).querySelector(':scope > summary'); if (f) f.focus({ preventScroll: true });
+  }
+  function onSummary(ev) {
+    if (!on) return;
+    const s = ev.target.closest('#inputsPane > details.grp > summary'); if (!s) return;
+    ev.preventDefault(); const card = s.parentElement; setSolo(solo === card ? null : card);
+  }
+  function open() {
+    if (on || !pane) return; on = true;
+    pane.classList.add('pg');
+    const help = el('p', 'pghelp hint', HELP); pane.insertBefore(help, pane.firstChild);
+    const foot = el('p', 'pgkey', KEY); pane.appendChild(foot);
+    for (const card of pane.querySelectorAll(':scope > details.grp')) {
+      opened.set(card, card.open); card.open = true;
+      const sum = card.querySelector(':scope > summary');
+      if (SUB[card.id]) sum.insertBefore(el('span', 'pgsub', SUB[card.id]), sum.querySelector('h3').nextSibling);
+      const x = el('span', 'pgx', '⤢'); x.setAttribute('aria-hidden', 'true'); sum.appendChild(x);
+      const host = el('div', 'pgrows');
+      const pics = card.querySelector(':scope > .catpics'); (pics || sum).after(host);
+      for (const spec of ROWS[card.id] || []) { const e = spec.num || spec.choice || spec.check || spec.pop; if (e && !$(e)) continue; rows.push(makeRow(card, host, spec)); }
+      if (card.id === 'g-mat' && $('matNote')) borrow($('matNote'), host);
+      if (card.id === 'g-rules') host.appendChild(el('p', 'pgline hint', RULES_HELP));
+    }
+    mo = new MutationObserver(() => paint());
+    mo.observe(pane, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden', 'class'] });
+    pane.addEventListener('input', paint); pane.addEventListener('change', paint);
+    pane.addEventListener('click', onPopClick); pane.addEventListener('change', onPopChange);
+    pane.addEventListener('click', onSummary);
+    document.addEventListener('pointerdown', onDown, true); document.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey, true);
+    paint();
+  }
+  function close() {
+    if (!on) return;
+    closePop(false); if (solo) setSolo(null);
+    on = false; if (mo) mo.disconnect(); mo = null;
+    pane.removeEventListener('input', paint); pane.removeEventListener('change', paint);
+    pane.removeEventListener('click', onPopClick); pane.removeEventListener('change', onPopChange); pane.removeEventListener('click', onSummary);
+    document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true);
+    window.removeEventListener('keydown', onKey, true);
+    for (const it of rows) {
+      if (it.sw) { it.sw.cb.removeEventListener('change', it.onSw); const n = it.sw.cb.dataset.pgName; if (n) it.sw.cb.setAttribute('aria-label', n); else it.sw.cb.removeAttribute('aria-label'); delete it.sw.cb.dataset.pgName; }
+      if (it.lbd) it.lbd.removeAttribute('aria-labelledby');
+    }
+    giveBack(0); rows = [];
+    pane.querySelectorAll('.pgrows, .pghelp, .pgkey, .pgsub, .pgx').forEach(e => e.remove());
+    for (const [card, was] of opened) card.open = was; opened.clear();
+    pane.classList.remove('pg');
+  }
+  return { open, close, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
+})();
+window.TrussInputsPage = InputsPage;
