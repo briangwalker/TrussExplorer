@@ -193,7 +193,7 @@ if (!SH_CLASSIC) {
   // ⛶ (Analysis only) and the picture as one swap stop (Truss only), below.
   // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
   const PIP = wins.pip, pipTab = tabs.pip;
-  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
+  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><canvas class="te-pip-chart" id="pipChart" hidden></canvas><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
   { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
   let pipAt = null;   // { x, y }: where the grip put the window (viewport px), or null at home
   let pipFreeBox = null;   // { l, t, r, b }: the PIP's home box while it is open, for Home's free area (UI-D7), or null
@@ -205,29 +205,58 @@ if (!SH_CLASSIC) {
   // view, S, the history and storage are untouched (UI-A10, UI-A11), and the PIP keeps its size and place (UI-H8).
   let pipPrev = null;   // the snapshot the PIP previews, or null: the live other screen
   const drawable = d => !!d && typeof d === 'object' && !!d.tr && Array.isArray(d.tr.nodes) && !!d.res && typeof d.res === 'object' && !!d.S && typeof d.S === 'object';
+  // UIE-24 part 2 (UI-H6; the Architecture Lead on #751): a dot in a PIP chart previews in the MAIN view, through this same listener (the
+  // channel keeps exactly two on(): this one and the app's load listener). A preview from the sender 'pip' doesn't replace the PIP's picture
+  // (it shows a chart): it is drawn dashed, taped and NOT LOADED into the PIP's own overlay <svg> laid over the main view, through
+  // TrussApp.drawInto. Never #draw, never S, tr or res, nothing saved, no focus move (UI-A10, UI-A11). A 'clear', a 'load' or a preview
+  // from another sender takes the overlay away; a stale draw is dropped by msg.version. A 'pip' load goes to the app's load listener.
+  let pipOverV = 0;
   if (window.TrussPreview) window.TrussPreview.on(msg => {
+    if (msg.kind === 'preview' && msg.from === 'pip') { if (!drawable(msg.design)) return; pipOverV = msg.version; pipOver(msg.design, msg.version); return; }
+    pipOver(null);
     if (msg.kind === 'preview') { if (!drawable(msg.design)) return; pipPrev = msg.design; }
     else pipPrev = null;   // 'clear' and 'load' both end the preview
     pipSoon();
   });
+  const over = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  over.setAttribute('class', 'te-pip-over'); over.id = 'pipOver'; over.setAttribute('role', 'img'); over.setAttribute('aria-hidden', 'true');
+  over.setAttribute('preserveAspectRatio', 'xMidYMid meet'); over.style.display = 'none';
+  const overTape = el('div', 'te-pip-tape te-pip-overtape'); overTape.id = 'pipOverTape'; overTape.textContent = 'NOT LOADED'; overTape.hidden = true;
+  stage.appendChild(over); stage.appendChild(overTape);
+  function pipOver(design, v) {
+    if (!design) { if (over.style.display !== 'none') { over.style.display = 'none'; over.textContent = ''; overTape.hidden = true; } return; }
+    if (v !== pipOverV) return;   // a newer message came first
+    const m = $('draw'), r = m && m.getClientRects().length ? m.getBoundingClientRect() : stage.getBoundingClientRect(), sr = stage.getBoundingClientRect();
+    Object.assign(over.style, { display: 'block', left: (r.left - sr.left) + 'px', top: (r.top - sr.top) + 'px', width: r.width + 'px', height: r.height + 'px' });
+    try { A.drawInto(over, { plain: true }, design); } catch (e) { pipOver(null); return; }
+    Object.assign(overTape.style, { left: (r.left - sr.left + 12) + 'px', top: (r.top - sr.top + 12) + 'px' }); overTape.hidden = false;
+  }
   function pipNumbers(live) {
     if (pipPrev && !live) { const r = pipPrev.res; return r.stable && isFinite(r.wood) && isFinite(r.capKg) ? `Σ ${(+r.wood).toFixed(0)} mm · ${(+r.capKg).toFixed(1)} kg` : '✕'; }
     const r = A.res; if (A.noResult) return '⟂';
     return r && r.stable ? `Σ ${r.wood.toFixed(0)} mm · ${r.capKg.toFixed(1)} kg` : '✕';
   }
+  let pipHit = null;   // the PIP chart's hit(x, y) from TrussApp.chartInto, or null when the PIP shows the bridge
+  const pipChartTab = () => S.tradeDim === 'c3' ? 'c3' : 'trade';
   function paintPip() {
     const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
-    const prev = !!pipPrev, tape = $('pipTape'), svg = $('pipDraw');
+    // UIE-24 part 2: the PIP shows the chart small (TrussApp.chartInto) when the chart is picked and no chart preview is on; else the bridge
+    const chart = pipWhat() === 'trade' && !pipPrev, cv = $('pipChart');
+    const prev = !!pipPrev, tape = $('pipTape'), svg = chart ? cv : $('pipDraw'), other = chart ? $('pipDraw') : cv;
+    other.hidden = true; other.removeAttribute('tabindex'); other.removeAttribute('aria-label'); svg.hidden = false; if (!chart) pipHit = null;
     PIP.classList.toggle('pip-prev', prev); tape.hidden = !prev; tape.textContent = prev ? 'NOT LOADED' : '';
     // UIE-24 (UI-H8): in Truss the picture is the swap's one Tab stop, named '<what it shows>: swap with the main view'; in Analysis it is
     // a picture again (⛶ swaps there). The drawing's own words follow, so NOT LOADED still reaches a screen reader (QA, UIE-19).
-    const said = prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small', inT = place() === 'truss';
+    const said = chart ? 'The chart, drawn small: point at a dot to preview it in the main view, click it to load it' : prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small', inT = place() === 'truss';
     svg.setAttribute('aria-label', inT ? `${pipName(pipWhat())}: swap with the main view. ${said}` : said);
     svg.setAttribute('role', inT ? 'button' : 'img'); if (inT) svg.setAttribute('tabindex', '0'); else svg.removeAttribute('tabindex');
     PIP.classList.toggle('pip-swap', inT); pipFull.hidden = inT; paintPipPick();
     // the icons state has no drawing and no tape, so its numbers stay the loaded bridge's: a preview never looks loaded (UI-A11)
     const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
-    if (open && !PIP.hidden) { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
+    if (open && !PIP.hidden) {
+      if (chart) { try { const r = A.chartInto(cv, pipChartTab(), { small: true }); pipHit = r.hit; cv.dataset.drawn = String(r.drawn); cv.dataset.tab = r.tab; } catch (e) { pipHit = null; } }
+      else { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
+    }
   }
   function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
   // ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap ----------
@@ -237,13 +266,16 @@ if (!SH_CLASSIC) {
   // both views keep their own state (zoom, scroll, the focused row) as any trip does, and the PIP then shows what the main view showed.
   // Truss: no ⛶; a click on the picture, or Enter / Space on it, swaps. Analysis: ⛶ in the title row swaps; the picture is a picture.
   // UI-H7: nothing in the PIP opens another PIP, and the picker's last line says so. In memory only: nothing new is saved (RMA-35).
-  // Part 1: the picture is still the loaded bridge whatever is picked (the app's door draws only the bridge into another <svg>); the
-  // chart and the other tabs drawn small, a dot click in a PIP chart (UI-H6) and Inputs in the picker are part 2.
+  // Part 2 (TE-B-1910): the chart is drawn small through TrussApp.chartInto (the Trade-off or 3D chart, as S.tradeDim says), and a dot in
+  // it previews in the main view (UI-H6, above). The curve, History, Members and Inputs come when their small pictures exist.
   let pipShow = null;   // the picked key, or null: the other screen
-  const pipTabs = () => [...document.querySelectorAll('#trackTabs [data-t]')].map(b => [b.dataset.t, b.textContent.trim()]);
+  // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss and the chart. History and
+  // Members (lists), the curve and Inputs come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
+  const PIP_CAN = ['truss', 'trade'];
+  const pipTabs = () => [...document.querySelectorAll('#trackTabs [data-t]')].map(b => [b.dataset.t, b.textContent.trim()]).filter(k => PIP_CAN.includes(k[0]));
   const curTab = () => (S.tab === 'c3' ? 'trade' : S.tab) || 'trade';
   const mainShows = () => place() === 'truss' ? 'truss' : curTab();
-  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m ? pipShow : m === 'truss' ? curTab() : 'truss'; }
+  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && PIP_CAN.includes(pipShow) ? pipShow : m === 'truss' ? 'trade' : 'truss'; }
   function pipName(k) { if (k === 'truss') return 'Truss'; const t = pipTabs().find(x => x[0] === k); return t ? t[1] : k; }
   const pipPick = el('select', 'te-pip-pick'); pipPick.setAttribute('aria-label', 'What the PIP shows'); pipPick.title = 'What the PIP shows';
   const pipFull = el('button', 's-ic sm te-pip-full'); pipFull.type = 'button'; pipFull.textContent = '⛶';
@@ -269,12 +301,37 @@ if (!SH_CLASSIC) {
     if (S.shell.w[place()].pip !== ps) setState('pip', ps);
     pipShow = was; paintPip();
     // focus stays on the swap control that the new place offers (UI-K2: never <body>)
-    const f = place() === 'truss' ? $('pipDraw') : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
+    const f = place() === 'truss' ? ($('pipChart').hidden ? $('pipDraw') : $('pipChart')) : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
   }
   pipFull.addEventListener('click', pipSwap);
-  { const svg = $('pipDraw');
-    svg.addEventListener('click', () => { if (place() === 'truss') pipSwap(); });
-    svg.addEventListener('keydown', ev => { if (place() === 'truss' && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); pipSwap(); } }); }
+  [$('pipDraw'), $('pipChart')].forEach(svg => {
+    svg.addEventListener('click', ev => {
+      // UI-H6: in a PIP chart a click on a dot loads it (the app's one load path, one Undo toast); anywhere else swaps (Truss)
+      const h = pipDotAt(ev); if (h) { pipPv.p = null; clearTimeout(pipPv.t); window.TrussPreview.load(h.params, 'pip'); return; }
+      if (place() === 'truss') pipSwap();
+    });
+    svg.addEventListener('keydown', ev => { if (place() === 'truss' && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); pipSwap(); } });
+  });
+  // UI-H6: pointing at a dot in the PIP chart previews it in the main view (sender 'pip'); off every dot, out of the chart or Esc ends it.
+  // The pointer's preview waits 60 ms, as the main chart's does, so a pointer crossing many dots builds only the one it stops on.
+  const pipPv = { p: null, t: 0 };
+  function pipDotAt(ev) {
+    if (!pipHit || !window.TrussPreview || ev.currentTarget !== $('pipChart')) return null;
+    const r = ev.currentTarget.getBoundingClientRect(); return pipHit(ev.clientX - r.left, ev.clientY - r.top);
+  }
+  function pipUnpoint() { clearTimeout(pipPv.t); pipPv.p = null; const c = window.TrussPreview && window.TrussPreview.current(); if (c && c.from === 'pip') window.TrussPreview.clear('pip'); }
+  $('pipChart').addEventListener('mousemove', ev => {
+    const h = pipDotAt(ev), key = h ? JSON.stringify(h.params) : null;
+    if (key === pipPv.p) return;
+    clearTimeout(pipPv.t); pipPv.p = key;
+    if (!h) { pipUnpoint(); return; }
+    pipPv.t = setTimeout(() => { if (pipPv.p !== key) return; let d = null; try { d = h.design(); } catch (e) { d = null; } if (d && d.tr && d.res) window.TrussPreview.preview(d, 'pip'); }, 60);
+  });
+  $('pipChart').addEventListener('mouseleave', pipUnpoint);
+  // a canvas is pixels: when the PIP's box changes size (layout, a fold, the window's resize) the chart is painted again at the new size,
+  // so the picture is never stretched and the dots a pointer finds are where they are drawn
+  if (typeof ResizeObserver !== 'undefined') { let sz = ''; new ResizeObserver(() => { const c = $('pipChart'), k = c.clientWidth + 'x' + c.clientHeight; if (k !== sz) { sz = k; if (!c.hidden) pipSoon(); } }).observe($('pipChart')); }
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && over.style.display !== 'none') pipUnpoint(); }, true);
   // the ⋮⋮ grip: drag the window anywhere on the stage (kept whole inside it); a double-click on the grip sends it home
   const pipGrip = PIP.querySelector('.s-ph .grip');
   if (pipGrip) {

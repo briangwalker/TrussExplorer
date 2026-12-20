@@ -62,6 +62,8 @@ for (const [w, h] of SIZES) {
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
   await settle(p);
+  // UIE-24 part 2: on Truss the PIP shows the other screen, the chart (drawn in a <canvas>); the bridge drawing in the PIP is checked on Analysis
+  await p.evaluate(() => __shell.go('analysis')); await settle(p);
   const pipInfo = () => p.evaluate(() => {
     const W = document.getElementById('win-pip'), svg = document.getElementById('pipDraw');
     const r = W.getBoundingClientRect();
@@ -85,13 +87,13 @@ for (const [w, h] of SIZES) {
   check('UI-H5: the main drawing\'s viewBox is the same after the PIP draws', i.main === vb0, JSON.stringify({ before: vb0, after: i.main }));
   check('UI-H5: the PIP has its own viewBox', !!i.vb && i.vb !== i.main, JSON.stringify({ pip: i.vb, main: i.main }));
   // a constant height when the content changes: on Truss, on Analysis (the other screen), and after another design loads
-  const hT = i.h;
-  await p.evaluate(() => __shell.go('analysis')); await settle(p);
-  const iA = await pipInfo();
+  const hT = i.h, iA = i;
   await p.evaluate(() => __shell.go('truss')); await settle(p);
+  const iT = await pipInfo();
+  await p.evaluate(() => __shell.go('analysis')); await settle(p);
   await p.evaluate(() => { const s = __dbg.S; __dbg.load({ ...JSON.parse(JSON.stringify(s)), panels: (+s.panels || 4) === 6 ? 4 : 6 }); }); await settle(p);
   const iL = await pipInfo();
-  check('UI-H8: the PIP keeps its height on Truss, on Analysis and after the design changes', hT > 0 && iA.h === hT && iL.h === hT && !iA.hidden, JSON.stringify({ truss: hT, analysis: iA.h, loaded: iL.h }));
+  check('UI-H8: the PIP keeps its height on Truss, on Analysis and after the design changes', hT > 0 && iT.h === hT && iL.h === hT && !iT.hidden, JSON.stringify({ truss: iT.h, analysis: hT, loaded: iL.h }));
   check('the PIP follows a new design live (member count = the main view\'s)', iL.mem > 0 && iL.mem === iL.mainMem, JSON.stringify({ pip: iL.mem, main: iL.mainMem }));
   check('in Analysis the PIP shows the Truss drawing (members drawn)', iA.mem > 0, String(iA.mem));
 
@@ -123,7 +125,8 @@ for (const [w, h] of SIZES) {
   await p.dblclick('#win-pip .grip'); await settle(p);
   check('a double-click on the grip sends it home', await p.evaluate(() => __shell.pipAt === null && Math.abs(document.getElementById('win-pip').getBoundingClientRect().right - (innerWidth - 36)) <= 1));
 
-  // UI-K1 / UI-K2: F6 reaches the PIP, in order after the sweep bar and before ⓘ, and Shift+F6 comes back; F6 never moves the main view
+  // UI-K1 / UI-K2: F6 reaches the PIP, in order after the sweep bar and before ⓘ, and Shift+F6 comes back; F6 never moves the main view (on Truss)
+  await p.evaluate(() => __shell.go('truss')); await settle(p);
   const vbF = await p.evaluate(() => document.getElementById('draw').getAttribute('viewBox'));
   await p.evaluate(() => document.activeElement && document.activeElement.blur());
   const seen = [];
@@ -332,6 +335,7 @@ for (const [w, h] of SIZES) {
 // clear and load put the live drawing back; a preview without tr / res / S is ignored with no page error. The PIP keeps its size and place.
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await settle(p);
+  await p.evaluate(() => __shell.go('analysis')); await settle(p);   // UIE-24 part 2: the PIP shows the bridge here (on Truss it shows the chart)
   await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
   // a snapshot of a different design (another panel count), taken through the app's own load, then the first design loaded back
   const snapN = await p.evaluate(() => {
@@ -445,7 +449,8 @@ for (const [w, h] of [[1366, 900], [800, 700]]) {
   }
 }
 
-// ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap (part 1: the picture is still the loaded bridge) ----------
+// ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap. Part 2 (TE-B-1910): the PIP draws the chart small through
+// TrussApp.chartInto; the picker offers only what the PIP can draw (Truss and the chart; UI-A19: a name always matches its picture) ----------
 for (const [w, h] of [[1366, 768], [1024, 600]]) {
   for (const d of ['2D', '3D']) {
     const p = await openPage(b, srv.url, { width: w, height: h });
@@ -454,47 +459,101 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
     const tag = `${w}x${h} ${d} UIE-24`;
     const st = () => p.evaluate(() => {
-      const W = document.getElementById('win-pip'), svg = document.getElementById('pipDraw'), pick = W.querySelector('.te-pip-pick'), full = W.querySelector('.te-pip-full');
+      const W = document.getElementById('win-pip'), pick = W.querySelector('.te-pip-pick'), full = W.querySelector('.te-pip-full');
       const vis = e => !!e && !e.hidden && e.getClientRects().length > 0 && getComputedStyle(e).display !== 'none';
+      const svg = [document.getElementById('pipChart'), document.getElementById('pipDraw')].find(vis) || document.getElementById('pipDraw');
       const a = document.activeElement;
       return { place: __shell.state.place, tab: __dbg.S.tab, h: Math.round(W.getBoundingClientRect().height), title: W.querySelector('.s-ph .wt').textContent,
         opts: pick ? [...pick.options].map(o => ({ v: o.value, t: o.textContent, off: o.disabled })) : null, val: pick && pick.value, pickVis: vis(pick), fullVis: vis(full),
-        role: svg.getAttribute('role'), tabi: svg.getAttribute('tabindex'), name: svg.getAttribute('aria-label'), vb: document.getElementById('draw').getAttribute('viewBox'),
-        focus: a === document.body ? 'body' : a === svg ? 'picture' : a === full ? 'full' : (a.id || a.className || a.tagName),
+        pic: svg.id, role: svg.getAttribute('role'), tabi: svg.getAttribute('tabindex'), name: svg.getAttribute('aria-label'), vb: document.getElementById('draw').getAttribute('viewBox'),
+        focus: a === document.body ? 'body' : (a.id === 'pipChart' || a.id === 'pipDraw') ? 'picture' : a === full ? 'full' : (a.id || a.className || a.tagName),
         ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) };
     });
     const t0 = await st();
     check(`${tag} Truss: no ⛶ (UI-H8)`, t0.place === 'truss' && !t0.fullVis, JSON.stringify(t0));
     check(`${tag} Truss: the picture is one Tab stop named '<what it shows>: swap with the main view'`, t0.role === 'button' && t0.tabi === '0' && /^[^:]+: swap with the main view/.test(t0.name), t0.name);
-    check(`${tag} Truss: the PIP shows the other screen by default (the Analysis tab)`, t0.val === 'trade' && /^PIP · /.test(t0.title), JSON.stringify({ val: t0.val, title: t0.title }));
-    check(`${tag} ▾ lists Truss's other choices, never what the main view shows`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && ['trade', 'hist', 'curve', 'mem'].every(k => t0.opts.some(o => o.v === k && !o.off)), JSON.stringify(t0.opts));
+    check(`${tag} Truss: the PIP shows the other screen by default (the chart), drawn as the chart (a <canvas>)`, t0.val === 'trade' && t0.pic === 'pipChart' && /^PIP · /.test(t0.title), JSON.stringify({ val: t0.val, pic: t0.pic, title: t0.title }));
+    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'trade', JSON.stringify(t0.opts));
     check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && /No PIP inside the PIP/.test(o.t)), JSON.stringify(t0.opts));
-    const hs = [];
-    for (const k of ['hist', 'curve', 'mem', 'trade']) {
-      await p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await settle(p);
-      const s = await st(); hs.push([k, s.h, s.title]);
-    }
-    check(`${tag} UI-H8: each choice keeps the PIP's height`, hs.every(x => x[1] === t0.h), JSON.stringify({ h0: t0.h, hs }));
-    check(`${tag} the title names what the PIP shows`, /Design history/.test(hs[0][2]) && /Members/.test(hs[2][2]), JSON.stringify(hs));
     check(`${tag} picking saves nothing (in memory only)`, (await st()).ls === t0.ls);
-    // swap from Truss: Enter on the picture, the PIP showing Design history
-    await p.evaluate(() => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = 'hist'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await settle(p);
-    await p.evaluate(() => document.getElementById('pipDraw').focus()); await p.keyboard.press('Enter'); await settle(p);
+    // swap from Truss: Enter on the picture (the chart)
+    await p.evaluate(() => document.getElementById('pipChart').focus()); await p.keyboard.press('Enter'); await settle(p);
     const a1 = await st();
-    check(`${tag} Enter on the picture swaps: the main view shows Design history, the PIP shows Truss`, a1.place === 'analysis' && a1.tab === 'hist' && a1.val === 'truss', JSON.stringify({ place: a1.place, tab: a1.tab, val: a1.val }));
+    check(`${tag} Enter on the picture swaps: the main view shows the chart, the PIP shows Truss`, a1.place === 'analysis' && (a1.tab === 'trade' || a1.tab === 'c3') && a1.val === 'truss' && a1.pic === 'pipDraw', JSON.stringify({ place: a1.place, tab: a1.tab, val: a1.val, pic: a1.pic }));
     check(`${tag} Analysis: ⛶ is there and the picture is a picture again`, a1.fullVis && a1.role === 'img' && a1.tabi === null, JSON.stringify({ full: a1.fullVis, role: a1.role, tabi: a1.tabi }));
     check(`${tag} after the swap focus is on ⛶, never <body>`, a1.focus === 'full', a1.focus);
     check(`${tag} the swap keeps the PIP's height`, a1.h === t0.h, JSON.stringify({ h0: t0.h, now: a1.h }));
     await p.evaluate(() => document.getElementById('pipDraw').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await settle(p);
     check(`${tag} Analysis: a click on the picture does not swap`, (await st()).place === 'analysis');
+    // Analysis on Design history: the ▾ offers Truss and the chart
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await settle(p);
+    const ah = await st();
+    check(`${tag} Analysis (Design history): ▾ offers Truss and the chart`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,trade', JSON.stringify(ah.opts));
+    const hs = [];
+    for (const k of ['trade', 'truss']) {
+      await p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await settle(p);
+      const s = await st(); hs.push([k, s.h, s.title, s.pic]);
+    }
+    check(`${tag} UI-H8: each choice keeps the PIP's height, and the picture matches the name`, hs.every(x => x[1] === t0.h) && hs[0][3] === 'pipChart' && hs[1][3] === 'pipDraw', JSON.stringify({ h0: t0.h, hs }));
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="trade"]').click()); await settle(p);
     await p.evaluate(() => document.querySelector('#win-pip .te-pip-full').click()); await settle(p);
     const t1 = await st();
-    check(`${tag} ⛶ swaps back: Truss in the main view, the PIP shows Design history`, t1.place === 'truss' && t1.val === 'hist', JSON.stringify({ place: t1.place, val: t1.val }));
+    check(`${tag} ⛶ swaps back: Truss in the main view, the PIP shows the chart`, t1.place === 'truss' && t1.val === 'trade' && t1.pic === 'pipChart', JSON.stringify({ place: t1.place, val: t1.val, pic: t1.pic }));
     check(`${tag} the swap kept the Truss view's zoom (viewBox)`, t1.vb === t0.vb, JSON.stringify({ before: t0.vb, now: t1.vb }));
     check(`${tag} after the swap back focus is on the picture`, t1.focus === 'picture', t1.focus);
-    await p.evaluate(() => document.getElementById('pipDraw').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await settle(p);
+    await p.evaluate(() => { const c = document.getElementById('pipChart'), r = c.getBoundingClientRect(); c.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + 2, clientY: r.top + 2 })); }); await settle(p);
     const a2 = await st();
-    check(`${tag} Truss: a click on the picture swaps too`, a2.place === 'analysis' && a2.tab === 'hist', JSON.stringify({ place: a2.place, tab: a2.tab }));
+    check(`${tag} Truss: a click on the picture off every dot swaps too`, a2.place === 'analysis', JSON.stringify({ place: a2.place, tab: a2.tab }));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
+
+// ---------- UIE-24 part 2 (TE-B-1910; UI-H6, UI-H5): the PIP chart, after a sweep. The chart is painted through TrussApp.chartInto (the main
+// chart's own paint-only half): its dots are the main chart's; a dot under the pointer previews in the MAIN view (the PIP's overlay, dashed,
+// taped NOT LOADED) and S and storage stay byte-identical; moving off or Esc clears it; a click loads with one toast ----------
+for (const [w, h] of [[1366, 768], [1024, 600]]) {
+  for (const d of ['2D', '3D']) {
+    const p = await openPage(b, srv.url, { width: w, height: h });
+    await settle(p);
+    const tag = `${w}x${h} ${d} UIE-24 part 2`;
+    // a small sweep (the app's own Run sweep), then back to Truss with the PIP open
+    await p.evaluate(() => { __shell.go('analysis'); });
+    await p.evaluate(() => document.getElementById('runSweep').click());
+    await p.waitForFunction(() => __dbg.rows.length > 0 && __dbg.live.kind === 'none', null, { timeout: 120000 });
+    if (d === '3D') { await p.evaluate(() => { const b = document.querySelector('.tdim2 [data-v="c3"]'); if (b) b.click(); }); await settle(p); }
+    await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await settle(p); await settle(p);
+    const info = await p.evaluate(() => { const c = document.getElementById('pipChart'); return { vis: !c.hidden && c.getClientRects().length > 0, drawn: +c.dataset.drawn || 0, tab: c.dataset.tab, w: c.width, main: +document.getElementById(__dbg.S.tradeDim === 'c3' ? 'c3Canvas' : 'tradeCanvas').dataset.dots || 0 }; });
+    check(`${tag}: the PIP chart is drawn, with dots (${info.drawn}), as the ${d} chart`, info.vis && info.drawn > 0 && info.tab === (d === '3D' ? 'c3' : 'trade'), JSON.stringify(info));
+    // find a dot through the door's own hit test, on a fresh canvas the same size as the PIP's
+    const at = await p.evaluate(() => {
+      const c = document.getElementById('pipChart'), r = c.getBoundingClientRect();
+      const t = document.createElement('canvas'); t.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px`; document.body.appendChild(t);
+      const out = TrussApp.chartInto(t, c.dataset.tab, { small: true });
+      // a point well inside a dot's reach (every point 3 px around it hits too), so the pointer's whole-pixel rounding can't miss it
+      const solid = (x, y) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, c]) => out.hit(x + a, y + c));
+      let hit = null; for (let y = 6; y < r.height - 4 && !hit; y += 2) for (let x = 6; x < r.width - 4 && !hit; x += 2) if (solid(x, y)) hit = { x, y };
+      t.remove(); return hit ? { x: Math.round(r.left + hit.x), y: Math.round(r.top + hit.y) } : null;
+    });
+    check(`${tag}: the PIP chart has a dot to point at`, !!at);
+    if (at) {
+      const before = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), vb: document.getElementById('draw').getAttribute('viewBox') }));
+      await p.mouse.move(at.x, at.y); await p.waitForTimeout(250);
+      const ov1 = await p.evaluate(() => { const o = document.getElementById('pipOver'), t = document.getElementById('pipOverTape'); return { shown: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length, tape: !t.hidden && t.textContent, from: (TrussPreview.current() || {}).from }; });
+      check(`${tag}: UI-H6: pointing at a PIP dot previews it in the main view (overlay drawn, taped NOT LOADED, sender 'pip')`, ov1.shown && ov1.mem > 0 && ov1.tape === 'NOT LOADED' && ov1.from === 'pip', JSON.stringify(ov1));
+      const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), vb: document.getElementById('draw').getAttribute('viewBox') }));
+      check(`${tag}: UI-A11: the preview changes nothing: S, storage and the main drawing's view byte-identical`, mid.S === before.S && mid.ls === before.ls && mid.vb === before.vb);
+      check(`${tag}: the PIP still shows the chart while it previews`, await p.evaluate(() => !document.getElementById('pipChart').hidden));
+      await p.keyboard.press('Escape'); await p.waitForTimeout(100);
+      check(`${tag}: Esc clears the preview`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
+      await p.mouse.move(at.x + 1, at.y); await p.waitForTimeout(250);
+      await p.mouse.move(2, 2); await p.waitForTimeout(150);
+      check(`${tag}: moving off the chart clears it`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
+      const t0 = await p.evaluate(() => document.querySelectorAll('.te-toast, [data-toast]').length);
+      await p.mouse.click(at.x, at.y); await settle(p);
+      const af = await p.evaluate(() => ({ place: __shell.state.place, S: JSON.stringify(__dbg.S), toasts: [...document.querySelectorAll('#stage [role="status"], #stage .toast, #stage [data-toast]')].filter(e => /Loaded design/.test(e.textContent)).length, over: document.getElementById('pipOver').style.display }));
+      check(`${tag}: a click on a PIP dot loads it (S changes), stays in Truss, one 'Loaded design' toast, no overlay`, af.place === 'truss' && af.S !== before.S && af.toasts === 1 && af.over === 'none', JSON.stringify({ place: af.place, toasts: af.toasts, over: af.over, t0 }));
+    }
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
     await p.close();
   }

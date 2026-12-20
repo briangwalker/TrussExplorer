@@ -309,6 +309,18 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage #win-pip .te-pip-tape{position:absolute;top:8px;left:6px;z-index:1;padding:2px 10px;transform:rotate(-4deg);pointer-events:none;
   font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
 #stage #win-pip .te-pip-tape[hidden]{display:none}
+/* UIE-24 part 2 (TE-B-1910; UI-H6, UI-H8): the chart drawn small (TrussApp.chartInto) in the PIP's box, at the same constant height; a dot
+   under the pointer is previewed in the main view in the PIP's own overlay, dashed, paler and taped NOT LOADED like the PIP's preview (UI-H1,
+   UI-A11). The overlay sits over the scene and under the PIP and every window; it takes no pointer and no focus. Theme tokens only. */
+#stage #win-pip .te-pip-chart{display:block;flex:1 1 auto;min-height:0;width:100%;height:100%}
+#stage #win-pip .te-pip-chart[hidden],#stage #win-pip .te-pip-draw[hidden]{display:none}
+#stage #win-pip.pip-swap .te-pip-chart{cursor:pointer}
+#stage #win-pip.pip-swap .te-pip-chart:focus-visible{outline:2px solid var(--te-focus);outline-offset:2px}
+#stage .te-pip-over{position:absolute;z-index:calc(var(--te-z-pip) - 1);pointer-events:none;background:var(--te-page);opacity:.92}
+#stage .te-pip-over .mem{stroke-dasharray:7 5}
+#stage .te-pip-overtape{position:absolute;z-index:var(--te-z-pip);pointer-events:none;padding:2px 10px;transform:rotate(-4deg);
+  font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
+#stage .te-pip-overtape[hidden]{display:none}
 #stage .tabE[data-tab="pip"]{width:28px;padding:14px 0;box-sizing:border-box;text-align:center}
 #stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
 
