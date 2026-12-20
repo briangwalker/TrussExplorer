@@ -276,6 +276,73 @@ try {
     }
     await p.close();
   }
+  // ---------- RMA-80 (#734): the Load card's picture shows the loaded bridge's books, and the 3D card's its tilt, right after each load
+  // (no typing): a bridge file, a Design history 'load', an earlier backup, a preset, a .tsweep's 'Also load its bridge'. The shell layout
+  // at 1366x768, Notebook + Calculator and its generated-wood sibling, with the Inputs page open and closed.
+  {
+    const srvS = await serve(undefined, { shell: true });
+    const fx = JSON.parse(fs.readFileSync(new URL('../formats/fixtures/v2-v61-course-sample-3d.bridge.json', import.meta.url), 'utf8'));
+    const bridgeFile = (n, m1, m2, tilt) => { const d = JSON.parse(JSON.stringify(fx)); d.name = d.bridge.name = 'RMA80 ' + n; d.bridge.load = Object.assign({}, d.bridge.load, { mBook1: m1, mBook2: m2 }); d.bridge.d3 = Object.assign({}, d.bridge.d3, { tilt }); return write(`rma80-${n}.bridge.json`, d); };
+    // what the two pictures show now: visible books, and the tilt whose ART-H4 matrix the right-hand truss carries (null: no match)
+    const pics = q => q.evaluate(() => {
+      const L = document.querySelector('#g-loads svg.te-catpic[data-cat="load"]'), D = document.querySelector('#g-3d svg.te-catpic[data-cat="d3"]');
+      const books = L ? [...L.querySelectorAll('g[data-in], g[data-book-copy]')].filter(g => (g.hasAttribute('data-book-copy') || /(^|\s)book\d+(\s|$)/.test(g.getAttribute('data-in'))) && g.getAttribute('display') !== 'none').length : -1;
+      const r = D && D.querySelector('[data-lean="right"]');
+      let tilt = r ? null : -99;
+      const got = r ? (String(r.style.transform).match(/-?[\d.]+(e-?\d+)?/g) || []).map(Number) : [];   // the CSSOM rounds the numbers it gives back
+      if (r) for (let t = -30; t <= 30; t++) { const m = TrussPictures.leanMatrix('right', r.getAttribute('data-lean-shear'), t); if (m && got.length === 6 && m.every((v, i) => Math.abs(v - got[i]) < 1e-4)) { tilt = t; break; } }
+      if (r && !r.style.transform) tilt = 0;
+      return { books, tilt, label: L ? L.getAttribute('aria-label') : '', s: [__dbg.S.load.mBook1, __dbg.S.load.mBook2, __dbg.S.d3.tilt] };
+    });
+    const setBox = (q, id, v) => q.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, [id, v]);
+    for (const theme of ['notebook-calc', 'notebook-calc-gen']) for (const page of [true, false]) {
+      const L = `RMA-80 ${theme}, Inputs page ${page ? 'open' : 'closed'}: `;
+      const q = await openPage(b, srvS.url, { width: 1366, height: 768 }); await waitRows(q);
+      await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(300);
+      if (page !== (await q.evaluate(() => __shell.inputsPage))) { await q.click('#inputsPageBtn'); await q.waitForTimeout(300); }
+      const p0 = await pics(q);
+      check(L + 'both pictures are there (2 books, tilt 0 at the start)', p0.books === 2 && p0.tilt === 0, JSON.stringify(p0));
+      // (a) ☰ Open a bridge file: #734's steps, books 0/0, then 2/0, and a file with tilt 12
+      await open(q, 'bridge', bridgeFile('00', 0, 0, 0)); const a0 = await pics(q);
+      await open(q, 'bridge', bridgeFile('20', 2, 0, 12)); const a1 = await pics(q);
+      check(L + '(a) a bridge file with books 0/0 shows 0 books right after the open', a0.books === 0 && a0.s[0] === 0 && a0.s[1] === 0, JSON.stringify(a0));
+      check(L + '(a) a bridge file with books 2/0 and tilt 12 shows 1 book and the 12° shear, with no typing', a1.books === 1 && a1.tilt === 12 && a1.s[2] === 12, JSON.stringify(a1));
+      check(L + '(a) the Load picture\'s name is still its own (role=img, named)', !!a1.label, JSON.stringify(a1.label));
+      // (b) Design history 'load': opening another file saves the 2/0, tilt 12 bridge ('RMA80 20') to the history first; type elsewhere, load it back
+      await open(q, 'bridge', bridgeFile('11', 1, 1, 0));
+      await setBox(q, 'mBook2', 0); await setBox(q, 'tilt3d', 5); await q.waitForTimeout(200);
+      const bTyped = await pics(q);
+      check(L + 'typing a book mass and the tilt still updates both pictures at once', bTyped.books === 1 && bTyped.tilt === 5, JSON.stringify(bTyped));
+      await setBox(q, 'mBook2', 1); await setBox(q, 'tilt3d', 0); await q.waitForTimeout(200);
+      const hit = await q.evaluate(() => { const btn = [...document.querySelectorAll('#histTbl button[data-h]')].find(x => /RMA80 20(?!e)/.test(x.closest('tr').textContent)); if (btn) btn.click(); return !!btn; }); await q.waitForTimeout(300);
+      const b1 = await pics(q);
+      check(L + '(b) a Design history load shows its 1 book and tilt 12 at once', hit && b1.books === 1 && b1.tilt === 12, hit + ' ' + JSON.stringify(b1));
+      // (c) ☰ an earlier backup: the same bridge through the dock's pick list
+      await setBox(q, 'mBook2', 1); await setBox(q, 'tilt3d', 0); await q.waitForTimeout(200);
+      await q.click('#dockBtn'); await q.waitForSelector('#dockMenu:not([hidden])');
+      const hitC = await q.evaluate(() => { const s = document.getElementById('backupSel'), o = [...s.options].find(o => o.value && /RMA80 20(?!e)/.test(o.textContent)); if (!o) return false; s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); return true; }); await q.waitForTimeout(300);
+      const c1 = await pics(q);
+      check(L + '(c) an earlier backup from ☰ shows its 1 book and tilt 12 at once', hitC && c1.books === 1 && c1.tilt === 12, hitC + ' ' + JSON.stringify(c1));
+      // (d) a preset: from 1 book / tilt 12 to the preset's own books and tilt
+      await q.click('#dockBtn'); await q.waitForSelector('#dockMenu:not([hidden])');
+      await q.evaluate(() => { const s = document.getElementById('presetSel'), o = [...s.options].find(o => o.value); s.value = o.value; s.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(500);
+      const d1 = await pics(q);
+      check(L + '(d) a preset shows its own books and tilt at once (the same as the state)', d1.books === [d1.s[0], d1.s[1]].filter(v => v > 0).length && d1.tilt === Math.round(+d1.s[2] || 0), JSON.stringify(d1));
+      // (e) a .tsweep's 'Also load its bridge and sweep settings': saved from ☰ with books 2/0 and tilt 12, opened from 2 books and tilt 0
+      await open(q, 'bridge', bridgeFile('20e', 2, 0, 12));
+      const dl = q.waitForEvent('download'); await q.click('#dockBtn'); await q.click('#dockMenu [data-click="saveSweepTsweep"]');
+      await q.waitForSelector('#saveModal:not([hidden])'); await q.click('#saveGo');
+      const tsw = path.join(tmp, `rma80-${theme}-${page}.tsweep`); await (await dl).saveAs(tsw);
+      await setBox(q, 'mBook2', 1); await setBox(q, 'tilt3d', 0); await q.waitForTimeout(200);
+      const e0 = await pics(q);
+      await open(q, 'sweep', tsw); await q.evaluate(() => document.getElementById('useSweepSetup').click()); await q.waitForTimeout(300);
+      const e1 = await pics(q);
+      check(L + '(e) a .tsweep\'s \'Also load its bridge\' shows its 1 book and tilt 12 at once', e0.books === 2 && e0.tilt === 0 && e1.books === 1 && e1.tilt === 12 && e1.s[1] === 0, JSON.stringify([e0, e1]));
+      check(L + 'no script errors', q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
+      await q.close();
+    }
+    srvS.close();
+  }
 } finally {
   await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }

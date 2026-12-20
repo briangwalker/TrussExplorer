@@ -124,11 +124,18 @@ function toasts(doc, o) {
   }
   // Ctrl+Z / ⌘Z runs the toast's Undo while it is up (QA's MUST A, TE-B-502: the toast is last in the Tab order and fades).
   // Not while focus is in a text field: there the browser's own undo stays (QA's rule).
+  // Outside a text field the undo and redo keys (Ctrl+Z / ⌘Z, Ctrl+Shift+Z / ⌘⇧Z, Ctrl+Y) never reach the browser's own
+  // text undo, which would move focus into the last typed box and replay its text with no recompute (#739, RMA-78):
+  // with no toast up they do nothing; there is no app undo history beyond the toast.
   const editable = el => !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset|image)$/i.test(el.type)));
   const keyUndo = ev => {
-    if (!cur || !cur.undo || !box || box.hidden || ev.altKey || ev.shiftKey || !(ev.ctrlKey || ev.metaKey) || String(ev.key).toLowerCase() !== 'z') return;
+    if (ev.altKey || !(ev.ctrlKey || ev.metaKey)) return;
+    const k = String(ev.key).toLowerCase();
+    if (k !== 'z' && !(k === 'y' && ev.ctrlKey && !ev.metaKey)) return;
     if (editable(doc.activeElement)) return;
-    ev.preventDefault(); const fn = cur.undo; hide(); fn();
+    ev.preventDefault();
+    if (k !== 'z' || ev.shiftKey || !cur || !cur.undo || !box || box.hidden) return;
+    const fn = cur.undo; hide(); fn();
   };
   doc.addEventListener('keydown', keyUndo);
   function arm(ms) { clearTimeout(timer); timer = setTimeout(hide, ms); }

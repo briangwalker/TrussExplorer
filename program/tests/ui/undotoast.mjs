@@ -239,6 +239,43 @@ async function starterToast(size, theme) {
   check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
+// RMA-78 (#739, TE-B-1871): outside a text box Ctrl+Z / ⌘Z never reaches the browser's own text undo. #739's steps 1-6:
+// Book length 150, then 350, a click on the drawing, Ctrl+Z three times, Tab. Only #1 (the toast's Undo) changes anything;
+// focus stays out of the box and the box and S stay 150. The redo keys do nothing there either. Inside a text box the
+// browser's own undo still works (QA's rule, TE-B-502 MUST A).
+async function rma78(url) {
+  const p = await openPage(b, url, { width: 1366, height: 900 }), tag = 'RMA-78 #739';
+  await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => { const e = document.getElementById('bookLen'); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.scrollIntoView({ block: 'center' }); });
+  const st = () => p.evaluate(() => ({ box: document.getElementById('bookLen').value, S: __dbg.S.bookLen, inBox: document.activeElement === document.getElementById('bookLen') }));
+  const L = p.locator('#bookLen');
+  await L.click(); await L.fill(''); await L.type('150'); await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  await L.click(); await L.fill(''); await L.type('350'); await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  const c = await p.evaluate(() => { const r = document.getElementById('c3d').getBoundingClientRect(); return [r.left + 8, r.top + 8]; });
+  await p.mouse.click(c[0], c[1]); await p.waitForTimeout(150);
+  check(`${tag}: set-up: Book length 350, focus on the drawing`, (s => s.box === '350' && s.S === 350 && !s.inBox)(await st()), JSON.stringify(await st()));
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(400);
+  check(`${tag}: Ctrl+Z #1 runs the toast's Undo: Book length 150`, (s => s.box === '150' && s.S === 150 && !s.inBox)(await st()), JSON.stringify(await st()));
+  for (const n of [2, 3]) {
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(400);
+    check(`${tag}: Ctrl+Z #${n} with no toast changes nothing: box and S 150, focus not in the box`, (s => s.box === '150' && s.S === 150 && !s.inBox)(await st()), JSON.stringify(await st()));
+  }
+  for (const k of ['Control+Shift+z', 'Control+y']) {
+    await p.keyboard.press(k); await p.waitForTimeout(300);
+    check(`${tag}: ${k} outside a text box changes nothing`, (s => s.box === '150' && s.S === 150 && !s.inBox)(await st()), JSON.stringify(await st()));
+  }
+  await p.keyboard.press('Tab'); await p.waitForTimeout(400);
+  check(`${tag}: after Tab, Book length and S still 150 (no silent 400 mm clamp)`, (s => s.box === '150' && s.S === 150)(await st()), JSON.stringify(await st()));
+  // inside a text box Ctrl+Z is still the browser's own undo (not prevented, the typing comes back out)
+  await L.click(); await L.press('End'); await L.type('7');
+  const typed = await L.inputValue();
+  await p.evaluate(() => { window.__rma78 = null; document.addEventListener('keydown', ev => { window.__rma78 = ev.defaultPrevented; }, { once: true }); });
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+  const back = await L.inputValue(), prevented = await p.evaluate(() => window.__rma78);
+  check(`${tag}: Ctrl+Z inside the Book length box is the browser's own undo (typed '${typed}', now '${back}', not prevented)`, typed === '1507' && back === '150' && prevented === false, JSON.stringify({ typed, back, prevented }));
+  check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -249,6 +286,7 @@ try {
   const q2 = await openPage(b, srv.url, { width: 512, height: 384 }); await run(q2, '512'); await q2.close();
   const o = await openPage(b, srv.url, { width: 1366, height: 900 }); await afterOpen(o, '1366'); await o.close();
   for (const kind of ['click', 'key']) for (const ms of [150, 300]) await loadGesture(srv.url, kind, ms);
+  await rma78(srv.url);
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);
