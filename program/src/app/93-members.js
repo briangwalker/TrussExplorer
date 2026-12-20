@@ -115,12 +115,17 @@ function renderMembers() {
 // line to its first sentence + ⓘ, then closes Design facts (only if the person did not open it: TE-B-1826); if 3 rows still don't
 // fit, the whole tab scrolls inside #memPanel.
 const MEM_MIN_W = 480, MEM_FULL_W = 1000;
-function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
+// every window, edge tab, the top bar and the results strip on the stage, each grown by 8 px (the clearance); tab: a right-edge tab
+function memObs(W) {
   const st = document.getElementById('stage'), obs = [];
   if (st) for (const e of st.children) {
     if (getComputedStyle(e).position !== 'absolute') continue; const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
-    obs.push({ l: q.left - 8, t: q.top - 8, r: q.right + 8, b: q.bottom + 8 });
+    obs.push({ l: q.left - 8, t: q.top - 8, r: q.right + 8, b: q.bottom + 8, tab: q.right >= W - 1 && q.width <= 40 });
   }
+  return obs;
+}
+function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
+  const obs = memObs(W);
   const uniq = a => [...new Set(a)];
   const Ls = uniq([8, ...obs.map(o => o.r)]).filter(v => v < W - 8), Rs = uniq([W - 8, ...obs.map(o => o.l)]).filter(v => v > 8);
   const Ts = uniq([8, ...obs.map(o => o.b)]).filter(v => v < H - 8);
@@ -138,6 +143,26 @@ function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
   }
   if (!best && minW > 120) return memFree(H, W, Math.max(120, Math.floor(minW / 2)));   // a narrow stage (phone): a narrower box
   return best ? { t: best.t, r: W - best.r, b: H - best.b, l: best.l } : { t: 8, r: 8, b: 8, l: 8 };
+}
+// BPD-54 (TE-B-1899, UI-A24 1.5.38, Brian D53.2 a): the table's own box at the whole width. The fixed parts stay in the free box
+// (left of the right-edge stack); the table (header row and scroller) runs from the free box's left edge (the Inputs window or its
+// tab) to 8 px from the stage's right edge, or 8 px left of a right-edge tab beside it. It starts 8 px under the lower of the fixed
+// parts (top = where they end) and of every window over its width (View options, the view control, Drawing), and ends 8 px above
+// the nearest window under it over that width (the Sweep bar, the PIP, the key). Returns the box in viewport px.
+function memWide(H, W, l, top) {
+  const obs = memObs(W);
+  const fit = r => {
+    const cols = obs.filter(o => o.l < r && o.r > l && !(o.tab && o.l >= r - 1));
+    let t = top, moved = true;
+    while (moved) { moved = false; for (const o of cols) if (o.t <= t && o.b > t) { t = o.b; moved = true; } }   // below what it would start inside
+    let b = H - 8; for (const o of cols) if (o.t >= t && o.t < b) b = o.t;
+    return { l, t, r, b };
+  };
+  let box = fit(W - 8);
+  // a right-edge tab beside the table's rows: the table ends 8 px left of it instead of stopping above it
+  const tabs = obs.filter(o => o.tab && o.t < box.b && o.b > box.t);
+  if (tabs.length) box = fit(Math.min(...tabs.map(o => o.l)));
+  return box;
 }
 // rows of the list that fit in its scroller now (header row and caption excluded)
 function memRowsFit(w) {
@@ -158,7 +183,8 @@ function memFit() {
   // does lay out again, it first puts the non-short box back to measure, and that clamps the scroll of #memPanel and the list: both
   // are kept across it, and focus inside #memPanel is brought back into view (fitKeep below).
   const facts0 = box.querySelector('.mv-facts');
-  const fitKey = () => [H, W, e.t, e.r, e.b, e.l, whole, facts0 ? facts0.open : '', memHelpOpen, box.scrollHeight, w.scrollHeight, w.clientHeight].join();
+  const obsKey = memObs(W).map(o => [o.l, o.t, o.r, o.b].map(Math.round).join(':')).join('|');   // BPD-54: the wide box reads every window
+  const fitKey = () => [H, W, e.t, e.r, e.b, e.l, obsKey, whole, facts0 ? facts0.open : '', memHelpOpen, box.scrollHeight, w.scrollHeight, w.clientHeight].join();
   const last = memFit.last;
   if (last && last.w === w && box.getAttribute('data-fit') === last.bs && w.getAttribute('data-fit') === last.ws && last.k === fitKey()) return;
   const keep = { b: box.scrollTop, w: w.scrollTop, l: w.scrollLeft };
@@ -169,6 +195,7 @@ function memFit() {
   // the list's scroll-padding keeps a row (or cell) that focus moves to clear of the pinned header row, and 8 px in (WCAG 2.4.11, UI-W23)
   const hd = w.querySelector('thead'), sp = `scroll-padding:${Math.ceil(hd ? hd.getBoundingClientRect().height : 0) + 8}px 8px 8px`;
   const bs = `display:flex;flex-direction:column;box-sizing:border-box;height:calc(100% - ${px(e.t) + px(e.b)}px);overflow:hidden;margin:${px(e.t)}px ${px(e.r)}px ${px(e.b)}px ${px(e.l)}px;padding:8px`, ws = `flex:1 1 auto;min-height:0;overflow:auto;${sp}`;
+  memUnwiden(box);   // BPD-54: what an earlier wide fit left comes off before anything is measured
   set(box, bs); set(w, ws);
   if (t3) set(t3, whole ? 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0' : '');
   // UI-A24 short height: the help line folds first, then Design facts closes, then the tab scrolls inside #memPanel.
@@ -189,8 +216,34 @@ function memFit() {
     set(w, `flex:0 0 auto;height:${need}px;overflow:auto;${sp}`);
     box.dataset.short = '1';
   } else delete box.dataset.short;
+  memWiden(box, w, t3, whole, e, H, W, bs, px);
   fitKeep(box, w, keep);
   memFit.last = { w, bs: box.getAttribute('data-fit'), ws: w.getAttribute('data-fit'), k: fitKey() };
+}
+// BPD-54: lay the table out at the whole width (memWide) when that shows at least as many rows as the free box; else (a tall
+// right-edge stack on a short window) the free box stays, as before 1.5.38. Never in the short-height case (the tab scrolls there).
+// The box grows to the wide box's right and bottom; each fixed part keeps the free box's right edge by its own margin, and the table
+// (the list, or the 3D Whole bridge box) moves down by a top margin to start under the windows over its width.
+function memUnwiden(box) {
+  for (const x of box.children) { if (x.style.marginRight) x.style.marginRight = ''; if (x.style.marginTop && (x.id === 'memWrap' || x.id === 'tbl3Box')) { x.style.marginTop = ''; if (x.hasAttribute('data-fit')) x.setAttribute('data-fit', x.style.cssText); } }
+  delete box.dataset.wide; delete box.dataset.rows;
+}
+function memWiden(box, w, t3, whole, e, H, W, bs, px) {
+  const tb = whole ? t3 : w, fixed = [...box.children].filter(x => x !== w && x !== t3 && !x.hidden);
+  if (box.dataset.short) return;
+  const n0 = memRowsFit(w), top0 = tb.getBoundingClientRect().top;
+  if (n0 === Infinity) return;
+  const k = memWide(H, W, e.l, Math.round(top0)), fr = W - e.r;
+  if (k.r - fr < 1) return;   // no wider than the free box (nothing at the right to reach past)
+  box.style.marginRight = px(W - k.r) + 'px'; box.style.marginBottom = px(H - k.b) + 'px';
+  box.style.height = `calc(100% - ${px(e.t) + px(H - k.b)}px)`;
+  fixed.forEach(x => { x.style.marginRight = Math.round(k.r - fr) + 'px'; });
+  tb.style.marginTop = Math.max(0, Math.round(k.t - tb.getBoundingClientRect().top)) + 'px';
+  const n1 = memRowsFit(w); box.dataset.rows = n0 + '/' + n1;   // rows in the free box / in the wide box, as measured (the tests read it)
+  if (n1 >= n0) {
+    box.dataset.wide = '1'; box.setAttribute('data-fit', box.style.cssText); if (tb.hasAttribute('data-fit')) tb.setAttribute('data-fit', tb.style.cssText); return;
+  }
+  box.style.cssText = bs; box.setAttribute('data-fit', bs); memUnwiden(box);   // fewer rows than the free box: the free box, as before 1.5.38
 }
 // TE-B-1833 (2): the scroll of #memPanel (short state) and of the list as they were before memFit laid out again (the browser clamps
 // what no longer fits), then the focused element inside #memPanel back into view: in the list first, under its pinned header
