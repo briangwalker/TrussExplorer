@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.4 · 2026-12-12 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.19**
+**Version 1.5 · 2026-12-19 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.20**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -26,6 +26,8 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-P4 | Meaning is never colour alone | built | — | — | C/T/0, ✕, dashes |
 | ART-P5 | Real objects behave like real objects | partly | #221 | to set (PM) | sticks sink and lose the front face; paper tearing and ink wobble not built |
 | ART-P6 | Original art only | built | — | — |  |
+| ART-P7 | Pixel art sits only on calculator ground | not built | #215 | beta.2 | slider B draws straight on the wood and paper in the two Notebook wood looks; fixed with the Inputs page rebuild (TE-B-1868) |
+| ART-P8 | Everything looks real, not like something on a screen | partly | #221 | beta.2 | photo wood and paper are real; books.svg and the category pictures still flat (TE-B-1876) |
 
 ## ART-K · Tokens
 
@@ -100,7 +102,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | #215 | beta.1 | the ✎ value editor (UI-I8, inputs.js editorHTML, with the joystick) is built and Notebook styles `.te-editor`; the calculator pop-up look is not re-checked yet: confirm on the next gate walk (FVL SHOULD 1, #649) |
 | ART-W10 | Walkthrough card (UI-K6) | not built | #220 | to set (PM) | tour not built |
 | ART-W11 | ⓘ help button (UI-K6 says where it goes): the round end of a balsa dow… | built | — | — | dowel end in notebook-calc.css |
-| ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | built | — | — |  |
+| ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | partly | #215 | beta.2 | paper pop-ups built; the range pop-up as a calculator pop-up with slider B (ART-P7) is not |
 | ART-W13 | Tabs (UI-S6) | built | — | — |  |
 | ART-W14 | Data table (the Members tab, UI-S6 / UI-W21; any later table) | built | — | — |  |
 | ART-W15 | Model-values note (UI-W24, beside the Material inputs) | not built | #215 | beta.1 | model-values note (UI-W24) not found in the app |
@@ -175,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.5 · 2026-12-19** art-spec 1.0.20: new rows ART-P7 (pixel art only on calculator ground, TE-B-1868; not built, beta.2) and ART-P8 (looks real, TE-B-1876; partly, beta.2). ART-W12 goes to partly: the range pop-up with slider B is a calculator pop-up now. The full rule 3e re-check after beta.1 (TE-B-1883) is still owed and comes in the next art/ PR. Graphics Designer I.
 - **1.4 · 2026-12-12** Rule 3e check (TE-B-1697, the 12-12 all-hands), on 5ee24ff. (1) ART-D6 and ART-O7 had the passed target alpha.13: now `to set (PM)`, new targets asked of the PM. (2) Every #215 row targets beta.1 (D39.0 b): ART-W1, W5, W6, W9, W15, H1 to H5 and O6; the Target key now allows `beta.N`. (3) ART-H1 to H4: the picture files merged with #703, so they are partly (the page reads them with #708, the cards are step 8a); ART-H5's note says the same and records the books-width finding from #708. (4) ART-W5's conflict with UI-I1 is settled by UI-I11 (ui-spec 1.5.32), and art-spec 1.0.19 points there.
 - **1.3 · 2026-12-12** ART-W2, W3, W4, W5, W6 rows follow art-spec 1.0.18: the slider setting is A and B only, B without wood (D48.1 b, TE-B-1640).
 - **1.2 · 2026-12-12** ART-W1 and ART-W5 rows follow art-spec 1.0.17 (the stick in a tray, D43.1 b): slider A is not built, and a conflict row with UI-I1 is open for UI.
