@@ -583,9 +583,10 @@ try {
           const cut = await q.evaluate(() => {
             const g = document.getElementById('g-rules'), sub = g.querySelector('summary .pgsub'), chip = g.querySelector('summary .rulechip');
             return { boxes: [...document.querySelectorAll('#inputsPane .pgrow input[type=number]')].filter(i => i.offsetWidth > 0 && i.scrollWidth > i.clientWidth + 1).map(i => i.id + '=' + i.value),
+              out: [...document.querySelectorAll('#inputsPane .pgrow')].filter(r => r.offsetWidth > 0 && [...r.children].some(c => c.offsetWidth > 0 && c.getBoundingClientRect().right > r.getBoundingClientRect().right + 1)).map(r => r.dataset.for || r.textContent.slice(0, 20)),
               sub: !!sub && sub.scrollWidth <= sub.clientWidth + 1, after: !!sub && !!chip && (chip.getBoundingClientRect().top >= sub.getBoundingClientRect().bottom - 1 || chip.getBoundingClientRect().left >= sub.getBoundingClientRect().right) };
           });
-          check(L + `${th} 1366x768: no value box is cut off, and Pass rules' subtitle shows whole with its chip after it (FVL SHOULDs 2, 3 on #748)`, cut.boxes.length === 0 && cut.sub && cut.after, JSON.stringify(cut));
+          check(L + `${th} 1366x768: no value box is cut off, nothing in a row runs past the card, and Pass rules' subtitle shows whole with its chip after it (FVL SHOULDs 2, 3 on #748)`, cut.boxes.length === 0 && cut.out.length === 0 && cut.sub && cut.after, JSON.stringify(cut));
         }
         await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
       }
