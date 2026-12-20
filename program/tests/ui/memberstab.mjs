@@ -159,6 +159,47 @@ try {
     check(`${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // BPD-54 (TE-B-1899, UI-A24 1.5.38, Brian D53.2 a): the table uses the WHOLE width, to 8 px from the stage's right edge, under the
+  // right-edge windows, whenever that shows at least as many rows as the narrower box beside the stack; else the narrower box (the
+  // tall-stack short-window case: the PIP open at the bottom right). Each size in 2D and 3D, with the PIP open and with it folded.
+  for (const vp of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1857, height: 960 }, { width: 1024, height: 600 }]) for (const mode of ['2d', '3d']) {
+    const p = await openPage(b, srv.url, vp);
+    await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+    await p.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), mode); await p.waitForTimeout(400);
+    await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(600);
+    for (const pip of ['W', 'T']) {
+      const L = `BPD-54 ${vp.width}x${vp.height} ${mode} PIP ${pip === 'W' ? 'open' : 'folded'}`;
+      await p.evaluate(s => __shell.setState('pip', s), pip); await p.waitForTimeout(500);
+      const m = await p.evaluate(() => {
+        const box = document.getElementById('memPanel'), w = document.getElementById('memWrap'), st = document.getElementById('stage'), q = w.getBoundingClientRect();
+        const wins = [...st.children].filter(e => getComputedStyle(e).position === 'absolute' && !e.contains(box)).map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1);
+        const rows = [...w.querySelectorAll('tbody tr')].map(r => r.getBoundingClientRect()).filter(r => r.top < q.bottom && r.bottom > q.top);
+        const under = rows.some(r => wins.some(o => o.left < Math.min(r.right, q.right) && o.right > Math.max(r.left, q.left) && o.top < Math.min(r.bottom, q.bottom) && o.bottom > Math.max(r.top, q.top)));
+        const tabR = wins.filter(o => o.right >= innerWidth - 1 && o.width <= 40 && o.top < q.bottom && o.bottom > q.top).map(o => o.left);
+        const edge = tabR.length ? Math.min(...tabR) : innerWidth;
+        // the narrower box's rows, measured: the free box beside the right-edge stack (what the list had before 1.5.38)
+        return { wide: box.dataset.wide === '1', right: Math.round(q.right), edge, under, sh: document.scrollingElement.scrollHeight, h: innerHeight,
+          rowsNow: Math.floor((w.clientHeight - w.querySelector('thead').getBoundingClientRect().height) / (rows[0] ? rows[0].height : 36)), short: !!box.dataset.short };
+      });
+      if (m.wide) check(`${L}: the full-width box: the table's right edge is within 8 px of the stage's right edge (or a right-edge tab)`, m.edge - m.right >= 0 && m.edge - m.right <= 8.5, JSON.stringify(m));
+      check(`${L}: no row under a window, and the document is the window's height`, !m.under && m.sh === m.h, JSON.stringify(m));
+      // the two boxes' rows as memFit measured them when it chose (free / wide), and the box in use measured here
+      const rows = await p.evaluate(() => (document.getElementById('memPanel').dataset.rows || '').split('/').map(Number));
+      if (rows.length === 2) check(`${L}: the box in use shows at least as many rows as the other one (free ${rows[0]} / wide ${rows[1]})`, m.wide ? rows[1] >= rows[0] && m.rowsNow >= rows[0] : rows[1] < rows[0], JSON.stringify({ m, rows }));
+      if (pip === 'T') check(`${L}: with nothing tall at the right, the full-width box is the one in use`, m.wide || m.short, JSON.stringify(m));
+      if (pip === 'W') check(`${L}: the tall-stack case (the PIP open at the bottom right) keeps the narrower box`, !m.wide, JSON.stringify(m));
+    }
+    // a window folding re-lays it out at once, the scroll and the focused row kept (UI-A24)
+    await p.evaluate(() => __shell.setState('pip', 'W')); await p.waitForTimeout(500);
+    await p.focus('#memTbl tbody [tabindex="0"]'); for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowDown');
+    const was = await p.evaluate(() => ({ k: document.activeElement.closest('tr').dataset.key, s: document.getElementById('memWrap').scrollTop }));
+    await p.evaluate(() => __shell.setState('pip', 'T')); await p.waitForTimeout(500);
+    const now = await p.evaluate(() => { const a = document.activeElement, tr = a && a.closest && a.closest('#memTbl tbody tr'), w = document.getElementById('memWrap'), q = w.getBoundingClientRect(), r = a.getBoundingClientRect();
+      return { k: tr ? tr.dataset.key : null, wide: document.getElementById('memPanel').dataset.wide === '1', inView: r.top >= q.top && r.bottom <= q.bottom, page: document.scrollingElement.scrollTop }; });
+    check(`BPD-54 ${vp.width}x${vp.height} ${mode}: folding the PIP re-lays the list at once; the focused row is kept and in view, the page not scrolled`, now.k === was.k && now.inView && now.page === 0 && now.wide, JSON.stringify({ was, now }));
+    check(`BPD-54 ${vp.width}x${vp.height} ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} Members tab checks passed`);
