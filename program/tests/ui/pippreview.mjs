@@ -242,7 +242,7 @@ try {
     if (at) {
       const snap = () => q.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), main: document.querySelectorAll('#draw .mem').length }));
       const s0 = await snap();
-      await q.mouse.move(at.x, at.y); await q.waitForTimeout(250);
+      await q.mouse.move(at.x, at.y); await q.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
       const c1 = await q.evaluate(() => { const c = TrussPreview.current(), o = document.getElementById('pipOver'); return { from: c && c.from, over: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length }; });
       check('UIE-24 part 2: hovering a PIP chart dot sends preview(…, \'pip\') and the overlay draws THAT design (its member count)', c1.from === 'pip' && c1.over && c1.mem === at.mem, JSON.stringify({ ...c1, want: at.mem }));
       const s1 = await snap();

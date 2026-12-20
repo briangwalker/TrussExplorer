@@ -254,9 +254,24 @@ if (!SH_CLASSIC) {
     // the icons state has no drawing and no tape, so its numbers stay the loaded bridge's: a preview never looks loaded (UI-A11)
     const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
     if (open && !PIP.hidden) {
-      if (chart) { try { const r = A.chartInto(cv, pipChartTab(), { small: true }); pipHit = r.hit; cv.dataset.drawn = String(r.drawn); cv.dataset.tab = r.tab; } catch (e) { pipHit = null; } }
+      if (chart) pipChartPaint(cv);
       else { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
     }
+  }
+  // The small chart is a full paint of every result (49 480 dots in the starter sweep, ~0.15 s), so the PIP paints it only when something it
+  // shows changed (the results, the chart's own settings, the loaded design's point, the box, the theme, out of date), and at most once a
+  // second while things keep changing, with a last paint after the changes stop: typing in Inputs never waits on the PIP.
+  let pipCh = { sig: '', rows: null, at: -1e9, t: 0 };
+  function pipChartPaint(cv) {
+    const r = A.res || {}, rows = A.rows, st = document.querySelector('.staleMsg');
+    const sig = JSON.stringify([rows && rows.length, S.axX, S.axY, S.groupBy, S.colorFails, S.hideG, S.tradeDim, S.c3, S.clickMode, r.stable, r.wood, r.capKg, r.midDefl, r.maxUtil, r.massTotal,
+      cv.clientWidth, cv.clientHeight, window.devicePixelRatio, stage.dataset.theme, document.documentElement.dataset.theme, !!st && st.hidden, pipChartTab()]);
+    if (sig === pipCh.sig && rows === pipCh.rows && pipHit) return;
+    const wait = pipCh.at + 1000 - performance.now();
+    if (wait > 0) { clearTimeout(pipCh.t); pipCh.t = setTimeout(pipSoon, wait); return; }
+    clearTimeout(pipCh.t); pipCh.at = performance.now();
+    try { const out = A.chartInto(cv, pipChartTab(), { small: true }); pipHit = out.hit; cv.dataset.drawn = String(out.drawn); cv.dataset.tab = out.tab; pipCh.sig = sig; pipCh.rows = rows; }
+    catch (e) { pipHit = null; pipCh.sig = ''; }
   }
   function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
   // ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap ----------

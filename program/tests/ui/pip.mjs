@@ -537,8 +537,10 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     });
     check(`${tag}: the PIP chart has a dot to point at`, !!at);
     if (at) {
+      await p.waitForTimeout(800);   // let the end of the sweep settle (its own saves) before the byte-identical snapshot
       const before = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), vb: document.getElementById('draw').getAttribute('viewBox') }));
-      await p.mouse.move(at.x, at.y); await p.waitForTimeout(250);
+      await p.mouse.move(at.x, at.y);
+      await p.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
       const ov1 = await p.evaluate(() => { const o = document.getElementById('pipOver'), t = document.getElementById('pipOverTape'); return { shown: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length, tape: !t.hidden && t.textContent, from: (TrussPreview.current() || {}).from }; });
       check(`${tag}: UI-H6: pointing at a PIP dot previews it in the main view (overlay drawn, taped NOT LOADED, sender 'pip')`, ov1.shown && ov1.mem > 0 && ov1.tape === 'NOT LOADED' && ov1.from === 'pip', JSON.stringify(ov1));
       const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), vb: document.getElementById('draw').getAttribute('viewBox') }));
@@ -546,7 +548,8 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
       check(`${tag}: the PIP still shows the chart while it previews`, await p.evaluate(() => !document.getElementById('pipChart').hidden));
       await p.keyboard.press('Escape'); await p.waitForTimeout(100);
       check(`${tag}: Esc clears the preview`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
-      await p.mouse.move(at.x + 1, at.y); await p.waitForTimeout(250);
+      await p.mouse.move(at.x + 1, at.y);
+      await p.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
       await p.mouse.move(2, 2); await p.waitForTimeout(150);
       check(`${tag}: moving off the chart clears it`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
       const t0 = await p.evaluate(() => document.querySelectorAll('.te-toast, [data-toast]').length);

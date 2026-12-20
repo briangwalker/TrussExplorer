@@ -470,11 +470,14 @@ function paintTrade(cv, opts) {
   }
   const drawn = [];
   const leg = [];
+  // the colours read once per paint, not once per dot (the same values: a paint can't change the theme half way)
+  const C_ACC = cssv('--accent'), C_INK = cssv('--ink'), C_ZERO = cssv('--zero'), C_TENS = cssv('--tens'), C_BAD = cssv('--bad');
+  const tipOf = g => small ? '' : groupTip(g);   // the legend's tips are the main chart's (the small chart has no legend)
   const hiddenRows = new Set(); groups.forEach(g => { if (isHid(g.label)) g.rows.forEach(r => hiddenRows.add(r)); });
   const nrShown = [];
   groups.forEach((g, gi) => {
-    const col = S.groupBy === 'none' ? cssv('--accent') : gcolor(gi);
-    if (isHid(g.label)) { leg.push({ color: S.groupBy === 'none' ? cssv('--ink') : col, label: g.label, g: g.label, off: true, tip: groupTip(g) }); return; }
+    const col = S.groupBy === 'none' ? C_ACC : gcolor(gi);
+    if (isHid(g.label)) { leg.push({ color: S.groupBy === 'none' ? C_INK : col, label: g.label, g: g.label, off: true, tip: tipOf(g) }); return; }
     g.rows.forEach(q => {
       const x = A.X(fx(q)), y = A.Y(fy(q));
       if (x < A.P.l - 4 || x > w - A.P.r + 4 || y < A.P.t - 4 || y > h - A.P.b + 4) return;
@@ -483,17 +486,17 @@ function paintTrade(cv, opts) {
       if (q.refined) return;   // drawn on top below
       if (q.passes) { ctx.fillStyle = col; ctx.globalAlpha = 0.7 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
       else if (S.colorFails) { ctx.strokeStyle = col; ctx.globalAlpha = 0.45 * fade; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.stroke(); }
-      else { ctx.fillStyle = cssv('--zero'); ctx.globalAlpha = 0.3 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
+      else { ctx.fillStyle = C_ZERO; ctx.globalAlpha = 0.3 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
     });
     ctx.globalAlpha = fade;   // out of date: the frontier fades with the dots (UI-S5)
-    if (classic) line(ctx, frontier(g.rows).map(q => [A.X(q.wood), A.Y(q.capKg)]), S.groupBy === 'none' ? cssv('--ink') : col, 1.8);
+    if (classic) line(ctx, frontier(g.rows).map(q => [A.X(q.wood), A.Y(q.capKg)]), S.groupBy === 'none' ? C_INK : col, 1.8);
     ctx.globalAlpha = 1;
-    leg.push({ color: S.groupBy === 'none' ? cssv('--ink') : col, label: g.label, g: g.label, tip: groupTip(g) });
+    leg.push({ color: S.groupBy === 'none' ? C_INK : col, label: g.label, g: g.label, tip: tipOf(g) });
   });
   // refined designs: small diamonds on top
   pts.filter(q => q.refined && !q.noResult && !hiddenRows.has(q)).forEach(q => {
     const x = A.X(fx(q)), y = A.Y(fy(q));
-    ctx.fillStyle = q.passes ? cssv('--tens') : cssv('--bad'); ctx.globalAlpha = 0.9 * fade;
+    ctx.fillStyle = q.passes ? C_TENS : C_BAD; ctx.globalAlpha = 0.9 * fade;
     ctx.beginPath(); ctx.moveTo(x, y - 3.4); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 3.4); ctx.lineTo(x - 3.4, y); ctx.closePath(); ctx.fill();
   });
   // RMA-25 (ART-C7): the no-result marks, plain ink, on top of the dots
@@ -912,11 +915,12 @@ function paint3(cv, opts) {
   lab([-1.1, -1.1, 1.12], axl(S.c3.z), 'left'); if (!small) { lab([-1.12, -1.1, -1], fmt(R[2][0]), 'right'); lab([-1.12, -1.1, 1], fmt(R[2][1]), 'right'); }
   // points, far ones first
   const groups = groupsOf(rows), colOf = new Map();
-  groups.forEach((g, gi) => { if (!isHid(g.label)) g.rows.forEach(r => colOf.set(r, S.groupBy === 'none' ? cssv('--accent') : gcolor(gi))); });
+  groups.forEach((g, gi) => { if (!isHid(g.label)) { const col = S.groupBy === 'none' ? cssv('--accent') : gcolor(gi); g.rows.forEach(r => colOf.set(r, col)); } });
   const P = rows.filter(r => colOf.has(r) && !(r.noResult && nrHidden())).map(r => { const q = proj(norm(fx(r), R[0]), norm(fy(r), R[1]), norm(fz(r), R[2])); return { p: r, x: q[0], y: q[1], d: q[2] }; }).sort((a1, b1) => b1.d - a1.d);
+  const C_INK = cssv('--ink'), C_ZERO = cssv('--zero');   // read once per paint, not once per dot (the same values)
   P.forEach(q => {
-    if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = cssv('--ink'); nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
-    ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : cssv('--zero'); ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
+    if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = C_INK; nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
+    ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : C_ZERO; ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
   ctx.globalAlpha = 1;
   return { kind, swp, pts: P, dots: P.length, nrDrawn: P.filter(q => q.p.noResult).length, nrLeft, rows, groups };
 }
