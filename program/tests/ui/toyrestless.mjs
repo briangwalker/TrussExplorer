@@ -27,10 +27,11 @@ const first = html.findIndex(l => l.includes('===== RESTLESS TOY (RMA-84')) + 1;
 let last = first; while (last < html.length && !html[last - 1].includes('})(typeof window')) last++;
 check('the toy is in the built page as its own lines', first > 0 && last > first, `lines ${first}-${last}`);
 
+// a frame from <anonymous> is Playwright's own injected script: its line numbers can fall inside the toy's range, so it never counts
 const WRAP = ([lo, hi]) => {
   window.__toyAdds = 0; window.__toyTimers = 0;
   const mine = () => String(new Error().stack || '').split('\n').slice(2)
-    .some(f => { const m = /:(\d+):\d+\)?\s*$/.exec(f); return m && +m[1] >= lo && +m[1] <= hi; });
+    .some(f => { const m = !f.includes('<anonymous>') && /:(\d+):\d+\)?\s*$/.exec(f); return m && +m[1] >= lo && +m[1] <= hi; });
   const add = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (...a) { if (mine()) window.__toyAdds++; return add.apply(this, a); };
   for (const k of ['setInterval', 'setTimeout', 'requestAnimationFrame']) {
