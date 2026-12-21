@@ -213,6 +213,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg .pg-sw{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;margin:0 0 0 auto;padding:0;border:1px solid var(--te-ctl-line);border-radius:6px;font-size:0;color:var(--te-ink);background:var(--te-surface);cursor:pointer;order:9}
 #stage #inputsPane.pg .pgval+.pg-sw,#stage #inputsPane.pg .pgchip+.pg-sw{margin-left:0}
 #stage #inputsPane.pg .pg-swgap{flex:0 0 24px;order:9}
+/* a rule's check result in place of a chip (UI-S3, Pass rules): the code font, as the chip; the ✓ / ✗ and the words carry the meaning */
+#stage #inputsPane.pg .pgres{flex:0 0 auto;font:11px var(--te-font-mono);color:var(--te-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
 #stage #inputsPane.pg .pg-sw::before{content:"⇄";font-size:13px;line-height:1}
 #stage #inputsPane.pg .pg-sw:has(input:checked){background:var(--te-strong);color:var(--te-on-strong);border-color:var(--te-strong)}
 #stage #inputsPane.pg .pg-sw>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}

@@ -233,6 +233,7 @@ function update() {
   res = S.anaMode === '3d' ? apply3D(tr, res2d, S.load, d3opts(null)) : res2d;
   clearTimeout(update.bk); update.bk = setTimeout(() => { try { if (res && res.stable) backupBridge('after your changes'); } catch (e) {} }, 15000);
   paintInputs(); if (typeof sizeName === 'function') sizeName(); renderDiagChips(); renderVertChips(); renderDrawing(); renderStats(); renderTable(); renderExport(); updateSweepCount(); renderHistory(); render3D(); if (S.tab === 'mem') renderMembers();
+  if (window.TrussInputsPage && window.TrussInputsPage.on) window.TrussInputsPage.paint();   // BPD-53: the page's rule results follow every change (Undo, a sweep's Load)
   if (window.__catPicsShape) window.__catPicsShape();   // RMA-80 (#734): the Load and 3D cards' pictures follow every load
   save();
 }
@@ -558,7 +559,7 @@ const InputsPage = (function () {
       { label: 'By member type', sum: () => 'as set', sw: () => swk('K') },
       { pop: 'focusChips', label: 'Focused members', sum: () => chipSum('focusChips'), sw: () => swk('F') }],
     'g-mat': [{ num: 'E' }, { num: 'rho' }, { num: 'sigT' }, { num: 'sigC' }, { num: 'bS' }, { num: 'hS' }, { check: 'crossTies', label: 'Count deck cross-ties' }],
-    'g-rules': [{ num: 'FS' }, { num: 'deflLimit' }, { num: 'minOverlap' }, { num: 'width' }],
+    'g-rules': [{ num: 'FS', res: 'strength' }, { num: 'deflLimit', res: 'defl' }, { num: 'minOverlap', res: 'overlap' }, { num: 'width', res: 'fits' }],
     'g-3d': [
       { num: 'tilt3d', sw: () => ({ cb: $('swOnY'), body: () => $('swOnY').closest('.sw3row').querySelector('.trio'), k: 'Y' }) },
       { num: 'width3d', sw: () => ({ cb: $('swOnW'), body: () => $('swOnW').closest('.sw3row').querySelector('.trio'), k: 'W' }) },
@@ -567,6 +568,23 @@ const InputsPage = (function () {
       { choice: 'impDir', label: 'Bow direction' },
       { pop: 'd3Top', label: 'Lateral bracing', parent: true, sum: () => 'top, bottom and frames', sw: () => ({ cb: $('swOnZ'), body: () => $('swBrace3') }) }]
   };
+  // A rule's check result for the current design sits at its row's right in place of a chip (UI-S3: 'A check result that belongs to
+  // an input', Pass rules: ✓ 0.131, ✓ 50, ✓ fits). It reads the app's own result (res, as the results card and the callouts do):
+  // strength, the books x FS the truss carries, as its capacity in kg; deflection, the mid-span sag in mm; overlap, how far each end
+  // reaches onto the desks in mm; width, whether the bridge fits its envelope (which holds the 50-75 mm width check). ✓ passes, ✗ fails;
+  // the words say which, so the mark needs no colour (WH-T2: no meaning colour here). A design that isn't stable shows only —.
+  const RES = {
+    strength: r => [r.maxUtil <= 1 + 1e-9, (+r.capKg).toFixed(2), 'Capacity', ' kg of books'],
+    defl: r => [!!r.deflOK, (+r.midDefl).toFixed(3), 'Mid-span deflection', ' mm'],
+    overlap: r => [!!r.edgeOK, Math.max(0, +r.overlap).toFixed(0), 'Overlap on each desk', ' mm'],
+    fits: r => { const n = (r.envelope || []).length; return [!n, n ? 'outside' : 'fits', 'Envelope', n ? `: ${n} check${n > 1 ? 's' : ''} fail` : ''] }
+  };
+  function resOf(kind) {
+    const r = typeof res !== 'undefined' ? res : null;
+    if (!r || !r.stable || !RES[kind]) return { text: '—', name: 'no result: the design is not stable' };
+    const [ok, v, what, unit] = RES[kind](r);
+    return { text: (ok ? '✓ ' : '✗ ') + v, name: `${what} ${v}${unit}, ${ok ? 'passes' : 'fails'}`, ok };
+  }
   let on = false, borrowed = [], rows = [], pop = null, solo = null, mo = null, opened = new Map();
   // borrow an element into host (a comment marks its place), and give everything back in reverse order
   function borrow(el, host, cls) {
@@ -654,6 +672,7 @@ const InputsPage = (function () {
       it.swLabel = tl;
       sw.cb.addEventListener('change', it.onSw = () => { paint(); if (sw.cb.checked && it.chip && on) openRange(it, it.chip); });
     }
+    if (spec.res) { const c = el('span', 'pgres'); c.setAttribute('role', 'img'); r.appendChild(c); it.res = c; }   // in place of a chip
     if (!it.sw) r.appendChild(el('span', 'pg-swgap'));   // keeps every value in one column, left of the ⇄ column
     host.appendChild(r); return it;
   }
@@ -681,6 +700,7 @@ const InputsPage = (function () {
         setT(it.pick, p ? p.textContent.trim() : '—'); setA(it.pick, 'title', it.pick.textContent);
         setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}. Change`);
       } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'title', it.pick.textContent); setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
+      if (it.res) { const o = resOf(spec.res); setT(it.res, o.text); setA(it.res, 'aria-label', o.name); setA(it.res, 'title', o.name); setA(it.res, 'data-ok', o.ok == null ? '' : String(o.ok)); }
       if (it.sw) {
         const swept = !!it.sw.cb.checked; if (r.classList.contains('swept') !== swept) r.classList.toggle('swept', swept);
         if (it.chip) { setH(it.chip, !swept); const t = swept ? chipText(it.sw) : ''; setT(it.chip, t); setA(it.chip, 'aria-label', `${it.full.split(' · ')[0]} sweep range ${t}. Change`); }

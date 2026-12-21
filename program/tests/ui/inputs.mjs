@@ -278,7 +278,29 @@ try {
       const bad = keys.map(k => [k.slice(12), TrussStrings.t(k)]).filter(([id, t]) => { const l = document.querySelector(`.pgrow[data-for="${id}"] .lbl`); return l && (l.textContent !== t || !l.title || l.title === t); });
       return { n: keys.length, bad };
     });
-    check(L + 'the short page labels come from strings.js inputs.page.<id> (9 keys), each with its full window words as tooltip (TE-B-1914)', p3.n === 9 && !p3.bad.length, JSON.stringify(p3));
+    check(L + 'the short page labels come from strings.js inputs.page.<id> (10 keys; Min. overlap since part 2c), each with its full window words as tooltip (TE-B-1914)', p3.n === 10 && !p3.bad.length, JSON.stringify(p3));
+    // part 2c: a rule's check result sits at its row's right in place of a chip (UI-S3, Pass rules: ✓ 0.131, ✓ 50, ✓ fits), read from
+    // the app's own result: capacity in kg, mid-span deflection in mm, overlap on each desk in mm, the envelope; ✓ passes, ✗ fails
+    const rr = () => q.evaluate(() => {
+      const r = __dbg.res, row = id => document.querySelector(`#g-rules .pgrow[data-for="${id}"]`);
+      const one = id => { const e = row(id), c = e && e.querySelector('.pgres'), v = e && e.querySelector('.pgval'), sw = e && e.querySelector('.pg-swgap');
+        if (!c) return null; const C = c.getBoundingClientRect(), V = v.getBoundingClientRect(), G = sw.getBoundingClientRect();
+        return { t: c.textContent, name: c.getAttribute('aria-label'), role: c.getAttribute('role'), shown: C.width > 0, right: C.left >= V.right - 0.5 && C.right <= G.left + 0.5 }; };
+      const n = (r.envelope || []).length;
+      return { FS: one('FS'), deflLimit: one('deflLimit'), minOverlap: one('minOverlap'), width: one('width'), others: document.querySelectorAll('#inputsPane .pgres').length,
+        want: { FS: (r.maxUtil <= 1 + 1e-9 ? '✓ ' : '✗ ') + (+r.capKg).toFixed(2), deflLimit: (r.deflOK ? '✓ ' : '✗ ') + (+r.midDefl).toFixed(3),
+          minOverlap: (r.edgeOK ? '✓ ' : '✗ ') + Math.max(0, +r.overlap).toFixed(0), width: n ? '✗ outside' : '✓ fits' }, stable: r.stable };
+    });
+    const k0 = await rr(), RK = ['FS', 'deflLimit', 'minOverlap', 'width'];
+    check(L + 'Pass rules: each rule\'s row shows its check result for this design (✓ 0.131 style: capacity kg, deflection mm, overlap mm, fits), right of its box in the chip\'s place, named for screen readers (UI-S3)',
+      k0.stable && k0.others === 4 && RK.every(id => k0[id] && k0[id].t === k0.want[id] && k0[id].shown && k0[id].right && k0[id].role === 'img' && / (passes|fails)$/.test(k0[id].name)) && k0.deflLimit.t.startsWith('✓') && k0.width.t === '✓ fits', JSON.stringify(k0));
+    await q.evaluate(() => { const e = document.getElementById('deflLimit'); e.value = '0.1'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+    const k1 = await rr();
+    check(L + 'a rule change re-checks at once: a 0.1 mm deflection limit turns that row to ✗ with the same deflection, the others unchanged',
+      k1.deflLimit.t === k1.want.deflLimit && k1.deflLimit.t === '✗ ' + k0.deflLimit.t.slice(2) && / fails$/.test(k1.deflLimit.name) && k1.width.t === k0.width.t && k1.FS.t === k0.FS.t, JSON.stringify({ k0: k0.deflLimit, k1: k1.deflLimit }));
+    await q.evaluate(() => { const b = document.querySelector('.te-toast [data-undo]'); if (b) b.click(); }); await q.waitForTimeout(200);
+    const k2 = await rr();
+    check(L + 'Undo puts the rule back and its result follows (✓ again)', k2.deflLimit.t === k0.deflLimit.t && RK.every(id => k2[id].t === k2.want[id]), JSON.stringify({ k0: k0.deflLimit, k2: k2.deflLimit }));
     check(L + 'Design name is off the page; one help line on top and the key line under the cards', !pg.name && /^Hover or change an input/.test(pg.help) && /⇄ dark = swept/.test(pg.key), JSON.stringify({ name: pg.name, help: pg.help, key: pg.key }));
     if (theme === 'notebook-calc' || w === 1024) {
       // the range chip opens the range pop-up with the input's from / to / step and its slider; a change is live and on the chip; Esc closes, focus on the chip

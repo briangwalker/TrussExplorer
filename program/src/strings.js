@@ -85,6 +85,7 @@ const TEXT = Object.freeze({
   'inputs.page.loadList': 'Deck loads',
   'inputs.page.panels': 'Panels',
   'inputs.page.overlap': 'Overlap',
+  'inputs.page.minOverlap': 'Min. overlap',
 });
 
 function t(key) {
