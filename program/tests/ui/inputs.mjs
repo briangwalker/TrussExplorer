@@ -350,6 +350,39 @@ try {
       const sw = await q.evaluate(() => ({ on: document.getElementById('swOnR').checked, pop: TrussInputsPage.pop && !!TrussInputsPage.pop.querySelector('#swR0'), dark: document.querySelector('.pgrow[data-for="ratio"]').classList.contains('swept') }));
       check(L + '⇄ turning on darkens and opens the range pop-up', sw.on && sw.pop && sw.dark, JSON.stringify(sw));
       await q.keyboard.press('Escape'); await q.waitForTimeout(100);
+      // part 2c (UI-I1 1.5.38): a choice input's sweep pop-up lists its choices as checkboxes, ticked = in the sweep; the chip reads
+      // 'all N' or 'K of N'; a tick is live (the window's own chip follows, so the sweep uses it) and Undo-free, as the window's chips are
+      for (const [row, chips] of [['topShape', '#chsw_topShape .chips'], ['pattern', '#swPatterns']]) {
+        const cb = await q.evaluate(([r, cs]) => {
+          const e = document.querySelector(`.pgrow[data-for="${r}"] .pg-sw input, .pgrow[data-for="${r}"] input.pg-sw`); if (e && !e.checked) e.click();
+          else document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).click();
+          const p = TrussInputsPage.pop, win = [...document.querySelectorAll(cs + ' > button')];
+          const boxes = p ? [...p.querySelectorAll('.pgchecks input[type=checkbox]')] : [];
+          return { pop: !!p, n: boxes.length, win: win.length, words: boxes.map(b => b.closest('label').textContent.trim()).join('|'), want: win.map(c => c.textContent.trim()).join('|'),
+            same: boxes.every((b, i) => b.checked === (win[i].classList.contains('on') || win[i].getAttribute('aria-pressed') === 'true')),
+            chips: p ? p.querySelectorAll('button.chip, .chips').length : -1, focus: !!p && p.contains(document.activeElement) && document.activeElement.type === 'checkbox',
+            name: p && p.querySelector('.pgchecks').getAttribute('aria-label'), chip: document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).textContent };
+        }, [row, chips]);
+        await q.waitForTimeout(100);
+        check(L + `${row}: its sweep pop-up lists its ${cb.win} choices as checkboxes in the window's order and words, ticked as the sweep has them, no toggle chips, focus on the first (UI-I1)`,
+          cb.pop && cb.n === cb.win && cb.n >= 2 && cb.words === cb.want && cb.same && cb.chips === 0 && cb.focus && /: choices in the sweep$/.test(cb.name || '') && /^(all \d+|\d+ of \d+)$/.test(cb.chip), JSON.stringify(cb));
+        const t0 = await q.evaluate(([r, cs]) => {
+          const p = TrussInputsPage.pop, boxes = [...p.querySelectorAll('.pgchecks input[type=checkbox]')], i = boxes.findIndex(b => b.checked), was = boxes.filter(b => b.checked).length;
+          boxes[i].click(); const win = [...document.querySelectorAll(cs + ' > button')];
+          return { i, was, n: boxes.length, now: p.querySelectorAll('.pgchecks input:checked').length, winOn: win.filter(c => c.classList.contains('on')).length, chip: document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).textContent, open: !!TrussInputsPage.pop };
+        }, [row, chips]);
+        await q.waitForTimeout(100);
+        check(L + `${row}: un-ticking a choice is live: the window's chip turns off, the row's chip reads ${t0.was - 1} of ${t0.n}, the pop-up stays open`,
+          t0.now === t0.was - 1 && t0.winOn === t0.now && t0.chip === `${t0.now} of ${t0.n}` && t0.open, JSON.stringify(t0));
+        const t1 = await q.evaluate(([r, cs, i]) => {
+          const p = TrussInputsPage.pop, box = p.querySelectorAll('.pgchecks input[type=checkbox]')[i]; box.click();
+          return { on: box.checked, winOn: [...document.querySelectorAll(cs + ' > button')][i].classList.contains('on'), chip: document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).textContent };
+        }, [row, chips, t0.i]);
+        check(L + `${row}: ticking it again puts it back in the sweep (the row's chip as before)`, t1.on && t1.winOn && t1.chip === cb.chip, JSON.stringify(t1));
+        await q.keyboard.press('Escape'); await q.waitForTimeout(100);
+        const es2 = await q.evaluate(r => ({ pop: !!TrussInputsPage.pop, focus: document.activeElement.classList.contains('pgchip') && !!document.activeElement.closest(`.pgrow[data-for="${r}"]`) }), row);
+        check(L + `${row}: Esc closes the checkbox pop-up, focus back on its chip`, !es2.pop && es2.focus, JSON.stringify(es2));
+      }
       if (w === 1366 && theme === 'notebook-calc') await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1366x768-notebook-calc.png') });
     }
     if (w === 1440 && theme === 'blueprint') await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1440x900-blueprint.png') });

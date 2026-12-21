@@ -638,6 +638,28 @@ const InputsPage = (function () {
     const n = Math.floor(Math.abs(t - f) / s + 1e-9) + 1, end = rnd(f + Math.sign(t - f || 1) * (n - 1) * s);
     return end === rnd(t) ? '' : `asked ${rnd(f)}→${rnd(t)} · runs ${rnd(f)}→${end} · ${n} value${n === 1 ? '' : 's'}`;
   }
+  // UI-I1 (1.5.38): a choice input's sweep pop-up lists its choices as CHECKBOXES (ticked = in the sweep), not as the window's toggle
+  // chips. The checkboxes are the page's own; each one presses its chip in the window's sweep block, so the app's handler (SW, save,
+  // the sweep count, the drawing) runs exactly as a click there does, and they follow the chips whenever the chips change (an Undo,
+  // a file opened). A number with a chip list (Panels) and a number range keep their own controls.
+  const chipsIn = body => [...body.querySelectorAll('button.chip, .chips > button')];
+  const chipOn = c => c.classList.contains('on') || c.getAttribute('aria-pressed') === 'true';
+  const choiceSet = it => !it.spec.num && !!it.sw.body && !(it.sw.body.matches('.trio') || it.sw.body.querySelector('.trio')) && chipsIn(it.sw.body).length > 0;
+  function makeChecks(it, name) {   // one checkbox per choice, in the chips' order, named by its words
+    const fs = el('fieldset', 'pgchecks'); fs.appendChild(el('legend', 'pgcap', 'Choices in the sweep')); fs.setAttribute('aria-label', name + ': choices in the sweep');
+    chipsIn(it.sw.body).forEach((c, i) => {
+      // on 'input', which runs before the pane's own paint re-reads the chips (on 'change' that paint would undo the tick first)
+      const l = el('label', 'pgcheck'), cb = el('input'); cb.type = 'checkbox'; cb.checked = chipOn(c);
+      cb.addEventListener('input', () => { const now = chipsIn(it.sw.body)[i]; if (now && chipOn(now) !== cb.checked) now.click(); syncChecks(); paint(); });
+      l.append(cb, el('span', '', c.textContent.trim())); fs.appendChild(l);
+    });
+    return fs;
+  }
+  function syncChecks() {
+    const fs = pop && pop.checks; if (!fs) return;
+    const cs = chipsIn(pop.it.sw.body);
+    fs.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { const c = cs[i]; if (c && cb.checked !== chipOn(c)) cb.checked = chipOn(c); });
+  }
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   function makeRow(card, host, spec) {
     const id = spec.num || spec.choice || spec.check || spec.pop || '';
@@ -686,6 +708,7 @@ const InputsPage = (function () {
     if (mo) mo.takeRecords();
   }
   function paintRun() {
+    syncChecks();
     const l = pop && pop.run; if (!l) return;
     const t = askedRun(pop.it.sw); setT(l, t); setH(l, !t);
   }
@@ -729,7 +752,8 @@ const InputsPage = (function () {
     const body = it.sw.body;
     const slider = it.spec.num && document.querySelector(`.te-slider[data-for="${it.spec.num}"]`);
     if (slider) borrow(slider, p);
-    if (body) borrow(body, p);
+    if (body && choiceSet(it)) { const fs = makeChecks(it, name); p.appendChild(fs); pop.checks = fs; }
+    else if (body) borrow(body, p);
     const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; p.appendChild(run); pop.run = run; paintRun();
     placePop(p, chip);
     const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });

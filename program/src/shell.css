@@ -228,6 +228,10 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg .pgpop .trio input{width:100%}
 #stage #inputsPane.pg .pgpop .seg{display:flex;flex-wrap:wrap}
 #stage #inputsPane.pg .pgpop .te-slider{min-width:0}
+#stage #inputsPane.pg .pgpop .pgchecks{margin:0;padding:0;border:0;display:grid;gap:4px;min-width:0}
+#stage #inputsPane.pg .pgpop .pgchecks>legend{padding:0;margin:0 0 2px;font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop .pgcheck{display:flex;align-items:center;gap:8px;min-height:24px;font-size:13px;color:var(--te-ink);cursor:pointer}
+#stage #inputsPane.pg .pgpop .pgcheck>input{margin:0;width:16px;height:16px;flex:none}
 /* a category alone, full size (its title or ⤢; ⤡ or Esc gives back the grid) */
 #stage #inputsPane.pg.pg-solo>details.grp:not(.pg-alone){display:none}
 #stage #inputsPane.pg.pg-solo>details.grp.pg-alone{grid-column:1/-1}
