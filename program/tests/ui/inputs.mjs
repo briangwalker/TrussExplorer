@@ -272,6 +272,13 @@ try {
     check(L + 'short page labels with the full window words as their tooltip; the height box keeps its window label as its name (UI-S3, TE-B-1905)',
       p2.h.t === 'h · height' && /^h · height at mid-span/.test(p2.h.tip) && p2.bot.t === 'Δp · bottom ends' && p2.sup.t === 'Support from edge' && p2.ld.t === 'Deck loads' && p2.ld.tip === 'Loads on the deck' && /^h · height at mid-span/.test(p2.name || ''), JSON.stringify(p2));
     if (w >= 1366) check(L + 'no row\'s label is cut off (the FVL\'s SHOULD 1, TE-B-1905)', !p2.cut.length, JSON.stringify(p2.cut));
+    // part 2b: the short labels are strings.js's inputs.page.<id> keys (the Dev Lead's YES on TE-B-1914); every short row shows its key's words
+    const p3 = await q.evaluate(() => {
+      const keys = Object.keys(TrussStrings.TEXT).filter(k => k.startsWith('inputs.page.'));
+      const bad = keys.map(k => [k.slice(12), TrussStrings.t(k)]).filter(([id, t]) => { const l = document.querySelector(`.pgrow[data-for="${id}"] .lbl`); return l && (l.textContent !== t || !l.title || l.title === t); });
+      return { n: keys.length, bad };
+    });
+    check(L + 'the short page labels come from strings.js inputs.page.<id> (9 keys), each with its full window words as tooltip (TE-B-1914)', p3.n === 9 && !p3.bad.length, JSON.stringify(p3));
     check(L + 'Design name is off the page; one help line on top and the key line under the cards', !pg.name && /^Hover or change an input/.test(pg.help) && /⇄ dark = swept/.test(pg.key), JSON.stringify({ name: pg.name, help: pg.help, key: pg.key }));
     if (theme === 'notebook-calc' || w === 1024) {
       // the range chip opens the range pop-up with the input's from / to / step and its slider; a change is live and on the chip; Esc closes, focus on the chip
@@ -289,6 +296,18 @@ try {
       if (t) { await q.click('.te-toast [data-undo]'); await q.waitForTimeout(200); }
       const c2 = await q.evaluate(s => ({ chip: document.querySelector(s).textContent, to: document.getElementById('swH1').value }), chip);
       check(L + 'its Undo toast puts the range back, on the chip too (UI-W10)', !!t && c2.to === c0.to && c2.chip === c0.chip, JSON.stringify({ t, c2, c0 }));
+      // UI-I5 in the range pop-up (UI-I1 1.5.38): when the step doesn't land on to, 'asked f→t · runs f→end · N values'; hidden when they match
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); }
+      const fs = await q.evaluate(() => ({ f: +document.getElementById('swH0').value, s: +document.getElementById('swHs').value, line: (() => { const l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return l && { hid: l.hidden, t: l.textContent, role: l.getAttribute('role') }; })() }));
+      const odd = +(fs.f + 2 * fs.s + fs.s / 2).toFixed(6), end = +(fs.f + 2 * fs.s).toFixed(6);
+      await q.fill('#swH1', String(odd)); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
+      const r1 = await q.evaluate(() => { const l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return l && { hid: l.hidden, shown: !!l.offsetHeight, t: l.textContent, chip: document.querySelector('.pgrow[data-for="height"] .pgchip').textContent }; });
+      check(L + 'the pop-up\'s asked → run line: hidden when the step lands on to, then "asked f→t · runs f→end · 3 values" when it doesn\'t, a status line (UI-I5)',
+        !!fs.line && fs.line.role === 'status' && (fs.line.hid || /^asked /.test(fs.line.t)) && !!r1 && !r1.hid && r1.shown && r1.t === `asked ${fs.f}→${odd} · runs ${fs.f}→${end} · 3 values` && r1.chip === `${fs.f}→${odd} · 3`, JSON.stringify({ fs, odd, end, r1 }));
+      await q.fill('#swH1', String(end)); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
+      const r2 = await q.evaluate(() => { const l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return l && { hid: l.hidden, t: l.textContent }; });
+      check(L + 'the asked → run line hides again once to is on a step', !!r2 && r2.hid, JSON.stringify(r2));
+      await q.fill('#swH1', c0.to); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
       if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); }
       await q.focus('#swH0'); await q.keyboard.press('Escape'); await q.waitForTimeout(100);
       const es = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, page: __shell.inputsPage, focus: document.activeElement.classList.contains('pgchip') && !!document.activeElement.closest('.pgrow[data-for="height"]'), home: !!document.getElementById('swH0').closest('.swblock') }));

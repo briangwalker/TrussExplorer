@@ -220,6 +220,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 /* the range pop-up and a choice's pop-up (UI-I1, UI-W8): over the card, by its row */
 #stage #inputsPane.pg .pgpop{position:absolute;z-index:5;display:grid;gap:8px;padding:10px;border:1px solid var(--te-ctl-line);border-radius:10px;background:var(--te-surface);color:var(--te-ink);box-shadow:0 8px 28px rgba(20,30,40,.25)}
 #stage #inputsPane.pg .pgpop .pghint{margin:0;font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop .pgrun{margin:0;font-size:12px;color:var(--te-ink);font-variant-numeric:tabular-nums}
 #stage #inputsPane.pg .pgpop>.pgcap{font-size:12px;color:var(--te-muted)}
 #stage #inputsPane.pg .pgpop .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #stage #inputsPane.pg .pgpop .trio input{width:100%}

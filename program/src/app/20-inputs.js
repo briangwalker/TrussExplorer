@@ -516,11 +516,10 @@ const InputsPage = (function () {
   const KEY = '▭ the input you\'re on, and its part in the picture · ⇄ dark = swept';
   const RULES_HELP = 'Changing a rule re-checks the last sweep instantly.';
   // Short page labels (UI-S3, the UI Designer's rule on #748, TE-B-1905): a row whose window label doesn't fit on its card line
-  // shows the label's first words, the letter symbol kept, no unit and no ellipsis. The full window label stays the label's tooltip
-  // and the control's accessible name, and the Inputs window keeps its long labels. (Meant for strings.js as inputs.page.<id>:
-  // that file isn't in TE-B-1897's Files, so they are held here until the Dev Lead adds it.)
-  const SHORT = { height: 'h · height', topEnd: 'Δh · top ends', botEnd: 'Δp · bottom ends', supportOffset: 'Support from edge', braceDepth: 'Brace depth',
-    bookContact: 'On a curved top', loadList: 'Deck loads', panels: 'Panels', overlap: 'Overlap' };
+  // shows the label's first words, the letter symbol kept, no unit and no ellipsis. The words are in strings.js as inputs.page.<id>
+  // (the Dev Lead's YES on TE-B-1914); a row without a key keeps its window label. The full window label stays the label's tooltip
+  // and the control's accessible name, and the Inputs window keeps its long labels.
+  const SHORT = id => { const S = window.TrussStrings, k = 'inputs.page.' + id; return S && id && Object.prototype.hasOwnProperty.call(S.TEXT, k) ? S.t(k) : ''; };
   // the swept total book mass (M), as text: the boxes stay on Book 1 and Book 2 (UI Designer (a) on #748)
   const kgTotal = () => { const a = +($('mBook1') || {}).value || 0, b = +($('mBook2') || {}).value || 0; return `${+(a + b).toFixed(3)} kg`; };
   const cbOf = id => { const c = $(id); return c && c.type === 'checkbox' ? c : null; };
@@ -609,11 +608,23 @@ const InputsPage = (function () {
     const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
     return n === cs.length ? `all ${n}` : `${n} of ${cs.length}`;
   }
+  // UI-I5 in the range pop-up (UI-I1 1.5.38): a number range runs from, from + step, ... while it stays within to, so when the step
+  // doesn't land on to the run stops short of what was asked. The line says both then, 'asked 10→65 · runs 10→60 · 6 values', and is
+  // hidden when they are the same. (Its ⓘ reasons with counts need the sweep planner, docs/pieces.md: not on this line yet.)
+  const rnd = x => +(+x).toFixed(6);
+  function askedRun(sw) {
+    const body = sw && sw.body, trio = body && (body.matches('.trio') ? body : body.querySelector('.trio'));
+    if (!trio) return '';
+    const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
+    if (!(s > 0) || !isFinite(f) || !isFinite(t)) return '';
+    const n = Math.floor(Math.abs(t - f) / s + 1e-9) + 1, end = rnd(f + Math.sign(t - f || 1) * (n - 1) * s);
+    return end === rnd(t) ? '' : `asked ${rnd(f)}→${rnd(t)} · runs ${rnd(f)}→${end} · ${n} value${n === 1 ? '' : 's'}`;
+  }
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   function makeRow(card, host, spec) {
     const id = spec.num || spec.choice || spec.check || spec.pop || '';
     const r = el('div', 'row pgrow'); r.dataset.for = id || spec.key || spec.label; if (spec.lit) r.dataset.lit = spec.lit;
-    const full = spec.label || labelOf(id), short = SHORT[id];
+    const full = spec.label || labelOf(id), short = SHORT(id);
     const lab = el('span', 'lbl', short || full); lab.id = 'pg-' + (id || spec.key || spec.label.replace(/\W+/g, '')) + '-lab'; r.appendChild(lab);
     if (short) { lab.title = full; lab.dataset.full = full; }
     const tip = id ? hintOf(id) : ''; if (tip) r.title = tip;
@@ -655,7 +666,12 @@ const InputsPage = (function () {
     paintRows();
     if (mo) mo.takeRecords();
   }
+  function paintRun() {
+    const l = pop && pop.run; if (!l) return;
+    const t = askedRun(pop.it.sw); setT(l, t); setH(l, !t);
+  }
   function paintRows() {
+    paintRun();
     for (const it of rows) {
       const { spec, r } = it;
       const src = spec.row ? $(spec.row) : null;
@@ -694,6 +710,7 @@ const InputsPage = (function () {
     const slider = it.spec.num && document.querySelector(`.te-slider[data-for="${it.spec.num}"]`);
     if (slider) borrow(slider, p);
     if (body) borrow(body, p);
+    const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; p.appendChild(run); pop.run = run; paintRun();
     placePop(p, chip);
     const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });
   }
