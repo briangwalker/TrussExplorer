@@ -473,7 +473,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     check(`${tag} Truss: no ⛶ (UI-H8)`, t0.place === 'truss' && !t0.fullVis, JSON.stringify(t0));
     check(`${tag} Truss: the picture is one Tab stop named '<what it shows>: swap with the main view'`, t0.role === 'button' && t0.tabi === '0' && /^[^:]+: swap with the main view/.test(t0.name), t0.name);
     check(`${tag} Truss: the PIP shows the other screen by default (the chart), drawn as the chart (a <canvas>)`, t0.val === 'trade' && t0.pic === 'pipChart' && /^PIP · /.test(t0.title), JSON.stringify({ val: t0.val, pic: t0.pic, title: t0.title }));
-    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'trade', JSON.stringify(t0.opts));
+    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'trade,curve', JSON.stringify(t0.opts));
     check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && /No PIP inside the PIP/.test(o.t)), JSON.stringify(t0.opts));
     check(`${tag} picking saves nothing (in memory only)`, (await st()).ls === t0.ls);
     // swap from Truss: Enter on the picture (the chart)
@@ -488,13 +488,13 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     // Analysis on Design history: the ▾ offers Truss and the chart
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await settle(p);
     const ah = await st();
-    check(`${tag} Analysis (Design history): ▾ offers Truss and the chart`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,trade', JSON.stringify(ah.opts));
+    check(`${tag} Analysis (Design history): ▾ offers Truss, the chart and the curve`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,trade,curve', JSON.stringify(ah.opts));
     const hs = [];
-    for (const k of ['trade', 'truss']) {
+    for (const k of ['trade', 'curve', 'truss']) {
       await p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await settle(p);
       const s = await st(); hs.push([k, s.h, s.title, s.pic]);
     }
-    check(`${tag} UI-H8: each choice keeps the PIP's height, and the picture matches the name`, hs.every(x => x[1] === t0.h) && hs[0][3] === 'pipChart' && hs[1][3] === 'pipDraw', JSON.stringify({ h0: t0.h, hs }));
+    check(`${tag} UI-H8: each choice keeps the PIP's height, and the picture matches the name`, hs.every(x => x[1] === t0.h) && hs[0][3] === 'pipChart' && hs[1][3] === 'pipChart' && hs[2][3] === 'pipDraw', JSON.stringify({ h0: t0.h, hs }));
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="trade"]').click()); await settle(p);
     await p.evaluate(() => document.querySelector('#win-pip .te-pip-full').click()); await settle(p);
     const t1 = await st();
@@ -560,6 +560,65 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
     await p.close();
   }
+}
+
+// ---------- UIE-24 part 2b (TE-B-1910, TE-B-1913; UI-H8, UI-H6, UI-W7): the Required-wood curve drawn small in the PIP through
+// TrussApp.chartInto(…, 'curve') (paintCurve, the curve's paint-only half); its dots preview in the main view as the chart's do ----------
+for (const [w, h] of [[1366, 768], [1024, 600]]) {
+  const p = await openPage(b, srv.url, { width: w, height: h });
+  await settle(p);
+  const tag = `${w}x${h} UIE-24 part 2b`;
+  // before any sweep: chartInto('curve') paints (the curve's own empty words), hits nothing; the door still refuses the app's own canvas
+  const pre = await p.evaluate(() => {
+    const t = document.createElement('canvas'); t.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:150px'; document.body.appendChild(t);
+    let o = null, e1 = '', e2 = ''; try { o = TrussApp.chartInto(t, 'curve', { small: true }); } catch (e) { e1 = e.message; }
+    try { TrussApp.chartInto(document.getElementById('curveCanvas'), 'curve'); } catch (e) { e2 = e.message; }
+    let e3 = ''; try { TrussApp.chartInto(t, 'hist'); } catch (e) { e3 = e.message; }
+    t.remove(); return { drawn: o && o.drawn, tab: o && o.tab, hit: o ? o.hit(120, 75) : 'x', e1, e2, e3 };
+  });
+  check(`${tag}: before a sweep chartInto('curve') draws with no dot to hit; the app's own curve canvas and 'hist' throw`, pre.tab === 'curve' && pre.drawn === 0 && pre.hit === null && !pre.e1 && !!pre.e2 && !!pre.e3, JSON.stringify(pre));
+  await p.evaluate(() => { __shell.go('analysis'); });
+  await p.evaluate(() => document.getElementById('runSweep').click());
+  await p.waitForFunction(() => __dbg.rows.length > 0 && __dbg.live.kind === 'none', null, { timeout: 120000 });
+  // Analysis on the curve, then Truss: the PIP shows the other screen, the curve (UI-W7)
+  await p.evaluate(() => document.querySelector('#trackTabs [data-t="curve"]').click()); await settle(p);
+  await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'T'); }); await settle(p); await settle(p);
+  const mainCurve = await p.evaluate(() => document.getElementById('curveCanvas').toDataURL());
+  await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p); await settle(p);
+  const info = await p.evaluate(() => { const c = document.getElementById('pipChart'), pk = document.querySelector('#win-pip .te-pip-pick'); return { vis: !c.hidden && c.getClientRects().length > 0, drawn: +c.dataset.drawn || 0, tab: c.dataset.tab, val: pk.value, title: document.querySelector('#win-pip .s-ph .wt').textContent, name: c.getAttribute('aria-label') }; });
+  check(`${tag}: on Truss with Analysis on the curve, the PIP shows the curve, drawn small with dots (${info.drawn}), named as such`, info.vis && info.tab === 'curve' && info.drawn > 0 && info.val === 'curve' && /Wood curve|curve/i.test(info.title) && /swap with the main view/.test(info.name || ''), JSON.stringify(info));
+  check(`${tag}: drawing the curve small didn't touch the main curve canvas`, await p.evaluate(() => document.getElementById('curveCanvas').toDataURL()) === mainCurve);
+  // a curve dot through the door's own hit test, then the pointer previews it in the main view, a click loads it
+  const at = await p.evaluate(() => {
+    const c = document.getElementById('pipChart'), r = c.getBoundingClientRect();
+    const t = document.createElement('canvas'); t.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px`; document.body.appendChild(t);
+    const out = TrussApp.chartInto(t, 'curve', { small: true });
+    const solid = (x, y) => [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([a, c]) => out.hit(x + a, y + c));
+    let hit = null; for (let y = 4; y < r.height - 4 && !hit; y += 1) for (let x = 4; x < r.width - 4 && !hit; x += 1) if (solid(x, y)) hit = { x, y };
+    t.remove(); return hit ? { x: Math.round(r.left + hit.x), y: Math.round(r.top + hit.y) } : null;
+  });
+  check(`${tag}: the PIP curve has a dot to point at`, !!at);
+  if (at) {
+    await p.waitForTimeout(800);
+    const before = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) }));
+    await p.mouse.move(at.x, at.y);
+    await p.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
+    const ov = await p.evaluate(() => { const o = document.getElementById('pipOver'), t = document.getElementById('pipOverTape'); return { shown: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length, tape: !t.hidden && t.textContent, from: (TrussPreview.current() || {}).from }; });
+    check(`${tag}: UI-H6: pointing at a PIP curve dot previews it in the main view (taped NOT LOADED, sender 'pip')`, ov.shown && ov.mem > 0 && ov.tape === 'NOT LOADED' && ov.from === 'pip', JSON.stringify(ov));
+    const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) }));
+    check(`${tag}: UI-A11: the curve preview changes nothing (S and storage byte-identical)`, mid.S === before.S && mid.ls === before.ls);
+    await p.mouse.move(2, 2); await p.waitForTimeout(150);
+    check(`${tag}: moving off the PIP curve clears the preview`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
+    await p.mouse.click(at.x, at.y); await settle(p);
+    const af = await p.evaluate(() => ({ place: __shell.state.place, S: JSON.stringify(__dbg.S), over: document.getElementById('pipOver').style.display }));
+    check(`${tag}: a click on a PIP curve dot loads it and stays in Truss`, af.place === 'truss' && af.S !== before.S && af.over === 'none', JSON.stringify({ place: af.place, over: af.over }));
+  }
+  // the swap from Truss: the main view shows the curve; the PIP shows Truss
+  await p.evaluate(() => document.getElementById('pipChart').focus()); await p.keyboard.press('Enter'); await settle(p);
+  const sw = await p.evaluate(() => ({ place: __shell.state.place, tab: __dbg.S.tab, val: document.querySelector('#win-pip .te-pip-pick').value, draw: !document.getElementById('pipDraw').hidden }));
+  check(`${tag}: Enter on the PIP curve swaps: Analysis on the curve, the PIP shows Truss`, sw.place === 'analysis' && sw.tab === 'curve' && sw.val === 'truss' && sw.draw, JSON.stringify(sw));
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
 }
 
 await b.close(); srv.close();

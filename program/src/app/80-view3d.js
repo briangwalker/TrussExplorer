@@ -616,32 +616,53 @@ function curveFor(rows) {
   });
 }
 function savedCurve(sv) { return levels().map(p => { const k = p / 100; const c = sv.cf.filter(q => q.cf >= k - 1e-12).sort((a, b) => a.wood - b.wood)[0]; return { p, wood: c ? c.wood : null, label: c ? c.label : '' }; }); }
-function drawCurve() {
-  const cv = $('curveCanvas');
+// UIE-24 part 2b (TE-B-1910, TE-B-1913): the Required-wood curve's PAINT-ONLY half, as paintTrade and paint3 are in 70-charts.js. It paints
+// the curve into cv and returns what it drew ({ empty, A, ranges, pts, series, lv }); it writes no S, storage, curveView, curvePts,
+// drawCurve.A / .ranges / .ref, legend, table or #s-track DOM, and adds no listener. opts.view is a function giving the zoom ({ x, y } or
+// null), called only once the curve has points (drawCurve resets the zoom there, as it always has); opts.small (TrussApp.chartInto, the PIP):
+// never zoomed, short axis names and short words, tighter margins. drawCurve() below keeps every side effect, so the main canvas is
+// pixel-identical to before the split.
+function paintCurve(cv, opts) {
+  const o = opts || {}, small = !!o.small;
   const sv = shownSaved();
-  if (!SweepState.rows().length && !sv.length) { emptyCanvas(cv, 'Run the sweep above to fill this chart.'); $('curveTbl').innerHTML = ''; $('curveLegend').innerHTML = ''; curvePts = null; return; }
+  if (!SweepState.rows().length && !sv.length) { emptyCanvas(cv, small ? 'No sweep yet' : 'Run the sweep above to fill this chart.'); return { empty: 'none', pts: null, series: [] }; }
   const groups = SweepState.rows().length ? groupsOf(SweepState.rows()) : [];
-  const series = groups.map((g, gi) => ({ label: g.label, g: g.label, off: isHid(g.label), tip: groupTip(g), color: S.groupBy === 'none' ? cssv('--accent') : gcolor(gi), data: curveFor(g.rows) }));
+  const series = groups.map((g, gi) => ({ label: g.label, g: g.label, off: isHid(g.label), tip: small ? '' : groupTip(g), color: S.groupBy === 'none' ? cssv('--accent') : gcolor(gi), data: curveFor(g.rows) }));
   sv.forEach(s => series.push({ label: `saved: ${s.name}`, color: gcolor(s.i + 3), dash: true, data: savedCurve(s) }));
   const shown = series.filter(s => !s.off);
   const all = shown.flatMap(s => s.data.filter(d => d.wood != null));
-  if (!all.length) { emptyCanvas(cv, series.some(s => s.off) ? 'Every group is hidden: click a group below to show it.' : 'No design passes at these load levels.'); $('curveLegend').innerHTML = legendHTML(series.map(s => ({ color: s.color, label: s.label, dash: s.dash, g: s.g, off: s.off, tip: s.tip }))); $('curveTbl').innerHTML = ''; return; }
+  if (!all.length) {
+    const hid = series.some(s => s.off);
+    emptyCanvas(cv, small ? (hid ? 'Every group is hidden' : 'No design passes') : hid ? 'Every group is hidden: click a group below to show it.' : 'No design passes at these load levels.');
+    return { empty: 'all', pts: null, series };
+  }
   const lv = levels();
   let xr = [lv[0] - 10, lv[lv.length - 1] + 10];
   const yv = all.map(d => d.wood); let yr = [minOf(yv) * 0.9, maxOf(yv) * 1.08];
-  if (drawCurve.ref !== SweepState.rows()) { curveView = null; drawCurve.ref = SweepState.rows(); }
-  if (curveView) { xr = curveView.x; yr = curveView.y; }
+  const view = !small && typeof o.view === 'function' ? o.view() : null;
+  if (view) { xr = view.x; yr = view.y; }
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  const A = axes(ctx, w, h, xr, yr, 'load level (% of the book load, FS applied)', 'least wood that passes (mm)');
-  drawCurve.A = A; drawCurve.ranges = { xr, yr };
+  const A = small ? axes(ctx, w, h, xr, yr, 'Load level (%)', 'Least wood (mm)', SMALL_P)
+    : axes(ctx, w, h, xr, yr, 'load level (% of the book load, FS applied)', 'least wood that passes (mm)');
   ctx.save(); ctx.beginPath(); ctx.rect(A.P.l, A.P.t, w - A.P.l - A.P.r, h - A.P.t - A.P.b); ctx.clip();
-  curvePts = [];
+  const pts = [];
   shown.forEach(s => {
     const ok = s.data.filter(d => d.wood != null);
     line(ctx, ok.map(d => [A.X(d.p), A.Y(d.wood)]), s.color, 2, s.dash ? [6, 4] : []);
-    ok.forEach(d => { const x = A.X(d.p), y = A.Y(d.wood); curvePts.push({ d, s, x, y }); ctx.fillStyle = cssv('--sheet'); ctx.strokeStyle = s.color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); ctx.stroke(); });
+    ok.forEach(d => { const x = A.X(d.p), y = A.Y(d.wood); pts.push({ d, s, x, y, p: d.best || null }); ctx.fillStyle = cssv('--sheet'); ctx.strokeStyle = s.color; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, 7); ctx.fill(); ctx.stroke(); });
   });
   ctx.restore();
+  return { empty: null, A, ranges: { xr, yr }, pts, series, lv };
+}
+function drawCurve() {
+  const cv = $('curveCanvas');
+  const r = paintCurve(cv, { view: () => { if (drawCurve.ref !== SweepState.rows()) { curveView = null; drawCurve.ref = SweepState.rows(); } return curveView; } });
+  const series = r.series;
+  if (r.empty === 'none') { $('curveTbl').innerHTML = ''; $('curveLegend').innerHTML = ''; curvePts = null; return; }
+  if (r.empty === 'all') { $('curveLegend').innerHTML = legendHTML(series.map(s => ({ color: s.color, label: s.label, dash: s.dash, g: s.g, off: s.off, tip: s.tip }))); $('curveTbl').innerHTML = ''; return; }
+  drawCurve.A = r.A; drawCurve.ranges = r.ranges;
+  curvePts = r.pts;
+  const lv = r.lv;
   $('curveLegend').innerHTML = legendHTML(series.map(s => ({ color: s.color, label: s.label, dash: s.dash, g: s.g, off: s.off, tip: s.tip })));
   let t = `<thead><tr><th>Load level</th><th>Books (kg)</th>${series.map(s => `<th>${escH(s.label)}</th>`).join('')}</tr></thead><tbody>`;
   const bk = SweepState.ctx() ? SweepState.ctx().bookKg : S.load.mBook1 + S.load.mBook2;

@@ -237,11 +237,12 @@ if (!SH_CLASSIC) {
     return r && r.stable ? `Σ ${r.wood.toFixed(0)} mm · ${r.capKg.toFixed(1)} kg` : '✕';
   }
   let pipHit = null;   // the PIP chart's hit(x, y) from TrussApp.chartInto, or null when the PIP shows the bridge
-  const pipChartTab = () => S.tradeDim === 'c3' ? 'c3' : 'trade';
+  // the chart the PIP paints: the curve when the curve is what it shows (part 2b), else the Trade-off chart in the dimension S.tradeDim says
+  const pipChartTab = () => pipWhat() === 'curve' ? 'curve' : S.tradeDim === 'c3' ? 'c3' : 'trade';
   function paintPip() {
     const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
     // UIE-24 part 2: the PIP shows the chart small (TrussApp.chartInto) when the chart is picked and no chart preview is on; else the bridge
-    const chart = pipWhat() === 'trade' && !pipPrev, cv = $('pipChart');
+    const chart = PIP_CHARTS.includes(pipWhat()) && !pipPrev, cv = $('pipChart');
     const prev = !!pipPrev, tape = $('pipTape'), svg = chart ? cv : $('pipDraw'), other = chart ? $('pipDraw') : cv;
     other.hidden = true; other.removeAttribute('tabindex'); other.removeAttribute('aria-label'); svg.hidden = false; if (!chart) pipHit = null;
     PIP.classList.toggle('pip-prev', prev); tape.hidden = !prev; tape.textContent = prev ? 'NOT LOADED' : '';
@@ -265,7 +266,8 @@ if (!SH_CLASSIC) {
   function pipChartPaint(cv) {
     const r = A.res || {}, rows = A.rows, st = document.querySelector('.staleMsg');
     const sig = JSON.stringify([rows && rows.length, S.axX, S.axY, S.groupBy, S.colorFails, S.hideG, S.tradeDim, S.c3, S.clickMode, r.stable, r.wood, r.capKg, r.midDefl, r.maxUtil, r.massTotal,
-      cv.clientWidth, cv.clientHeight, window.devicePixelRatio, stage.dataset.theme, document.documentElement.dataset.theme, !!st && st.hidden, pipChartTab()]);
+      cv.clientWidth, cv.clientHeight, window.devicePixelRatio, stage.dataset.theme, document.documentElement.dataset.theme, !!st && st.hidden, pipChartTab(),
+      ($('curveLevels') || {}).value]);
     if (sig === pipCh.sig && rows === pipCh.rows && pipHit) return;
     const wait = pipCh.at + 1000 - performance.now();
     if (wait > 0) { clearTimeout(pipCh.t); pipCh.t = setTimeout(pipSoon, wait); return; }
@@ -282,15 +284,16 @@ if (!SH_CLASSIC) {
   // Truss: no ⛶; a click on the picture, or Enter / Space on it, swaps. Analysis: ⛶ in the title row swaps; the picture is a picture.
   // UI-H7: nothing in the PIP opens another PIP, and the picker's last line says so. In memory only: nothing new is saved (RMA-35).
   // Part 2 (TE-B-1910): the chart is drawn small through TrussApp.chartInto (the Trade-off or 3D chart, as S.tradeDim says), and a dot in
-  // it previews in the main view (UI-H6, above). The curve, History, Members and Inputs come when their small pictures exist.
+  // it previews in the main view (UI-H6, above). Part 2b: the Required-wood curve too. History, Members and Inputs come when their small
+  // pictures exist. On Truss the default is Analysis' current tab when the PIP can draw it, else the Trade-off chart (UI-W7).
   let pipShow = null;   // the picked key, or null: the other screen
-  // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss and the chart. History and
-  // Members (lists), the curve and Inputs come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
-  const PIP_CAN = ['truss', 'trade'];
+  // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss, the chart and (part 2b) the
+  // curve. History and Members (lists) and Inputs come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
+  const PIP_CHARTS = ['trade', 'curve'], PIP_CAN = ['truss'].concat(PIP_CHARTS);
   const pipTabs = () => [...document.querySelectorAll('#trackTabs [data-t]')].map(b => [b.dataset.t, b.textContent.trim()]).filter(k => PIP_CAN.includes(k[0]));
   const curTab = () => (S.tab === 'c3' ? 'trade' : S.tab) || 'trade';
   const mainShows = () => place() === 'truss' ? 'truss' : curTab();
-  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && PIP_CAN.includes(pipShow) ? pipShow : m === 'truss' ? 'trade' : 'truss'; }
+  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && PIP_CAN.includes(pipShow) ? pipShow : m === 'truss' ? (PIP_CHARTS.includes(curTab()) ? curTab() : 'trade') : 'truss'; }
   function pipName(k) { if (k === 'truss') return 'Truss'; const t = pipTabs().find(x => x[0] === k); return t ? t[1] : k; }
   const pipPick = el('select', 'te-pip-pick'); pipPick.setAttribute('aria-label', 'What the PIP shows'); pipPick.title = 'What the PIP shows';
   const pipFull = el('button', 's-ic sm te-pip-full'); pipFull.type = 'button'; pipFull.textContent = '⛶';

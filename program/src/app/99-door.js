@@ -9,8 +9,9 @@ window.TrussApp = Object.freeze({
   // never stored, and S, tr and res stay as they were (UI-A11). Without it, nothing changes: the loaded design is drawn.
   drawInto(target, opts, design) { if (!(target instanceof SVGSVGElement) || target === $('draw')) throw new Error('drawInto needs an <svg> other than the main drawing'); renderDrawing(target, design || currentDesign(), opts); },
   // UIE-24 part 2 (TE-B-1910; the Architecture Lead's shape on #751): an Analysis chart drawn small into any <canvas> that isn't one of the
-  // app's own (anything inside #s-track throws, as drawInto does for #draw). tab: 'trade' | 'c3' ('curve' comes with its paint-only half
-  // in 80-view3d.js; 'hist' and 'mem' are lists, not charts: they throw). opts { small: true } (the default): no legend, no table, no zoom,
+  // app's own (anything inside #s-track throws, as drawInto does for #draw). tab: 'trade' | 'c3' | 'curve' (part 2b: the Required-wood curve
+  // through its paint-only half paintCurve in 80-view3d.js; 'hist' and 'mem' are lists, not charts: they throw). On the curve only the
+  // dots that stand for a sweep design hit (a saved curve's dots have no design to load). opts { small: true } (the default): no legend, no table, no zoom,
   // no keyboard ring, short axis words. The picture only: no listeners; S, storage, tradeView, tradePts, dotKb, the legend, the table
   // and #s-track are never written, no sweep starts, and the main charts don't change by a pixel. It paints from the rows that exist.
   // Returns { tab, drawn, hit(x, y) }: drawn = dots painted; hit takes canvas CSS px and gives null or a frozen { params, design() },
@@ -18,10 +19,10 @@ window.TrussApp = Object.freeze({
   // main chart redraws (after TrussApp.redraw()).
   chartInto(canvas, tab, opts) {
     if (typeof HTMLCanvasElement === 'undefined' || !(canvas instanceof HTMLCanvasElement) || canvas.closest('#s-track')) throw new Error('chartInto needs a <canvas> that is not one of the app\'s own charts');
-    const paint = { trade: paintTrade, c3: paint3 }[tab];
-    if (!paint) throw new Error('chartInto: tab must be \'trade\' or \'c3\'' + (tab === 'curve' ? ' (\'curve\' is not built yet)' : ''));
+    const paint = { trade: paintTrade, c3: paint3, curve: paintCurve }[tab];
+    if (!paint) throw new Error('chartInto: tab must be \'trade\', \'c3\' or \'curve\'');
     const r = paint(canvas, Object.assign({}, opts || {}, { small: true, ring: false, view: null, drag: null }));
-    const pts = (r.pts || []).map(q => ({ x: q.x, y: q.y, p: q.p }));
+    const pts = (r.pts || []).filter(q => q.p).map(q => ({ x: q.x, y: q.y, p: q.p }));
     const hit = (x, y) => {
       let best = null, bd = 8 * 8;
       pts.forEach(q => { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d <= bd) { bd = d; best = q; } });

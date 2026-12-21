@@ -685,6 +685,8 @@ try {
       // ART-H5, ART-P3 (Graphics Designer's and the Future Vision Lead's MUST on #708 at 9b5e7e0): the PIP draws through the same
       // code, so a theme change repaints it too. With the PIP open and nothing else redrawn, Notebook -> Wireframe leaves no theme
       // picture in #pipDraw, and Wireframe -> Notebook draws the theme's.
+      // UIE-24 part 2 (TE-B-1910, TE-B-1913): on Truss the PIP shows the other screen, the chart; the bridge drawing is in the PIP on Analysis
+      await p.evaluate(() => __shell.go('analysis'));
       await p.evaluate(() => __shell.setState('pip', 'W')); await p.waitForTimeout(700);
       const pipPics = () => p.evaluate(() => { const s = document.getElementById('pipDraw'), w = document.getElementById('win-pip');
         return { open: !!w && !w.hidden && w.offsetWidth > 0, drawn: s ? s.childElementCount : -1, pics: s ? s.querySelectorAll('svg.te-drawpic').length : -1 }; });
