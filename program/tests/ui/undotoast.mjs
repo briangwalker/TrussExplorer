@@ -276,6 +276,41 @@ async function rma78(url) {
   check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
+// RMA-79 (#739's variant, TE-B-1895): Ctrl+Z in a text box with no typing of its own to undo never runs the browser's
+// page-wide undo into another box. Book length 150, then 350, Tab to Book width, Ctrl+Z three times, Tab: Book length and
+// S stay 350 and focus stays in Book width. Typing in Book width and Ctrl+Z still gives back its own value (not prevented).
+async function rma79(url) {
+  const p = await openPage(b, url, { width: 1366, height: 900 }), tag = 'RMA-79 #739 variant';
+  await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => { const e = document.getElementById('bookLen'); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.scrollIntoView({ block: 'center' }); });
+  const st = () => p.evaluate(() => ({ box: document.getElementById('bookLen').value, S: __dbg.S.bookLen, focus: document.activeElement && document.activeElement.id }));
+  const L = p.locator('#bookLen'), W = p.locator('#bookWidth');
+  await L.click(); await L.fill(''); await L.type('150'); await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  await L.click(); await L.fill(''); await L.type('350'); await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  const w0 = await W.inputValue();
+  check(`${tag}: set-up: Book length 350, focus in Book width`, (s => s.box === '350' && s.S === 350 && s.focus === 'bookWidth')(await st()), JSON.stringify(await st()));
+  for (const n of [1, 2, 3]) {
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(400);
+    const s = await st(), w = await W.inputValue();
+    check(`${tag}: Ctrl+Z #${n} in Book width: Book length box and S 350, focus stays in Book width, Book width unchanged`, s.box === '350' && s.S === 350 && s.focus === 'bookWidth' && w === w0, JSON.stringify({ ...s, w, w0 }));
+  }
+  for (const k of ['Control+Shift+z', 'Control+y']) {
+    await p.keyboard.press(k); await p.waitForTimeout(300);
+    const s = await st();
+    check(`${tag}: ${k} in Book width changes no other box`, s.box === '350' && s.S === 350 && s.focus === 'bookWidth', JSON.stringify(s));
+  }
+  await p.keyboard.press('Tab'); await p.waitForTimeout(400);
+  check(`${tag}: after Tab, Book length and S still 350 (no 242)`, (s => s.box === '350' && s.S === 350)(await st()), JSON.stringify(await st()));
+  // a box's own typing: Ctrl+Z is the browser's own undo, not prevented, and gives back its own value
+  await W.click(); await W.press('End'); await W.type('7');
+  const typed = await W.inputValue();
+  await p.evaluate(() => { window.__rma79 = null; document.addEventListener('keydown', ev => { window.__rma79 = ev.defaultPrevented; }, { once: true }); });
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(300);
+  const back = await W.inputValue(), prevented = await p.evaluate(() => window.__rma79), s = await st();
+  check(`${tag}: Ctrl+Z after typing '7' in Book width gives back its own value (typed '${typed}', now '${back}', not prevented)`, typed === w0 + '7' && back === w0 && prevented === false && s.focus === 'bookWidth' && s.box === '350', JSON.stringify({ typed, back, w0, prevented, ...s }));
+  check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -287,6 +322,7 @@ try {
   const o = await openPage(b, srv.url, { width: 1366, height: 900 }); await afterOpen(o, '1366'); await o.close();
   for (const kind of ['click', 'key']) for (const ms of [150, 300]) await loadGesture(srv.url, kind, ms);
   await rma78(srv.url);
+  await rma79(srv.url);
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);
