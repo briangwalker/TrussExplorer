@@ -287,13 +287,22 @@ try {
         if (!c) return null; const C = c.getBoundingClientRect(), V = v.getBoundingClientRect(), G = sw.getBoundingClientRect();
         return { t: c.textContent, name: c.getAttribute('aria-label'), role: c.getAttribute('role'), shown: C.width > 0, right: C.left >= V.right - 0.5 && C.right <= G.left + 0.5 }; };
       const n = (r.envelope || []).length;
-      return { FS: one('FS'), deflLimit: one('deflLimit'), minOverlap: one('minOverlap'), width: one('width'), others: document.querySelectorAll('#inputsPane .pgres').length,
-        want: { FS: (r.maxUtil <= 1 + 1e-9 ? '✓ ' : '✗ ') + (+r.capKg).toFixed(2), deflLimit: (r.deflOK ? '✓ ' : '✗ ') + (+r.midDefl).toFixed(3),
+      const d = row('det'), rows = [...document.querySelectorAll('#g-rules .pgrow')], need = ((+r.load.mBook1) + (+r.load.mBook2)) * +r.mat.FS;
+      return { FS: one('FS'), deflLimit: one('deflLimit'), minOverlap: one('minOverlap'), width: one('width'), det: one('det'), others: document.querySelectorAll('#inputsPane .pgres').length,
+        detRow: d && { last: rows[rows.length - 1] === d, lbl: d.querySelector('.lbl').textContent, tabs: d.querySelectorAll('input, button, select, a[href], [tabindex]').length, sw: d.querySelectorAll('.pg-sw, .pgchip').length,
+          font: getComputedStyle(d.querySelector('.pgres')).fontFamily === getComputedStyle(document.querySelector('#g-rules .pgrow[data-for="FS"] .pgres')).fontFamily },
+        fsName: 'capacity ' + (+r.capKg).toFixed(1) + ' kg for ' + need.toFixed(1) + ' kg needed',
+        want: { FS: (r.maxUtil <= 1 + 1e-9 ? '✓ ' : '✗ ') + (+r.capFactor).toFixed(2), det: 'm + r = 2j ' + (r.m + r.r === 2 * r.j ? '✓ ' + 2 * r.j : `✗ ${r.m + r.r} vs ${2 * r.j}`), deflLimit: (r.deflOK ? '✓ ' : '✗ ') + (+r.midDefl).toFixed(3),
           minOverlap: (r.edgeOK ? '✓ ' : '✗ ') + Math.max(0, +r.overlap).toFixed(0), width: n ? '✗ outside' : '✓ fits' }, stable: r.stable };
     });
     const k0 = await rr(), RK = ['FS', 'deflLimit', 'minOverlap', 'width'];
-    check(L + 'Pass rules: each rule\'s row shows its check result for this design (✓ 0.131 style: capacity kg, deflection mm, overlap mm, fits), right of its box in the chip\'s place, named for screen readers (UI-S3)',
-      k0.stable && k0.others === 4 && RK.every(id => k0[id] && k0[id].t === k0.want[id] && k0[id].shown && k0[id].right && k0[id].role === 'img' && / (passes|fails)$/.test(k0[id].name)) && k0.deflLimit.t.startsWith('✓') && k0.width.t === '✓ fits', JSON.stringify(k0));
+    check(L + 'Pass rules: each rule\'s row shows its check result for this design (✓ 0.131 style: safety factor reached, deflection mm, overlap mm, fits), right of its box in the chip\'s place, named for screen readers (UI-S3)',
+      k0.stable && k0.others === 5 && RK.every(id => k0[id] && k0[id].t === k0.want[id] && k0[id].shown && k0[id].right && k0[id].role === 'img' && / (passes|fails)/.test(k0[id].name)) && k0.deflLimit.t.startsWith('✓') && k0.width.t === '✓ fits', JSON.stringify(k0));
+    check(L + 'Safety factor\'s result is the factor this design reaches (res.capFactor, a plain number beside the typed factor), with the capacity and the kg needed in its name and tooltip (UI Designer (e), TE-B-1948)',
+      /^[✓✗] \d+\.\d\d$/.test(k0.FS.t) && k0.FS.name.startsWith('Safety factor reached ' + k0.FS.t.slice(2) + ', ') && k0.FS.name.endsWith(k0.fsName), JSON.stringify({ FS: k0.FS, fsName: k0.fsName }));
+    check(L + 'a read-only Determinacy row, last on Pass rules: "m + r = 2j ✓ 28" in the results\' code font, no box, chip or ⇄, so no Tab stop, named as text (UI Designer (f), TE-B-1948)',
+      !!k0.det && !!k0.detRow && k0.detRow.last && k0.detRow.lbl === 'Determinacy' && k0.detRow.tabs === 0 && k0.detRow.sw === 0 && k0.detRow.font && k0.det.t === k0.want.det && k0.det.shown && k0.det.right
+      && /^m \+ r = 2j ✓ \d+$/.test(k0.det.t) && /^Determinacy: m plus r equals 2 j, passes, \d+ each side$/.test(k0.det.name), JSON.stringify({ det: k0.det, row: k0.detRow, want: k0.want.det }));
     await q.evaluate(() => { const e = document.getElementById('deflLimit'); e.value = '0.1'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
     const k1 = await rr();
     check(L + 'a rule change re-checks at once: a 0.1 mm deflection limit turns that row to ✗ with the same deflection, the others unchanged',

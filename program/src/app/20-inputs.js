@@ -559,7 +559,7 @@ const InputsPage = (function () {
       { label: 'By member type', sum: () => 'as set', sw: () => swk('K') },
       { pop: 'focusChips', label: 'Focused members', sum: () => chipSum('focusChips'), sw: () => swk('F') }],
     'g-mat': [{ num: 'E' }, { num: 'rho' }, { num: 'sigT' }, { num: 'sigC' }, { num: 'bS' }, { num: 'hS' }, { check: 'crossTies', label: 'Count deck cross-ties' }],
-    'g-rules': [{ num: 'FS', res: 'strength' }, { num: 'deflLimit', res: 'defl' }, { num: 'minOverlap', res: 'overlap' }, { num: 'width', res: 'fits' }],
+    'g-rules': [{ num: 'FS', res: 'strength' }, { num: 'deflLimit', res: 'defl' }, { num: 'minOverlap', res: 'overlap' }, { num: 'width', res: 'fits' }, { key: 'det', label: 'Determinacy', res: 'det' }],
     'g-3d': [
       { num: 'tilt3d', sw: () => ({ cb: $('swOnY'), body: () => $('swOnY').closest('.sw3row').querySelector('.trio'), k: 'Y' }) },
       { num: 'width3d', sw: () => ({ cb: $('swOnW'), body: () => $('swOnW').closest('.sw3row').querySelector('.trio'), k: 'W' }) },
@@ -570,19 +570,35 @@ const InputsPage = (function () {
   };
   // A rule's check result for the current design sits at its row's right in place of a chip (UI-S3: 'A check result that belongs to
   // an input', Pass rules: ✓ 0.131, ✓ 50, ✓ fits). It reads the app's own result (res, as the results card and the callouts do):
-  // strength, the books x FS the truss carries, as its capacity in kg; deflection, the mid-span sag in mm; overlap, how far each end
-  // reaches onto the desks in mm; width, whether the bridge fits its envelope (which holds the 50-75 mm width check). ✓ passes, ✗ fails;
-  // the words say which, so the mark needs no colour (WH-T2: no meaning colour here). A design that isn't stable shows only —.
+  // strength, the safety factor this design reaches (res.capFactor, the 'x the books' the results card shows), a plain number beside
+  // the factor typed on the row, with the capacity and the kg needed in its name and tooltip (UI Designer (e), TE-B-1948); deflection,
+  // the mid-span sag in mm; overlap, how far each end reaches onto the desks in mm; width, whether the bridge fits its envelope (which
+  // holds the 50-75 mm width check); det, the read-only Determinacy row, m + r against 2j as the drawing's callout has it (UI Designer
+  // (f): last on the card, no box, chip or ⇄, so no Tab stop). ✓ passes, ✗ fails; the words say which, so the mark needs no colour
+  // (WH-T2, UI-A18: no meaning colour here). A design that isn't stable shows only — (Determinacy still counts, from its numbers).
   const RES = {
-    strength: r => [r.maxUtil <= 1 + 1e-9, (+r.capKg).toFixed(2), 'Capacity', ' kg of books'],
+    strength: r => {
+      const ok = r.maxUtil <= 1 + 1e-9, f = isFinite(r.capFactor) ? (+r.capFactor).toFixed(2) : '∞';
+      const books = r.load ? (+r.load.mBook1 || 0) + (+r.load.mBook2 || 0) : (+S.load.mBook1 || 0) + (+S.load.mBook2 || 0);
+      const need = books * (r.mat && isFinite(+r.mat.FS) ? +r.mat.FS : +S.mat.FS), cap = isFinite(r.capKg) ? (+r.capKg).toFixed(1) + ' kg' : 'unlimited';
+      return { ok, text: (ok ? '✓ ' : '✗ ') + f, name: `Safety factor reached ${f}, ${ok ? 'passes' : 'fails'}: capacity ${cap} for ${need.toFixed(1)} kg needed` };
+    },
     defl: r => [!!r.deflOK, (+r.midDefl).toFixed(3), 'Mid-span deflection', ' mm'],
     overlap: r => [!!r.edgeOK, Math.max(0, +r.overlap).toFixed(0), 'Overlap on each desk', ' mm'],
-    fits: r => { const n = (r.envelope || []).length; return [!n, n ? 'outside' : 'fits', 'Envelope', n ? `: ${n} check${n > 1 ? 's' : ''} fail` : ''] }
+    fits: r => { const n = (r.envelope || []).length; return [!n, n ? 'outside' : 'fits', 'Envelope', n ? `: ${n} check${n > 1 ? 's' : ''} fail` : ''] },
+    det: r => {
+      const a = r.m + r.r, b = 2 * r.j, ok = a === b;
+      return { ok, text: 'm + r = 2j ' + (ok ? '✓ ' + b : `✗ ${a} vs ${b}`),
+        name: ok ? `Determinacy: m plus r equals 2 j, passes, ${b} each side` : `Determinacy: m plus r is ${a}, 2 j is ${b}, ${r.det || (a > b ? 'indeterminate' : 'unstable')}, fails` };
+    }
   };
+  const ALWAYS = { det: r => Number.isFinite(r.m) && Number.isFinite(r.r) && Number.isFinite(r.j) };   // shown even when not stable
   function resOf(kind) {
     const r = typeof res !== 'undefined' ? res : null;
-    if (!r || !r.stable || !RES[kind]) return { text: '—', name: 'no result: the design is not stable' };
-    const [ok, v, what, unit] = RES[kind](r);
+    if (!r || !RES[kind] || !(r.stable || (ALWAYS[kind] && ALWAYS[kind](r)))) return { text: '—', name: 'no result: the design is not stable' };
+    const o = RES[kind](r);
+    if (!Array.isArray(o)) return o;
+    const [ok, v, what, unit] = o;
     return { text: (ok ? '✓ ' : '✗ ') + v, name: `${what} ${v}${unit}, ${ok ? 'passes' : 'fails'}`, ok };
   }
   let on = false, borrowed = [], rows = [], pop = null, solo = null, mo = null, opened = new Map();
