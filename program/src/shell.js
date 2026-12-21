@@ -80,7 +80,7 @@ if (!SH_CLASSIC) {
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
 
   // references taken before anything moves
-  const R = { pane: $('inputsPane'), drawopts: $('showDims').closest('.drawopts'), topSeg: $('topViewSeg'), legend: $('drawWrap').parentElement.querySelector('.legend'),
+  const R = { pane: $('inputsPane'), drawopts: $('showDims').closest('.drawopts'), legend: $('drawWrap').parentElement.querySelector('.legend'),
     sweepBd: $('s-sweep').querySelector('.bd'), sweepBtns: $('sweepBtns'), sweepCount: $('sweepCount'),
     stats: $('stats'), msgs: $('msgs') };
 
@@ -421,7 +421,7 @@ if (!SH_CLASSIC) {
   function contents(id) {
     const T = place() === 'truss';
     if (id === 'inputs') return [R.pane];
-    if (id === 'view') return T ? [R.topSeg] : [...$('fsBar').children];
+    if (id === 'view') return T ? [] : [...$('fsBar').children];   // UI-W3 (#759): View options is Analysis only
     if (id === 'drawing') return T ? [togBox, R.drawopts, R.legend] : [...$('fsFoot').children];
     if (id === 'sweep') return [R.sweepBd];
     if (id === 'results') return [R.stats, R.msgs];
@@ -461,7 +461,7 @@ if (!SH_CLASSIC) {
     const P = place(); if (togReady) paintToggles();   // the 3D-only toggles follow the 2D/3D switch (UI-A8)
     Object.keys(WIN).forEach(id => {
       const s = wins[id], st = S.shell.w[P][id], w = WIN[id];
-      if (id === 'view' && P === 'truss') s.dataset.empty = R.topSeg.hidden ? '1' : '';
+      if (id === 'view' && P === 'truss') s.dataset.empty = '1';
       const empty = s.dataset.empty === '1';
       const pg = id === 'inputs' && inPage;   // the Inputs page shows the words whatever the window's state (UI-S3); the state is kept
       s.dataset.state = pg ? 'W' : st; s.hidden = empty || (!pg && PIECE[id] != null && st === 'T' && !s.classList.contains('peek')); s.setAttribute('aria-label', w.title());

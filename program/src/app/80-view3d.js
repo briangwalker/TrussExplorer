@@ -108,7 +108,6 @@ function paintAna() {
   sw.querySelectorAll('[data-ana]').forEach(b => { const on = b.dataset.ana === S.anaMode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
   $('brace3Sweep').style.opacity = S.anaMode === '3d' ? '' : '.5';
 }
-$('topViewSeg').addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (!b) return; S.topView = b.dataset.v; save(); if (fsEl === '#sideSheet') { setFs(null); placeTopView(); setFs('#sideSheet'); } else placeTopView(); renderDrawing(); render3D(); });
 $('anaSwitch').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ana]'); if (!b || b.dataset.ana === S.anaMode) return;
   if (adj) closeAdj();   // #408: a 2D<->3D switch closes an open ✎ value editor properly (UI-I8, UI-W8), so no input stays marked active
@@ -132,7 +131,9 @@ CHOICES.forEach(ch => {
 $('swOnZ').checked = swOn('Z');
 $('swOnZ').addEventListener('change', () => { S.swOn.Z = $('swOnZ').checked; save(); updateSweepCount(); checkStale(); });
 paintAna();
-function topOn() { return S.anaMode === '3d' && S.topView !== '2d'; }
+// #759 (UI-A7, UI-W3): Truss 2D / Truss 3D in the top bar is the only switch, so a 3D analysis always shows the 3D bridge
+// (an old saved S.topView '2d' from the removed '3D bridge | 2D side view' switch is ignored)
+function topOn() { return S.anaMode === '3d'; }
 function placeTopView() {
   const on = topOn(), box = $('c3d').closest('.chartbox');
   if (!(fsMoved && fsMoved.length)) {
@@ -140,7 +141,6 @@ function placeTopView() {
     if (!on && box.parentElement === $('topD3Slot')) $('d3BoxHome').appendChild(box);
   }
   $('drawWrap').hidden = on; $('d3Facts').hidden = !on;
-  $('topViewSeg').hidden = S.anaMode !== '3d'; paintSeg('topViewSeg', on ? '3d' : '2d');
   $('viewTitle').textContent = `${on ? '3D bridge' : 'Side view'} · ${S.name}`;
 }
 function render3D() {
