@@ -40,3 +40,6 @@ try {
     await p.close();
   }
 } finally { await b.close(); srv.close(); }
+const bad = check.results.filter(r => !r.ok).length;
+console.log(`\n${check.results.length - bad}/${check.results.length} one-switch checks passed`);
+process.exit(bad ? 1 : 0);
