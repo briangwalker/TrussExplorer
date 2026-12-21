@@ -1,6 +1,8 @@
 // #758 (UI-D7, UI-S2): Truss 3D's first view and ⌂ Home fit the bridge into the free part of the stage, as 2D's Home does: right of
 // Inputs, under the top bar and the results card, left of the view cube, above the sweep bar's allowance. The sweep legend sits inside it.
 // Analysis and a zoomed or panned view are left alone.
+// #771 (UI-D7, the PIP part): the supports, the desk corner under them, the books and the result callouts keep off the PIP's default box, at the
+// same Home whether the PIP is open or folded.
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -16,8 +18,22 @@ const look = p => p.evaluate(() => {
     cube: R(cv.parentElement.querySelector('.navcube')), vh: innerHeight, zoom: v3.zoom };
 });
 const inside = (pts, F) => pts.filter(([x, y]) => x < F.l - 0.5 || x > F.r + 0.5 || y < F.t - 0.5 || y > F.b + 0.5).length;
+// #771: what must not sit under the PIP's default box (viewport px): each support's dot with its desk corner, and the books' edges, 8 px clear
+const under = p => p.evaluate(() => {
+  const v3 = __dbg.v3, m3 = __dbg.m3, S = __dbg.S, cr = document.getElementById('c3d').getBoundingClientRect(), P = __shell.pipDefault, G = 8;
+  const at = (x, y, z) => { const q = v3.proj(x, y, z); return [q[0] + cr.left, q[1] + cr.top]; };
+  const sup = [], bk = [], nodes = m3.supports.filter(s => !s.ghost).map(s => m3.nodes[s.node]);
+  nodes.forEach(n => { const q = at(...n); sup.push([q[0] + 2.6, q[1] + 6.6], at(n[0] < 100 ? 0 : 200, n[1], 0)); });
+  const [b0, b1] = __dbg.tr.bookSpan, w = (+S.bookWidth || 209) / 2, z0 = Math.max(...m3.deck.map(d => m3.nodes[d][2])), z1 = z0 + Math.min(+S.bookThick || 32, 80);
+  const c = [b0, b1].flatMap(x => [-w, w].flatMap(y => [z0, z1].map(z => [x, y, z])));
+  c.forEach((a, i) => c.forEach((b, j) => { if (j > i && a.filter((v, k) => v !== b[k]).length === 1) for (let k = 0; k <= 40; k++) bk.push(at(...a.map((v, n) => v + (b[n] - v) * k / 40))); }));
+  const hit = L => L.filter(([x, y]) => x > P.l - G + 0.5 && y > P.t - G + 0.5).length;
+  return { sup: hit(sup), books: hit(bk), nSup: sup.length, nBk: bk.length, view: [...at(0, 0, 0), ...at(200, 0, 0)].map(v => +v.toFixed(2)), s: v3.homeClear.s, res: v3.resAt, F: v3.free, P };
+});
+const pipSt = (p, to) => p.evaluate(to => { __shell.setState('pip', to); return __shell.state.w[__shell.state.place].pip; }, to);
+const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.5);
 try {
-  for (const [W, H] of [[1440, 900], [1024, 600]]) {
+  for (const [W, H] of [[1440, 900], [1366, 768], [1024, 768], [1024, 600]]) {
     const tag = `${W}x${H}`;
     const p = await openPage(b, srv.url, { width: W, height: H }); await waitRows(p);
     check(`${tag}: the 3D switch is in the top bar`, await sw(p, 3)); await p.waitForTimeout(600);
@@ -30,6 +46,15 @@ try {
       check(`${tag}: the free box is left of the view cube`, !a.cube || a.F.r <= a.cube.l + 0.5, `${a.F.r} vs ${a.cube && a.cube.l}`);
       check(`${tag}: the free box stops above the sweep bar's allowance`, a.F.b <= a.vh - 12 - 96 + 0.5, `${a.F.b}`);
     }
+    // #771 (UI-D7, the PIP part)
+    const u = await under(p), s0 = Math.min((u.F.r - u.F.l) / 330, (u.F.b - u.F.t) / 210), lo = Math.min(s0, Math.max((Math.min(u.F.r, u.F.pip.l) - u.F.l) / 330, (Math.min(u.F.b, u.F.pip.t) - u.F.t) / 210));
+    check(`${tag}: no support (or its desk corner) is within 8 px of the PIP's default box`, u.nSup >= 8 && u.sup === 0, JSON.stringify(u));
+    check(`${tag}: the books are 8 px clear of the PIP's default box`, u.nBk > 400 && u.books === 0, `${u.books} of ${u.nBk}`);
+    check(`${tag}: Home's size is between the fit without the box and the no-PIP fit`, u.s <= s0 + 1e-6 && u.s >= lo - 1e-6, JSON.stringify({ s: u.s, s0, lo }));
+    if (W === 1440) check(`${tag}: nothing is near the corner, so the size is the no-PIP size`, Math.abs(u.s / s0 - 1) < 0.01, `${u.s} vs ${s0}`);
+    check(`${tag}: the results the box would cover are at the top right`, u.res === 'top', u.res);
+    for (const to of ['T', 'W', 'I']) { const now = await pipSt(p, to); await p.waitForTimeout(350); const q = await under(p);
+      check(`${tag}: the PIP as ${to} gives the same Home`, now === to && near(q.view, u.view), JSON.stringify({ now, a: u.view, b: q.view })); }
     // a zoomed and panned view isn't refitted, and Home (the key on the focused picture, UI-K2) brings back the same fit. The orbit
     // keys work while the bridge is live; free3d makes it live for the test, as the lock button does
     await p.evaluate(() => { __dbg.S.free3d = true; document.getElementById('c3d').focus(); });
@@ -44,3 +69,6 @@ try {
     await p.close();
   }
 } finally { await b.close(); srv.close(); }
+const bad = check.results.filter(r => !r.ok).length;
+console.log(`\n${check.results.length - bad}/${check.results.length} Truss 3D Home checks passed`);
+process.exit(bad ? 1 : 0);
