@@ -13,6 +13,9 @@
 // (8) QA's MUST on #770 (WCAG 2.4.11): at 1440 x 900 and 1366 x 768 no visible control you can Tab to (nor a ✎ label in the
 //     drawing, which takes a click) is under the panel, open or folded, and after moments; Run sweep is the element at its own
 //     centre; focus on a control under the panel moves the panel off it. Fold is a button with aria-expanded.
+//     The same in Truss 3D, Analysis 2D and Analysis 3D, where the picture's canvas fills the stage: the panel is open there and
+//     Unfold opens it (QA's second MUST). At 1024 x 600 Unfold opens it even with no free spot, and focus on a control it then
+//     covers folds it. Folded, Stop now, the counts and the reason still show. Folding by itself never drops focus to <body>.
 // (9) QA's SHOULDs on #770: Stop now stops for good at once (WCAG 2.2.2); the role=status line is written only when its text changes.
 import fs from 'fs';
 import path from 'path';
@@ -58,11 +61,23 @@ async function moreChanges(p, n, ms = 20 * MS + 8000) { const c0 = await changes
 const under = p => p.evaluate(() => {
   const box = document.getElementById('toyRestless'), a = box.getBoundingClientRect();
   const SEL = 'a[href], button, input, select, textarea, summary, [tabindex], #draw .dimlab';
-  return [...document.querySelectorAll(SEL)].filter(e => !box.contains(e) && !e.disabled && (e.tabIndex >= 0 || e.matches('#draw .dimlab')) && !e.closest('[hidden]'))
+  // the main picture's own canvas is under everything by design (named here, so a new covering canvas shows up as a failure)
+  return [...document.querySelectorAll(SEL)].filter(e => !box.contains(e) && !e.matches('#c3d, #tradeCanvas, #c3Canvas') && !e.disabled && (e.tabIndex >= 0 || e.matches('#draw .dimlab')) && !e.closest('[hidden]'))
     .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; })
     .map(e => e.id || e.getAttribute('class') || e.tagName);
 });
 const runFree = p => p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest('#runSweep'); });
+const VIEWS = [['Truss 2D', 't:2'], ['Truss 3D', 't:3'], ['Analysis 2D', 'a:2'], ['Analysis 3D', 'a:3']];
+// go to a view by the top bar's own switch (called from the page, so it isn't a click the toy counts)
+async function view(p, sw) { await p.evaluate(sw => document.querySelector(`[data-sw="${sw}"]`).click(), sw); await p.waitForTimeout(900); }
+const panel = p => p.evaluate(() => {
+  const vis = id => { const e = document.getElementById(id), r = e.getBoundingClientRect(), t = r.width && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === e || e.contains(t)); };
+  const f = document.getElementById('toyRestlessFold');
+  return { exp: f.getAttribute('aria-expanded'), name: f.textContent, body: document.getElementById('toyRestlessBody').offsetParent !== null, stop: vis('toyRestlessStop'), again: vis('toyRestlessAgain'),
+    radio: vis('toyRestlessN1') && !!document.querySelector('#toyRestless input[type=radio]').offsetParent, counts: vis('toyRestlessCounts'), why: vis('toyRestlessWhy'), focus: document.activeElement && (document.activeElement.id || document.activeElement.tagName), st: TrussToyRestless.state() };
+});
+const isOpen = w => w.exp === 'true' && w.name === 'Fold' && w.body && w.stop && w.again && w.radio && w.counts && w.why && !w.st.folded;
+const isBar = w => w.exp === 'false' && w.name === 'Unfold' && !w.body && w.stop && w.counts && w.why && w.st.folded;
 const legal = (k, v) => k === 'height' ? Number.isInteger(v) && v >= 10 && v <= 120 : k === 'panels' ? Number.isInteger(v) && v >= 2 && v <= 12 : ['flat', 'parabola', 'arc', 'catenary'].includes(v);
 
 try {
@@ -109,7 +124,7 @@ try {
 
     // the wiggle is an inline transform on #draw, and it is taken off again
     await p.evaluate(() => { window.__tf = 0; new MutationObserver(() => { if (document.getElementById('draw').style.transform) window.__tf++; }).observe(document.getElementById('draw'), { attributes: true, attributeFilter: ['style'] }); });
-    await moreChanges(p, 1);
+    await moreChanges(p, 2);   // 2: the first may come from a wiggle that was already over when the watch began
     check('a moment wiggles #draw by an inline transform, then takes it off', (await p.evaluate(() => window.__tf)) > 0 && (await p.evaluate(() => document.getElementById('draw').style.transform)) === '');
 
     // ---- (3) the person's input is theirs; 3 inputs stop it
@@ -194,7 +209,7 @@ try {
     const f1 = await p.evaluate(() => ({ exp: document.getElementById('toyRestlessFold').getAttribute('aria-expanded'), hid: document.getElementById('toyRestlessBody').offsetParent === null,
       h: document.getElementById('toyRestless').offsetHeight, focus: document.activeElement && document.activeElement.id, st: TrussToyRestless.state().folded }));
     u = await under(p);
-    check(`${tag}: Fold is a button with aria-expanded; it folds the panel to its title bar and keeps focus`, f0.tag === 'BUTTON' && f0.exp === 'true' && f0.ctl === 'toyRestlessBody' && f1.exp === 'false' && f1.hid && f1.h < 60 && f1.focus === 'toyRestlessFold' && f1.st, JSON.stringify({ f0, f1 }));
+    check(`${tag}: Fold is a button with aria-expanded; it folds the panel to its short bar and keeps focus`, f0.tag === 'BUTTON' && f0.exp === 'true' && f0.ctl === 'toyRestlessBody' && f1.exp === 'false' && f1.hid && f1.h < 110 && f1.focus === 'toyRestlessFold' && f1.st, JSON.stringify({ f0, f1 }));
     check(`${tag}: no control is under the folded panel`, u.length === 0, u.join(', '));
     await p.click('#toyRestlessFold');
     u = await under(p);
@@ -212,7 +227,65 @@ try {
     check(`${tag}: after Stop now nothing changes`, (await st(p)).changes === c);
     await p.click('#toyRestlessAgain');
     check(`${tag}: Start again after Stop now: moments come again`, !(await p.evaluate(() => document.getElementById('toyRestlessStop').disabled)) && await moreChanges(p, 1));
+    // every view: in the last three the picture's canvas fills the stage (QA's second MUST on #770)
+    for (const [name, sw] of VIEWS) {
+      const t = `${tag}, ${name}`;
+      await view(p, sw);
+      let w = await panel(p); u = await under(p);
+      check(`${t}: the panel is open and all of it can be reached, over no control`, isOpen(w) && u.length === 0, JSON.stringify({ u, w }));
+      await p.click('#toyRestlessFold'); await p.waitForTimeout(400);
+      w = await panel(p); u = await under(p);
+      check(`${t}: folded, it stays folded and still shows Stop now, the counts and the reason, over no control`, isBar(w) && u.length === 0, JSON.stringify({ u, w }));
+      await p.focus('#toyRestlessFold'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+      w = await panel(p); u = await under(p);
+      check(`${t}: Unfold by keyboard opens it, and it stays open, over no control`, isOpen(w) && w.focus === 'toyRestlessFold' && u.length === 0, JSON.stringify({ u, w }));
+      await p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(), b = document.getElementById('toyRestless'); b.style.left = Math.round(r.left) + 'px'; b.style.top = Math.round(r.top - 20) + 'px'; });
+      await p.focus('#runSweep');
+      check(`${t}: focus on Run sweep under the panel moves the panel off it`, (await runFree(p)) && (await under(p)).length === 0, (await under(p)).join(', '));
+    }
+    await p.click('#toyRestlessAgain'); await view(p, 't:3');
+    check(`${tag}, Truss 3D: the toy still changes the bridge`, await moreChanges(p, 1));
+    await p.click('#toyRestlessStop');
+    const c2 = await changes(p); await p.waitForTimeout(MS * 5);
+    check(`${tag}, Truss 3D: Stop now stops it`, (await changes(p)) === c2 && (await st(p)).stopped === 'you pressed Stop now');
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+
+  // ---- (8) a cramped window: Unfold always opens it; folding by itself keeps focus
+  {
+    const p = await open('?toy=restless&toyms=60000', { vp: { width: 1024, height: 600 } });
+    for (const [name, sw] of VIEWS) {
+      const t = `1024 x 600, ${name}`;
+      await view(p, sw);
+      if (!(await st(p)).folded) await p.click('#toyRestlessFold');
+      await p.waitForTimeout(400);
+      let w = await panel(p); const u = await under(p);
+      check(`${t}: folded, Stop now, the counts and the reason show, over no control`, isBar(w) && u.length === 0, JSON.stringify({ u, w }));
+      await p.click('#toyRestlessFold'); await p.waitForTimeout(700);
+      w = await panel(p);
+      check(`${t}: Unfold opens it and it stays open`, isOpen(w), JSON.stringify(w));
+    }
+    // opened over controls because no spot is free: focus on one of them uncovers it
+    await view(p, 't:2');
+    if ((await st(p)).folded) await p.click('#toyRestlessFold');
+    await p.waitForTimeout(400);
+    const asked = (await st(p)).asked, id = (await under(p)).find(x => /^[\w-]+$/.test(x) && x !== 'dimlab');
+    check('1024 x 600, Truss 2D: with no free spot it is open because it was asked for', asked && !!id, JSON.stringify({ asked, u: await under(p) }));
+    if (id) {
+      await p.focus('#' + id);
+      const free = await p.evaluate(id => { const e = document.getElementById(id), r = e.getBoundingClientRect(), a = document.getElementById('toyRestless').getBoundingClientRect(); return document.activeElement === e && !(a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top); }, id);
+      check('1024 x 600, Truss 2D: focus on a control it covers uncovers that control', free, id);
+    }
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(900);
+    check('back at 1440 x 900 it opens again by itself', isOpen(await panel(p)), JSON.stringify(await panel(p)));
+    await p.focus('#toyRestlessN1');
+    await p.setViewportSize({ width: 800, height: 420 }); await p.waitForTimeout(900);
+    const w = await panel(p);
+    check('800 x 420: it folds by itself with focus inside, and focus goes to the Fold button', isBar(w) && w.focus === 'toyRestlessFold', JSON.stringify(w));
+    await p.click('#toyRestlessStop');
+    check('Stop now on the folded bar stops it, and focus goes to Unfold', (await st(p)).stopped === 'you pressed Stop now' && (await panel(p)).focus === 'toyRestlessFold');
+    check('cramped window: no page errors', p.errs.length === 0, p.errs.join(' | '));
     await p.close();
   }
 
