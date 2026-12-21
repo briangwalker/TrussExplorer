@@ -10,6 +10,10 @@
 // (5) In Analysis nothing changes under each of the three choices; 'stop for good' stops; 'pause' starts again on return to Truss.
 // (6) Start again zeroes the counts, forgets the person's inputs and keeps the settings. No moment while a pop-up is open.
 // (7) Reduced motion: no transform on the drawing, the inputs still change. No page errors anywhere.
+// (8) QA's MUST on #770 (WCAG 2.4.11): at 1440 x 900 and 1366 x 768 no visible control you can Tab to (nor a ✎ label in the
+//     drawing, which takes a click) is under the panel, open or folded, and after moments; Run sweep is the element at its own
+//     centre; focus on a control under the panel moves the panel off it. Fold is a button with aria-expanded.
+// (9) QA's SHOULDs on #770: Stop now stops for good at once (WCAG 2.2.2); the role=status line is written only when its text changes.
 import fs from 'fs';
 import path from 'path';
 import { serve, browser, checker, waitRows, ROOT } from './harness.mjs';
@@ -34,7 +38,7 @@ const WRAP = ([lo, hi]) => {
   }
 };
 async function open(q, opt = {}) {
-  const p = await b.newPage({ viewport: { width: 1440, height: 900 }, colorScheme: opt.dark ? 'dark' : 'light', reducedMotion: opt.reduce ? 'reduce' : 'no-preference' });
+  const p = await b.newPage({ viewport: opt.vp || { width: 1440, height: 900 }, colorScheme: opt.dark ? 'dark' : 'light', reducedMotion: opt.reduce ? 'reduce' : 'no-preference' });
   p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
   await p.addInitScript(WRAP, [first, last]);
@@ -49,6 +53,15 @@ const ins = p => p.evaluate(() => ({ height: __dbg.S.height, panels: __dbg.S.pan
 const changes = p => st(p).then(s => s.changes);
 // wait until the toy has made n more changes (or the time runs out)
 async function moreChanges(p, n, ms = 20 * MS + 8000) { const c0 = await changes(p); try { await p.waitForFunction(([c, n]) => TrussToyRestless.state().changes >= c + n, [c0, n], { timeout: ms }); return true; } catch (e) { return false; } }
+// what is under the panel now: visible focusable controls (tabIndex >= 0) and the drawing's ✎ labels, outside the panel
+const under = p => p.evaluate(() => {
+  const box = document.getElementById('toyRestless'), a = box.getBoundingClientRect();
+  const SEL = 'a[href], button, input, select, textarea, summary, [tabindex], #draw .dimlab';
+  return [...document.querySelectorAll(SEL)].filter(e => !box.contains(e) && !e.disabled && (e.tabIndex >= 0 || e.matches('#draw .dimlab')) && !e.closest('[hidden]'))
+    .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; })
+    .map(e => e.id || e.getAttribute('class') || e.tagName);
+});
+const runFree = p => p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest('#runSweep'); });
 const legal = (k, v) => k === 'height' ? Number.isInteger(v) && v >= 10 && v <= 120 : k === 'panels' ? Number.isInteger(v) && v >= 2 && v <= 12 : ['flat', 'parabola', 'arc', 'catenary'].includes(v);
 
 try {
@@ -74,12 +87,11 @@ try {
         v1: document.getElementById('toyRestlessN1').value, v2: document.getElementById('toyRestlessN2').value,
         legend: (box.querySelector('legend') || {}).textContent, radios: [...box.querySelectorAll('input[type=radio]')].map(r => r.value + (r.checked ? '*' : '')),
         again: (document.getElementById('toyRestlessAgain') || {}).textContent, says: box.textContent.includes('It changes your current bridge'),
-        left: bx.left, ts: !!ts, keys: Object.keys(localStorage).filter(k => /toy|restless/i.test(k)) };
+        ts: !!ts, keys: Object.keys(localStorage).filter(k => /toy|restless/i.test(k)) };
     });
     check(`${tag}: the panel is there with its labelled fields (3 and 5), the Analysis choices and Start again`, w.el && /inputs you set/.test(w.n1) && /menus or windows/.test(w.n2)
       && w.v1 === '3' && w.v2 === '5' && w.legend === 'In Analysis:' && w.radios.join() === 'keep*,pause,stop' && w.again === 'Start again' && w.says, JSON.stringify(w));
     check(`${tag}: the wrapper sees the toy's listeners and timer (so the no-flag 0 is real)`, w.adds > 0 && w.timers > 0, `listeners ${w.adds}, timers ${w.timers}`);
-    check(`${tag}: the panel sits right of where the toy search's box goes (left 12 px, 274 px wide)`, w.left >= 286, `left ${w.left}`);
     const a = await ins(p), r0 = await p.evaluate(() => { window.__r0 = __dbg.res; return true; });
     const s0 = await st(p);
     const got = await moreChanges(p, 1);
@@ -159,6 +171,47 @@ try {
       if (how === 'stop') { const c = await changes(p); await p.waitForTimeout(MS * 5); check('Analysis, \'stop for good\': back on Truss it stays stopped', (await changes(p)) === c && !!(await st(p)).stopped); }
     }
     check('no page errors (light, all steps)', p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+
+  // ---- (8) where the panel sits (QA's MUST on #770), and (9) Stop now and the quiet status line
+  for (const vp of [{ width: 1440, height: 900 }, { width: 1366, height: 768 }]) {
+    const tag = `${vp.width} x ${vp.height}`;
+    const p = await open(`?toy=restless&toyms=${MS}`, { vp });
+    await p.waitForTimeout(600);   // the panel looks again every 250 ms while the page settles
+    let u = await under(p);
+    check(`${tag}: no control is under the open panel`, u.length === 0, u.join(', '));
+    check(`${tag}: Run sweep is the element at its own centre`, await runFree(p));
+    await p.evaluate(() => { window.__why = 0; new MutationObserver(() => window.__why++).observe(document.getElementById('toyRestlessWhy'), { childList: true, characterData: true, subtree: true }); });
+    const got = await moreChanges(p, 2); await p.waitForTimeout(600);   // the panel looks again every 250 ms
+    u = await under(p);
+    check(`${tag}: after two moments, still no control under the panel`, got && u.length === 0, u.join(', '));
+    check(`${tag}: the status line isn't rewritten when its text stays the same`, (await p.evaluate(() => window.__why)) === 0, String(await p.evaluate(() => window.__why)));
+    // Fold
+    const f0 = await p.evaluate(() => { const b = document.getElementById('toyRestlessFold'); return { tag: b.tagName, exp: b.getAttribute('aria-expanded'), ctl: b.getAttribute('aria-controls'), name: b.textContent }; });
+    await p.click('#toyRestlessFold');
+    const f1 = await p.evaluate(() => ({ exp: document.getElementById('toyRestlessFold').getAttribute('aria-expanded'), hid: document.getElementById('toyRestlessBody').offsetParent === null,
+      h: document.getElementById('toyRestless').offsetHeight, focus: document.activeElement && document.activeElement.id, st: TrussToyRestless.state().folded }));
+    u = await under(p);
+    check(`${tag}: Fold is a button with aria-expanded; it folds the panel to its title bar and keeps focus`, f0.tag === 'BUTTON' && f0.exp === 'true' && f0.ctl === 'toyRestlessBody' && f1.exp === 'false' && f1.hid && f1.h < 60 && f1.focus === 'toyRestlessFold' && f1.st, JSON.stringify({ f0, f1 }));
+    check(`${tag}: no control is under the folded panel`, u.length === 0, u.join(', '));
+    await p.click('#toyRestlessFold');
+    u = await under(p);
+    check(`${tag}: Unfold opens it again, over no control`, (await p.evaluate(() => document.getElementById('toyRestlessFold').getAttribute('aria-expanded'))) === 'true' && u.length === 0, u.join(', '));
+    // focus on a control under the panel moves the panel off it
+    await p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(), b = document.getElementById('toyRestless'); b.style.left = Math.round(r.left) + 'px'; b.style.top = Math.round(r.top - 20) + 'px'; });
+    await p.focus('#runSweep');
+    check(`${tag}: focus on a control under the panel moves the panel off it`, (await runFree(p)) && (await under(p)).length === 0, (await under(p)).join(', '));
+    // Stop now
+    await p.click('#toyRestlessStop');
+    let s = await st(p);
+    const dis = await p.evaluate(() => document.getElementById('toyRestlessStop').disabled), foc = await p.evaluate(() => document.activeElement && document.activeElement.id);
+    check(`${tag}: Stop now stops for good at once, with the reason, is then disabled, and focus goes on to Start again`, s.stopped === 'you pressed Stop now' && dis && foc === 'toyRestlessAgain' && /Stopped for good: you pressed Stop now/.test(await p.textContent('#toyRestlessWhy')), JSON.stringify(s));
+    const c = s.changes; await p.waitForTimeout(MS * 5);
+    check(`${tag}: after Stop now nothing changes`, (await st(p)).changes === c);
+    await p.click('#toyRestlessAgain');
+    check(`${tag}: Start again after Stop now: moments come again`, !(await p.evaluate(() => document.getElementById('toyRestlessStop').disabled)) && await moreChanges(p, 1));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
     await p.close();
   }
 

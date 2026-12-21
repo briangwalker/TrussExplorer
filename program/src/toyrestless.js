@@ -10,10 +10,15 @@
 //    sweep runs, while a pop-up, sheet or dialog is open, or while the page is hidden.
 //  - FIXED RULES: it never changes an input the person has set (a trusted input or change event on that control, or a trusted click
 //    on one of its segment buttons, marks it theirs until Start again); it never changes any input while Analysis is open.
-//  - THE PANEL, a small fixed box beside the toy search's box (never over it): stop after N inputs you set (3), stop after N menus or
-//    windows (5), the live counts, the reason it stopped, what it does in Analysis (keep wiggling in the picture but change nothing,
-//    the default; pause until you come back; stop for good), and Start again (zeroes the counts, forgets which inputs were the
-//    person's, keeps the settings).
+//  - THE PANEL, a small fixed box: stop after N inputs you set (3), stop after N menus or windows (5), the live counts, the reason
+//    it stopped, what it does in Analysis (keep wiggling in the picture but change nothing, the default; pause until you come back;
+//    stop for good), Stop now (stops for good at once, WCAG 2.2.2), and Start again (zeroes the counts, forgets which inputs were the
+//    person's, keeps the settings). A Fold button (aria-expanded) folds it to its title bar.
+//  - WHERE IT SITS (QA's MUST on #770, WCAG 2.4.11): never over a visible control you can Tab to, nor over the toy search's box. It
+//    takes a free spot over no app window, else any that covers no control (the drawing's ✎ labels count as controls: they take a
+//    click); among those, the one that hides the least of the bridge, then the nearest the bottom left. With no
+//    free spot at all it folds itself to its title bar and places that. It looks again every 250 ms, on resize, and at once when
+//    focus lands on a control it covers.
 //  - WHAT COUNTS (measured on the tip, listed in the PR): inputs you set = trusted 'change' events inside #inputsPane plus trusted
 //    clicks on its segment buttons (.seg button: the segments are buttons, so they fire no change); a slider drag counts once, at
 //    its change. Menus or windows = trusted clicks on ☰ (#dockBtn), on a <details> summary, on a window's shrink/grow keys
@@ -53,6 +58,7 @@ const now = () => Date.now();
 const place = () => { const s = root.__shell && root.__shell.state; return s && s.place || 'truss'; };
 const reduced = () => { try { return root.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
 const inPanel = t => !!(t && t.closest && t.closest('#toyRestless'));
+const FOCUSABLE = 'a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]:not([contenteditable="false"])';
 const shown = el => !!el && !el.disabled && el.offsetParent !== null;
 
 // ---- what blocks a moment
@@ -98,6 +104,8 @@ function onActivity(ev) { if (ev.isTrusted) st.lastAct = now(); }
 function countInput() { if (st.stopped) return; st.inputs++; if (st.inputs >= st.maxInputs) stop(`you set ${st.inputs} input${st.inputs === 1 ? '' : 's'}`); paint(); }
 function countMenu() { if (st.stopped) return; st.menus++; if (st.menus >= st.maxMenus) stop(`you opened ${st.menus} menu${st.menus === 1 ? '' : 's'} or window${st.menus === 1 ? '' : 's'}`); paint(); }
 function stop(why) { st.stopped = why; unwiggle(); paint(); }
+// Stop now is disabled once stopped, so focus goes on to Start again instead of dropping to <body>
+function stopNow() { if (st.stopped) return; stop('you pressed Stop now'); const a = $('toyRestlessAgain'); if (a) a.focus(); }
 function startAgain() {
   st.inputs = 0; st.menus = 0; st.mine.clear(); st.stopped = ''; st.paused = false; st.lastAct = now(); st.nextAt = 0; note('');
   paint();
@@ -199,21 +207,90 @@ function onTick() {
 }
 
 // ---- the panel
+// text is written only when it changes, so the role=status line isn't read again on every moment (QA's SHOULD 2 on #770)
+const setText = (el, t) => { if (el && el.textContent !== t) el.textContent = t; };
 function paint() {
   const c = $('toyRestlessCounts'), r = $('toyRestlessWhy'); if (!c) return;
-  c.textContent = `Inputs you set: ${st.inputs} of ${st.maxInputs} · Menus or windows: ${st.menus} of ${st.maxMenus}`;
-  r.textContent = st.stopped ? `Stopped for good: ${st.stopped}.` : st.paused ? 'Paused until you come back from Analysis.' : 'Restless.';
+  setText(c, `Inputs you set: ${st.inputs} of ${st.maxInputs} · Menus or windows: ${st.menus} of ${st.maxMenus}`);
+  setText(r, st.stopped ? `Stopped for good: ${st.stopped}.` : st.paused ? 'Paused until you come back from Analysis.' : 'Restless.');
+  const s = $('toyRestlessStop'); if (s) s.disabled = !!st.stopped;
 }
+
+// ---- where the panel sits: over no control (QA's MUST on #770)
+let folded = false, autoFolded = false;
+const hits = (a, r) => a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top;
+function bridgeBox() {   // the bridge itself: the members' box
+  let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
+  for (const m of root.document.querySelectorAll('#draw line.mem')) { const r = m.getBoundingClientRect(); L = Math.min(L, r.left); T = Math.min(T, r.top); R = Math.max(R, r.right); B = Math.max(B, r.bottom); }
+  return R > L && B > T ? { left: L, top: T, right: R, bottom: B } : null;
+}
+const RING = 4;   // room for a control's focus ring (2 px outline plus its offset)
+const grow = r => ({ left: r.left - RING, top: r.top - RING, right: r.right + RING, bottom: r.bottom + RING });
+function obstacles(box, windows) {
+  const doc = root.document, out = [];
+  for (const e of doc.querySelectorAll(FOCUSABLE)) {
+    if (box.contains(e) || e.disabled || e.tabIndex < 0 || e.closest('[hidden], [inert]')) continue;
+    const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(grow(r));
+  }
+  // the drawing's ✎ dimension labels take a click (they open the value editor), so a pointer needs them too
+  for (const e of doc.querySelectorAll('#draw .dimlab')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(grow(r)); }
+  const ts = $('toySearch'); if (ts) out.push(ts.getBoundingClientRect());
+  if (windows) for (const w of doc.querySelectorAll('[id^="win-"]')) {
+    if (w.hidden || w.offsetParent === null) continue;
+    const r = w.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(r);
+  }
+  return out;
+}
+function covering(box) {   // the controls (and the toy search) the panel is over now
+  const a = box.getBoundingClientRect();
+  return obstacles(box, false).filter(r => hits(a, r));
+}
+// first a spot over no app window, else one over no control; among those, the one that hides the least of the bridge, then the
+// nearest the bottom left
+function bestSpot(box) { return spot(box, true) || spot(box, false); }
+function spot(box, windows) {
+  const W = root.innerWidth, H = root.innerHeight, w = box.offsetWidth, h = box.offsetHeight, M = 8, G = 8;
+  if (w + 2 * M > W || h + 2 * M > H) return null;
+  const obs = obstacles(box, windows), br = bridgeBox(); let best = null, bd = Infinity;
+  for (let y = M; y + h <= H - M; y += G) for (let x = M; x + w <= W - M; x += G) {
+    const a = { left: x, top: y, right: x + w, bottom: y + h };
+    if (obs.some(r => hits(a, r))) continue;
+    const ov = br ? Math.max(0, Math.min(a.right, br.right) - Math.max(a.left, br.left)) * Math.max(0, Math.min(a.bottom, br.bottom) - Math.max(a.top, br.top)) : 0;
+    const d = ov * 1e4 + x * x + (H - M - h - y) * (H - M - h - y);
+    if (d < bd) { bd = d; best = [x, y]; }
+  }
+  return best;
+}
+function setFold(f) {
+  folded = f;
+  const body = $('toyRestlessBody'), btn = $('toyRestlessFold'); if (!body || !btn) return;
+  body.hidden = f; body.style.display = f ? 'none' : 'flex'; btn.setAttribute('aria-expanded', String(!f)); btn.textContent = f ? 'Unfold' : 'Fold';
+}
+function placePanel() {
+  const box = $('toyRestless'); if (!box) return;
+  const at = p => { box.style.left = p[0] + 'px'; box.style.top = p[1] + 'px'; box.style.bottom = 'auto'; };
+  if (!folded || autoFolded) {   // try it open first (the person's own Fold is kept)
+    if (autoFolded) setFold(false);
+    const p = bestSpot(box);
+    if (p) { autoFolded = false; at(p); return; }
+    setFold(true); autoFolded = true;
+  }
+  const p = bestSpot(box); if (p) at(p);
+}
+function checkPlace() { const box = $('toyRestless'); if (box && (covering(box).length || autoFolded)) placePanel(); }
 function mount() {
   const doc = root.document;
   if ($('toyRestless')) return;
   const box = doc.createElement('section'); box.id = 'toyRestless'; box.setAttribute('aria-labelledby', 'toyRestlessH');
-  // beside the toy search's box (left 12 px, 250 px wide plus padding), never over it
-  box.setAttribute('style', 'position:fixed;left:300px;bottom:12px;z-index:2147483000;width:280px;padding:8px;background:#fff;color:#1d232a;'
+  // placed by placePanel() once it is in the page: over no control and never over the toy search's box
+  box.setAttribute('style', 'position:fixed;left:300px;bottom:12px;z-index:2147483000;width:330px;padding:8px;background:#fff;color:#1d232a;'
     + 'border:1px solid #7f8893;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.2);font:13px/1.35 system-ui,sans-serif;display:flex;flex-direction:column;gap:5px');
   const row = 'display:flex;align-items:center;justify-content:space-between;gap:6px';
   const num = 'width:4.2em;padding:2px 4px;font:inherit';
-  box.innerHTML = '<h2 id="toyRestlessH" style="margin:0;font-size:14px">Restless (toy)</h2>'
+  const btn = 'padding:3px 10px;font:inherit;background:#f2f4f6;color:inherit;border:1px solid #7f8893;border-radius:4px;cursor:pointer';
+  box.innerHTML = `<div style="${row}"><h2 id="toyRestlessH" style="margin:0;font-size:14px">Restless (toy)</h2>`
+    + `<button type="button" id="toyRestlessFold" aria-expanded="true" aria-controls="toyRestlessBody" style="${btn};padding:1px 8px">Fold</button></div>`
+    + '<div id="toyRestlessBody" style="display:flex;flex-direction:column;gap:5px">'
     + '<p style="margin:0;color:#4a525c">It changes your current bridge, which the page saves as usual.</p>'
     + `<label style="${row}" for="toyRestlessN1">Stop after N inputs you set<input type="number" id="toyRestlessN1" min="1" max="99" step="1" value="${st.maxInputs}" style="${num}"></label>`
     + `<label style="${row}" for="toyRestlessN2">Stop after N menus or windows<input type="number" id="toyRestlessN2" min="1" max="99" step="1" value="${st.maxMenus}" style="${num}"></label>`
@@ -223,7 +300,9 @@ function mount() {
     + '<fieldset style="margin:0;padding:4px 6px;border:1px solid #d5dae0;border-radius:4px"><legend>In Analysis:</legend>'
     + ANALYSIS.map(([v, say]) => `<label style="display:block"><input type="radio" name="toyRestlessAna" value="${v}"${v === st.inAnalysis ? ' checked' : ''}> ${say}</label>`).join('')
     + '</fieldset>'
-    + '<button type="button" id="toyRestlessAgain" style="align-self:flex-start;padding:3px 10px;font:inherit;background:#f2f4f6;color:inherit;border:1px solid #7f8893;border-radius:4px;cursor:pointer">Start again</button>';
+    + `<div style="display:flex;gap:6px"><button type="button" id="toyRestlessStop" style="${btn}">Stop now</button>`
+    + `<button type="button" id="toyRestlessAgain" style="${btn}">Start again</button></div>`
+    + '</div>';
   doc.body.appendChild(box);
   const setN = (id, key) => $(id).addEventListener('change', () => {
     const v = Math.round(+$(id).value); if (!(v >= 1 && v <= 99)) { $(id).value = String(st[key]); return; }
@@ -235,6 +314,15 @@ function mount() {
   setN('toyRestlessN1', 'maxInputs'); setN('toyRestlessN2', 'maxMenus');
   box.addEventListener('change', ev => { if (ev.target && ev.target.name === 'toyRestlessAna') { st.inAnalysis = ev.target.value; onTick(); paint(); } });
   $('toyRestlessAgain').addEventListener('click', startAgain);
+  $('toyRestlessStop').addEventListener('click', stopNow);
+  $('toyRestlessFold').addEventListener('click', () => { autoFolded = false; setFold(!folded); placePanel(); });
+  placePanel();
+  root.addEventListener('resize', placePanel);
+  doc.addEventListener('focusin', ev => {   // focus on a control the panel covers: move the panel at once (WCAG 2.4.11)
+    const t = ev.target; if (!t || inPanel(t) || !t.getBoundingClientRect) return;
+    if (hits(box.getBoundingClientRect(), t.getBoundingClientRect())) placePanel();
+  });
+  root.setInterval(checkPlace, 250);
   doc.addEventListener('input', onInput, true);
   doc.addEventListener('change', onChange, true);
   doc.addEventListener('click', onClick, true);
@@ -250,7 +338,7 @@ root.TrussToyRestless = Object.freeze({
   // a read-only copy for the test and the curious; nothing here changes the toy
   state: () => ({ maxInputs: st.maxInputs, maxMenus: st.maxMenus, inAnalysis: st.inAnalysis, inputs: st.inputs, menus: st.menus,
     mine: [...st.mine], stopped: st.stopped, paused: st.paused, moments: st.moments, changes: st.changes, pipWiggles: st.pipWiggles,
-    last: st.last.slice(), running: !!tick, times: Object.assign({}, T) }),
+    last: st.last.slice(), running: !!tick, times: Object.assign({}, T), folded, autoFolded }),
 });
 if (flagged()) {
   if (root.document.readyState === 'complete') mount(); else root.addEventListener('load', mount, { once: true });
