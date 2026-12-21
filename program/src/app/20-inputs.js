@@ -758,7 +758,9 @@ const InputsPage = (function () {
     const p = el('div', 'pgpop'); p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', title); p.dataset.slot = 'win';
     const fid = it.spec.num || it.spec.choice || it.spec.check || it.spec.pop || it.spec.lit || it.spec.key; if (fid) p.dataset.for = fid;
     const mark = borrowed.length;
-    it.card.appendChild(p); opener.setAttribute('aria-expanded', 'true');
+    // QA MUST on #748 (WCAG 2.4.3): the pop-up sits in the DOM right after its own row, so Tab and Shift+Tab leave it from that row
+    const row = opener.closest('.pgrow'); if (row) row.after(p); else it.card.appendChild(p);
+    opener.setAttribute('aria-expanded', 'true');
     pop = { p, opener, mark, it }; return p;
   }
   function openRange(it, chip) {
@@ -801,6 +803,14 @@ const InputsPage = (function () {
     if (ev.target.closest && ev.target.closest('.te-toast, #toast')) return;
     closePop(false); swallow = true; ev.preventDefault(); ev.stopPropagation();
   }
+  // QA MUST on #748 (WCAG 2.4.11): focus leaving the pop-up by Tab or Shift+Tab closes it (as a pointer-down outside does), so the
+  // control that takes focus is never under it. Its opener and the change's toast (UI-W10) are not 'outside'; no target = no close.
+  function onFocusOut(ev) {
+    if (!pop || !pop.p.contains(ev.target)) return;
+    const to = ev.relatedTarget; if (!to || pop.p.contains(to) || pop.opener.contains(to)) return;
+    if (to.closest && to.closest('.te-toast, #toast')) return;
+    closePop(false);
+  }
   function onClick(ev) { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } }
   function onKey(ev) {
     if (!on || ev.key !== 'Escape') return;
@@ -840,7 +850,7 @@ const InputsPage = (function () {
     mo.observe(pane, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden', 'class'] });
     pane.addEventListener('input', paint); pane.addEventListener('change', paint);
     pane.addEventListener('click', onPopClick); pane.addEventListener('change', onPopChange);
-    pane.addEventListener('click', onSummary);
+    pane.addEventListener('click', onSummary); pane.addEventListener('focusout', onFocusOut);
     document.addEventListener('pointerdown', onDown, true); document.addEventListener('click', onClick, true);
     window.addEventListener('keydown', onKey, true);
     paint();
@@ -850,7 +860,7 @@ const InputsPage = (function () {
     closePop(false); if (solo) setSolo(null);
     on = false; if (mo) mo.disconnect(); mo = null;
     pane.removeEventListener('input', paint); pane.removeEventListener('change', paint);
-    pane.removeEventListener('click', onPopClick); pane.removeEventListener('change', onPopChange); pane.removeEventListener('click', onSummary);
+    pane.removeEventListener('click', onPopClick); pane.removeEventListener('change', onPopChange); pane.removeEventListener('click', onSummary); pane.removeEventListener('focusout', onFocusOut);
     document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true);
     window.removeEventListener('keydown', onKey, true);
     for (const it of rows) {

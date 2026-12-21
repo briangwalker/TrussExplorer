@@ -343,6 +343,24 @@ try {
       await q.focus('#swH0'); await q.keyboard.press('Escape'); await q.waitForTimeout(100);
       const es = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, page: __shell.inputsPage, focus: document.activeElement.classList.contains('pgchip') && !!document.activeElement.closest('.pgrow[data-for="height"]'), home: !!document.getElementById('swH0').closest('.swblock') }));
       check(L + 'Esc closes the pop-up (not the page), focus back on the chip, from / to / step back in their block', !es.pop && es.page && es.focus && es.home, JSON.stringify(es));
+      // QA MUST on #748 (WCAG 2.4.3, 2.4.11): Shift+Tab and Tab out of an open range pop-up land on Height's own row and the row after
+      // it, in Geometry (never a row under the pop-up, never the next card), and the pop-up closes, so the focused control is on show
+      const FOC = `(() => { const a = document.activeElement, r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+        const row = a.closest('.pgrow'), geo = Array.from(document.querySelectorAll('#g-geo .pgrow:not([hidden])'));
+        return { pop: !!TrussInputsPage.pop, inPop: !!a.closest('.pgpop'), card: (a.closest('details.grp') || {}).id || '', row: row ? row.dataset.for : '', ri: geo.indexOf(row), hi: geo.indexOf(document.querySelector('.pgrow[data-for="height"]')),
+          seen: r.width > 0 && !!hit && (hit === a || a.contains(hit) || (a.labels && Array.from(a.labels).some(l => l.contains(hit)))), id: a.id || a.className }; })()`;
+      const popEnds = () => q.evaluate(() => { const f = Array.from(TrussInputsPage.pop.querySelectorAll('input:not([type=hidden]):not([disabled]), button:not([disabled]), select, [tabindex]:not([tabindex="-1"])')).filter(e => e.offsetParent); f[0].dataset.qaEnd = 'first'; f[f.length - 1].dataset.qaEnd = 'last'; return f.length; });
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); } await popEnds();
+      await q.focus('#inputsPane .pgpop [data-qa-end="first"]'); await q.keyboard.press('Shift+Tab'); await q.waitForTimeout(150);
+      const st = await q.evaluate(FOC);
+      check(L + 'Shift+Tab out of the range pop-up lands on Height\'s own row, the pop-up closes and the focused control is on show (QA MUST, WCAG 2.4.3, 2.4.11)',
+        !st.pop && !st.inPop && st.card === 'g-geo' && st.row === 'height' && st.seen, JSON.stringify(st));
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); } await popEnds();
+      await q.focus('#inputsPane .pgpop [data-qa-end="last"]'); await q.keyboard.press('Tab'); await q.waitForTimeout(150);
+      const tt = await q.evaluate(FOC);
+      check(L + 'Tab out of the range pop-up lands on the row after Height in Geometry (not the next card), the pop-up closes and the focused control is on show (QA MUST)',
+        !tt.pop && !tt.inPop && tt.card === 'g-geo' && tt.hi >= 0 && tt.ri === tt.hi + 1 && tt.seen, JSON.stringify(tt));
+      await q.evaluate(() => document.querySelectorAll('[data-qa-end]').forEach(e => delete e.dataset.qaEnd));
       // a choice: its value as text; the picker opens as a pop-up from it; a pick is live, closes it and names the input in its toast
       await q.click('.pgrow[data-for="topShape"] .pgpick'); await q.waitForTimeout(100);
       await q.click('#topShape button[data-v="arc"]'); await q.waitForTimeout(250);
@@ -875,7 +893,8 @@ try {
       // Wireframe: no pictures, so focus and hover on the range boxes light nothing and throw nothing
       await clear(); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
       await q.evaluate(() => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#swM0')) document.querySelector('.pgrow[data-for="mTotal"] .pgchip').click(); }); await q.waitForTimeout(150);
-      for (const id of ['swM0', 'swOnM', 'swM1']) { await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
+      // each focus starts from none: focus moving from a range box to ⇄ (outside the pop-up) closes it (QA MUST on #748)
+      for (const id of ['swM0', 'swOnM', 'swM1']) { await clear(); await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
       const wf = await q.evaluate(() => ({ pics: document.querySelectorAll('#inputsPane svg.te-catpic').length, lit: document.querySelectorAll('#inputsPane g.lit').length }));
       check(L0 + 'in Wireframe (no pictures) focus and hover on ⇄ and the range boxes light nothing', wf.pics === 0 && wf.lit === 0, JSON.stringify(wf));
       check(L0 + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
