@@ -184,7 +184,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg>details.grp>.catpics{margin:0 8px;flex-direction:row;justify-content:center}
 #stage #inputsPane.pg>details.grp>summary::after{content:none}
 #stage #inputsPane.pg>details.grp>summary h3{text-transform:uppercase;letter-spacing:.06em;font-size:13px;margin:0;white-space:nowrap}
-#stage #inputsPane.pg .pgsub{color:var(--te-muted);font-size:12px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#stage #inputsPane.pg .pgsub{color:var(--te-muted);font-size:13px;flex:1 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 #stage #inputsPane.pg .pgx{margin-left:auto;font-size:14px;color:var(--te-muted)}
 /* Pass rules on the page (the FVL's SHOULD 3 on #748): the subtitle shows whole, and the 'can stop a pass' chip comes after it, on the
    next line when the card is too narrow for both; ⤢ keeps its place at the title row's right end */
@@ -192,8 +192,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg>#g-rules>summary .pgsub{flex:0 1 auto;margin-right:auto}
 #stage #inputsPane.pg>#g-rules>summary .rulechip{margin-left:0}
 #stage #inputsPane.pg>#g-rules>summary .pgx{position:absolute;right:10px;top:4px}
-#stage #inputsPane.pg>p.pghelp{grid-column:1/-1;margin:0 2px;font-size:12px}
-#stage #inputsPane.pg>p.pgkey{grid-column:1/-1;margin:0 2px;font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg>p.pghelp{grid-column:1/-1;margin:0 2px;font-size:13px}
+#stage #inputsPane.pg>p.pgkey{grid-column:1/-1;margin:0 2px;font-size:13px;color:var(--te-muted)}
 #stage #inputsPane.pg .pgrows{display:flex;flex-direction:column;padding:0 10px 4px 12px}
 #stage #inputsPane.pg .pgrow{display:flex;align-items:center;gap:6px;min-height:21px;margin:0;padding:0;border-top:1px solid var(--te-line-soft,transparent)}
 #stage #inputsPane.pg .pgrow[hidden]{display:none}
@@ -207,31 +207,40 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg .pgrow>.pgval>input[type=checkbox]{margin:0}
 #stage #inputsPane.pg .pgpick{font:inherit;font-size:13px;border:0;background:none;color:var(--te-ink);padding:1px 2px;cursor:pointer;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-decoration:underline dotted;text-underline-offset:3px}
 #stage #inputsPane.pg .pgpick:disabled{cursor:default;text-decoration:none;color:var(--te-muted)}
-#stage #inputsPane.pg .pgchip{flex:0 0 auto;font:11px var(--te-font-mono);border:1px solid var(--te-ctl-line);border-radius:6px;background:var(--te-surface);color:var(--te-ink);padding:1px 5px;cursor:pointer;white-space:nowrap}
+#stage #inputsPane.pg .pgchip{flex:0 0 auto;font:13px var(--te-font-mono);border:1px solid var(--te-ctl-line);border-radius:6px;background:var(--te-surface);color:var(--te-ink);padding:1px 5px;cursor:pointer;white-space:nowrap}
 #stage #inputsPane.pg .pgchip[hidden]{display:none}
 /* ⇄ at the far right of the row: the app's own sweep switch, its words kept as the accessible name; dark = swept */
-#stage #inputsPane.pg .pg-sw{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;margin:0 0 0 auto;padding:0;border:1px solid var(--te-ctl-line);border-radius:6px;font-size:0;color:var(--te-ink);background:var(--te-surface);cursor:pointer;order:9}
+#stage #inputsPane.pg .pg-sw{flex:0 0 auto;position:relative;display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;margin:0 0 0 auto;padding:0;min-height:0;border:1px solid var(--te-ctl-line);border-radius:6px;box-shadow:none;transform:none;font-size:0;color:var(--te-ink);background:var(--te-surface);cursor:pointer;order:9}
 #stage #inputsPane.pg .pgval+.pg-sw,#stage #inputsPane.pg .pgchip+.pg-sw{margin-left:0}
 #stage #inputsPane.pg .pg-swgap{flex:0 0 24px;order:9}
 /* a rule's check result in place of a chip (UI-S3, Pass rules): the code font, as the chip; the ✓ / ✗ and the words carry the meaning */
-#stage #inputsPane.pg .pgres{flex:0 0 auto;font:11px var(--te-font-mono);color:var(--te-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
-#stage #inputsPane.pg .pg-sw::before{content:"⇄";font-size:13px;line-height:1}
+#stage #inputsPane.pg .pgres{flex:0 0 auto;font:13px var(--te-font-mono);color:var(--te-ink);white-space:nowrap;font-variant-numeric:tabular-nums}
+#stage #inputsPane.pg .pg-sw::before{content:"⇄";font-size:13px;font-weight:600;line-height:1}
 #stage #inputsPane.pg .pg-sw:has(input:checked){background:var(--te-strong);color:var(--te-on-strong);border-color:var(--te-strong)}
 #stage #inputsPane.pg .pg-sw>input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
 #stage #inputsPane.pg .pg-sw:focus-within{outline:3px solid var(--te-focus);outline-offset:2px}
 /* the range pop-up and a choice's pop-up (UI-I1, UI-W8): over the card, by its row */
 #stage #inputsPane.pg .pgpop{position:absolute;z-index:5;display:grid;gap:8px;padding:10px;border:1px solid var(--te-ctl-line);border-radius:10px;background:var(--te-surface);color:var(--te-ink);box-shadow:0 8px 28px rgba(20,30,40,.25)}
-#stage #inputsPane.pg .pgpop .pghint{margin:0;font-size:12px;color:var(--te-muted)}
-#stage #inputsPane.pg .pgpop .pgrun{margin:0;font-size:12px;color:var(--te-ink);font-variant-numeric:tabular-nums}
-#stage #inputsPane.pg .pgpop>.pgcap{font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop .pghint{margin:0;font-size:13px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop .pgrun{margin:0;font-size:13px;color:var(--te-ink);font-variant-numeric:tabular-nums}
+#stage #inputsPane.pg .pgpop>.pgcap{font-size:13px;color:var(--te-muted)}
 #stage #inputsPane.pg .pgpop .trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
 #stage #inputsPane.pg .pgpop .trio input{width:100%}
+#stage #inputsPane.pg .pgpop .trio :is(label,span){font-size:13px}
 #stage #inputsPane.pg .pgpop .seg{display:flex;flex-wrap:wrap}
 #stage #inputsPane.pg .pgpop .te-slider{min-width:0}
 #stage #inputsPane.pg .pgpop .pgchecks{margin:0;padding:0;border:0;display:grid;gap:4px;min-width:0}
-#stage #inputsPane.pg .pgpop .pgchecks>legend{padding:0;margin:0 0 2px;font-size:12px;color:var(--te-muted)}
+#stage #inputsPane.pg .pgpop .pgchecks>legend{padding:0;margin:0 0 2px;font-size:13px;color:var(--te-muted)}
 #stage #inputsPane.pg .pgpop .pgcheck{display:flex;align-items:center;gap:8px;min-height:24px;font-size:13px;color:var(--te-ink);cursor:pointer}
 #stage #inputsPane.pg .pgpop .pgcheck>input{margin:0;width:16px;height:16px;flex:none}
+/* ART-T2: VT323, the Notebook looks' code font, is 16 px at least (13 px in every other font) */
+#stage[data-theme^="notebook-calc"] #inputsPane.pg :is(.pgchip,.pgres){font-size:16px;line-height:16px}
+/* ART-P7, ART-W12 (the Graphics Designer's MUST 1 on #748): with slider look B (always so on the calculator screen) the range pop-up of a
+   Notebook look is a calculator: the bezel as its frame, the LCD as its ground, its words and numbers in VT323 in LCD ink. Paper with look A.
+   The colours are the theme's own calculator's (its .te-editor and --nc-lcd). */
+#stage[data-theme^="notebook-calc"] #inputsPane.pg .pgpop.pgcalc{padding:8px;border:7px solid #2a2d33;border-radius:12px;background:var(--nc-lcd);color:#1d2a1e;box-shadow:0 0 0 1px #16181c,4px 12px 24px rgba(0,0,0,.4)}
+#stage[data-theme^="notebook-calc"] #inputsPane.pg .pgpop.pgcalc :is(p,span,label,legend,input){font-family:var(--te-font-mono);font-size:16px;line-height:1.1;color:#1d2a1e}
+#stage[data-theme^="notebook-calc"] #inputsPane.pg .pgpop.pgcalc .trio input{background:transparent;border:1px solid #1d2a1e;border-radius:0}
 /* a category alone, full size (its title or ⤢; ⤡ or Esc gives back the grid) */
 #stage #inputsPane.pg.pg-solo>details.grp:not(.pg-alone){display:none}
 #stage #inputsPane.pg.pg-solo>details.grp.pg-alone{grid-column:1/-1}
@@ -282,6 +291,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #inputsPane.pg.pg-tight>details.grp>summary{padding-top:2px}
 #stage .s-pan[data-win="inputs"].page #inputsPane.pg-tight>details.grp>.catpics{margin-top:1px;margin-bottom:3px}
 #stage #inputsPane.pg.pg-tight .pgrows{padding-bottom:2px}
+#stage #inputsPane.pg.pg-tight>:is(p.pghelp,p.pgkey){line-height:15px}   /* one line each; with the note's gap, the 10 px the calculator screen's window frame takes at 1366x768 */
+#stage #inputsPane.pg.pg-tight #matNote{margin-top:2px}
 #stage #inputsPane.pg.pg-tight .pgrow{min-height:18px}
 #stage #inputsPane.pg.pg-tight .pgrow>.lbl,#stage #inputsPane.pg.pg-tight .pgpick{line-height:16px}
 #stage #inputsPane.pg.pg-tight .pgpick{padding-top:0;padding-bottom:0}

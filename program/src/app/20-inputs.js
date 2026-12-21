@@ -726,7 +726,8 @@ const InputsPage = (function () {
   function paintRun() {
     syncChecks();
     const l = pop && pop.run; if (!l) return;
-    const t = askedRun(pop.it.sw); setT(l, t); setH(l, !t);
+    const t = askedRun(pop.it.sw), was = l.hidden; setT(l, t); setH(l, !t);
+    if (l.hidden !== was && pop.p.isConnected) placePop(pop.p, pop.opener);   // the line changes the pop-up's height
   }
   function paintRows() {
     paintRun();
@@ -747,11 +748,14 @@ const InputsPage = (function () {
     }
   }
   // ---- pop-ups (UI-W8, UI-I1): one at a time, inside the card (so #inputsPane's listeners see every change), placed by its opener
+  // under its row; over it when there is no room under and there is above, measured in the pane's area on screen, not in the card
+  // (the UI Designer's MUST on #748: Lateral bracing's pop-up is taller than its card, so it opened past the page's end; UI-S3)
   function placePop(p, opener) {
     const card = opener.closest('details.grp'), cr = card.getBoundingClientRect(), orr = opener.closest('.pgrow').getBoundingClientRect();
     p.style.left = '8px'; p.style.right = '8px';
-    const below = orr.bottom - cr.top + 2, h = p.offsetHeight, room = pane.getBoundingClientRect().bottom - orr.bottom;
-    p.style.top = (h > room - 8 && orr.top - cr.top - h - 2 > 0 ? orr.top - cr.top - h - 2 : below) + 'px';
+    const h = p.offsetHeight, view = pane.parentElement.getBoundingClientRect(), top = cr.top + card.clientTop;
+    const under = view.bottom - orr.bottom, over = orr.top - view.top;
+    p.style.top = (h > under - 8 && h <= over - 4 ? orr.top - top - h - 2 : orr.bottom - top + 2) + 'px';
   }
   function newPop(it, opener, title) {
     closePop(false);
@@ -766,6 +770,7 @@ const InputsPage = (function () {
   function openRange(it, chip) {
     const name = it.full.split(' · ')[0];
     const p = newPop(it, chip, name + ': sweep range');
+    if (sliderLook() === 'b') p.classList.add('pgcalc');   // slider B is pixel art: in the Notebook looks its pop-up is a calculator (ART-P7, ART-W12)
     if (it.hint) p.appendChild(el('p', 'pghint', it.hint));
     const body = it.sw.body;
     const slider = it.spec.num && document.querySelector(`.te-slider[data-for="${it.spec.num}"]`);
@@ -804,9 +809,10 @@ const InputsPage = (function () {
     closePop(false); swallow = true; ev.preventDefault(); ev.stopPropagation();
   }
   // QA MUST on #748 (WCAG 2.4.11): focus leaving the pop-up by Tab or Shift+Tab closes it (as a pointer-down outside does), so the
-  // control that takes focus is never under it. Its opener and the change's toast (UI-W10) are not 'outside'; no target = no close.
+  // control that takes focus is never under it; so does focus leaving its opener for anything else (a pop-up with nothing to focus, or
+  // Shift+Tab twice; the UI Designer's and QA's SHOULD). Its opener and the change's toast (UI-W10) are not 'outside'; no target = no close.
   function onFocusOut(ev) {
-    if (!pop || !pop.p.contains(ev.target)) return;
+    if (!pop || !(pop.p.contains(ev.target) || pop.opener.contains(ev.target))) return;
     const to = ev.relatedTarget; if (!to || pop.p.contains(to) || pop.opener.contains(to)) return;
     if (to.closest && to.closest('.te-toast, #toast')) return;
     closePop(false);
@@ -904,10 +910,17 @@ const InputsPage = (function () {
     // the room the centred picture leaves (the FVL's second way), so the bottom row's title rows are one line, not two
     pane.classList.add('pg-chipband'); levelHeads();
     const full = s.getBoundingClientRect().height;
-    over = bd.scrollHeight - bd.clientHeight;
-    if (over > 0) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, Math.floor(full - Math.ceil(over / 2))) + 'px');
-    if (!chipClear()) { pane.classList.remove('pg-chipband'); levelHeads(); over = bd.scrollHeight - bd.clientHeight;   // it would sit on the picture
-      pane.style.removeProperty('--pg-pic'); if (over > 0) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, Math.floor(full - Math.ceil(over / 2))) + 'px'); }
+    // the band that fits, measured with no band height set: what is over is shared by the two rows of cards
+    const fitted = () => { pane.style.removeProperty('--pg-pic'); const o = bd.scrollHeight - bd.clientHeight; return o > 0 ? Math.floor(full - Math.ceil(o / 2)) : full; };
+    const setPic = h => { if (h < full) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, h) + 'px'); else pane.style.removeProperty('--pg-pic'); };
+    const fit = fitted(); setPic(fit);
+    if (chipClear()) return;
+    // the chip would sit on the picture: a band a little shorter clears it, or the chip goes back to its own line; the taller band wins
+    let clear = Math.min(Math.floor(fit), Math.floor(full));
+    for (; clear >= PIC_FLOOR; clear--) { setPic(clear); if (chipClear()) break; }
+    pane.classList.remove('pg-chipband'); levelHeads();
+    const own = fitted();
+    if (clear >= PIC_FLOOR && clear >= own) { pane.classList.add('pg-chipband'); levelHeads(); setPic(clear); } else setPic(own);
   }
   function chipClear() {   // the chip is clear of the picture drawn in its band (300 x 120, centred: preserveAspectRatio's default)
     const g = pane.querySelector(':scope > #g-rules'), c = g && g.querySelector(':scope > summary .rulechip'), s = g && g.querySelector(':scope > .catpics > svg.te-catpic');

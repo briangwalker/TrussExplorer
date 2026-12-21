@@ -221,7 +221,7 @@ try {
   // page as eight cards in two rows of four, ONE ROW PER INPUT (label · value · range chip · ⇄), the range pop-up and a choice's pop-up.
   // The rows borrow the app's own controls and give them back on close, so the Inputs window keeps its sliders and from / to / step lines.
   const ORDER = ['g-shape', 'g-geo', 'g-desk', 'g-loads', 'g-sticks', 'g-mat', 'g-rules', 'g-3d'];
-  for (const [w, h, theme] of [[1366, 768, 'notebook-calc'], [1440, 900, 'notebook-calc'], [1024, 600, 'notebook-calc'], [1366, 768, 'wireframe'], [1440, 900, 'blueprint'], [1024, 600, 'wireframe']]) {
+  for (const [w, h, theme] of [[1366, 768, 'notebook-calc'], [1440, 900, 'notebook-calc'], [1024, 600, 'notebook-calc'], [1366, 768, 'wireframe'], [1440, 900, 'blueprint'], [1024, 600, 'wireframe'], [1366, 768, 'notebook-calc-calc'], [1440, 900, 'notebook-calc-calc']]) {
     const L = `BPD-53 ${w}x${h} ${theme}: `;
     const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(400);
     await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(250);
@@ -421,6 +421,66 @@ try {
         home: ['height', 'swOnH', 'swH0', 'topShape', 'E', 'edgeBear', 'matNote', 'loadList'].map(id => { const e = document.getElementById(id); return id + '<' + (e.parentElement.id || e.parentElement.className); }).join(' ') };
     });
     check(L + 'closing the page gives every control back where it was; the window keeps its 11 sliders', !back.page && back.rows === 0 && back.marks === 0 && back.home === home && back.sliders === 11, JSON.stringify({ back, home }));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
+
+  // ---------- BPD-53 fixes (TE-B-1968; the Graphics Designer's MUSTs 1-3 and the UI Designer's MUST on #748 at 429314b), at the two sizes
+  // where the whole page fits on one screen (UI-S3): every pop-up opens inside #inputsPane's area on screen and nothing scrolls; one plain
+  // ⇄ key on every row; text at least 13 px, VT323 16 px (ART-T2); with slider look B the range pop-up is a calculator (ART-P7, ART-W12)
+  for (const [theme, look] of [['notebook-calc-calc', 'a'], ['notebook-calc', 'a'], ['notebook-calc', 'b'], ['wireframe', 'b']]) for (const [w, h] of [[1366, 768], [1440, 900]]) {
+    const L = `BPD-53 fixes ${w}x${h} ${theme} (slider ${look}): `, nb = theme.startsWith('notebook-calc'), calc = nb && (look === 'b' || theme === 'notebook-calc-calc');
+    const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(300);
+    await q.evaluate(([t, l]) => { __shell.applyTheme(t); const e = document.getElementById('sliderLookSel'); e.value = l; e.dispatchEvent(new Event('change', { bubbles: true })); }, [theme, look]); await q.waitForTimeout(250);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    // every range chip and picker, one by one (a ⇄ that is off is turned on, which opens its pop-up)
+    const pops = await q.evaluate(async () => {
+      const P = document.getElementById('inputsPane'), bd = P.parentElement, out = [], wait = ms => new Promise(r => setTimeout(r, ms));
+      for (const row of document.querySelectorAll('#inputsPane .pgrow:not([hidden])')) for (const kind of ['pick', 'range']) {
+        const opener = row.querySelector(kind === 'pick' ? '.pgpick:not(:disabled)' : '.pgchip'); if (!opener) continue;
+        const cb = row.querySelector('input.pg-sw, .pg-sw input');
+        if (kind === 'range' && !cb.checked) cb.click(); else opener.click();
+        await wait(20);
+        const p = TrussInputsPage.pop, o = { row: row.dataset.for, kind, open: !!p };
+        if (p) {
+          const r = p.getBoundingClientRect(), v = bd.getBoundingClientRect(), c = getComputedStyle(p), R = row.getBoundingClientRect();
+          o.in = r.top >= v.top && r.bottom <= v.bottom && r.left >= v.left && r.right <= v.right; o.y = [Math.round(r.top), Math.round(r.bottom), Math.round(v.top), Math.round(v.bottom)];
+          o.scroll = bd.scrollHeight > bd.clientHeight + 1; o.clear = r.top >= R.bottom - 1 || r.bottom <= R.top + 1;
+          o.bezel = parseFloat(c.borderTopWidth) >= 5 && c.borderTopColor === 'rgb(42, 45, 51)' && /data:image/.test(c.backgroundImage);
+          const words = [...p.querySelectorAll('p, span.lbl, legend, .trio input, .trio span, .trio label')].filter(e => e.getClientRects().length).map(e => getComputedStyle(e));
+          o.vt = words.every(s => s.fontFamily.startsWith('VT323') || s.fontFamily.startsWith('"VT323"')); o.min = Math.min(99, ...words.map(s => parseFloat(s.fontSize)));
+        }
+        out.push(o);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await wait(5);
+      }
+      return out;
+    });
+    const ranges = pops.filter(o => o.kind === 'range'), brace = pops.find(o => o.row === 'd3Top' && o.kind === 'pick');
+    check(L + `all ${pops.length} chips' and pickers' pop-ups open inside the cards' area, off their own row, and nothing scrolls (UI Designer MUST, UI-S3)`,
+      pops.length >= 40 && pops.every(o => o.open && o.in && o.clear && !o.scroll), JSON.stringify(pops.filter(o => !(o.open && o.in && o.clear && !o.scroll))));
+    check(L + 'Lateral bracing\'s pop-up opens over its row, whole', !!brace && brace.in && brace.clear, JSON.stringify(brace));
+    if (calc) check(L + 'every range pop-up is a calculator: bezel frame, LCD ground, words and numbers in VT323 at 16 px or more (Graphics MUST 1, ART-P7, ART-W12)', ranges.length >= 20 && ranges.every(o => o.bezel && o.vt && o.min >= 16), JSON.stringify(ranges.filter(o => !(o.bezel && o.vt && o.min >= 16))));
+    else check(L + 'no range pop-up is a calculator with slider A or outside the Notebook looks, and its text is 13 px or more (ART-W12, ART-T2)', ranges.length >= 20 && ranges.every(o => !o.bezel && o.min >= 13), JSON.stringify(ranges.filter(o => o.bezel || o.min < 13)));
+    check(L + 'a choice\'s pop-up is never a calculator (ART-W12)', pops.filter(o => o.kind === 'pick').every(o => !o.bezel));
+    // now with every ⇄ on, so every chip shows: the keys, the text sizes, and no label or row cut off
+    const m = await q.evaluate(() => {
+      const P = document.getElementById('inputsPane'), bd = P.parentElement, vis = e => e.getClientRects().length > 0, all = s => [...P.querySelectorAll(s)].filter(vis);
+      const keys = [...new Set(all('.pg-sw').map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [Math.round(r.width), Math.round(r.height), c.boxShadow, c.borderTopWidth, /url/.test(c.backgroundImage), getComputedStyle(e, '::before').fontWeight].join(' '); }))];
+      const sz = s => Math.min(...all(s).map(e => parseFloat(getComputedStyle(e).fontSize)));
+      return { keys, n: all('.pg-sw').length, chip: sz('.pgchip'), res: sz('.pgres'), sub: sz('.pgsub'), help: sz('.pghelp'), key: sz('.pgkey'), chips: all('.pgchip').length,
+        rows: [...new Set(all('.pgrow').map(r => Math.round(r.getBoundingClientRect().height)))], out: all('.pgrow').filter(r => r.scrollWidth > r.clientWidth + 1).map(r => r.dataset.for),
+        band: all('svg.te-catpic').map(e => Math.round(e.getBoundingClientRect().height)), over: bd.scrollHeight - bd.clientHeight };
+    });
+    check(L + 'one plain ⇄ key on every row: one size, no shadow, no picture ground, one weight (Graphics MUST 2)', m.n >= 25 && m.keys.length === 1 && / none 1px false 600$/.test(m.keys[0]), JSON.stringify(m.keys));
+    check(L + 'chips and rule results 13 px or more, VT323 16 px; subtitles, help and key lines 13 px (Graphics MUST 3, ART-T2)', m.chips >= 20 && m.chip >= (nb ? 16 : 13) && m.res >= (nb ? 16 : 13) && m.sub >= 13 && m.help >= 13 && m.key >= 13, JSON.stringify(m));
+    check(L + 'with every range chip showing the cards\' area still doesn\'t scroll, no row runs past its card, the band is 72 px or more (UI-S3)', m.over <= 1 && !m.out.length && m.band.every(x => x >= 72), JSON.stringify(m));
+    // a pop-up with nothing to focus (Focused members at 'none') closes when Tab takes the focus off its opener (UI Designer's and QA's SHOULD)
+    await q.focus('.pgrow[data-for="focusChips"] .pgpick'); await q.keyboard.press('Enter'); await q.waitForTimeout(80);
+    const f0 = await q.evaluate(() => !!TrussInputsPage.pop && document.activeElement === document.querySelector('.pgrow[data-for="focusChips"] .pgpick'));
+    await q.keyboard.press('Tab'); await q.waitForTimeout(80);
+    const f1 = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, row: (document.activeElement.closest('.pgrow') || { dataset: {} }).dataset.for }));
+    check(L + 'Tab off Focused members closes its empty pop-up, focus on the same row\'s next control', f0 && !f1.pop && f1.row === 'focusChips', JSON.stringify({ f0, f1 }));
+    if (w === 1366 && theme === 'notebook-calc-calc') { await q.click('.pgrow[data-for="height"] .pgchip'); await q.waitForTimeout(100); await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1366x768-calculator-range.png') }); }
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }
