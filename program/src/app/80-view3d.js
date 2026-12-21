@@ -642,7 +642,7 @@ function paintCurve(cv, opts) {
   const view = !small && typeof o.view === 'function' ? o.view() : null;
   if (view) { xr = view.x; yr = view.y; }
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  const A = small ? axes(ctx, w, h, xr, yr, 'Load level (%)', 'Least wood (mm)', SMALL_P)
+  const A = small ? axes(ctx, w, h, xr, yr, '', '', SMALL_P)   // tick numbers only (#751, ART-C1)
     : axes(ctx, w, h, xr, yr, 'load level (% of the book load, FS applied)', 'least wood that passes (mm)');
   ctx.save(); ctx.beginPath(); ctx.rect(A.P.l, A.P.t, w - A.P.l - A.P.r, h - A.P.t - A.P.b); ctx.clip();
   const pts = [];

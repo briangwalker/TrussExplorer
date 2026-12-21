@@ -229,7 +229,20 @@ if (!SH_CLASSIC) {
     const m = $('draw'), r = m && m.getClientRects().length ? m.getBoundingClientRect() : stage.getBoundingClientRect(), sr = stage.getBoundingClientRect();
     Object.assign(over.style, { display: 'block', left: (r.left - sr.left) + 'px', top: (r.top - sr.top) + 'px', width: r.width + 'px', height: r.height + 'px' });
     try { A.drawInto(over, { plain: true }, design); } catch (e) { pipOver(null); return; }
-    Object.assign(overTape.style, { left: (r.left - sr.left + 12) + 'px', top: (r.top - sr.top + 12) + 'px' }); overTape.hidden = false;
+    overTape.hidden = false; pipTapePlace(r, sr);
+  }
+  // #751 MUSTs (UI Designer UI-A11, Graphics ART-C1, at 4a01299): the NOT LOADED tape must be seen, so it goes in the first free place over
+  // the main drawing, top rows first, left to right: where no window, edge tab, the PIP or a control is on top (UI-W16). It never goes over
+  // a window instead (that would cover its controls). The tape takes no pointer, so elementFromPoint sees what is under it.
+  function pipTapePlace(r, sr) {
+    const m = $('draw'), tw = overTape.offsetWidth + 8, th = overTape.offsetHeight + 8, put = (x, y) => Object.assign(overTape.style, { left: (x - sr.left) + 'px', top: (y - sr.top) + 'px' });
+    const free = (x, y) => [[0, 0], [tw, 0], [0, th], [tw, th], [tw / 2, th / 2]].every(([dx, dy]) => {
+      const e = document.elementFromPoint(x - 4 + dx, y - 4 + dy); return !!e && (e === stage || e === over || (m && m.contains(e)) || e === document.body); });
+    const xs = [], ys = [], nx = 6, ny = 6;
+    for (let i = 0; i <= ny; i++) ys.push(r.top + 12 + (r.height - th - 24) * i / ny);
+    for (let i = 0; i <= nx; i++) xs.push(r.left + 12 + (r.width - tw - 24) * i / nx);
+    for (const y of ys) for (const x of xs) if (free(x, y)) { put(x, y); overTape.dataset.at = 'free'; return; }
+    put(r.left + 12, r.top + 12); overTape.dataset.at = 'corner';   // nowhere is free: the old corner
   }
   function pipNumbers(live) {
     if (pipPrev && !live) { const r = pipPrev.res; return r.stable && isFinite(r.wood) && isFinite(r.capKg) ? `Σ ${(+r.wood).toFixed(0)} mm · ${(+r.capKg).toFixed(1)} kg` : '✕'; }
@@ -244,7 +257,8 @@ if (!SH_CLASSIC) {
     // UIE-24 part 2: the PIP shows the chart small (TrussApp.chartInto) when the chart is picked and no chart preview is on; else the bridge
     const chart = PIP_CHARTS.includes(pipWhat()) && !pipPrev, cv = $('pipChart');
     const prev = !!pipPrev, tape = $('pipTape'), svg = chart ? cv : $('pipDraw'), other = chart ? $('pipDraw') : cv;
-    other.hidden = true; other.removeAttribute('tabindex'); other.removeAttribute('aria-label'); svg.hidden = false; if (!chart) pipHit = null;
+    // the hidden ATTRIBUTE (QA's MUST on #751): an <svg> has no .hidden property, so .hidden = true set only an expando and #pipDraw kept its box
+    other.toggleAttribute('hidden', true); other.removeAttribute('tabindex'); other.removeAttribute('aria-label'); svg.toggleAttribute('hidden', false); if (!chart) pipHit = null;
     PIP.classList.toggle('pip-prev', prev); tape.hidden = !prev; tape.textContent = prev ? 'NOT LOADED' : '';
     // UIE-24 (UI-H8): in Truss the picture is the swap's one Tab stop, named '<what it shows>: swap with the main view'; in Analysis it is
     // a picture again (⛶ swaps there). The drawing's own words follow, so NOT LOADED still reaches a screen reader (QA, UIE-19).
@@ -319,7 +333,7 @@ if (!SH_CLASSIC) {
     if (S.shell.w[place()].pip !== ps) setState('pip', ps);
     pipShow = was; paintPip();
     // focus stays on the swap control that the new place offers (UI-K2: never <body>)
-    const f = place() === 'truss' ? ($('pipChart').hidden ? $('pipDraw') : $('pipChart')) : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
+    const f = place() === 'truss' ? ($('pipChart').hasAttribute('hidden') ? $('pipDraw') : $('pipChart')) : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
   }
   pipFull.addEventListener('click', pipSwap);
   [$('pipDraw'), $('pipChart')].forEach(svg => {

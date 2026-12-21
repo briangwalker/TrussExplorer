@@ -525,6 +525,12 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await settle(p); await settle(p);
     const info = await p.evaluate(() => { const c = document.getElementById('pipChart'); return { vis: !c.hidden && c.getClientRects().length > 0, drawn: +c.dataset.drawn || 0, tab: c.dataset.tab, w: c.width, main: +document.getElementById(__dbg.S.tradeDim === 'c3' ? 'c3Canvas' : 'tradeCanvas').dataset.dots || 0 }; });
     check(`${tag}: the PIP chart is drawn, with dots (${info.drawn}), as the ${d} chart`, info.vis && info.drawn > 0 && info.tab === (d === '3D' ? 'c3' : 'trade'), JSON.stringify(info));
+    // #751 MUSTs (QA, UI Designer, Graphics at 4a01299): the hidden bridge picture has no box and no role while the chart shows (an <svg> needs
+    // the hidden ATTRIBUTE; .hidden only set an expando), and the chart gets the PIP body's whole height (UI-H8)
+    const hb = await p.evaluate(() => { const s = document.getElementById('pipDraw'), c = document.getElementById('pipChart'), bd = document.querySelector('#win-pip > .s-bd');
+      return { attr: s.hasAttribute('hidden'), disp: getComputedStyle(s).display, rects: s.getClientRects().length, ch: Math.round(c.getBoundingClientRect().height), bh: Math.round(bd.clientHeight), nh: Math.round(document.getElementById('pipNum').getBoundingClientRect().height) }; });
+    check(`${tag}: #751: #pipDraw is hidden (attribute set, computed display:none, no box) while the chart shows`, hb.attr && hb.disp === 'none' && hb.rects === 0, JSON.stringify(hb));
+    check(`${tag}: #751 UI-H8: the small chart takes the PIP body's whole height but its numbers line (${hb.ch} of ${hb.bh} - ${hb.nh} px)`, hb.ch >= hb.bh - hb.nh - 16 && hb.ch > 100, JSON.stringify(hb));
     // find a dot through the door's own hit test, on a fresh canvas the same size as the PIP's
     const at = await p.evaluate(() => {
       const c = document.getElementById('pipChart'), r = c.getBoundingClientRect();
@@ -543,6 +549,10 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
       await p.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
       const ov1 = await p.evaluate(() => { const o = document.getElementById('pipOver'), t = document.getElementById('pipOverTape'); return { shown: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length, tape: !t.hidden && t.textContent, from: (TrussPreview.current() || {}).from }; });
       check(`${tag}: UI-H6: pointing at a PIP dot previews it in the main view (overlay drawn, taped NOT LOADED, sender 'pip')`, ov1.shown && ov1.mem > 0 && ov1.tape === 'NOT LOADED' && ov1.from === 'pip', JSON.stringify(ov1));
+      const tp1 = await p.evaluate(() => (() => { const t = document.getElementById('pipOverTape'), I = document.getElementById('win-inputs'), r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto';
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); t.style.pointerEvents = '';
+        return { top: top === t, at: t.dataset.at, inputs: !!I && !I.hidden && I.getClientRects().length > 0, under: top && top !== t ? (top.id || top.className || top.tagName) : '' }; })());
+      check(`${tag}: #751 UI-A11: the NOT LOADED tape is the top element at its own centre, with Inputs open (never under a window)`, tp1.top && tp1.inputs && tp1.at === 'free', JSON.stringify(tp1));
       const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), vb: document.getElementById('draw').getAttribute('viewBox') }));
       check(`${tag}: UI-A11: the preview changes nothing: S, storage and the main drawing's view byte-identical`, mid.S === before.S && mid.ls === before.ls && mid.vb === before.vb);
       check(`${tag}: the PIP still shows the chart while it previews`, await p.evaluate(() => !document.getElementById('pipChart').hidden));
@@ -607,6 +617,10 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     check(`${tag}: UI-H6: pointing at a PIP curve dot previews it in the main view (taped NOT LOADED, sender 'pip')`, ov.shown && ov.mem > 0 && ov.tape === 'NOT LOADED' && ov.from === 'pip', JSON.stringify(ov));
     const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) }));
     check(`${tag}: UI-A11: the curve preview changes nothing (S and storage byte-identical)`, mid.S === before.S && mid.ls === before.ls);
+    const tp2 = await p.evaluate(() => (() => { const t = document.getElementById('pipOverTape'), I = document.getElementById('win-inputs'), r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto';
+        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); t.style.pointerEvents = '';
+        return { top: top === t, at: t.dataset.at, inputs: !!I && !I.hidden && I.getClientRects().length > 0, under: top && top !== t ? (top.id || top.className || top.tagName) : '' }; })());
+    check(`${tag}: #751 UI-A11: the curve preview's NOT LOADED tape is the top element at its own centre (never under a window)`, tp2.top && tp2.at === 'free', JSON.stringify(tp2));
     await p.mouse.move(2, 2); await p.waitForTimeout(150);
     check(`${tag}: moving off the PIP curve clears the preview`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
     await p.mouse.click(at.x, at.y); await settle(p);
@@ -615,7 +629,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
   }
   // the swap from Truss: the main view shows the curve; the PIP shows Truss
   await p.evaluate(() => document.getElementById('pipChart').focus()); await p.keyboard.press('Enter'); await settle(p);
-  const sw = await p.evaluate(() => ({ place: __shell.state.place, tab: __dbg.S.tab, val: document.querySelector('#win-pip .te-pip-pick').value, draw: !document.getElementById('pipDraw').hidden }));
+  const sw = await p.evaluate(() => ({ place: __shell.state.place, tab: __dbg.S.tab, val: document.querySelector('#win-pip .te-pip-pick').value, draw: !document.getElementById('pipDraw').hasAttribute('hidden') && getComputedStyle(document.getElementById('pipDraw')).display !== 'none' }));
   check(`${tag}: Enter on the PIP curve swaps: Analysis on the curve, the PIP shows Truss`, sw.place === 'analysis' && sw.tab === 'curve' && sw.val === 'truss' && sw.draw, JSON.stringify(sw));
   check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
   await p.close();

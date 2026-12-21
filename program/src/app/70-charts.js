@@ -417,14 +417,16 @@ function curPoint() { return res.stable ? Object.assign({ wood: res.wood, capKg:
 // drawTrade() below is the main chart: it keeps its side effects (state note, zoom reset, legend, table, best picks) around this half,
 // so the main canvas is pixel-identical to before the split. opts.small (TrussApp.chartInto, the PIP): no zoom (always the full
 // extent), no keyboard ring, no drag box, no arrow, no words on the chart but short axis names; tighter margins.
-const SMALL_P = { l: 40, r: 8, t: 8, b: 26 };
+// #751 MUST (Graphics, ART-C1): the small charts show tick numbers only, no axis titles (the ▾ names the chart), so the plot gets the
+// picture's height and no word is cut or drawn over a number
+const SMALL_P = { l: 40, r: 8, t: 8, b: 20 };
 function paintTrade(cv, opts) {
   const o = opts || {}, small = !!o.small;
   const sv = shownSaved();
   const kind = o.kind || chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
   // 'sweeping': the designs the run has finished so far (read only, never kept); otherwise the last results
   const swp = kind === 'sweeping', ROWS = swp ? SweepState.live().rows : SweepState.rows();
-  const axl = k => small ? (AXSHORT[k] || AXES[k][0]) : AXES[k][0];
+  const axl = k => small ? '' : AXES[k][0];   // small: tick numbers only (SMALL_P, #751, ART-C1)
   if (kind === 'no-sweep') {
     // UI-A14: never a blank chart: your bridge as its one dot at its own point on the chosen axes, and an arrow toward Run sweep
     const [, fx0] = AXES[S.axX], [, fy0] = AXES[S.axY], xl0 = axl(S.axX), yl0 = axl(S.axY), me = curPoint();
