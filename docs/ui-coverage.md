@@ -1,6 +1,6 @@
 # Truss Explorer UI Coverage Map (UI- rules: built, partly, not built)
 
-**Version 1.0.13 · 2026-12-19 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51; beta.1 targets re-checked on 9b62740 · ui-spec 1.5.38**
+**Version 1.0.14 · 2026-12-21 · owner: UI Designer · first pass on balsaPixel-1.0 at da4bf51; beta.1 targets re-checked on 9b62740 · ui-spec 1.5.39**
 
 This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says whether the rule is in the app, which issue covers what's left, and when it's due. The ART rules have their own map, [art-coverage.md](art-coverage.md), from Graphics. Why there's a map (TE-B-1247, brought forward by Brian 12-04 3a, TE-B-1310): a rule that's in the spec but was never built fails no check. Gate walks look only at what changed, and the gallery shows only what exists. The PIP was in the spec from October and wasn't built until #644.
 
@@ -14,7 +14,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 - **The gallery (TE-B-1310):** the gallery's 'Not built yet' section reads the **not built** and **partly** rows: one dashed placeholder per row, labelled 'NOT BUILT · #issue · target', or 'PARTLY BUILT · #issue · target' on a **partly** row, so a card never says both (QA and UI on #669).
 - **Changing it:** the UI Designer updates the map on a `ui/` PR whenever a rule is built, changed or added. When there's a ui-spec change, the map changes in the same PR. It needs the FVL's creative A2.
 
-**Count on da4bf51, updated on 9b62740 (1.0.13):** 142 rules. 77 built, 45 partly, 20 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573). 1.0.10 adds UI-C9, new in ui-spec 1.5.31 (TE-B-1616), and moves UI-W2 to partly for its new top-row part (#701), checked on e3f4dca. 1.0.11 adds UI-I11, not built, ui-spec 1.5.32 (#704's conflict), on top of 1.0.10. 1.0.12 (TE-B-1697, rule 3e): UI-T8 and UI-D7 had the passed target alpha.13 and go to 'to set (PM)'; UI-A24, UI-W3 and UI-S6 cite the bug issues #697 and #698. No status changes, so the count stands. 1.0.13 (TE-B-1883, rule 3e), checked on 9b62740 after beta.1: built: UI-W3, UI-I6, UI-I11; UI-A24 goes from not built to partly (its height part shipped, its width part is new in ui-spec 1.5.38); UI-W24 goes from not built to partly (the Material note); every other beta.1 row has a new target (beta.2, or beta.3 for Compare, from the PM's TE-B-1877).)
+**Count on da4bf51, updated on 9b62740 (1.0.13) and for ui-spec 1.5.39 (1.0.14):** 143 rules. 76 built, 46 partly, 21 not built. (1.0.2 added UI-T8, new in ui-spec 1.5.23. 1.0.3: UI-D7 is partly, for its new PIP part in ui-spec 1.5.24. 1.0.4 adds UI-A23, new in ui-spec 1.5.25. 1.0.5: UI-A23's issue is #673, TE-B-1446. 1.0.6: UI-D7's note adds step (1b), ui-spec 1.5.27. 1.0.7: UI-D7's note adds where 'fits' goes, ui-spec 1.5.28. 1.0.8: UI-A23 is partly, built by #684. 1.0.9, checked on a build of 91a33b4 (= balsaPixel-1.0 7f7ef1d + #681's tests): UI-S3 and UI-I9 were wrongly 'built', since only the page shell is (TE-B-1566, RCA fix F1); UI-W3 is built in the Analysis 3D chart only (TE-B-1574); UI-S6 is partly under ui-spec 1.5.30; new UI-A24 (TE-B-1575); every #215 row targets beta.1 (D39, TE-B-1573). 1.0.10 adds UI-C9, new in ui-spec 1.5.31 (TE-B-1616), and moves UI-W2 to partly for its new top-row part (#701), checked on e3f4dca. 1.0.11 adds UI-I11, not built, ui-spec 1.5.32 (#704's conflict), on top of 1.0.10. 1.0.12 (TE-B-1697, rule 3e): UI-T8 and UI-D7 had the passed target alpha.13 and go to 'to set (PM)'; UI-A24, UI-W3 and UI-S6 cite the bug issues #697 and #698. No status changes, so the count stands. 1.0.13 (TE-B-1883, rule 3e), checked on 9b62740 after beta.1: built: UI-W3, UI-I6, UI-I11; UI-A24 goes from not built to partly (its height part shipped, its width part is new in ui-spec 1.5.38); UI-W24 goes from not built to partly (the Material note); every other beta.1 row has a new target (beta.2, or beta.3 for Compare, from the PM's TE-B-1877). 1.0.14 (ui-spec 1.5.39; the PM's TE-B-1940): new UI-C10, not built; UI-W6 goes from built to partly (its one-row part is new); UI-M6's tuning moves to a special link; targets: UI-F1, UI-F2, UI-K6 and UI-T8 beta.3; UI-M1 to M8 a toy in beta.3 and the full build in beta.4 (UI-M5's transition is beta.4); UI-C2 and UI-C3 beta.4, provisional until sized; UI-A7 and UI-D7 cite the new issues #759 and #758.)
 
 **Biggest gaps:** the restless bridge and transitions (UI-M1 to M8, #144, #143). The first-time tour (UI-F1, UI-F2, UI-K6, #220). Compare and pinning (UI-S7, UI-H3, #213). Group select (UI-C2, UI-C3, #148). The rest of the PIP (UI-H6, UI-H7, UI-H8 picker and swap, #619 and #620, beta.2). The Inputs page in the canvas layout (UI-S3, #215, beta.2). The state badge (UI-A11). The H, T and A keys (UI-N5). Key rebinding (UI-K5). The phone layout (UI-S8). The model-limits line (UI-W24).
 
@@ -28,7 +28,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-A4 | Every window has three states | built | — | — | the PIP too since #644 |
 | UI-A5 | ☰ is always visible | built | — | — |  |
 | UI-A6 | The top bar is where people go | built | — | — |  |
-| UI-A7 | One 2D/3D switch per place | partly | #211 | to set (PM) | the 3D chart window may still hold its own 2D/3D choice; not re-checked in this pass |
+| UI-A7 | One 2D/3D switch per place | partly | #759, #211 | to set (PM) | #759: Truss 3D's View options '3D bridge | 2D side view' and the Trade-off chart's own 2D | 3D, seen on bc22e27; waits on Brian's D63.0 |
 | UI-A8 | You can always get where you'd expect | built | — | — | #navLast and #navBack (shell.js) |
 | UI-A9 | Each view remembers itself | built | — | — | S.shell.w per place |
 | UI-A10 | Hover previews, click loads | partly | #620, #212 | beta.2 | chart dot hover previews and click loads (BPD-36, 70-charts.js); History and Winners rows don't preview or load from the PIP channel yet; P pin is Compare (beta.3) |
@@ -56,7 +56,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-W3 | View options | built | — | — | on the right under the view control on every Analysis screen since beta.1 (#697 closed); seen in the FVL's beta.1 look screenshots |
 | UI-W4 | Inputs | built | — | — |  |
 | UI-W5 | Drawing | built | — | — |  |
-| UI-W6 | Sweep bar | built | — | — |  |
+| UI-W6 | Sweep bar | partly | — | to set (PM) | 1.5.39: one row with no 'Sweep' title line (TE-B-1937 (1)) is not built; the build Task row is the Dev Lead's |
 | UI-W7 | PIP | built | — | — | #644; preview listener in #651; the ▾ picker is UI-H8 |
 | UI-W8 | Pop-ups close on an outside click | partly | #217 | to set (PM) | closes on a click, not a pointer-down, and the outside click still reaches the picture |
 | UI-W9 | Peek | built | — | — |  |
@@ -124,7 +124,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-D4 | An unstable bridge turns grey | built | — | — | not re-checked in this pass |
 | UI-D5 | Picked member: | partly | #209 | to set (PM) | the tokens exist in Notebook only; not re-checked in this pass |
 | UI-D6 | Text never overlaps text | partly | #539, #503 | to set (PM) | "lifts off" sits on node numbers at Home |
-| UI-D7 | The Home view frames the drawing in the free part of the stage. | partly | #503 | to set (PM) | alpha.13 has passed (TE-B-1697); built and tested at 1366 and 1024 (#503); the PIP part (1.5.24, TE-B-1415: Home fits as if there were no PIP, important things slide clear of its default box; 1.5.27 (1b): the wood pile moves left along the floor first; 1.5.28: 'fits' moves to the top right, the pile follows the deflection callout) is not built: today Home leaves the PIP's box out (#644); BPD-41 (#675) builds it |
+| UI-D7 | The Home view frames the drawing in the free part of the stage. | partly | #503, #758 | to set (PM) | alpha.13 has passed (TE-B-1697); built and tested at 1366 and 1024 (#503); the PIP part (1.5.24, TE-B-1415: Home fits as if there were no PIP, important things slide clear of its default box; 1.5.27 (1b): the wood pile moves left along the floor first; 1.5.28: 'fits' moves to the top right, the pile follows the deflection callout) is not built: today Home leaves the PIP's box out (#644); BPD-41 (#675) builds it; #758: Truss 3D's first view runs under Inputs and its sweep legend under the top bar (bc22e27) |
 
 ## UI-V · 3D view controls
 
@@ -161,14 +161,15 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | UI-C1 | Fails are magenta ✕ marks; passes are dots | built | — | — | not re-checked in this pass |
-| UI-C2 | Group select on the charts | not built | #148 | to set (PM) |  |
-| UI-C3 | What do these share? | not built | #148 | to set (PM) |  |
+| UI-C2 | Group select on the charts | not built | #148 | beta.4 | provisional until the Architecture Lead sizes it (TE-B-1938, TE-B-1940) |
+| UI-C3 | What do these share? | not built | #148 | beta.4 | provisional until the Architecture Lead sizes it (TE-B-1938, TE-B-1940) |
 | UI-C4 | The chart fills the stage | built | — | — |  |
 | UI-C5 | Chart axes: edge numbers and titles when zoomed | not built | #230, #231 | to set (PM) |  |
 | UI-C6 | 2D zoom: | partly | #211 | to set (PM) | the wheel zoom is built; the switch and Reset zoom on the pad: not re-checked in this pass |
 | UI-C7 | New results reset the view: | built | — | — |  |
 | UI-C8 | The 3D chart fits its box: | built | — | — | not re-checked in this pass |
 | UI-C9 | The + cursor on the Analysis charts | partly | #211 | to set (PM) | new in ui-spec 1.5.31 (TE-B-1616). On e3f4dca only the 2D trade-off chart shows + (Drag: zoom box; open hand under Drag: move, 70-charts.js paintChartDrag). The 3D chart shows the open hand at rest (attachOrbit, 90-controls.js; c3Canvas in ui.html) and the Required-wood curve too (80-view3d.js); no chart goes back to the arrow when it has no dots |
+| UI-C10 | The Analysis charts start coloured (Group by Panels) | not built | — | to set (PM) | new in ui-spec 1.5.39 (TE-B-1937 (2)); the issue and build Task row are the Dev Lead's |
 
 ## UI-T · Themes
 
@@ -181,7 +182,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-T5 | Calculator screens: | built | — | — | not re-checked in this pass |
 | UI-T6 | OG | built | — | — |  |
 | UI-T7 | The default theme is Notebook + Calculator | built | — | — | not re-checked in this pass |
-| UI-T8 | Member lines in the Notebook looks: Pencil or Pen + highlighter | not built | #221 | to set (PM) | alpha.13 has passed (TE-B-1697); new in ui-spec 1.5.23 (TE-B-1306); the build Task row comes from the Dev Lead after this PR and #656 |
+| UI-T8 | Member lines in the Notebook looks: Pencil or Pen + highlighter | not built | #221 | beta.3 | beta.3 (the PM's TE-B-1940; pencil member lines, with ART-D6); new in ui-spec 1.5.23 (TE-B-1306) |
 
 ## UI-K · Keyboard and screen readers
 
@@ -192,28 +193,28 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-K3 | Arrow keys move between chart dots | partly | #218, #620 | to set (PM) | dot focus previews in #648 (in review); Enter loads and P pins not built |
 | UI-K4 | Each window is a named region, and the drawing has a text twin | partly | #218 | to set (PM) | named regions and polite toasts built; the drawing has no text twin |
 | UI-K5 | Every binding can be changed | partly | #218 | to set (PM) | mouse buttons can be changed; keys cannot |
-| UI-K6 | Keys and mouse walkthrough | not built | #220 | to set (PM) |  |
+| UI-K6 | Keys and mouse walkthrough | not built | #220 | beta.3 | target from the PM's TE-B-1940 |
 | UI-K7 | Tabs and other groups of choices use one Tab stop | built | — | — |  |
 
 ## UI-F · First-time tour
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| UI-F1 | Four steps, one at a time | not built | #220 | to set (PM) |  |
-| UI-F2 | The bridge wiggles and changes one setting every 6 s while the tour ru | not built | #220 | to set (PM) |  |
+| UI-F1 | Four steps, one at a time | not built | #220 | beta.3 | target from the PM's TE-B-1940 |
+| UI-F2 | The bridge wiggles and changes one setting every 6 s while the tour ru | not built | #220 | beta.3 | target from the PM's TE-B-1940 |
 
 ## UI-M · Motion
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| UI-M1 | Restless bridge | not built | #144, #220 | to set (PM) |  |
-| UI-M2 | What the restless bridge does, in order | not built | #144, #220 | to set (PM) |  |
-| UI-M3 | What stops it, for good | not built | #144, #220 | to set (PM) |  |
-| UI-M4 | "That's my bridge" lives in the state badge | not built | #144, #220 | to set (PM) |  |
-| UI-M5 | Scene transitions | not built | #143, #221 | to set (PM) |  |
-| UI-M6 | Reduced motion and off switches | not built | #143, #221 | to set (PM) |  |
-| UI-M7 | The tour reuses the restless bridge | not built | #144, #220 | to set (PM) |  |
-| UI-M8 | How each restless moment ends | not built | #144, #220 | to set (PM) |  |
+| UI-M1 | Restless bridge | not built | #144, #220 | beta.3 toy · beta.4 full | the half-day restless toy in beta.3, the full build with the tour in beta.4 (TE-B-1940) |
+| UI-M2 | What the restless bridge does, in order | not built | #144, #220 | beta.3 toy · beta.4 full | the half-day restless toy in beta.3, the full build with the tour in beta.4 (TE-B-1940) |
+| UI-M3 | What stops it, for good | not built | #144, #220 | beta.3 toy · beta.4 full | the half-day restless toy in beta.3, the full build with the tour in beta.4 (TE-B-1940) |
+| UI-M4 | "That's my bridge" lives in the state badge | not built | #144, #220 | beta.3 toy · beta.4 full | the half-day restless toy in beta.3, the full build with the tour in beta.4 (TE-B-1940) |
+| UI-M5 | Scene transitions | not built | #143, #221 | beta.4 | the Truss to Analysis transition is beta.4 (TE-B-1940) |
+| UI-M6 | Reduced motion and off switches | not built | #143, #221 | beta.3 toy · beta.4 full | 1.5.39: the tuning (ART-O5) opens only from a special link, not ☰ (TE-B-1937 (4)); the off switches come with the toy (beta.3) and the transition (beta.4) |
+| UI-M7 | The tour reuses the restless bridge | not built | #144, #220 | beta.3 toy · beta.4 full | the half-day restless toy in beta.3, the full build with the tour in beta.4 (TE-B-1940) |
+| UI-M8 | How each restless moment ends | not built | #144, #220 | beta.3 toy · beta.4 full | the half-day restless toy in beta.3, the full build with the tour in beta.4 (TE-B-1940) |
 
 ## UI-B · Build documents
 
