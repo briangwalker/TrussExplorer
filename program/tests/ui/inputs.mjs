@@ -752,6 +752,15 @@ try {
       const b4 = await q.evaluate(() => { const s = document.querySelector('#g-loads svg.te-catpic[data-cat="load"]'); TrussPictures.books(s, 4);
         return [...s.querySelectorAll('g[data-in], g[data-book-copy]')].filter(g => (g.hasAttribute('data-book-copy') || /(^|\s)book\d+(\s|$)/.test(g.getAttribute('data-in'))) && g.getAttribute('display') !== 'none').length; });
       check(L + 'the Load picture shows one book per book with a mass (2, Book 2 at 0 -> 1, back -> 2), and 4 books stack as 4 groups (ART-H3)', b0 === 2 && b1 === 1 && b2 === 2 && b4 === 4, JSON.stringify([b0, b1, b2, b4]));
+      // TE-B-1915 (WCAG 1.1.1): the Load picture's accessible name follows the books it shows, the theme's other words kept
+      const nm = () => q.evaluate(() => { const s = document.querySelector('#g-loads svg.te-catpic[data-cat="load"]'); return s ? s.getAttribute('aria-label') : null; });
+      const m1 = await q.evaluate(() => document.getElementById('mBook1').value), m2 = await q.evaluate(() => document.getElementById('mBook2').value);
+      await setBox(q, 'mBook2', 0); await q.waitForTimeout(100); const n1 = await nm();
+      await setBox(q, 'mBook1', 0); await q.waitForTimeout(100); const n0 = await nm();
+      await setBox(q, 'mBook1', m1); await setBox(q, 'mBook2', m2); await q.waitForTimeout(100); const n2 = await nm();
+      const rest = ' on the deck and the safety factor; the input you point at lights up';
+      check(L + "the Load picture's name says how many books it shows: 'one book', 'no books', 'two books' (TE-B-1915, WCAG 1.1.1)",
+        n1 === 'Load: one book' + rest && n0 === 'Load: no books' + rest && n2 === 'Load: two books' + rest, JSON.stringify([n1, n0, n2]));
       // ART-H4: Tilt 10 shears the 3D picture's trusses, never a rotation
       await setBox(q, 'tilt3d', 10); await q.waitForTimeout(100);
       const tl = await q.evaluate(() => { const s = document.querySelector('#g-3d svg.te-catpic[data-cat="d3"]');
