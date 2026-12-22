@@ -330,7 +330,7 @@ function home3Free(cv) {
 }
 // #771 (UI-D7, the PIP part, in 3D): Home keeps the supports (with the desk corner under them) and the books 8 px off the PIP's DEFAULT box,
 // whatever the PIP's state or place, as homeClear does in 2D: slide up / left inside the free box at the same size, or else fit smaller, only
-// as far as it must and never below the fit with the box left out. Worked out at the Home camera, whatever the camera is now, so turning,
+// as far as it must and never below the real drawing's fit with the box left out. Worked out at the Home camera, whatever the camera is now, so turning,
 // zooming and panning never move the bridge by themselves. keep / all = points [x right, y down] in model units from the anchor.
 function home3Clear(F, s0, ay, keep, all) {
   const P = F.pip, none = { s: s0, dx: 0, dy: 0 }; if (!P || P.l >= F.r || P.t >= F.b) return none;
@@ -347,7 +347,10 @@ function home3Clear(F, s0, ay, keep, all) {
     return best;
   };
   const at = (s, d) => ({ s, dx: d[0], dy: d[1] }), d0 = slide(s0); if (d0) return at(s0, d0);
-  const fit = (r, b) => Math.min((r - F.l) / 330, (b - F.t) / 210), lo0 = Math.min(s0, Math.max(fit(P.l, F.b), fit(F.r, P.t)));
+  // the floor is the fit of the REAL drawing (supports, books and joints), not of a fixed frame, in the free box with the PIP's box left out:
+  // left of it, or above it. There the slide always has room, so a tall bridge never falls back to a view with a support under the PIP
+  const rad = Math.max(...keep.map(q => q[2])) + g + 1, ext = i => Math.max(...all.map(q => q[i])) - Math.min(...all.map(q => q[i]));
+  const lo0 = Math.min(s0, Math.max((P.l - F.l - rad) / ext(0), (P.t - F.t - rad) / ext(1)));
   if (!(lo0 > 0)) return none;
   let lo = lo0, hi = s0, d = slide(lo); if (!d) return none;
   for (let k = 0; k < 30 && hi - lo > 1e-4 * hi; k++) { const m = (lo + hi) / 2, e = slide(m); if (e) { lo = m; d = e; } else hi = m; }
