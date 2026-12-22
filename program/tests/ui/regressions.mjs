@@ -1132,7 +1132,8 @@ try {
 
   // BPD-50 (#698, TE-B-1792, UI-A24, UI-S6): Analysis 2D > Members uses all the height it has and only the table scrolls, never the page.
   // At 1366x768, 1440x900, 1857x960 and 1024x600, Notebook + Calculator and Wireframe, light and dark, Inputs as its tab (each size's
-  // default) and, at 1366x768 and 1024x600, open: 2D shows at least as many whole rows as 3D (Side truss); the document is exactly the
+  // default) and, at 1366x768 and 1024x600, open: 2D and 3D (Side truss) each show at least 3 whole rows (UI Designer, TE-B-2033: the
+  // help line folds only when fewer than 3 would show, so 2D and 3D may differ; no rule compares them); the document is exactly the
   // window's height; the list's scroller (#memWrap, or #memPanel when a short height makes the whole tab scroll) ends 8 px (±1) above the
   // Sweep bar's top, or above the stage's bottom with the bar as its tab; no part of the list is under a window, edge tab, the bar or the
   // results strip; a wheel over the table scrolls #memWrap and not the page. Red on 17aa790 in 2D, green after.
@@ -1168,7 +1169,7 @@ try {
           });
         }
         const [g2, g3] = [got['2d'], got['3d']];
-        check(`${L}: UI-A24: Analysis 2D > Members shows at least as many rows as 3D > Members (Side truss), and at least 3`, g2.rows >= g3.rows && g2.rows >= 3, JSON.stringify({ d2: g2.rows, d3: g3.rows }));
+        check(`${L}: UI-A24: Analysis > Members shows at least 3 whole rows in 2D and in 3D (Side truss)`, g2.rows >= 3 && g3.rows >= 3, JSON.stringify({ d2: g2.rows, d3: g3.rows }));
         for (const [D, g] of [['2D', g2], ['3D', g3]]) {
           check(`${L} ${D}: UI-A24: the page never scrolls (scrollingElement.scrollHeight = innerHeight)`, g.sh === g.H, JSON.stringify({ sh: g.sh, H: g.H }));
           const want = g.swT !== null && g.swT < g.H - 8 ? g.swT - 8 : g.H - 8;
