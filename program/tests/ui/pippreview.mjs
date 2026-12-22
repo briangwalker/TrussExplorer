@@ -215,6 +215,48 @@ try {
     check(`UI-W10 at ${w}×${h}: after a keyboard load the toast covers no chart note, and "Go to Run sweep" can be pressed`, ...(await toastClear(q)));
     await q.close();
   }
+  // ---------- UIE-24 part 2 (TE-B-1910; UI-H6; the Architecture Lead on #751): a dot in the PIP's chart previews in the MAIN view through the
+  // PIP's own listener (sender 'pip'), so the channel keeps EXACTLY TWO on() listeners: the PIP and the app's load listener. Counted by
+  // wrapping the channel before the page's scripts run (preview.js itself is unchanged). ----------
+  {
+    const q = await b.newPage({ viewport: { width: 1366, height: 768 } }); q.on('pageerror', e => errs.push(String(e)));
+    await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await q.addInitScript(() => {
+      window.__onCalls = 0; let api = null;
+      Object.defineProperty(window, 'TrussPreview', { configurable: true, get: () => api, set: v => {
+        api = new Proxy({}, { get: (t, k) => k === 'on' ? (fn => { window.__onCalls++; return v.on(fn); }) : v[k] }); } });
+    });
+    await q.goto(srv.url, { waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 });
+    await waitRows(q); await q.waitForTimeout(600);
+    check('UIE-24 part 2: the channel has exactly two on() listeners (the PIP and the app\'s load listener)', (await q.evaluate(() => window.__onCalls)) === 2, String(await q.evaluate(() => window.__onCalls)));
+    await q.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await q.waitForTimeout(700);
+    const at = await q.evaluate(() => {
+      const c = document.getElementById('pipChart'), r = c.getBoundingClientRect();
+      const t = document.createElement('canvas'); t.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px`; document.body.appendChild(t);
+      const out = TrussApp.chartInto(t, c.dataset.tab || 'trade', { small: true });
+      const solid = (x, y) => [[0, 0], [3, 0], [-3, 0], [0, 3], [0, -3]].every(([a, d]) => out.hit(x + a, y + d));
+      let hit = null; for (let y = 6; y < r.height - 4 && !hit; y += 2) for (let x = 6; x < r.width - 4 && !hit; x += 2) if (solid(x, y)) hit = { x, y };
+      t.remove(); return hit ? { x: Math.round(r.left + hit.x), y: Math.round(r.top + hit.y), mem: out.hit(hit.x, hit.y).design().tr.elems.length } : null;
+    });
+    check('UIE-24 part 2: the PIP chart has a dot', !!at);
+    if (at) {
+      const snap = () => q.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), main: document.querySelectorAll('#draw .mem').length }));
+      const s0 = await snap();
+      await q.mouse.move(at.x, at.y); await q.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
+      const c1 = await q.evaluate(() => { const c = TrussPreview.current(), o = document.getElementById('pipOver'); return { from: c && c.from, over: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length }; });
+      check('UIE-24 part 2: hovering a PIP chart dot sends preview(…, \'pip\') and the overlay draws THAT design (its member count)', c1.from === 'pip' && c1.over && c1.mem === at.mem, JSON.stringify({ ...c1, want: at.mem }));
+      const s1 = await snap();
+      check('UIE-24 part 2: UI-A11: S and localStorage byte-identical while it previews; the main drawing untouched', s1.S === s0.S && s1.ls === s0.ls && s1.main === s0.main);
+      await q.mouse.move(2, 2); await q.waitForTimeout(150);
+      check('UIE-24 part 2: moving off clears the preview and the overlay', await q.evaluate(() => !TrussPreview.current() && document.getElementById('pipOver').style.display === 'none'));
+      await q.mouse.click(at.x, at.y); await q.waitForTimeout(800);
+      const t = await toast(q), n = await q.evaluate(() => [...document.querySelectorAll('.te-toast')].filter(e => !e.hidden && /Loaded design/.test(e.textContent)).length);
+      check('UIE-24 part 2: a click on a PIP dot loads with one "Loaded design … · Undo" toast (the app\'s one load path)', !!t && /^Loaded design/.test(t.text) && t.undo && n === 1, JSON.stringify({ t, n }));
+      check('UIE-24 part 2: ...and the loaded design is that dot\'s (member count)', (await q.evaluate(() => document.querySelectorAll('#draw .mem').length)) === at.mem);
+      check('UIE-24 part 2: still two listeners after all that', (await q.evaluate(() => window.__onCalls)) === 2);
+    }
+    await q.close();
+  }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
 } finally {
   await b.close(); srv.close();

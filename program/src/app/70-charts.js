@@ -25,8 +25,8 @@ function setupCanvas(cv) {
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, w, h };
 }
-function axes(ctx, w, h, xr, yr, xl, yl) {
-  const P = { l: 58, r: 14, t: 12, b: 40 };
+function axes(ctx, w, h, xr, yr, xl, yl, pad) {
+  const P = pad || { l: 58, r: 14, t: 12, b: 40 };
   const X = v => P.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - P.l - P.r);
   const Y = v => h - P.b - (v - yr[0]) / (yr[1] - yr[0]) * (h - P.t - P.b);
   ctx.font = '11px IBM Plex Mono, monospace'; ctx.lineWidth = 1;
@@ -407,33 +407,38 @@ $('tradeCsv').addEventListener('click', () => {
 });
 // the loaded bridge as a chart point (the 'current' ring, and the one dot before a sweep)
 function curPoint() { return res.stable ? Object.assign({ wood: res.wood, capKg: res.capKg, D: res.midDefl, util: res.maxUtil, mass: res.massTotal, overall: tr.overall, members: tr.elems.length, overlap: tr.overlap }, design()) : null; }
-function drawTrade() {
-  const cv = $('tradeCanvas');
+// UIE-24 part 2 (TE-B-1910; the Architecture Lead's door on #751): the Trade-off chart's PAINT-ONLY half. It paints the chart into cv
+// and returns what it drew; it writes no S, storage, tradeView, tradePts, dotKb, legend, table or #s-track DOM, and adds no listener.
+// drawTrade() below is the main chart: it keeps its side effects (state note, zoom reset, legend, table, best picks) around this half,
+// so the main canvas is pixel-identical to before the split. opts.small (TrussApp.chartInto, the PIP): no zoom (always the full
+// extent), no keyboard ring, no drag box, no arrow, no words on the chart but short axis names; tighter margins.
+// #751 MUST (Graphics, ART-C1): the small charts show tick numbers only, no axis titles (the ▾ names the chart), so the plot gets the
+// picture's height and no word is cut or drawn over a number
+const SMALL_P = { l: 40, r: 8, t: 8, b: 20 };
+function paintTrade(cv, opts) {
+  const o = opts || {}, small = !!o.small;
   const sv = shownSaved();
-  const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
-  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.7 * fade).toFixed(3));
+  const kind = o.kind || chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
   // 'sweeping': the designs the run has finished so far (read only, never kept); otherwise the last results
   const swp = kind === 'sweeping', ROWS = swp ? SweepState.live().rows : SweepState.rows();
+  const axl = k => small ? '' : AXES[k][0];   // small: tick numbers only (SMALL_P, #751, ART-C1)
   if (kind === 'no-sweep') {
     // UI-A14: never a blank chart: your bridge as its one dot at its own point on the chosen axes, and an arrow toward Run sweep
-    const [xl0, fx0] = AXES[S.axX], [yl0, fy0] = AXES[S.axY], me = curPoint();
+    const [, fx0] = AXES[S.axX], [, fy0] = AXES[S.axY], xl0 = axl(S.axX), yl0 = axl(S.axY), me = curPoint();
     const ok = me && Number.isFinite(fx0(me)) && Number.isFinite(fy0(me));
     const around = v => { const d = Math.abs(v) || 1; return [v >= 0 ? Math.max(0, v - 0.6 * d) : v - 0.6 * d, v + 0.6 * d]; };
     const { ctx, w, h } = emptyCanvas(cv);
-    const A = axes(ctx, w, h, ok ? around(fx0(me)) : [0, 1], ok ? around(fy0(me)) : [0, 1], xl0, yl0);
+    const A = axes(ctx, w, h, ok ? around(fx0(me)) : [0, 1], ok ? around(fy0(me)) : [0, 1], xl0, yl0, small ? SMALL_P : undefined);
     const x = ok ? A.X(fx0(me)) : w / 2, y = ok ? A.Y(fy0(me)) : h / 2;
     if (ok) {
       ctx.fillStyle = cssv('--tens'); ctx.beginPath(); ctx.arc(x, y, 5, 0, 7); ctx.fill();
       ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.stroke();
-      ctx.fillStyle = cssv('--ink'); ctx.font = '600 13px Barlow, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(csT('chart.state.yourBridge'), x + 14, y + 4);
+      if (!small) { ctx.fillStyle = cssv('--ink'); ctx.font = '600 13px Barlow, sans-serif'; ctx.textAlign = 'left'; ctx.fillText(csT('chart.state.yourBridge'), x + 14, y + 4); }
     }
-    csArrowAround(cv, ctx, x - 12, y + 12, A.P.l + 10, h - A.P.b - 10);
-    cv.dataset.dots = ok ? '1' : '0'; nrCount(cv, 0, 0);
-    $('frontTbl').innerHTML = ''; $('tradeLegend').innerHTML = ''; tradePts = null; renderBest(); return;
+    if (!small) csArrowAround(cv, ctx, x - 12, y + 12, A.P.l + 10, h - A.P.b - 10);
+    return { kind, swp, A, ctx, w, h, dots: ok ? 1 : 0, pts: [] };
   }
-  // new sweep results (or a switch between 2D and 3D results): drop the old zoom so the new cloud is all in view
-  if (drawTrade.ref !== SweepState.rows() || drawTrade.len !== SweepState.rows().length) { if (drawTrade.ref !== undefined && !SweepState.rows().some(q => q.refined)) tradeView = null; drawTrade.ref = SweepState.rows(); drawTrade.len = SweepState.rows().length; }
-  const [xl, fx] = AXES[S.axX], [yl, fy] = AXES[S.axY];
+  const [, fx] = AXES[S.axX], [, fy] = AXES[S.axY], xl = axl(S.axX), yl = axl(S.axY);
   const classic = S.axX === 'wood' && S.axY === 'capKg';
   // RMA-25: a result axis on x or y leaves refused designs out (counted below); on an inputs-only chart they get the mark
   const resAx = RESULT_AXES.includes(S.axX) || RESULT_AXES.includes(S.axY);
@@ -443,7 +448,8 @@ function drawTrade() {
   const need = SweepState.ctx() ? SweepState.ctx().bookKg * SweepState.ctx().FS : (S.load.mBook1 + S.load.mBook2) * S.mat.FS;
   const cur = curPoint();
   let xr, yr;
-  if (tradeView) { xr = tradeView.x; yr = tradeView.y; }
+  const view = small ? null : o.view;
+  if (view) { xr = view.x; yr = view.y; }
   else {
     const xs = pts.map(fx), ys = pts.map(fy);
     if (classic) { ys.push(need); sv.forEach(s => s.trade.forEach(q => { xs.push(q.wood); ys.push(q.capKg); })); }
@@ -453,54 +459,74 @@ function drawTrade() {
     xr = xs.length ? pad(minOf(xs), maxOf(xs), false) : [0, 1]; yr = ys.length ? pad(minOf(ys), maxOf(ys), S.axY === 'capKg') : [0, 1];
   }
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  const A = axes(ctx, w, h, xr, yr, xl, yl);
+  const A = axes(ctx, w, h, xr, yr, xl, yl, small ? SMALL_P : undefined);
   ctx.save(); ctx.beginPath(); ctx.rect(A.P.l, A.P.t, w - A.P.l - A.P.r, h - A.P.t - A.P.b); ctx.clip();
   if (classic) {
     ctx.setLineDash([5, 4]); ctx.strokeStyle = cssv('--warn'); ctx.beginPath(); ctx.moveTo(A.P.l, A.Y(need)); ctx.lineTo(w - A.P.r, A.Y(need)); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = cssv('--warn'); ctx.textAlign = 'left'; ctx.fillText(`needed ${need.toFixed(1)} kg (books × FS)`, A.P.l + 4, A.Y(need) - 5);
+    if (!small) { ctx.fillStyle = cssv('--warn'); ctx.textAlign = 'left'; ctx.fillText(`needed ${need.toFixed(1)} kg (books × FS)`, A.P.l + 4, A.Y(need) - 5); }
   }
-  tradePts = []; cv.dataset.dots = String(pts.length);
+  const drawn = [];
   const leg = [];
+  // the colours read once per paint, not once per dot (the same values: a paint can't change the theme half way)
+  const C_ACC = cssv('--accent'), C_INK = cssv('--ink'), C_ZERO = cssv('--zero'), C_TENS = cssv('--tens'), C_BAD = cssv('--bad');
+  const tipOf = g => small ? '' : groupTip(g);   // the legend's tips are the main chart's (the small chart has no legend)
   const hiddenRows = new Set(); groups.forEach(g => { if (isHid(g.label)) g.rows.forEach(r => hiddenRows.add(r)); });
   const nrShown = [];
   groups.forEach((g, gi) => {
-    const col = S.groupBy === 'none' ? cssv('--accent') : gcolor(gi);
-    if (isHid(g.label)) { leg.push({ color: S.groupBy === 'none' ? cssv('--ink') : col, label: g.label, g: g.label, off: true, tip: groupTip(g) }); return; }
+    const col = S.groupBy === 'none' ? C_ACC : gcolor(gi);
+    if (isHid(g.label)) { leg.push({ color: S.groupBy === 'none' ? C_INK : col, label: g.label, g: g.label, off: true, tip: tipOf(g) }); return; }
     g.rows.forEach(q => {
       const x = A.X(fx(q)), y = A.Y(fy(q));
       if (x < A.P.l - 4 || x > w - A.P.r + 4 || y < A.P.t - 4 || y > h - A.P.b + 4) return;
       if (q.noResult) { if (!nrHidden()) nrShown.push({ p: q, x, y }); return; }   // RMA-25: drawn on top below, its own mark
-      tradePts.push({ p: q, x, y });
+      drawn.push({ p: q, x, y });
       if (q.refined) return;   // drawn on top below
       if (q.passes) { ctx.fillStyle = col; ctx.globalAlpha = 0.7 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
       else if (S.colorFails) { ctx.strokeStyle = col; ctx.globalAlpha = 0.45 * fade; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.stroke(); }
-      else { ctx.fillStyle = cssv('--zero'); ctx.globalAlpha = 0.3 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
+      else { ctx.fillStyle = C_ZERO; ctx.globalAlpha = 0.3 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
     });
     ctx.globalAlpha = fade;   // out of date: the frontier fades with the dots (UI-S5)
-    if (classic) line(ctx, frontier(g.rows).map(q => [A.X(q.wood), A.Y(q.capKg)]), S.groupBy === 'none' ? cssv('--ink') : col, 1.8);
+    if (classic) line(ctx, frontier(g.rows).map(q => [A.X(q.wood), A.Y(q.capKg)]), S.groupBy === 'none' ? C_INK : col, 1.8);
     ctx.globalAlpha = 1;
-    leg.push({ color: S.groupBy === 'none' ? cssv('--ink') : col, label: g.label, g: g.label, tip: groupTip(g) });
+    leg.push({ color: S.groupBy === 'none' ? C_INK : col, label: g.label, g: g.label, tip: tipOf(g) });
   });
   // refined designs: small diamonds on top
   pts.filter(q => q.refined && !q.noResult && !hiddenRows.has(q)).forEach(q => {
     const x = A.X(fx(q)), y = A.Y(fy(q));
-    ctx.fillStyle = q.passes ? cssv('--tens') : cssv('--bad'); ctx.globalAlpha = 0.9 * fade;
+    ctx.fillStyle = q.passes ? C_TENS : C_BAD; ctx.globalAlpha = 0.9 * fade;
     ctx.beginPath(); ctx.moveTo(x, y - 3.4); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 3.4); ctx.lineTo(x - 3.4, y); ctx.closePath(); ctx.fill();
   });
   // RMA-25 (ART-C7): the no-result marks, plain ink, on top of the dots
-  if (nrShown.length) { ctx.strokeStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { nrMark(ctx, q.x, q.y, 6); tradePts.push(q); }); }
+  if (nrShown.length) { ctx.strokeStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { nrMark(ctx, q.x, q.y, 6); drawn.push(q); }); }
   ctx.globalAlpha = 1;
   if (classic) sv.forEach(s => { const col = gcolor(s.i + 3); line(ctx, s.trade.map(q => [A.X(q.wood), A.Y(q.capKg)]), col, 1.6, [6, 4]); leg.push({ color: col, label: `saved: ${s.name}`, dash: true }); });
-  if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); ctx.fillStyle = cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); }
-  if (dragBox) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(dragBox.x0, dragBox.x1), Math.min(dragBox.y0, dragBox.y1), Math.abs(dragBox.x1 - dragBox.x0), Math.abs(dragBox.y1 - dragBox.y0)); ctx.setLineDash([]); }
+  if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); if (!small) { ctx.fillStyle = cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); } }
+  const drag = small ? null : o.drag;
+  if (drag) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1), Math.abs(drag.x1 - drag.x0), Math.abs(drag.y1 - drag.y0)); ctx.setLineDash([]); }
   ctx.restore();
-  drawTrade.A = A; drawTrade.ranges = { xr, yr };
-  paintDotRing(cv, tradePts);   // BPD-36 part 1b (UI-K3): the keyboard's dot
-  if (!swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
+  if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot
+  if (!small && !swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
     ctx.save(); ctx.font = '600 14px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = cssv('--bad');
     ctx.fillText('No design in the last sweep passes every check: every dot here fails something.', w / 2, A.P.t + 44);
     ctx.font = '13px Barlow, sans-serif'; ctx.fillText('Try taller trusses, more panels, or turning verticals on, then run the sweep again.', w / 2, A.P.t + 62); ctx.restore();
   }
+  return { kind, swp, A, ctx, w, h, xr, yr, dots: pts.length, pts: drawn, all: pts, groups, leg, nrShown, nrLeft, resAx, classic, sv };
+}
+function drawTrade() {
+  const cv = $('tradeCanvas');
+  const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
+  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.7 * fade).toFixed(3));
+  if (kind === 'no-sweep') {
+    const r = paintTrade(cv, { kind });
+    cv.dataset.dots = String(r.dots); nrCount(cv, 0, 0);
+    $('frontTbl').innerHTML = ''; $('tradeLegend').innerHTML = ''; tradePts = null; renderBest(); return;
+  }
+  // new sweep results (or a switch between 2D and 3D results): drop the old zoom so the new cloud is all in view
+  if (drawTrade.ref !== SweepState.rows() || drawTrade.len !== SweepState.rows().length) { if (drawTrade.ref !== undefined && !SweepState.rows().some(q => q.refined)) tradeView = null; drawTrade.ref = SweepState.rows(); drawTrade.len = SweepState.rows().length; }
+  const r = paintTrade(cv, { kind, view: tradeView, drag: dragBox, ring: true });
+  tradePts = r.pts; cv.dataset.dots = String(r.dots);
+  const { swp, A, groups, leg, nrShown, nrLeft, resAx, classic, sv } = r, pts = r.all;
+  drawTrade.A = A; drawTrade.ranges = { xr: r.xr, yr: r.yr };
   $('tradeLegend').innerHTML = legendHTML(leg) + `<span>${S.colorFails ? 'Rings fail a check' : 'Grey dots fail a check'}</span>` + (pts.some(q => q.refined) ? '<span>◆ refined designs (blue pass, red fail)</span>' : '') + (classic ? '' : '<span>Best-trade lines show only on wood vs capacity</span>')
     + nrEntry(resAx ? 0 : pts.filter(q => q.noResult).length) + nrLeftOut(nrLeft, [S.axX, S.axY]);
   nrCount(cv, nrShown.length, nrLeft);
@@ -836,38 +862,41 @@ function c3fit(W, H) {
     x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, v); y1 = Math.max(y1, v); })));
   return Math.max(10, Math.min(W / (x1 - x0), H / (y1 - y0)));
 }
-function draw3() {
-  const cv = $('c3Canvas');
-  const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
-  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
+// UIE-24 part 2 (TE-B-1910): the 3D chart's PAINT-ONLY half, as paintTrade above: paints into cv, returns its dots (far ones first),
+// writes no S, c3v, legend or #s-track DOM. opts.view is the orbit ({ yaw, pitch, zoom, px, py }); opts.small (the PIP) always uses
+// the home view (no zoom), no ring, no words on the chart but short axis names.
+const C3_HOME = Object.freeze({ yaw: -0.7, pitch: 0.45, zoom: 1, px: 0, py: 0 });
+function paint3(cv, opts) {
+  const o = opts || {}, small = !!o.small, V = small || !o.view ? C3_HOME : o.view;
+  const kind = o.kind || chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
   const swp = kind === 'sweeping', ROWS = swp ? SweepState.live().rows : SweepState.rows();
+  const axl = k => small ? (AXSHORT[k] || AXES[k][0]) : AXES[k][0];
   if (kind === 'no-sweep') {
     // UI-A14 in 3D: no axes to place your bridge on yet, so the words (the note over the chart) and the arrow toward Run sweep
-    const { ctx, w, h } = emptyCanvas(cv); csArrowAround(cv, ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
-    cv.dataset.dots = '0'; nrCount(cv, 0, 0); c3v.pts = null; $('c3Legend').innerHTML = ''; return;
+    const { ctx, w, h } = emptyCanvas(cv); if (!small) csArrowAround(cv, ctx, w / 2 - 40, h / 2 + 40, 40, h - 40);
+    return { kind, swp, pts: null, dots: 0, nrDrawn: 0, nrLeft: 0, rows: [] };
   }
   const fx = AXES[S.c3.x][1], fy = AXES[S.c3.y][1], fz = AXES[S.c3.z][1];
-  if (draw3.ref !== SweepState.rows()) { if (draw3.ref !== undefined) { c3v.px = 0; c3v.py = 0; c3v.zoom = 1; } draw3.ref = SweepState.rows(); }
   // RMA-25: a result axis on x, y or z leaves refused designs out (counted in the key); on an inputs-only chart they are drawn
   // with their own mark whether or not failing designs are shown: no result is never a fail (UI-I10)
   const res3 = [S.c3.x, S.c3.y, S.c3.z].some(k => RESULT_AXES.includes(k));
   const nrLeft = res3 ? ROWS.filter(r => r.noResult).length : 0;
   const rows = ROWS.filter(r => (r.noResult ? !res3 : (S.c3.fails || r.passes)) && [fx(r), fy(r), fz(r)].every(Number.isFinite));
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  if (!rows.length) { if (!swp) { ctx.fillStyle = cssv('--muted'); ctx.textAlign = 'center'; ctx.font = '13px Barlow, sans-serif'; ctx.fillText('No designs to show (tick "Show failing designs"?)', w / 2, h / 2); } cv.dataset.dots = '0'; nrCount(cv, 0, nrLeft); c3v.pts = null; return; }
+  if (!rows.length) { if (!swp && !small) { ctx.fillStyle = cssv('--muted'); ctx.textAlign = 'center'; ctx.font = '13px Barlow, sans-serif'; ctx.fillText('No designs to show (tick "Show failing designs"?)', w / 2, h / 2); } return { kind, swp, pts: null, dots: 0, nrDrawn: 0, nrLeft, rows }; }
   const rng = f => { const v = rows.map(f); let lo = minOf(v), hi = maxOf(v); if (hi - lo < 1e-9) { lo -= 1; hi += 1; } return [lo, hi]; };
   const R = [rng(fx), rng(fy), rng(fz)];
   const norm = (v, [lo, hi]) => (v - lo) / (hi - lo) * 2 - 1;
-  const cy = Math.cos(c3v.yaw), sy = Math.sin(c3v.yaw), cp = Math.cos(c3v.pitch), sp = Math.sin(c3v.pitch);
+  const cy = Math.cos(V.yaw), sy = Math.sin(V.yaw), cp = Math.cos(V.pitch), sp = Math.sin(V.pitch);
   // world: x right, y into the page, z up. Rotate about z (yaw), then tilt (pitch). The box (with room for its labels) is fitted to the canvas.
   const rot = (X, Y, Z) => { const x1 = X * cy - Y * sy, y1 = X * sy + Y * cy; return [x1, y1 * sp + Z * cp, y1 * cp - Z * sp]; };
   // #409 (TE-B-313): the default view fills the free part of the picture. The box and its labels, seen from the home
   // view, are fitted to the canvas less the top bar and the bottom tabs when the chart is the full-screen picture
   // (UI-A3); turning it may push a corner off the edge, and Reset view brings the fit back. It refits on every draw,
   // so a resize or new results refit too (UI-C7).
-  const fs = !!cv.closest('#fsFill'), mT = fs ? 66 : 10, mB = fs ? 40 : 20, mX = fs ? 24 : 10;
-  const sc = c3fit(w - 2 * mX, h - mT - mB) * c3v.zoom;
-  const ox = w / 2 + c3v.px, oy = mT + (h - mT - mB) / 2 + c3v.py;
+  const fs = !!cv.closest('#fsFill'), mT = fs ? 66 : small ? 6 : 10, mB = fs ? 40 : small ? 8 : 20, mX = fs ? 24 : small ? 6 : 10;
+  const sc = c3fit(w - 2 * mX, h - mT - mB) * V.zoom;
+  const ox = w / 2 + V.px, oy = mT + (h - mT - mB) / 2 + V.py;
   const proj = (X, Y, Z) => { const q = rot(X, Y, Z); return [ox + sc * q[0], oy - sc * q[1], q[2]]; };
   // box and axes
   ctx.strokeStyle = cssv('--line'); ctx.lineWidth = 1;
@@ -875,22 +904,34 @@ function draw3() {
   const edges = [];
   corners.forEach(a => corners.forEach(b => { edges.push([[-1, a, b], [1, a, b]]); edges.push([[a, -1, b], [a, 1, b]]); edges.push([[a, b, -1], [a, b, 1]]); }));
   edges.forEach(([p0, p1]) => { const q0 = proj(...p0), q1 = proj(...p1); ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); });
-  ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--ink');
+  ctx.font = small ? '10px IBM Plex Mono, monospace' : '11px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--ink');
   const lab = (p, s, al) => { const q = proj(...p); ctx.textAlign = al || 'center'; ctx.fillText(s, q[0], q[1]); };
   const fmt = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
-  lab([0, -1.25, -1.1], AXES[S.c3.x][0]); lab([-1, -1.12, -1.08], fmt(R[0][0])); lab([1, -1.12, -1.08], fmt(R[0][1]));
-  lab([1.3, 0, -1.1], AXES[S.c3.y][0]); lab([1.12, -1, -1.08], fmt(R[1][0])); lab([1.12, 1, -1.08], fmt(R[1][1]));
-  lab([-1.1, -1.1, 1.12], AXES[S.c3.z][0], 'left'); lab([-1.12, -1.1, -1], fmt(R[2][0]), 'right'); lab([-1.12, -1.1, 1], fmt(R[2][1]), 'right');
+  lab([0, -1.25, -1.1], axl(S.c3.x)); if (!small) { lab([-1, -1.12, -1.08], fmt(R[0][0])); lab([1, -1.12, -1.08], fmt(R[0][1])); }
+  lab([1.3, 0, -1.1], axl(S.c3.y)); if (!small) { lab([1.12, -1, -1.08], fmt(R[1][0])); lab([1.12, 1, -1.08], fmt(R[1][1])); }
+  lab([-1.1, -1.1, 1.12], axl(S.c3.z), 'left'); if (!small) { lab([-1.12, -1.1, -1], fmt(R[2][0]), 'right'); lab([-1.12, -1.1, 1], fmt(R[2][1]), 'right'); }
   // points, far ones first
   const groups = groupsOf(rows), colOf = new Map();
-  groups.forEach((g, gi) => { if (!isHid(g.label)) g.rows.forEach(r => colOf.set(r, S.groupBy === 'none' ? cssv('--accent') : gcolor(gi))); });
+  groups.forEach((g, gi) => { if (!isHid(g.label)) { const col = S.groupBy === 'none' ? cssv('--accent') : gcolor(gi); g.rows.forEach(r => colOf.set(r, col)); } });
   const P = rows.filter(r => colOf.has(r) && !(r.noResult && nrHidden())).map(r => { const q = proj(norm(fx(r), R[0]), norm(fy(r), R[1]), norm(fz(r), R[2])); return { p: r, x: q[0], y: q[1], d: q[2] }; }).sort((a1, b1) => b1.d - a1.d);
-  cv.dataset.dots = String(P.length);
+  const C_INK = cssv('--ink'), C_ZERO = cssv('--zero');   // read once per paint, not once per dot (the same values)
   P.forEach(q => {
-    if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = cssv('--ink'); nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
-    ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : cssv('--zero'); ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
+    if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = C_INK; nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
+    ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : C_ZERO; ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
   ctx.globalAlpha = 1;
-  nrCount(cv, P.filter(q => q.p.noResult).length, nrLeft);
+  return { kind, swp, pts: P, dots: P.length, nrDrawn: P.filter(q => q.p.noResult).length, nrLeft, rows, groups };
+}
+function draw3() {
+  const cv = $('c3Canvas');
+  const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
+  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
+  if (kind === 'no-sweep') { paint3(cv, { kind }); cv.dataset.dots = '0'; nrCount(cv, 0, 0); c3v.pts = null; $('c3Legend').innerHTML = ''; return; }
+  if (draw3.ref !== SweepState.rows()) { if (draw3.ref !== undefined) { c3v.px = 0; c3v.py = 0; c3v.zoom = 1; } draw3.ref = SweepState.rows(); }
+  const r = paint3(cv, { kind, view: c3v });
+  if (!r.pts) { cv.dataset.dots = '0'; nrCount(cv, 0, r.nrLeft); c3v.pts = null; return; }
+  const P = r.pts, rows = r.rows, groups = r.groups, nrLeft = r.nrLeft;
+  cv.dataset.dots = String(P.length);
+  nrCount(cv, r.nrDrawn, nrLeft);
   c3v.pts = P; if (c3v.cube) c3v.cube();
   paintDotRing(cv, P);   // BPD-36 part 1b (UI-K3): the keyboard's dot
   $('c3Legend').innerHTML = legendHTML(groups.map((g, gi) => ({ color: S.groupBy === 'none' ? cssv('--accent') : gcolor(gi), label: g.label, g: g.label, off: isHid(g.label), tip: groupTip(g) }))) + (S.c3.fails ? '<span>Grey points fail a check</span>' : '<span>Passing designs only</span>') + `<span>${rows.length.toLocaleString()} designs</span>`

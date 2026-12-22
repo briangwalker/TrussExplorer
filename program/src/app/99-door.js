@@ -8,6 +8,30 @@ window.TrussApp = Object.freeze({
   // design (UIE-19, optional): a { tr, res, S } snapshot to draw instead of the loaded design (a PIP preview, UI-H1); it is only read,
   // never stored, and S, tr and res stay as they were (UI-A11). Without it, nothing changes: the loaded design is drawn.
   drawInto(target, opts, design) { if (!(target instanceof SVGSVGElement) || target === $('draw')) throw new Error('drawInto needs an <svg> other than the main drawing'); renderDrawing(target, design || currentDesign(), opts); },
+  // UIE-24 part 2 (TE-B-1910; the Architecture Lead's shape on #751): an Analysis chart drawn small into any <canvas> that isn't one of the
+  // app's own (anything inside #s-track throws, as drawInto does for #draw). tab: 'trade' | 'c3' | 'curve' (part 2b: the Required-wood curve
+  // through its paint-only half paintCurve in 80-view3d.js; 'hist' and 'mem' are lists, not charts: they throw). On the curve only the
+  // dots that stand for a sweep design hit (a saved curve's dots have no design to load). opts { small: true } (the default): no legend, no table, no zoom,
+  // no keyboard ring, short axis words. The picture only: no listeners; S, storage, tradeView, tradePts, dotKb, the legend, the table
+  // and #s-track are never written, no sweep starts, and the main charts don't change by a pixel. It paints from the rows that exist.
+  // Returns { tab, drawn, hit(x, y) }: drawn = dots painted; hit takes canvas CSS px and gives null or a frozen { params, design() },
+  // params a copy of the row's params, design() the { tr, res, S } snapshot built from a copy (as previewDot does). Redraw it when the
+  // main chart redraws (after TrussApp.redraw()).
+  chartInto(canvas, tab, opts) {
+    if (typeof HTMLCanvasElement === 'undefined' || !(canvas instanceof HTMLCanvasElement) || canvas.closest('#s-track')) throw new Error('chartInto needs a <canvas> that is not one of the app\'s own charts');
+    const paint = { trade: paintTrade, c3: paint3, curve: paintCurve }[tab];
+    if (!paint) throw new Error('chartInto: tab must be \'trade\', \'c3\' or \'curve\'');
+    const r = paint(canvas, Object.assign({}, opts || {}, { small: true, ring: false, view: null, drag: null }));
+    const pts = (r.pts || []).filter(q => q.p).map(q => ({ x: q.x, y: q.y, p: q.p }));
+    const hit = (x, y) => {
+      let best = null, bd = 8 * 8;
+      pts.forEach(q => { const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d <= bd) { bd = d; best = q; } });
+      if (!best) return null;
+      const p = best.p, params = JSON.parse(JSON.stringify(p));
+      return Object.freeze({ params, design: () => designFor(rowSettings(JSON.parse(JSON.stringify(p)), S)) });
+    };
+    return Object.freeze({ tab, drawn: pts.length, hit });
+  },
   redraw() { try { renderDrawing(); } catch (e) {} try { drawTrackers(); } catch (e) {} try { if (topOn()) render3D(); } catch (e) {} try { paintResOverlay(); } catch (e) {} },
 });
 window.__dbg = { get sweepVersion() { return SweepState.version; }, get live() { return SweepState.live(); }, onLive: fn => SweepState.onLive(fn), get S() { return S; }, drawTrackers: () => drawTrackers(), get rows() { return SweepState.rows(); }, get res() { return res; }, load: p => loadParams(p), get ctx() { return SweepState.ctx(); }, get tr() { return tr; }, get m3() { return m3; }, get r3() { return r3; }, get v3() { return v3; } };
