@@ -270,12 +270,23 @@ try {
     await sweep({ anaMode: '2d' }, {}); await q.evaluate(() => TrussApp.save()); await q.waitForTimeout(800);
     await reload();
     check('UI-S5: after a reload the saved sweep is up to date', fresh(await state()), JSON.stringify(await state()));
+    // WH-S2: a saved signature that can't be read never stops the page from starting: the sweep still comes back, as out of date
+    const putSig = kind => q.evaluate(kind => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
+      g.onsuccess = () => { const v = g.result, was = v.sig; v.sig = kind === 'text' ? { d: 'x', on: { D: true } } : kind === 'big' ? { d: { curve: 1n } } : kind; const w = st.put(v, 'cur'); w.onsuccess = () => res(was); }; }; }), kind);
+    const goodSig = await putSig('text'), restored = () => q.evaluate(() => /^Restored/.test(document.getElementById('sweepMsg').textContent));
+    for (const kind of ['text', 'big']) {
+      await putSig(kind); const e0 = errs.length; await reload();
+      check(`WH-S2: a saved signature that can't be read (${kind}): the sweep is restored, out of date, with no error`, (await restored()) && stale(await state()) && errs.length === e0, JSON.stringify({ s: await state(), e: errs.slice(e0, e0 + 2) }));
+    }
+    await putSig(goodSig); await reload();
+    check('WH-S2: and with its own signature back it is up to date again', fresh(await state()), JSON.stringify(await state()));
     const n = await q.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
       g.onsuccess = () => { const v = g.result, n = +document.getElementById('sweepCount').textContent.replace(/[^0-9]/g, ''), F = () => new Float32Array(0);
         const w = st.put({ ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: n, n, m: null, b: null, T: null, kpos: true, hrs: 0, k: 0, bStart: 0, ms: 0, ctx: v.ctx, idxA: new Float64Array(0), woodA: F(), capA: F(), combA: F(), flag: new Uint8Array(0), kept: [], sample: [], seen: 0, unstable: 0, passN: 0, why: { edge: 0, env: 0, defl: 0, strength: 0 }, top: [], pre: false, screened: 0 }, 'ckpt'); w.onsuccess = () => res(n); }; }; }));
     await reload();
     await q.evaluate(() => document.getElementById('ckResume').click());
-    await q.waitForFunction(() => /Full search:|have changed/.test(document.getElementById('sweepMsg').textContent + document.getElementById('bigMsg').textContent), null, { timeout: 60000 }).catch(() => {});
+    // the finished line is in sweepMsg; bigMsg's progress line also starts with 'Full search:', so it doesn't count as the end
+    await q.waitForFunction(() => /Full search:/.test(document.getElementById('sweepMsg').textContent) || /have changed|stopped on an error/.test(document.getElementById('bigMsg').textContent), null, { timeout: 60000 }).catch(() => {});
     const done = await q.evaluate(() => [document.getElementById('sweepMsg').textContent, document.getElementById('bigMsg').textContent].map(t => t.slice(0, 90)));
     check('UI-S9: after a reload, Resume carries a stopped large search on to its end', n > 1 && /Full search:/.test(done[0]) && fresh(await state()), JSON.stringify({ n, done, s: await state() }));
     await q.close();

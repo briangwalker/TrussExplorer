@@ -304,7 +304,8 @@ const sigText = o => JSON.stringify(sigForm(o), (k, v) => v && typeof v === 'obj
 // characters, so a stored text never matched again after a reload. sigStore writes it, sigNow reads it back as text to compare. A text from
 // an earlier build stays as it is: it doesn't match, so that one sweep is out of date until it is run again, as it was before.
 const sigStore = sig => { try { return typeof sig === 'string' ? JSON.parse(sig) : null; } catch (e) { return null; } };
-const sigNow = v => v && typeof v === 'object' ? sigText(v) : typeof v === 'string' ? v : null;
+// One that can't be read comes back as '', which matches nothing: the sweep is out of date and Resume is refused, but the page still starts.
+const sigNow = v => { try { return v && typeof v === 'object' ? sigText(v) : typeof v === 'string' ? v : null; } catch (e) { return ''; } };
 function sweepSig() {
   const d = design({ name: '' });
   // inputs that are swept don't matter to the sweep: only their ranges do
