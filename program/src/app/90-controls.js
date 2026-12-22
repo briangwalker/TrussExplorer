@@ -237,7 +237,7 @@ const FS_CFG = {
     : S.tab === 'hist' ? { fill: $('trackBody').querySelector('[data-panel="hist"]'), bar: [$('trackTabs'), $('logHere')] }
     : S.tab === 'mem' ? { fill: $('memPanel'), bar: [$('trackTabs')] }
     : { fill: $('tradeCanvas').closest('.chartbox'), bar: [$('trackTabs'), $('logHere'), $('groupBy').closest('label'), $('tradeCanvas').closest('[data-panel]').querySelector('.tradectl')], foot: [$('tradeLegend')] },
-  '#sideSheet': () => ({ fill: topOn() ? $('c3d').closest('.chartbox') : $('drawWrap'), bar: [$('statusPill'), $('topViewSeg'), $('showDims').closest('.drawopts')], foot: [$('drawWrap').parentElement.querySelector('.legend')] }),
+  '#sideSheet': () => ({ fill: topOn() ? $('c3d').closest('.chartbox') : $('drawWrap'), bar: [$('statusPill'), $('showDims').closest('.drawopts')], foot: [$('drawWrap').parentElement.querySelector('.legend')] }),
   '#inputsPane': () => ({ inputs: true }),
 };
 var fsEl = null, fsMoved = [], fsCompactWas = null;
