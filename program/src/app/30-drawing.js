@@ -408,7 +408,7 @@ function liftPop(el) {
     cancelAnimationFrame(raf); el.removeAttribute('popover'); el.style.cssText = '';
     if (el.hidden || !el.closest('#stage')) return;   // the classic page has no windows, so nothing to rise above
     const r = el.getBoundingClientRect(); if (!r.width) return;
-    el.style.cssText = `position:fixed;inset:auto;left:${r.left}px;top:${r.top}px;width:${r.width}px;box-sizing:border-box;margin:0;color:${getComputedStyle(el).color}`;
+    el.style.cssText = `position:fixed;inset:auto;left:${r.left}px;top:${r.top}px;width:${r.width}px;box-sizing:border-box;margin:0;overflow:visible;color:${getComputedStyle(el).color}`;
     el.setAttribute('popover', 'manual'); el.showPopover();
     // follow its button while it's open: the shell lays the windows out again some time after a resize
     const was = at(), follow = () => { if (at() !== was) place(); else raf = requestAnimationFrame(follow); };
@@ -417,6 +417,8 @@ function liftPop(el) {
   new MutationObserver(place).observe(el, { attributes: true, attributeFilter: ['hidden'] });
 }
 liftPop($('infoBox'));
+// the box is above the windows now, so it closes when focus moves on: it never hides the control that has focus (WCAG 2.4.11)
+document.addEventListener('focusin', ev => { if (!ev.target.closest('#infoBox') && !ev.target.closest('#infoBtn')) $('infoBox').hidden = true; });
 $('infoBtn').addEventListener('click', ev => { ev.stopPropagation(); $('infoBox').hidden = !$('infoBox').hidden; });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeAdj(); $('infoBox').hidden = true; } });
 document.addEventListener('click', ev => { if (adj && ev.isTrusted && ev.target.isConnected && !ev.target.closest('#drawWrap') && !ev.target.closest('#dimPop') && !ev.target.closest('#c3d') && !ev.target.closest('.d3labs') && !ev.target.closest('#dock')) closeAdj(); if (!ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });

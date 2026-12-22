@@ -137,6 +137,19 @@ try {
     await open(); const a = await look();
     check(`${tag}: open, 0 of 361 points are covered`, !a.hidden && a.w > 50 && a.cov === 0, JSON.stringify(a));
     check(`${tag}: it sits by its button (${a.dx}, ${a.dy} px)`, Math.abs(a.dx) <= 12 && a.dy >= 0 && a.dy <= 16, JSON.stringify(a));
+    if (id === 'lookMenu') {   // QA on #777: a popover's own overflow:auto must not clip the items' focus ring (WCAG 2.4.7)
+      await p.keyboard.press('ArrowDown');
+      const f = await p.evaluate(() => ({ on: document.activeElement.dataset.look, ov: getComputedStyle(document.getElementById('lookMenu')).overflow }));
+      check(`${tag}: ↓ focuses Side and the list doesn't clip its focus ring`, f.on === 'side' && f.ov === 'visible', JSON.stringify(f));
+      await p.keyboard.press('Escape'); await open();
+    } else for (const key of ['Tab', 'Shift+Tab']) {   // QA on #777: the open box never hides the control that has focus (WCAG 2.4.11)
+      await p.evaluate(() => { document.getElementById('infoBox').hidden = true; document.activeElement.blur(); }); await open(); const was = !(await look()).hidden;
+      // on to the next control that takes focus (Shift+Tab from ⓘ passes <body> first, with the box open or closed)
+      for (let i = 0; i < 3; i++) { await p.keyboard.press(key); await p.waitForTimeout(100); if (await p.evaluate(() => document.activeElement !== document.body)) break; }
+      const f = await p.evaluate(() => { const e = document.activeElement; return { on: e.id || e.getAttribute('aria-label') || e.tagName, moved: e.id !== 'infoBtn' && e !== document.body, hidden: document.getElementById('infoBox').hidden }; });
+      check(`${tag}: ${key} from ⓘ to the next control closes the box`, was && f.moved && f.hidden, JSON.stringify(f));
+      await p.evaluate(() => document.activeElement.blur()); if ((await look()).hidden) await open();
+    }
     await p.setViewportSize({ width: w - 60, height: h - 20 }); await p.waitForTimeout(500);
     const z = await look(); check(`${tag}: after a resize it is still by its button and uncovered, if still open`, z.hidden || (z.cov === 0 && Math.abs(z.dx - a.dx) <= 1 && Math.abs(z.dy - a.dy) <= 1), JSON.stringify(z));
     await p.keyboard.press('Escape'); await p.waitForTimeout(150);
