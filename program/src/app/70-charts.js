@@ -165,11 +165,11 @@ const CS_D = { height: 'height', panels: 'panels', overall: 'length', ratio: 'ta
 function chartStaleWhat() {
   let a, b; try { a = JSON.parse(lastSig); b = JSON.parse(sweepSig()); } catch (e) { return csT('chart.state.whatInputs'); }
   if (!a || !b) return csT('chart.state.whatInputs');
-  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), out = [];
+  const same = (x, y) => JSON.stringify(x) === JSON.stringify(y), out = [], word = (map, k, other) => Object.hasOwn(map, k) ? map[k] : other;
   const add = k => { const w = csT('chart.state.what' + k.charAt(0).toUpperCase() + k.slice(1)); if (!out.includes(w)) out.push(w); };
   const da = a.d || {}, db = b.d || {};
-  Object.keys(Object.assign({}, da, db)).forEach(f => { if (!same(da[f], db[f])) add(CS_D[f] || 'bridge'); });
-  Object.keys(Object.assign({}, a, b)).forEach(k => { if (k !== 'd' && !same(a[k], b[k])) add(CS_TOP[k] || 'inputs'); });
+  Object.keys(Object.assign({}, da, db)).forEach(f => { if (!same(da[f], db[f])) add(word(CS_D, f, 'bridge')); });
+  Object.keys(Object.assign({}, a, b)).forEach(k => { if (k !== 'd' && !same(a[k], b[k])) add(word(CS_TOP, k, 'inputs')); });
   if (!out.length) return csT('chart.state.whatInputs');
   const list = out.length > 3 ? out.slice(0, 3).concat([csT('chart.state.whatMore')]) : out;
   return list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + csT('chart.state.and') + list[list.length - 1];

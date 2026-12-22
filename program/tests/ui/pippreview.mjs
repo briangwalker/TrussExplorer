@@ -60,6 +60,9 @@ const toastClear = p => p.evaluate(() => {
   if (btn) { const c = btn.getBoundingClientRect(), e = document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2); press = !!e && (e === btn || btn.contains(e)); }
   return [notes.length > 0 && over === 0 && press, JSON.stringify({ notes: notes.length, over, press, toast: [a.left, a.top, a.width].map(Math.round) })];
 });
+// loading one of the sweep's own dots no longer makes the chart out of date (UI-S5), so the two toast checks below first change a real
+// input (the book length, not swept) without repainting: the load's own repaint then draws the note after the toast, as it did before
+const quietChange = p => p.evaluate(() => { __dbg.S.bookLen = +__dbg.S.bookLen + 10; });
 const key = p => p.evaluate(() => JSON.stringify({ family: __dbg.S.family, panels: +__dbg.S.panels, height: +__dbg.S.height, ratio: +__dbg.S.ratio, curve: +__dbg.S.curve }));
 try {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
@@ -193,12 +196,13 @@ try {
     await p.keyboard.press('Home'); await p.waitForTimeout(150);
     const kC = await cur();
     await p.evaluate(() => { window.__msgs = []; });
+    await quietChange(p);
     await p.keyboard.press('Enter'); await p.waitForTimeout(700);
     const msgs = await p.evaluate(() => window.__msgs);
     const after = await p.evaluate(() => ({ panels: +__dbg.S.panels, height: +__dbg.S.height, members: __dbg.tr.elems.length }));
     check('keyboard: Enter sends one load from "chart" and the main view takes the previewed design', msgs.length === 1 && msgs[0].kind === 'load' && !!kC && after.panels === kC.panels && Math.abs(after.height - kC.height) < 0.51 && after.members === kC.members, JSON.stringify({ msgs, kC, after }));
     check('keyboard: Enter shows the "Loaded design …" toast with Undo', /^Loaded design/.test(((await toast(p)) || { text: '' }).text));
-    // UI-W10 (UI Designer's MUST on #648, TE-B-1347): the load makes the chart out of date; its note and 'Go to Run sweep' stay clear of the toast
+    // UI-W10 (UI Designer's MUST on #648, TE-B-1347): a load can leave the chart out of date (quietChange); its note and 'Go to Run sweep' stay clear of the toast
     check('UI-W10: after a load the toast covers no chart note, and "Go to Run sweep" can be pressed', ...(await toastClear(p)));
     await p.evaluate(() => document.getElementById('tradeCanvas').blur()); await p.waitForTimeout(150);
     check('keyboard: leaving the chart clears any preview and puts its name back', (await cur()) === null && (await p.evaluate(() => document.getElementById('tradeCanvas').getAttribute('aria-label'))) === 'Scatter of wood used against load capacity');
@@ -211,7 +215,7 @@ try {
     const q = await openPage(b, srv.url, { width: w, height: h }); q.on('pageerror', e => errs.push(String(e)));
     await waitRows(q); await q.click('#shellNav [data-go="analysis"]'); await q.waitForTimeout(900);
     await kbWalk(q, `${w}×${h}`);
-    await q.focus('#tradeCanvas'); await q.keyboard.press('Home'); await q.waitForTimeout(150); await q.keyboard.press('Enter'); await q.waitForTimeout(800);
+    await q.focus('#tradeCanvas'); await q.keyboard.press('Home'); await q.waitForTimeout(150); await quietChange(q); await q.keyboard.press('Enter'); await q.waitForTimeout(800);
     check(`UI-W10 at ${w}×${h}: after a keyboard load the toast covers no chart note, and "Go to Run sweep" can be pressed`, ...(await toastClear(q)));
     await q.close();
   }
@@ -255,6 +259,95 @@ try {
       check('UIE-24 part 2: ...and the loaded design is that dot\'s (member count)', (await q.evaluate(() => document.querySelectorAll('#draw .mem').length)) === at.mem);
       check('UIE-24 part 2: still two listeners after all that', (await q.evaluate(() => window.__onCalls)) === 2);
     }
+    await q.close();
+  }
+  // ---------- UI-S5 (TE-B-2015): loading one of the sweep's own dots leaves the sweep up to date; a real change still doesn't ----------
+  {
+    const q = await openPage(b, srv.url, { width: 1440, height: 900 }); q.on('pageerror', e => errs.push(String(e)));
+    await waitRows(q); await q.click('#shellNav [data-go="analysis"]'); await q.waitForTimeout(900);
+    const state = () => q.evaluate(() => ({ kind: document.getElementById('tradeCanvas').dataset.chartState, note: !!document.querySelector('#tradeCanvas ~ .chartstate.cs-stale'), msg: !document.querySelector('.staleMsg').hidden, bar: document.getElementById('win-sweep').classList.contains('stale') }));
+    const fresh = s => s.kind === 'fresh' && !s.note && !s.msg && !s.bar, stale = s => s.kind === 'stale' && s.note && s.msg && s.bar;
+    const sweep = async (set, on) => { await q.evaluate(([set, on]) => { Object.assign(__dbg.S, set); Object.assign(__dbg.S.swOn, on); document.getElementById('runSweep').click(); }, [set, on]); await q.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 60000 }); await q.waitForTimeout(300); };
+    // load n rows spread over the sweep, through the channel a click on a dot uses; the states seen that aren't fresh
+    const loads = async (n, pick) => { const bad = []; for (let i = 0; i < n; i++) { const what = await q.evaluate(([i, n, pick]) => { const rs = __dbg.rows.filter(r => pick == null || !!r.curve === pick), r = rs[Math.floor(i * rs.length / n)]; TrussPreview.load(r, 'chart'); return { panels: r.panels, height: r.height, curve: r.curve, on: +__dbg.S.panels === r.panels }; }, [i, n, pick]); await q.waitForTimeout(150); const s = await state(); if (!what.on || !fresh(s)) bad.push({ what, s }); } return [n > 0 && bad.length === 0, JSON.stringify(bad.slice(0, 2))]; };
+    check('UI-S5: the starter sweep is up to date before any click', fresh(await state()), JSON.stringify(await state()));
+    check('UI-S5: loading six of its dots with a curved bottom chord keeps it up to date', ...(await loads(6, true)));
+    check('UI-S5: and six with a flat one', ...(await loads(6, false)));
+    await q.evaluate(() => document.querySelector('.te-toast [data-undo]').click()); await q.waitForTimeout(200);
+    check('UI-S5: Undo of a load keeps it up to date too', fresh(await state()), JSON.stringify(await state()));
+    // the person's own change to an input that isn't swept: out of date, also right after a load
+    const was = await q.evaluate(() => +__dbg.S.bookLen);
+    const book = v => q.evaluate(v => { const e = document.getElementById('bookLen'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    await book(was + 10); await q.waitForTimeout(300);
+    check('UI-S5: a change of the book length after a load is out of date', stale(await state()), JSON.stringify(await state()));
+    await book(was); await q.waitForTimeout(300);
+    check('UI-S5: and setting it back is up to date again', fresh(await state()), JSON.stringify(await state()));
+    // the settings the normal form reads still count where they change a design: a curved top's end height, the kind of bottom curve
+    const redraw = set => q.evaluate(set => { Object.assign(__dbg.S, set); TrussApp.redraw(); }, set).then(() => q.waitForTimeout(150)).then(() => q.evaluate(() => document.getElementById('tradeCanvas').dataset.chartState));
+    await sweep({ topShape: 'arc', topEnd: 10, bottom: 'arc', curve: -30, height: 60 }, { H: false, O: false, D: true });
+    check('UI-S5: with an arc top, its end height counts', (await redraw({ topEnd: 20 })) === 'stale' && (await redraw({ topEnd: 10 })) === 'fresh');
+    check('UI-S5: with the bottom curve swept, arc to parabola counts', (await redraw({ bottom: 'parabola' })) === 'stale' && (await redraw({ bottom: 'arc' })) === 'fresh');
+    await sweep({ topShape: 'flat', bottom: 'parabola' }, { D: false });
+    check('UI-S5: with the bottom curve not swept, its size and shape count', (await redraw({ curve: -20 })) === 'stale' && (await redraw({ curve: -30 })) === 'fresh' && (await redraw({ bottom: 'flat' })) === 'stale');
+    // the bottom shape and p both swept (Architecture Lead's MUST on #781): the curved shapes at p = 0 are built with the p in Inputs,
+    // so that p counts, and loading a dot that changes it is out of date. The control: a re-run with another p gives other rows
+    const sig28 = () => q.evaluate(() => __dbg.rows.map(r => [r.c_bottom, +r.curve, r.wood, r.cap]).map(x => JSON.stringify(x)).sort().join('\n'));
+    await sweep({ topShape: 'flat', bottom: 'flat', curve: -30 }, { N: false, P: false, D: true, c_bottom: true });
+    const rows30 = await sig28(), both = await q.evaluate(() => ({ n: __dbg.rows.length, zero: __dbg.rows.filter(r => !+r.curve && r.c_bottom !== 'flat').length }));
+    check('UI-S5: with the bottom shape and p both swept, the p in Inputs counts', both.zero > 0 && (await redraw({ curve: -20 })) === 'stale' && (await redraw({ curve: -30 })) === 'fresh', JSON.stringify(both));
+    const arc = await q.evaluate(() => { const r = __dbg.rows.find(r => r.c_bottom === 'arc' && +r.curve === -20); if (r) TrussPreview.load(r, 'chart'); return !!r; }); await q.waitForTimeout(200);
+    check('UI-S5: and loading its arc dot at p = -20 is out of date', arc && stale(await state()), JSON.stringify({ arc, s: await state() }));
+    await sweep({ bottom: 'flat', curve: -20 }, {});
+    check('UI-S5: as it must be: a re-run with that p gives other rows', (await sig28()) !== rows30);
+    await sweep({ bottom: 'flat', curve: -30 }, { D: false, c_bottom: false });
+    // 3D: the width and the tilt count only while they aren't swept
+    await sweep({ anaMode: '3d', bottom: 'flat', panels: 5 }, { N: false, P: false, W: true, Y: true });
+    const d3 = (o, k, v) => q.evaluate(([o, k, v]) => { __dbg.S[o][k] = v; TrussApp.redraw(); return document.getElementById('tradeCanvas').dataset.chartState; }, [o, k, v]);
+    check('UI-S5: 3D, loading dots of a width and tilt sweep keeps it up to date', ...(await loads(6, null)));
+    await sweep({}, { W: false, Y: false, H: true });
+    const w0 = await q.evaluate(() => __dbg.S.opts.width), t0 = await q.evaluate(() => __dbg.S.d3.tilt);
+    check('UI-S5: 3D, not swept, the width and the tilt count', (await d3('opts', 'width', w0 + 5)) === 'stale' && (await d3('opts', 'width', w0)) === 'fresh' && (await d3('d3', 'tilt', t0 + 5)) === 'stale' && (await d3('d3', 'tilt', t0)) === 'fresh');
+    // a reload: the saved sweep comes back up to date, and a stopped large search can be resumed (its checkpoint has the same signature)
+    const reload = async () => { await q.reload({ waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && __dbg.res); await waitRows(q); await q.waitForTimeout(1200); };
+    await sweep({ anaMode: '2d' }, {}); await q.evaluate(() => TrussApp.save()); await q.waitForTimeout(800);
+    await reload();
+    check('UI-S5: after a reload the saved sweep is up to date', fresh(await state()), JSON.stringify(await state()));
+    // WH-S2: a saved signature of any kind never stops the page from starting: the sweep still comes back, as out of date, and a stopped
+    // large search is still offered; its Resume is refused, not run. (null isn't here: it is the app's own 'no signature', a sweep opened from a file)
+    const SIGS = { 'a number': '5', 'zero': '0', 'true': 'true', 'false': 'false', 'missing': 'undefined', 'a bigint': '1n', 'an empty text': '""', 'a text': '"abc"', 'a text that is a number': '"5"', 'a text that is null': '"null"',
+      'an empty list': '[]', 'a list': '[1, { d: 2 }]', 'a date': 'new Date(0)', 'bytes': 'new Uint8Array(4)', 'an empty object': '({})', 'd a text': '({ d: "x", on: { D: true } })', 'd a number': '({ d: 5 })', 'a bigint inside': '({ d: { curve: 1n } })',
+      "names every object has": '({ toString: 1, valueOf: 2, d: { toString: 1, hasOwnProperty: 2 } })', 'on a text': '({ d: { bottom: "flat" }, on: "x", d3: "y", ana: "3d", opts: 7 })', 'a loop': '(() => { const o = { d: {} }; o.d.o = o; return o; })()' };
+    const putSig = src => q.evaluate(src => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
+      g.onsuccess = () => { const v = g.result, was = v.sig; v.sig = typeof src === 'string' ? (0, eval)(src) : src; st.put(v, 'cur'); if (typeof src === 'string') st.put(Object.assign({}, v, { mode: 'full' }), 'last'); const w = st.put(typeof src === 'string' ? { ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: 9, n: 9, k: 1 } : null, 'ckpt'); w.onsuccess = () => res(was); }; }; }), src);
+    // the saved copy's mode, to see that the app has saved a loaded large search as the current sweep
+    const curMode = () => q.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const g = o.result.transaction('big').objectStore('big').get('cur'); g.onsuccess = () => res(g.result.mode); }; }));
+    const goodSig = await putSig('5'), badSigs = [], again = [];
+    for (const [kind, src] of Object.entries(SIGS)) {
+      await putSig(src); const e0 = errs.length;
+      await q.reload({ waitUntil: 'load' }); await waitRows(q); await q.waitForFunction(() => /^Restored/.test(document.getElementById('sweepMsg').textContent) && document.getElementById('ckResume'), null, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(150);
+      const got = await q.evaluate(() => { const r = document.getElementById('ckResume'), out = { restored: /^Restored/.test(document.getElementById('sweepMsg').textContent), resume: !!r }; if (r) r.click(); out.refused = /have changed since that search/.test(document.getElementById('bigMsg').textContent); return out; });
+      const s = await state(); if (!(got.restored && got.resume && got.refused && stale(s) && errs.length === e0)) badSigs.push({ kind, got, s, e: errs.slice(e0, e0 + 1) });
+      // the same signature on the saved large search: load it, let the app save it again as the current sweep, and reload
+      errs.length = e0; await q.evaluate(() => document.getElementById('bigRestore').click());
+      let m = null; for (let i = 0; i < 40 && m !== 'full'; i++) { await q.waitForTimeout(100); m = await curMode(); }
+      const s1 = await state(); await q.reload({ waitUntil: 'load' }); await waitRows(q); await q.waitForFunction(() => /^Restored/.test(document.getElementById('sweepMsg').textContent), null, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(150);
+      const s2 = await state(); if (!(m === 'full' && stale(s1) && stale(s2) && errs.length === e0)) again.push({ kind, m, s1, s2, e: errs.slice(e0, e0 + 1) });
+      await q.evaluate(() => new Promise(res => { const o = indexedDB.open('se310-truss', 1); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur'); g.onsuccess = () => { const w = st.put(Object.assign(g.result, { mode: 'sweep' }), 'cur'); w.onsuccess = () => res(); }; }; }));
+      errs.length = e0;   // reported just above, per kind
+    }
+    check(`WH-S2: a saved signature of ${Object.keys(SIGS).length} other kinds: each time the sweep is restored, out of date, with Resume offered but refused, and no error`, badSigs.length === 0, JSON.stringify(badSigs).slice(0, 1500));
+    check('WH-S2: the same kinds on a loaded large search: out of date when it loads, and still out of date after the app has saved it again and the page is reloaded', again.length === 0, JSON.stringify(again).slice(0, 1500));
+    await putSig(goodSig); await reload();
+    check('WH-S2: and with its own signature back it is up to date again', fresh(await state()), JSON.stringify(await state()));
+    const n = await q.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
+      g.onsuccess = () => { const v = g.result, n = +document.getElementById('sweepCount').textContent.replace(/[^0-9]/g, ''), F = () => new Float32Array(0);
+        const w = st.put({ ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: n, n, m: null, b: null, T: null, kpos: true, hrs: 0, k: 0, bStart: 0, ms: 0, ctx: v.ctx, idxA: new Float64Array(0), woodA: F(), capA: F(), combA: F(), flag: new Uint8Array(0), kept: [], sample: [], seen: 0, unstable: 0, passN: 0, why: { edge: 0, env: 0, defl: 0, strength: 0 }, top: [], pre: false, screened: 0 }, 'ckpt'); w.onsuccess = () => res(n); }; }; }));
+    await reload();
+    await q.evaluate(() => document.getElementById('ckResume').click());
+    // the finished line is in sweepMsg; bigMsg's progress line also starts with 'Full search:', so it doesn't count as the end
+    await q.waitForFunction(() => /Full search:/.test(document.getElementById('sweepMsg').textContent) || /have changed|stopped on an error/.test(document.getElementById('bigMsg').textContent), null, { timeout: 60000 }).catch(() => {});
+    const done = await q.evaluate(() => [document.getElementById('sweepMsg').textContent, document.getElementById('bigMsg').textContent].map(t => t.slice(0, 90)));
+    check('UI-S9: after a reload, Resume carries a stopped large search on to its end', n > 1 && /Full search:/.test(done[0]) && fresh(await state()), JSON.stringify({ n, done, s: await state() }));
     await q.close();
   }
   check('no page errors', errs.length === 0, errs.slice(0, 3).join(' | '));
