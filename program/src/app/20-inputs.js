@@ -796,7 +796,7 @@ const InputsPage = (function () {
     const info = el('button', 'pginfo', 'ⓘ'), list = el('ul', 'pgwhy'), line = el('div', 'pgrunline');
     info.type = 'button'; info.hidden = true; list.hidden = true; list.id = 'pgWhy'; info.setAttribute('aria-controls', list.id); info.setAttribute('aria-label', TrussStrings.t('inputs.run.info')); info.title = info.getAttribute('aria-label');
     info.addEventListener('click', () => showWhy(!pop.whyOpen));
-    line.style.cssText = 'display:flex;align-items:center;gap:4px'; list.style.cssText = 'margin:0;padding:0 0 0 18px;font-size:13px';
+    line.style.cssText = 'display:flex;align-items:center;gap:10px'; list.style.cssText = 'margin:0;padding:0 0 0 18px;font-size:13px';
     info.style.cssText = 'flex:none;min-width:24px;min-height:24px;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:16px/1 var(--te-font-ui,sans-serif);cursor:pointer';
     line.append(run, info); p.append(line, list); pop.info = info; pop.list = list; pop.whyOpen = false; paintRun();
     placePop(p, chip);
