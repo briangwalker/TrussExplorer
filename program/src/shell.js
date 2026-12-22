@@ -379,6 +379,10 @@ if (!SH_CLASSIC) {
   // tab once it is home. It never takes focus. Reduced motion: straight to the corner. Only S.shell.pipFirst is saved.
   const PIP_STAY = 4000;
   let pipMid = false, pipMidT = 0;
+  // What lies under it is laid out for its corner from the start (the Members list and History read the stage's boxes): while it is away,
+  // .pip-away takes it out of those sums (position: fixed) and this empty box holds its corner, so nothing moves when it goes home.
+  const pipHold = el('div', 'te-pip-hold'); pipHold.id = 'pipHold'; pipHold.setAttribute('aria-hidden', 'true'); pipHold.hidden = true; stage.appendChild(pipHold);
+  const pipAway = () => pipMid || PIP.classList.contains('pip-slide');
   const pipGone = () => S.shell.pipFirst === 0;   // never opened yet
   const pipStill = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
   function pipFirstTime(p, left) {
@@ -391,11 +395,11 @@ if (!SH_CLASSIC) {
   }
   function pipToCorner(slide) {
     if (!pipMid) return;
-    const a = PIP.getBoundingClientRect(); pipMid = false; clearTimeout(pipMidT); if (!slide) PIP.classList.remove('peek'); layout();
-    if (!slide) return;
+    const a = PIP.getBoundingClientRect(); pipMid = false; clearTimeout(pipMidT); PIP.classList.toggle('pip-slide', !!slide); if (!slide) PIP.classList.remove('peek'); PIP.style.transition = 'none'; layout();
+    if (!slide) { PIP.style.transition = ''; return; }
     const z = PIP.getBoundingClientRect();
     PIP.style.transform = `translate(${a.left - z.left}px, ${a.top - z.top}px)`; void PIP.offsetWidth;   // still at the centre, then let go
-    PIP.classList.add('pip-slide'); PIP.style.transform = ''; pipMidT = setTimeout(pipSlid, 700);
+    PIP.style.transition = ''; PIP.style.transform = ''; pipMidT = setTimeout(pipSlid, 700);
   }
   function pipSlid() { if (!PIP.classList.contains('pip-slide')) return; clearTimeout(pipMidT); PIP.classList.remove('pip-slide', 'peek'); layout(); }
   // the place nearest the stage's centre, under the top band, that no shown window or edge tab covers (8 px clear); the centre if there is none
@@ -564,7 +568,7 @@ if (!SH_CLASSIC) {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
     t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });
     t.addEventListener('mouseleave', () => unpeek(id));
-    wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && (pipMid || PIP.classList.contains('pip-slide')))) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
+    wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
   });
 
@@ -930,7 +934,7 @@ if (!SH_CLASSIC) {
     { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && shown('view') ? Math.ceil(V.getBoundingClientRect().bottom) : vRB;
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
       let low = 0;
-      if (want) for (const e of pipMid ? [W, pipTab] : [W, PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
+      if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
       // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
       // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
       let lft = 0;
@@ -946,7 +950,7 @@ if (!SH_CLASSIC) {
       }
     }
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
-    if (pipAt) {
+    if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
       const w = PIP.offsetWidth, h = PIP.offsetHeight;
       pipAt = { x: Math.max(0, Math.min(vw - w, pipAt.x)), y: Math.max(0, Math.min(vh - h, pipAt.y)) };
       Object.assign(PIP.style, { left: Math.round(pipAt.x) + 'px', top: Math.round(pipAt.y) + 'px', right: 'auto', bottom: 'auto' });
@@ -956,6 +960,8 @@ if (!SH_CLASSIC) {
       Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
       if (pipOpen && sr) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
       // UI-H9: its first times start near the stage's centre; the corner stays kept for it, so no other window moves
+      const away = pipAway(); PIP.classList.toggle('pip-away', away); pipHold.hidden = !away || pipSt !== 'W';
+      if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
       if (pipMid) { const c = pipCentre(top0); Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
     // the full results under the card

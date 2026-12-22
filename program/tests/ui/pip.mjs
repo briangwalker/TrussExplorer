@@ -766,6 +766,14 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   await p.mouse.move(g2.x, g2.y); await p.mouse.down(); await p.mouse.move(g2.x - 50, g2.y + 20, { steps: 3 }); await p.mouse.up(); await settle(p); n = await now25(p);
   check('UI-H9 with UI-W20: dragged from the centre under 1100 px it stays open where it was put', n.win && !n.mid && n.st === 'W', JSON.stringify(n));
   check('UI-H9 1024x600: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
+  // what is under it is laid out for its corner from the start: the Members table doesn't move when it goes home
+  p = await open();
+  await p.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="mem"]').click(); }); await p.waitForTimeout(700);
+  const tbl = () => p.evaluate(() => { const r = document.getElementById('memWrap').getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); });
+  const m0 = await tbl(), c0 = await now25(p); await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('Shift'); await settle(p); await settle(p);
+  const m1 = await tbl(); n = await now25(p);
+  check('UI-H9: the Members table keeps its place when it goes from the centre to its corner', c0.mid && cornered(n) && m0 === m1, JSON.stringify([m0, m1]));
+  check('UI-H9 Members: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
   p = await open({ reducedMotion: 'reduce' });
   await click25(p, '#shellNav .lab[data-go="analysis"]'); await settle(p); n = await now25(p);
   check('UI-H9: with reduced motion it opens straight in its corner', cornered(n) && n.first === 1 && n.title === 'Your bridge 2D', JSON.stringify(n));

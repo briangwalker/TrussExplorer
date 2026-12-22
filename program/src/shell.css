@@ -410,6 +410,9 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 /* UIE-25 (UI-H9): the slide from the stage's centre to the corner, its first times only. 600 ms ease-out until Graphics numbers it (art-spec);
    reduced motion never starts it (shell.js) */
 #stage #win-pip .te-pip-pick option{text-indent:0}
+#stage #win-pip.pip-away{position:fixed}
+#stage .te-pip-hold{position:absolute;visibility:hidden;pointer-events:none}
+#stage .te-pip-hold[hidden]{display:none}
 #stage #win-pip.pip-slide{transition:transform 600ms ease-out}
 #stage .tabE[data-tab="pip"]{width:28px;padding:14px 0;box-sizing:border-box;text-align:center}
 #stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
