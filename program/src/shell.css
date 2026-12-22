@@ -381,7 +381,8 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage #win-pip>.te-pip-inum{display:none;white-space:pre-line;padding:0 6px 6px;font-size:13px;line-height:1.35}
 #stage #win-pip[data-state="I"]:not(.peek)>.te-pip-inum{display:block}
 #stage #win-pip .s-ph .grip{cursor:grab;touch-action:none;user-select:none}
-#stage #win-pip .te-pip-pick{flex:0 1 auto;min-width:0;max-width:44%;font:500 12px var(--te-font-ui);text-transform:none;letter-spacing:0}
+/* UIE-25 (UI-W7): the title names what it shows, so ▾ is only its arrow and the name has the room (its words stay in the list) */
+#stage #win-pip .te-pip-pick{flex:0 0 28px;width:28px;min-width:0;padding:0;text-indent:40px;font:500 12px var(--te-font-ui);text-transform:none;letter-spacing:0}
 #stage #win-pip[data-state="I"]:not(.peek) :is(.te-pip-pick,.te-pip-full){display:none}
 #stage #win-pip .te-pip-full[hidden]{display:none}
 #stage #win-pip.pip-swap .te-pip-draw{cursor:pointer}
@@ -406,6 +407,10 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage .te-pip-overtape{position:absolute;z-index:var(--te-z-pip);pointer-events:none;padding:2px 10px;transform:rotate(-4deg);
   font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
 #stage .te-pip-overtape[hidden]{display:none}
+/* UIE-25 (UI-H9): the slide from the stage's centre to the corner, its first times only. 600 ms ease-out until Graphics numbers it (art-spec);
+   reduced motion never starts it (shell.js) */
+#stage #win-pip .te-pip-pick option{text-indent:0}
+#stage #win-pip.pip-slide{transition:transform 600ms ease-out}
 #stage .tabE[data-tab="pip"]{width:28px;padding:14px 0;box-sizing:border-box;text-align:center}
 #stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
 

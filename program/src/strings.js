@@ -86,6 +86,19 @@ const TEXT = Object.freeze({
   'inputs.page.panels': 'Panels',
   'inputs.page.overlap': 'Overlap',
   'inputs.page.minOverlap': 'Min. overlap',
+  // the small view of another screen (src/shell.js; UI-W7's title rule, UI-H7, UI-H8; UIE-25): it is named by what it shows, never 'PIP'.
+  // {what} is one of the names, filled in by the shell. Plain text only.
+  'pip.name.any': 'The small view',
+  'pip.name.truss': 'Your bridge 2D',
+  'pip.name.trade': 'Trade-off chart',
+  'pip.name.curve': 'Required wood',
+  'pip.tab.show': 'Show {what}',
+  'pip.tab.peek': 'Show {what} (hover to peek)',
+  'pip.tab.fold': 'Fold {what} to its tab',
+  'pip.picker.label': 'What the small view shows',
+  'pip.swap.label': '{what}: swap with the main view',
+  'pip.grip.title': 'Drag to move the small view · double-click: back to its corner',
+  'pip.picker.inside': 'Not in the small view',
 });
 
 function t(key) {

@@ -20,6 +20,8 @@ if (!SH_CLASSIC) {
   // Places, windows, their default states, the icons and the edge-tab arrows. A new window, icon or tab icon is a row
   // here, not a new literal further down (the code below only reads it). Later this is the tool's half of the
   // shell / tool seam (TE-B-358): a second tool would hand the shell its own table.
+  // UIE-25 (UI-W7): the PIP's title is what it shows now; paintPip keeps it (below). No 'PIP' in any words people see.
+  const TXT = window.TrussStrings.t, pipNow = { title: TXT('pip.name.any') };
   const TABLE = {
     places: ['truss', 'analysis'],
     // id: where it lives, its title (a function, since Drawing is 'Chart key' in Analysis), its glyph, its width in W,
@@ -31,8 +33,8 @@ if (!SH_CLASSIC) {
       sweep: { home: 'bottom', title: () => 'Sweep', glyph: '▶', w: 640, movable: false },
       results: { home: 'res', title: () => 'Results', glyph: 'Σ', w: 540, movable: false },
       // UIE-18 (#619 part 1; UI-W7, UI-W15, UI-W20): the PIP, the other screen live, in the bottom-right 360 x 240 reserve. It moves (⋮⋮ grip),
-      // and its ◂ ⧉ PIP tab is on screen in every state. w x h is the reserve; the window itself is the reserve less its tab and ⓘ (layout)
-      pip: { home: 'right', title: () => 'PIP', glyph: '⧉', w: 360, h: 240, movable: true },
+      // and its ◂ ⧉ ‹what it shows› tab is on screen in every state once it has first opened (UI-H9). w x h is the reserve; the window itself is the reserve less its tab and ⓘ (layout)
+      pip: { home: 'right', title: () => pipNow.title, glyph: '⧉', w: 360, h: 240, movable: true },
     },
     // each place's window states (W words, I icons, T edge tab); a phone (under 700 px) starts with the picture
     states: { truss: { inputs: 'W', view: 'W', drawing: 'I', sweep: 'W', results: 'T', pip: 'W' }, analysis: { inputs: 'T', view: 'W', drawing: 'W', sweep: 'W', results: 'T', pip: 'W' } },
@@ -68,6 +70,9 @@ if (!SH_CLASSIC) {
   const ogUnlocked = () => !UNL || UNL.unlocked(unlockState()).og;
   PLACES.forEach(p => { S.shell.w[p] = {}; Object.keys(DEF.w[p]).forEach(k => { const v = sh0.w && sh0.w[p] && sh0.w[p][k]; S.shell.w[p][k] = STATES.includes(v) ? v : k === 'pip' && sh0.w && innerWidth < 1100 ? 'T' : DEF.w[p][k]; }); });
   // (a layout saved before UIE-18 has no PIP state: the PIP opens as on a first visit at this stage width)
+  // UIE-25 (UI-H9): which of the PIP's first times are past, saved with the layout: 0 none (no PIP and no tab yet), 1 the first time in
+  // Analysis, 2 the first return to Truss too. A saved PIP state from before 1.5.40 (no pipFirst) counts as past both.
+  S.shell.pipFirst = [0, 1, 2].includes(sh0.pipFirst) ? sh0.pipFirst : sh0.w && PLACES.some(p => sh0.w[p] && STATES.includes(sh0.w[p].pip)) ? 2 : 0;
   S.wide = false; S.inputsFirst = false;   // the v61 view switch has no meaning here
 
   // ---------- the stage: everything on the page goes inside #stage[data-theme] ----------
@@ -191,7 +196,7 @@ if (!SH_CLASSIC) {
   // The other screen, live: on Truss it shows the Analysis chart's current design, on Analysis the Truss drawing; both are the loaded
   // design, drawn small through the app's one drawing code (TrussApp.drawInto -> renderDrawing(target, design, { plain: true }), UI-H5),
   // which gives the PIP its own viewBox and never moves the main view. Numbers only, no words (UI-W7): Σ mm and kg under the drawing.
-  // Words state: the drawing at a constant height (UI-H8), whatever it shows; icons state: the numbers and ⧉; tab: ◂ ⧉ PIP. The tab is
+  // Words state: the drawing at a constant height (UI-H8), whatever it shows; icons state: the numbers and ⧉; tab: ◂ ⧉ ‹what it shows›. The tab is
   // on screen in every state (UI-W7): it shows the PIP, or folds it back to the tab. Nothing in the window is a control but the tab, the
   // state keys, the ⋮⋮ grip (UI-W20: a drag moves the window; in memory only, like a peek, so nothing new is saved), and UIE-24's ▾ picker,
   // ⛶ (Analysis only) and the picture as one swap stop (Truss only), below.
@@ -257,6 +262,7 @@ if (!SH_CLASSIC) {
   // the chart the PIP paints: the curve when the curve is what it shows (part 2b), else the Trade-off chart in the dimension S.tradeDim says
   const pipChartTab = () => pipWhat() === 'curve' ? 'curve' : S.tradeDim === 'c3' ? 'c3' : 'trade';
   function paintPip() {
+    pipFollow();
     const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
     // UIE-24 part 2: the PIP shows the chart small (TrussApp.chartInto) when the chart is picked and no chart preview is on; else the bridge
     const chart = PIP_CHARTS.includes(pipWhat()) && !pipPrev, cv = $('pipChart');
@@ -267,9 +273,9 @@ if (!SH_CLASSIC) {
     // UIE-24 (UI-H8): in Truss the picture is the swap's one Tab stop, named '<what it shows>: swap with the main view'; in Analysis it is
     // a picture again (⛶ swaps there). The drawing's own words follow, so NOT LOADED still reaches a screen reader (QA, UIE-19).
     const said = chart ? 'The chart, drawn small: point at a dot to preview it in the main view, click it to load it' : prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small', inT = place() === 'truss';
-    svg.setAttribute('aria-label', inT ? `${pipName(pipWhat())}: swap with the main view. ${said}` : said);
+    svg.setAttribute('aria-label', inT ? `${pipSay('pip.swap.label', pipName(pipWhat()))}. ${said}` : said);
     svg.setAttribute('role', inT ? 'button' : 'img'); if (inT) svg.setAttribute('tabindex', '0'); else svg.removeAttribute('tabindex');
-    PIP.classList.toggle('pip-swap', inT); pipFull.hidden = inT; paintPipPick();
+    PIP.classList.toggle('pip-swap', inT); pipFull.hidden = inT; paintPipPick(); paintPipTitle();
     // the icons state has no drawing and no tape, so its numbers stay the loaded bridge's: a preview never looks loaded (UI-A11)
     const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
     if (open && !PIP.hidden) {
@@ -308,25 +314,51 @@ if (!SH_CLASSIC) {
   // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss, the chart and (part 2b) the
   // curve. History and Members (lists) and Inputs come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
   const PIP_CHARTS = ['trade', 'curve'], PIP_CAN = ['truss'].concat(PIP_CHARTS);
-  const pipTabs = () => [...document.querySelectorAll('#trackTabs [data-t]')].map(b => [b.dataset.t, b.textContent.trim()]).filter(k => PIP_CAN.includes(k[0]));
   const curTab = () => (S.tab === 'c3' ? 'trade' : S.tab) || 'trade';
   const mainShows = () => place() === 'truss' ? 'truss' : curTab();
-  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && PIP_CAN.includes(pipShow) ? pipShow : m === 'truss' ? (PIP_CHARTS.includes(curTab()) ? curTab() : 'trade') : 'truss'; }
-  function pipName(k) { if (k === 'truss') return 'Truss'; const t = pipTabs().find(x => x[0] === k); return t ? t[1] : k; }
-  const pipPick = el('select', 'te-pip-pick'); pipPick.setAttribute('aria-label', 'What the PIP shows'); pipPick.title = 'What the PIP shows';
+  const pipOther = m => m === 'truss' ? (PIP_CHARTS.includes(curTab()) ? curTab() : 'trade') : 'truss';   // the other screen
+  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && PIP_CAN.includes(pipShow) ? pipShow : pipOther(m); }
+  // UIE-25 (UI-H8, 'it swaps by every route'): whatever moved the main view (the picture, ⛶, the top bar, ☰, a tab), when it now shows what the
+  // PIP showed, the PIP takes the screen just left (or, when the PIP can't draw that one yet, the other screen); any other move leaves
+  // the PIP as it is. Read once a frame (paintPip), so a press that goes to a place and then a tab counts as one move.
+  let pipMain = mainShows();   // the screen the main view showed when the PIP last looked
+  function pipFollow() {
+    const now = mainShows(); if (!pipShow) pipShow = pipOther(pipMain);
+    if (now === pipMain) return;
+    if (pipShow === now) pipShow = PIP_CAN.includes(pipMain) ? pipMain : pipOther(now);
+    pipMain = now;
+  }
+  const pipSay = (key, what) => TXT(key).replace('{what}', () => what);
+  // UI-W7: the name of what the PIP shows. The bridge's picture is the 2D side view (UI-A19: the name matches the picture) until the app has a
+  // door that paints the 3D view small (asked on the pull request, UI-H10); then its 2D or 3D is the top bar's.
+  const pipName = k => TXT(PIP_CAN.includes(k) ? 'pip.name.' + k : 'pip.name.any');
+  const pipPick = el('select', 'te-pip-pick'); pipPick.setAttribute('aria-label', TXT('pip.picker.label')); pipPick.title = TXT('pip.picker.label');
   const pipFull = el('button', 's-ic sm te-pip-full'); pipFull.type = 'button'; pipFull.textContent = '⛶';
-  pipFull.setAttribute('aria-label', 'Swap the PIP with the main view'); pipFull.title = 'Swap the PIP with the main view';
   { const stp = PIP.querySelector('.s-ph .stp'); stp.parentNode.insertBefore(pipPick, stp); stp.parentNode.insertBefore(pipFull, stp); }
   function paintPipPick() {
-    const m = mainShows(), w = pipWhat(), keys = [['truss', 'Truss']].concat(pipTabs()).filter(k => k[0] !== m);
+    const m = mainShows(), w = pipWhat(), keys = PIP_CAN.filter(k => k !== m).map(k => [k, pipName(k)]);
     const sig = keys.map(k => k.join(':')).join('|') + '#' + w;
     if (pipPick.dataset.sig !== sig) {
       pipPick.textContent = '';
       keys.forEach(([k, t]) => { const o = el('option'); o.value = k; o.textContent = t; pipPick.appendChild(o); });
-      const no = el('option'); no.disabled = true; no.value = ''; no.textContent = 'No PIP inside the PIP'; pipPick.appendChild(no);   // UI-H7
+      const no = el('option'); no.disabled = true; no.value = ''; no.textContent = TXT('pip.picker.inside'); pipPick.appendChild(no);   // UI-H7
       pipPick.value = w; pipPick.dataset.sig = sig;
     }
-    const wt = PIP.querySelector('.s-ph .wt'); if (wt) wt.textContent = 'PIP · ' + pipName(w);
+    const sw = pipSay('pip.swap.label', pipName(w)); if (pipFull.title !== sw) { pipFull.title = sw; pipFull.setAttribute('aria-label', sw); }
+  }
+  // UI-W7: the title row, the edge tab and every accessible name say what the PIP shows now (a preview is a bridge, whatever was picked)
+  function paintPipTitle() {
+    const t = pipName(pipPrev ? 'truss' : pipWhat()); if (t === pipNow.title) return;
+    pipNow.title = t; namePip(); if (S.shell.w[place()].pip === 'I') paintIcons('pip');
+    layoutSoon();   // the tab's length follows its words
+  }
+  function namePip() {
+    const t = pipNow.title, st = S.shell.w[place()].pip, sh = PIP.querySelector('[data-step="shrink"]'), gr = PIP.querySelector('[data-step="grow"]');
+    PIP.setAttribute('aria-label', t); PIP.querySelector('.s-ph .wt').textContent = t;
+    sh.title = st === 'I' ? `Hide ${t}` : `Shrink ${t} to icons`; sh.setAttribute('aria-label', sh.title);
+    gr.title = `Grow ${t} to words and icons`; gr.setAttribute('aria-label', gr.title);
+    pipTab.textContent = '◂ ⧉ ' + t; pipTab.setAttribute('aria-expanded', String(st !== 'T'));
+    pipTab.setAttribute('aria-label', pipSay(st === 'T' ? 'pip.tab.show' : 'pip.tab.fold', t)); pipTab.title = pipSay(st === 'T' ? 'pip.tab.peek' : 'pip.tab.fold', t);
   }
   pipPick.addEventListener('change', () => { if (pipPick.value) { pipShow = pipPick.value; pipSoon(); } });
   function pipSwap() {
@@ -335,10 +367,54 @@ if (!SH_CLASSIC) {
     else { if (place() !== 'analysis') go('analysis'); if (curTab() !== to) { const b = document.querySelector(`#trackTabs [data-t="${to}"]`); if (b) b.click(); } }
     // the PIP stays as it was (each place keeps its own window states, but a swap is one PIP trading places, UI-H8)
     if (S.shell.w[place()].pip !== ps) setState('pip', ps);
-    pipShow = was; paintPip();
+    pipShow = was; pipMain = mainShows(); paintPip();
     // focus stays on the swap control that the new place offers (UI-K2: never <body>)
     const f = place() === 'truss' ? ($('pipChart').hasAttribute('hidden') ? $('pipDraw') : $('pipChart')) : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
   }
+  // ---------- UIE-25 (UI-H9): the first times, once each per browser ----------
+  // A first visit on Truss has no PIP and no tab (its corner stays free, so nothing moves when it comes). The first time in Analysis it opens
+  // near the centre of the stage (the nearest place no window covers, UI-W16) with the bridge, and the first return to Truss with the Analysis
+  // screen just left; after PIP_STAY it slides to its corner (shell.css .pip-slide). A pointer-down or key outside it, or any change of state or place, sends it
+  // there at once, with no slide. Under 1100 px its corner state is the tab (UI-W15, UIE-18), so there it shows as a peek that folds to the
+  // tab once it is home. It never takes focus. Reduced motion: straight to the corner. Only S.shell.pipFirst is saved.
+  const PIP_STAY = 4000;
+  let pipMid = false, pipMidT = 0;
+  const pipGone = () => S.shell.pipFirst === 0;   // never opened yet
+  const pipStill = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
+  function pipFirstTime(p, left) {
+    const first = p === 'analysis' ? S.shell.pipFirst === 0 : S.shell.pipFirst === 1 && left;
+    if (!first) return;
+    S.shell.pipFirst = p === 'analysis' ? 1 : 2; save();
+    pipAt = null; pipMain = mainShows(); pipShow = pipOther(pipMain);
+    if (pipStill()) return;
+    pipMid = true; if (S.shell.w[p].pip !== 'W') PIP.classList.add('peek'); clearTimeout(pipMidT); pipMidT = setTimeout(() => pipToCorner(true), PIP_STAY);
+  }
+  function pipToCorner(slide) {
+    if (!pipMid) return;
+    const a = PIP.getBoundingClientRect(); pipMid = false; clearTimeout(pipMidT); if (!slide) PIP.classList.remove('peek'); layout();
+    if (!slide) return;
+    const z = PIP.getBoundingClientRect();
+    PIP.style.transform = `translate(${a.left - z.left}px, ${a.top - z.top}px)`; void PIP.offsetWidth;   // still at the centre, then let go
+    PIP.classList.add('pip-slide'); PIP.style.transform = ''; pipMidT = setTimeout(pipSlid, 700);
+  }
+  function pipSlid() { if (!PIP.classList.contains('pip-slide')) return; clearTimeout(pipMidT); PIP.classList.remove('pip-slide', 'peek'); layout(); }
+  // the place nearest the stage's centre, under the top band, that no shown window or edge tab covers (8 px clear); the centre if there is none
+  function pipCentre(top) {
+    const w = PIP.offsetWidth, h = PIP.offsetHeight, vw = innerWidth, vh = innerHeight, cx = (vw - w) / 2, cy = Math.max(top, (vh - h) / 2);
+    const obs = Object.values(wins).concat(Object.values(tabs)).filter(e => e !== PIP && !e.hidden && e.getClientRects().length).map(e => e.getBoundingClientRect()).filter(q => q.width > 0 && q.height > 0);
+    const xs = [cx].concat(...obs.map(q => [q.left - 8 - w, q.right + 8])), ys = [cy, top].concat(...obs.map(q => [q.top - 8 - h, q.bottom + 8]));
+    let best = null;
+    for (const x of xs) for (const y of ys) {
+      if (x < 8 || x + w > vw - 8 || y < top || y + h > vh - 8 || obs.some(q => x < q.right + 7.5 && x + w > q.left - 7.5 && y < q.bottom + 7.5 && y + h > q.top - 7.5)) continue;
+      const d = Math.hypot(x - cx, y - cy); if (!best || d < best.d) best = { x, y, d };
+    }
+    return best || { x: cx, y: cy };
+  }
+  PIP.addEventListener('transitionend', ev => { if (ev.target === PIP && ev.propertyName === 'transform') pipSlid(); });
+  ['pointerdown', 'keydown'].forEach(k => document.addEventListener(k, ev => { if (!PIP.contains(ev.target)) { pipToCorner(false); pipSlid(); } }, true));
+  // UIE-25 (UI-H10, UI-H8): a press or a pick anywhere (a tab, the 2D / 3D switch, Group by, a group hidden in the key) can change the screen
+  // the PIP shows, and the app has no call for each. So look again after it, once a frame; the chart repaints only if its signature changed.
+  ['click', 'change'].forEach(k => document.addEventListener(k, () => pipSoon(), true));
   pipFull.addEventListener('click', pipSwap);
   [$('pipDraw'), $('pipChart')].forEach(svg => {
     svg.addEventListener('click', ev => {
@@ -371,12 +447,12 @@ if (!SH_CLASSIC) {
   // the ⋮⋮ grip: drag the window anywhere on the stage (kept whole inside it); a double-click on the grip sends it home
   const pipGrip = PIP.querySelector('.s-ph .grip');
   if (pipGrip) {
-    pipGrip.title = 'Drag to move the PIP · double-click: back to its corner';
+    pipGrip.title = TXT('pip.grip.title');
     pipGrip.addEventListener('pointerdown', ev => {
       if (ev.button !== 0) return;
       ev.preventDefault(); const r = PIP.getBoundingClientRect(), dx = ev.clientX - r.left, dy = ev.clientY - r.top;
       try { pipGrip.setPointerCapture(ev.pointerId); } catch (e) {}
-      const mv = e => { pipAt = { x: e.clientX - dx, y: e.clientY - dy }; layout(); };
+      const mv = e => { if (pipMid) setState('pip', 'W'); pipAt = { x: e.clientX - dx, y: e.clientY - dy }; layout(); };
       const up = () => { pipGrip.removeEventListener('pointermove', mv); pipGrip.removeEventListener('pointerup', up); pipGrip.removeEventListener('pointercancel', up); };
       pipGrip.addEventListener('pointermove', mv); pipGrip.addEventListener('pointerup', up); pipGrip.addEventListener('pointercancel', up);
     });
@@ -459,7 +535,7 @@ if (!SH_CLASSIC) {
   // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
   const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
   let lastIn = null;
-  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
+  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } if (id === 'pip') { pipToCorner(false); if (pipGone()) S.shell.pipFirst = 2; } S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
   function step(id, dir) {
     const cur = S.shell.w[place()][id];
     if (id === 'results') { setState(id, dir > 0 ? 'W' : 'T'); return; }
@@ -488,7 +564,7 @@ if (!SH_CLASSIC) {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
     t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });
     t.addEventListener('mouseleave', () => unpeek(id));
-    wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek)) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
+    wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && (pipMid || PIP.classList.contains('pip-slide')))) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
   });
 
@@ -603,10 +679,9 @@ if (!SH_CLASSIC) {
       if (tabs[id]) { tabs[id].hidden = empty || st !== 'T' || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
-    // UI-W7: the ◂ ⧉ PIP tab is on screen in every state; it shows the PIP, or folds it back to the tab
-    { const st = S.shell.w[P].pip; pipTab.hidden = false; pipTab.textContent = '◂ ⧉ PIP';
-      pipTab.setAttribute('aria-expanded', String(st !== 'T')); pipTab.setAttribute('aria-label', st === 'T' ? 'Show the PIP' : 'Fold the PIP to its tab');
-      pipTab.title = st === 'T' ? 'Show the PIP (hover to peek)' : 'Fold the PIP to its tab'; }
+    // UI-W7: the ◂ ⧉ ‹what it shows› tab is on screen in every state; it shows the PIP, or folds it back to the tab. UI-H9: neither is
+    // there before the PIP has first opened
+    namePip(); pipTab.hidden = pipGone(); if (pipGone()) PIP.hidden = true;
     pipSoon();
     card.setAttribute('aria-expanded', String(S.shell.w[P].results === 'W'));
     tagAll(); layout();
@@ -855,7 +930,7 @@ if (!SH_CLASSIC) {
     { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && shown('view') ? Math.ceil(V.getBoundingClientRect().bottom) : vRB;
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
       let low = 0;
-      if (want) for (const e of [W, PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
+      if (want) for (const e of pipMid ? [W, pipTab] : [W, PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
       // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
       // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
       let lft = 0;
@@ -870,7 +945,7 @@ if (!SH_CLASSIC) {
         else if (e.dataset.vfit) { delete e.dataset.vfit; ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); }
       }
     }
-    // the PIP window: home in the reserve, or (phone) above the sweep bar, or where the grip put it
+    // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
     if (pipAt) {
       const w = PIP.offsetWidth, h = PIP.offsetHeight;
       pipAt = { x: Math.max(0, Math.min(vw - w, pipAt.x)), y: Math.max(0, Math.min(vh - h, pipAt.y)) };
@@ -880,6 +955,8 @@ if (!SH_CLASSIC) {
       const pb = Math.round(sr ? Math.max(PB, vh - sr.top + 8) : PB);
       Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
       if (pipOpen && sr) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
+      // UI-H9: its first times start near the stage's centre; the corner stays kept for it, so no other window moves
+      if (pipMid) { const c = pipCentre(top0); Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
     // the full results under the card
     const RS = wins.results;
@@ -1008,9 +1085,10 @@ if (!SH_CLASSIC) {
   H.setFs = key => { restore(); fsCore(key); if (key) fill(); };
   function go(p, fromBack) {
     if (!PLACES.includes(p)) return;
-    const want = p === 'truss' ? '#sideSheet' : '#trackBody';
-    if (p !== place()) { closePage(false); if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); }
+    const want = p === 'truss' ? '#sideSheet' : '#trackBody', was = place();
+    if (p !== was) { pipToCorner(false); closePage(false); if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); }
     if (A.fsEl !== want) H.setFs(want);
+    pipFirstTime(p, was === 'analysis' && p !== was);   // UI-H9
     paintNav(); paintWins();
   }
 
@@ -1209,7 +1287,7 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; },
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; },
     // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box, the bottom-right 360 x 240 reserve in viewport px, whatever the
     // PIP's state (open, icons or tab) and wherever the grip moved it. Home checks this box; it never reads where the PIP is now.
     get pipDefault() { return { l: innerWidth - WIN.pip.w, t: innerHeight - WIN.pip.h, r: innerWidth, b: innerHeight }; } };
