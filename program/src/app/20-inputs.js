@@ -231,7 +231,7 @@ function update() {
   update.failed = false;
   try { updateAll(); } catch (e) { update.failed = true; showNoResult(); throw e; }
 }
-const NO_RESULT = { noResult: true, bad: [], geometry: [], result: [], warnings: [], summary: 'This design could not be worked out. Undo the last change, or open another bridge.' };
+const NO_RESULT = { noResult: true, bad: [], geometry: [], result: [], warnings: [], summary: 'This design could not be worked out. Change the last input back, or open another bridge.' };
 function showNoResult() {
   const each = (...fns) => fns.forEach(f => { try { f(); } catch (e) { /* the first error is the one thrown on */ } });
   res = res2d = { stable: false, passes: false, members: [], failing: [], envelope: [], activeSupports: [], m: 0, r: 0, j: 0 };
