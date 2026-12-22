@@ -116,16 +116,24 @@ test('the API is one frozen object, no DOM, no storage, no require', () => {
   for (const bad of ['document', 'localStorage', 'indexedDB', 'fetch(', 'require(', 'eval(', 'Function(', 'S.']) assert.ok(!src.includes(bad), bad);
 });
 
-test('100 000 rows x 20 dims ranks in under 200 ms', () => {
+// The limit is a ratio, not milliseconds: a fixed 200 ms failed on a slow or busy machine (TE-B-2022). The yardstick does the least any
+// ranking must do, on the same rows in the same run: read every cell once and count it in a Map. rank() takes about as long.
+test('100 000 rows x 20 dims ranks in under twice the time of one plain count of the same cells', () => {
   const dims = Array.from({ length: 20 }, (_, j) => 'd' + j);
   const all = [];
   let seed = 12345; const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
   for (let i = 0; i < 100000; i++) { const r = {}; dims.forEach((d, j) => { r[d] = j % 3 === 0 ? ['a', 'b', 'c', 'd'][Math.floor(rnd() * 4)] : Math.floor(rnd() * (2 + j)) * 10; }); all.push(r); }
   const group = all.filter(r => r.d1 === 0);
-  S.rank(group, all, dims);   // warm up
-  let best = Infinity;
-  for (let k = 0; k < 3; k++) { const t = process.hrtime.bigint(); S.rank(group, all, dims); best = Math.min(best, Number(process.hrtime.bigint() - t) / 1e6); }
-  console.log(`# share.rank 100000 rows x 20 dims (group ${group.length}): ${best.toFixed(1)} ms`);
-  assert.ok(best < 200, best + ' ms');
+  const count = () => {
+    const maps = dims.map(() => new Map());
+    for (const rows of [all, group]) for (const r of rows) for (let j = 0; j < dims.length; j++) { const v = r[dims[j]]; maps[j].set(v, (maps[j].get(v) || 0) + 1); }
+    return maps;
+  };
+  const ms = f => { const t = process.hrtime.bigint(); f(); return Number(process.hrtime.bigint() - t) / 1e6; };
+  S.rank(group, all, dims); count();   // warm up
+  let best = Infinity, yard = Infinity;
+  for (let k = 0; k < 5; k++) { best = Math.min(best, ms(() => S.rank(group, all, dims))); yard = Math.min(yard, ms(count)); }   // in turn, so a busy moment hits both
+  console.log(`# share.rank 100000 rows x 20 dims (group ${group.length}): ${best.toFixed(1)} ms, plain count ${yard.toFixed(1)} ms, ratio ${(best / yard).toFixed(2)}`);
+  assert.ok(best < 2 * yard, `${best.toFixed(1)} ms against ${yard.toFixed(1)} ms for a plain count`);
   assert.strictEqual(S.rank(group, all, dims)[0].dim, 'd1');
 });
