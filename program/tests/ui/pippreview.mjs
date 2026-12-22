@@ -247,6 +247,17 @@ try {
     check('UI-S5: with the bottom curve swept, arc to parabola counts', (await redraw({ bottom: 'parabola' })) === 'stale' && (await redraw({ bottom: 'arc' })) === 'fresh');
     await sweep({ topShape: 'flat', bottom: 'parabola' }, { D: false });
     check('UI-S5: with the bottom curve not swept, its size and shape count', (await redraw({ curve: -20 })) === 'stale' && (await redraw({ curve: -30 })) === 'fresh' && (await redraw({ bottom: 'flat' })) === 'stale');
+    // the bottom shape and p both swept (Architecture Lead's MUST on #781): the curved shapes at p = 0 are built with the p in Inputs,
+    // so that p counts, and loading a dot that changes it is out of date. The control: a re-run with another p gives other rows
+    const sig28 = () => q.evaluate(() => __dbg.rows.map(r => [r.c_bottom, +r.curve, r.wood, r.cap]).map(x => JSON.stringify(x)).sort().join('\n'));
+    await sweep({ topShape: 'flat', bottom: 'flat', curve: -30 }, { N: false, P: false, D: true, c_bottom: true });
+    const rows30 = await sig28(), both = await q.evaluate(() => ({ n: __dbg.rows.length, zero: __dbg.rows.filter(r => !+r.curve && r.c_bottom !== 'flat').length }));
+    check('UI-S5: with the bottom shape and p both swept, the p in Inputs counts', both.zero > 0 && (await redraw({ curve: -20 })) === 'stale' && (await redraw({ curve: -30 })) === 'fresh', JSON.stringify(both));
+    const arc = await q.evaluate(() => { const r = __dbg.rows.find(r => r.c_bottom === 'arc' && +r.curve === -20); if (r) TrussPreview.load(r, 'chart'); return !!r; }); await q.waitForTimeout(200);
+    check('UI-S5: and loading its arc dot at p = -20 is out of date', arc && stale(await state()), JSON.stringify({ arc, s: await state() }));
+    await sweep({ bottom: 'flat', curve: -20 }, {});
+    check('UI-S5: as it must be: a re-run with that p gives other rows', (await sig28()) !== rows30);
+    await sweep({ bottom: 'flat', curve: -30 }, { D: false, c_bottom: false });
     // 3D: the width and the tilt count only while they aren't swept
     await sweep({ anaMode: '3d', bottom: 'flat', panels: 5 }, { N: false, P: false, W: true, Y: true });
     const d3 = (o, k, v) => q.evaluate(([o, k, v]) => { __dbg.S[o][k] = v; TrussApp.redraw(); return document.getElementById('tradeCanvas').dataset.chartState; }, [o, k, v]);

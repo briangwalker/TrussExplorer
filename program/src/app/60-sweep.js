@@ -308,7 +308,8 @@ const sigNow = v => v && typeof v === 'object' ? sigText(v) : typeof v === 'stri
 function sweepSig() {
   const d = design({ name: '' });
   // inputs that are swept don't matter to the sweep: only their ranges do
-  const drop = { H: ['height'], D: ['curve'], N: ['panels', 'diagLeft', 'vertLeft'], R: ['ratio'], A: ['sideAngle', 'sideLean'], O: ['overlap', 'deskMode'], S: ['supportOffset'],
+  // (p is the exception while the bottom shape is swept too: a curved shape at p = 0 is built with the p in Inputs, choiceOver)
+  const drop = { H: ['height'], D: swOn('c_bottom') ? [] : ['curve'], N: ['panels', 'diagLeft', 'vertLeft'], R: ['ratio'], A: ['sideAngle', 'sideLean'], O: ['overlap', 'deskMode'], S: ['supportOffset'],
     P: ['family', 'diagLeft', 'diagMiddle'], V: ['vertLeft', 'edgeVert'], C: ['claw'], B: ['brace'], L: ['loads'], K: ['sticks'], T: ['topEnd'], Q: ['botEnd'] };
   Object.keys(drop).forEach(k => { if (swOn(k)) drop[k].forEach(f => { delete d[f]; }); });
   CHOICES.forEach(ch => { if (swOn('c_' + ch.key)) delete d[ch.key]; });
