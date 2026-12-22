@@ -1,5 +1,5 @@
 // UIE-18 (#619 part 1, TE-B-1231): the PIP window in the bottom-right reserve.
-// UI-W7 (the ◂ ⧉ PIP tab always on screen, three states, the other screen live, numbers only), UI-H5 (one drawing code: the PIP draws
+// UI-W7 (its tab, ◂ ⧉ and what it shows, always on screen once it has first opened, three states, the other screen live, numbers only), UI-H5 (one drawing code: the PIP draws
 // through TrussApp.drawInto -> renderDrawing and never moves the main view), UI-W16 (the 360 x 240 reserve: the PIP sits inside it and
 // nothing else covers it), UI-W20 (the ⋮⋮ grip on the PIP, which moves; on no other window), UI-K1 / UI-K2 (F6 reaches it), UI-H8 (a
 // constant height when its content changes).
@@ -25,6 +25,9 @@ const measure = () => {
 const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
 const inside = (a, c) => !!a && a.l >= c.l - 0.5 && a.r <= c.r + 0.5 && a.t >= c.t - 0.5 && a.b <= c.b + 0.5;
 const settle = p => p.waitForTimeout(350);
+// UI-H9: a fresh profile has no PIP on Truss until the first time in Analysis. The checks of the PIP in its corner start past the first times,
+// as a returning person does, with the PIP in the state this stage width gives it
+const past = async p => { await p.evaluate(() => __shell.setState('pip', __shell.state.w[__shell.state.place].pip)); await settle(p); };
 
 for (const [w, h] of SIZES) {
   const tag0 = `${w}x${h}`;
@@ -63,7 +66,7 @@ for (const [w, h] of SIZES) {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
   await settle(p);
   // UIE-24 part 2: on Truss the PIP shows the other screen, the chart (drawn in a <canvas>); the bridge drawing in the PIP is checked on Analysis
-  await p.evaluate(() => __shell.go('analysis')); await settle(p);
+  await past(p); await p.evaluate(() => __shell.go('analysis')); await settle(p);
   const pipInfo = () => p.evaluate(() => {
     const W = document.getElementById('win-pip'), svg = document.getElementById('pipDraw');
     const r = W.getBoundingClientRect();
@@ -113,7 +116,7 @@ for (const [w, h] of SIZES) {
   await p.click('.tabE[data-tab="pip"]'); await settle(p);
   check('a click on the tab while the PIP is open folds it back', await p.evaluate(() => document.getElementById('win-pip').dataset.state === 'T'));
   await p.click('.tabE[data-tab="pip"]'); await settle(p);
-  check('the tab\'s name says what it does', await p.evaluate(() => /^(Show the PIP|Fold the PIP to its tab)$/.test(document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-label'))));
+  check('the tab\'s name says what it does', await p.evaluate(() => /^(Show Your bridge 2D|Fold Your bridge 2D to its tab)$/.test(document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-label'))));
 
   // UI-W20: the grip shows on the PIP (it moves) and on no other window
   const grips = await p.evaluate(() => [...document.querySelectorAll('#stage .s-pan .s-ph .grip')].filter(g => g.getClientRects().length).map(g => g.closest('.s-pan').id));
@@ -159,7 +162,7 @@ for (const [w, h] of SIZES) {
     return { n: items.length, onPip: items.filter(i => hit(i, pr)).map(i => i.k), onTab: items.filter(i => hit(i, tr)).map(i => i.k), state: W.dataset.state, vb: document.getElementById('draw').getAttribute('viewBox') };
   };
   for (const [w, h] of [[1366, 900], [1440, 900], [1280, 800]]) {
-    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    const p = await openPage(b, srv.url, { width: w, height: h }); await past(p); await p.waitForTimeout(400);
     const tag = `UI-D7 ${w}x${h}`;
     let c = await p.evaluate(clear);
     check(`${tag}: the PIP opens in words by default`, c.state === 'W', c.state);
@@ -472,9 +475,9 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     const t0 = await st();
     check(`${tag} Truss: no ⛶ (UI-H8)`, t0.place === 'truss' && !t0.fullVis, JSON.stringify(t0));
     check(`${tag} Truss: the picture is one Tab stop named '<what it shows>: swap with the main view'`, t0.role === 'button' && t0.tabi === '0' && /^[^:]+: swap with the main view/.test(t0.name), t0.name);
-    check(`${tag} Truss: the PIP shows the other screen by default (the chart), drawn as the chart (a <canvas>)`, t0.val === 'trade' && t0.pic === 'pipChart' && /^PIP · /.test(t0.title), JSON.stringify({ val: t0.val, pic: t0.pic, title: t0.title }));
+    check(`${tag} Truss: the PIP shows the other screen by default (the chart), drawn as the chart (a <canvas>)`, t0.val === 'trade' && t0.pic === 'pipChart' && t0.title === 'Trade-off chart', JSON.stringify({ val: t0.val, pic: t0.pic, title: t0.title }));
     check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'trade,curve', JSON.stringify(t0.opts));
-    check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && /No PIP inside the PIP/.test(o.t)), JSON.stringify(t0.opts));
+    check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && o.t === 'Not in the small view'), JSON.stringify(t0.opts));
     check(`${tag} picking saves nothing (in memory only)`, (await st()).ls === t0.ls);
     // swap from Truss: Enter on the picture (the chart)
     await p.evaluate(() => document.getElementById('pipChart').focus()); await p.keyboard.press('Enter'); await settle(p);
@@ -596,7 +599,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
   const mainCurve = await p.evaluate(() => document.getElementById('curveCanvas').toDataURL());
   await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p); await settle(p);
   const info = await p.evaluate(() => { const c = document.getElementById('pipChart'), pk = document.querySelector('#win-pip .te-pip-pick'); return { vis: !c.hidden && c.getClientRects().length > 0, drawn: +c.dataset.drawn || 0, tab: c.dataset.tab, val: pk.value, title: document.querySelector('#win-pip .s-ph .wt').textContent, name: c.getAttribute('aria-label') }; });
-  check(`${tag}: on Truss with Analysis on the curve, the PIP shows the curve, drawn small with dots (${info.drawn}), named as such`, info.vis && info.tab === 'curve' && info.drawn > 0 && info.val === 'curve' && /Wood curve|curve/i.test(info.title) && /swap with the main view/.test(info.name || ''), JSON.stringify(info));
+  check(`${tag}: on Truss with Analysis on the curve, the PIP shows the curve, drawn small with dots (${info.drawn}), named as such`, info.vis && info.tab === 'curve' && info.drawn > 0 && info.val === 'curve' && info.title === 'Required wood' && /swap with the main view/.test(info.name || ''), JSON.stringify(info));
   check(`${tag}: drawing the curve small didn't touch the main curve canvas`, await p.evaluate(() => document.getElementById('curveCanvas').toDataURL()) === mainCurve);
   // a curve dot through the door's own hit test, then the pointer previews it in the main view, a click loads it
   const at = await p.evaluate(() => {
@@ -632,6 +635,145 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
   const sw = await p.evaluate(() => ({ place: __shell.state.place, tab: __dbg.S.tab, val: document.querySelector('#win-pip .te-pip-pick').value, draw: !document.getElementById('pipDraw').hasAttribute('hidden') && getComputedStyle(document.getElementById('pipDraw')).display !== 'none' }));
   check(`${tag}: Enter on the PIP curve swaps: Analysis on the curve, the PIP shows Truss`, sw.place === 'analysis' && sw.tab === 'curve' && sw.val === 'truss' && sw.draw, JSON.stringify(sw));
   check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+
+// ---------- UIE-25 (#768; UI-W7, UI-H8, UI-H9, UI-H10; ui-spec 1.5.40): the title, the swap by every route, the first times, always matching ----------
+const pipNow = p => p.evaluate(() => {
+  const W = document.getElementById('win-pip'), T = document.querySelector('.tabE[data-tab="pip"]'), r = W.getBoundingClientRect(), a = document.activeElement;
+  const on = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+  return { place: __shell.state.place, main: __shell.state.place === 'truss' ? 'truss' : __dbg.S.tab === 'c3' ? 'trade' : __dbg.S.tab, val: W.querySelector('.te-pip-pick').value, title: W.querySelector('.wt').textContent, name: W.getAttribute('aria-label'),
+    tab: T.textContent, pip: on(W), tabOn: on(T), first: __shell.state.pip1, state: __shell.state.w[__shell.state.place].pip, dx: Math.round(innerWidth - 36 - r.right), dy: Math.round(innerHeight - 40 - r.bottom),
+    cx: Math.round((r.left + r.right - innerWidth) / 2), cy: Math.round((r.top + r.bottom - innerHeight) / 2), focusIn: W.contains(a) || a === T, body: a === document.body };
+});
+const corner = s => s.pip && s.dx === 0 && s.dy === 0;
+// UI-W7: 'PIP' in any text, name, hint or option on the page (the gallery, a page for the team, is not open here)
+const pipWords = p => p.evaluate(() => {
+  const re = /\bPIP\b|picture[ -]in[ -]picture/i, out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) { const e = w.currentNode.parentElement; if (!/^(SCRIPT|STYLE)$/.test(e.tagName) && re.test(w.currentNode.data)) out.push(w.currentNode.data.trim().slice(0, 60)); }
+  document.querySelectorAll('*').forEach(e => ['aria-label', 'title', 'aria-description', 'alt', 'placeholder'].forEach(k => { const v = e.getAttribute(k); if (v && re.test(v)) out.push(k + '=' + v.slice(0, 60)); }));
+  return out;
+});
+const pick = (p, k) => p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k);
+const NAMES = { truss: 'Your bridge 2D', trade: 'Trade-off chart', curve: 'Required wood' };
+for (const [w, h] of [[1440, 900], [1024, 600]]) for (const scheme of ['light', 'dark']) {
+  const tag = `UIE-25 ${w}x${h} ${scheme}`;
+  const p = await openPage(b, srv.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await past(p);
+  await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
+  // UI-W7: each choice, in both places: the title row, the window's name and the tab say what it shows, whole (not cut), and nothing says PIP
+  for (const [pl, keys] of [['truss', ['trade', 'curve']], ['analysis', ['truss', 'curve']]]) {
+    await p.evaluate(x => __shell.go(x), pl); await settle(p);
+    for (const k of keys) {
+      await pick(p, k); await settle(p);
+      const s = await pipNow(p), bad = await pipWords(p), cut = await p.evaluate(() => { const t = document.querySelector('#win-pip .wt'); return t.scrollWidth > t.clientWidth + 1; });
+      check(`${tag} UI-W7 ${pl}, ▾ ${k}: the title, the window's name and the tab say '${NAMES[k]}', whole`, s.title === NAMES[k] && s.name === NAMES[k] && s.tab === '◂ ⧉ ' + NAMES[k] && !cut, JSON.stringify({ ...s, cut }));
+      check(`${tag} UI-W7 ${pl}, ▾ ${k}: no 'PIP' in the text, names, hints or options`, bad.length === 0, bad.join(' | '));
+    }
+  }
+  const ax = await p.locator('#stage').ariaSnapshot();
+  check(`${tag} UI-W7: no 'PIP' in the accessibility tree`, !/\bPIP\b/i.test(ax) && /Your bridge 2D|Required wood/.test(ax));
+  // UI-H8: each route to what the PIP shows puts the screen just left in it. It never shows the main view's screen
+  const routes = { 'its picture (Truss)': ['truss', () => p.evaluate(() => { document.getElementById('pipChart').focus(); }).then(() => p.keyboard.press('Enter'))], '⛶ (Analysis)': ['analysis', () => p.focus('#win-pip .te-pip-full').then(() => p.keyboard.press('Enter'))],
+    'the top bar, to Analysis': ['truss', () => p.click('#shellNav .lab[data-go="analysis"]')], 'the top bar, to Truss': ['analysis', () => p.click('#shellNav .lab[data-go="truss"]')],
+    'the top bar\'s Analysis in 3D': ['truss', () => p.click('[data-sw="a:3"]')], 'the top bar\'s Truss in 3D': ['analysis', () => p.click('[data-sw="t:3"]')], '← Back': ['analysis', () => p.click('#navBack')] };
+  for (const [nm, [from, act]] of Object.entries(routes)) {
+    await p.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="trade"]').click(); }); await settle(p);
+    await p.evaluate(() => __shell.go('truss')); await settle(p); await pick(p, 'trade'); await settle(p);
+    if (from === 'analysis') { await p.evaluate(() => __shell.go('analysis')); await settle(p); }
+    const a = await pipNow(p); await act(); await settle(p); const z = await pipNow(p);
+    check(`${tag} UI-H8 by ${nm}: the main view takes what the PIP showed, the PIP takes the screen just left`, a.place === from && a.val !== a.main && z.main === a.val && z.val === a.main && z.state === a.state, JSON.stringify({ was: [a.main, a.val], now: [z.main, z.val] }));
+  }
+  // going anywhere else leaves it as it is: the PIP on the curve, Truss -> Analysis on the chart -> its tabs -> Truss
+  await p.evaluate(() => __shell.go('truss')); await settle(p); await pick(p, 'curve'); await settle(p);
+  const seen = [];
+  for (const f of [() => __shell.go('analysis'), () => document.querySelector('#trackTabs [data-t="mem"]').click(), () => document.querySelector('#trackTabs [data-t="trade"]').click(), () => __shell.go('truss')]) { await p.evaluate(f); await settle(p); const s = await pipNow(p); seen.push(s.main + ':' + s.val); }
+  check(`${tag} UI-H8: going to a screen the PIP doesn't show leaves the PIP as it is`, seen.join() === 'trade:curve,mem:curve,trade:curve,truss:curve', seen.join());
+  await p.evaluate(() => __shell.go('analysis')); await settle(p); await p.evaluate(() => document.querySelector('#trackTabs [data-t="curve"]').click()); await settle(p);
+  const tb = await pipNow(p);
+  check(`${tag} UI-H8 by an Analysis tab: the curve in the main view, the chart just left in the PIP`, tb.main === 'curve' && tb.val === 'trade', JSON.stringify([tb.main, tb.val]));
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}
+// UI-H9: the first times, in a fresh profile
+for (const [w, h] of [[1440, 900], [1024, 600]]) {
+  const tag = `UIE-25 UI-H9 ${w}x${h}`, wide = w >= 1100, home = s => wide ? corner(s) && s.tabOn : !s.pip && s.tabOn && s.state === 'T';
+  // near the centre: nearer to it than to the corner, and never over another window or the view control
+  const near = s => s.pip && Math.hypot(s.cx, s.cy) < Math.hypot(s.dx, s.dy);
+  const over = p => p.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(); return [...document.querySelectorAll('#stage .s-pan:not(#win-pip), #stage .tabE, #shellNav, #resCard, #stage .navpad')].filter(e => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right && r.left < q.right && q.top < r.bottom && r.top < q.bottom; }).map(e => e.id || e.className); });
+  const p = await openPage(b, srv.url, { width: w, height: h }); await settle(p);
+  const s0 = await pipNow(p);
+  check(`${tag} (1): a first visit on Truss has no PIP and no tab`, !s0.pip && !s0.tabOn && s0.first === 0, JSON.stringify(s0));
+  const f6 = []; for (let k = 0; k < 12; k++) { await p.keyboard.press('F6'); f6.push((await pipNow(p)).focusIn); }
+  check(`${tag} (1): F6 never lands on it`, !f6.includes(true));
+  await p.click('#shellNav .lab[data-go="analysis"]'); await settle(p);
+  const a0 = await pipNow(p), o0 = await over(p);
+  check(`${tag} (2): the first time in Analysis it opens near the centre, showing Your bridge, focus not moved to it`, near(a0) && a0.val === 'truss' && a0.title === 'Your bridge 2D' && !a0.focusIn, JSON.stringify(a0));
+  check(`${tag} (2): near the centre it covers no window, tab or view control`, o0.length === 0, o0.join());
+  await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('pip-slide'), null, { timeout: 6000 }).catch(() => {});
+  const tr = await p.evaluate(() => getComputedStyle(document.getElementById('win-pip')).transition); await p.waitForTimeout(1000);
+  const a1 = await pipNow(p);
+  check(`${tag} (2): after a few seconds it slides (600 ms ease-out) and is home: ${wide ? 'in its corner' : 'its tab, the default under 1100 px'}`, /transform 0\.6s ease-out/.test(tr) && home(a1) && !a1.focusIn, JSON.stringify({ tr, a1 }));
+  await p.click('#shellNav .lab[data-go="truss"]'); await settle(p);
+  const t0 = await pipNow(p);
+  check(`${tag} (3): the first return to Truss does the same with the Analysis screen just left`, near(t0) && t0.val === 'trade' && t0.first === 2 && !t0.focusIn, JSON.stringify(t0));
+  await p.waitForTimeout(4000); const t1 = await pipNow(p);
+  check(`${tag} (3): and goes home`, home(t1) && !t1.focusIn, JSON.stringify(t1));
+  await p.click('#shellNav .lab[data-go="analysis"]'); await settle(p); const a2 = await pipNow(p);
+  check(`${tag} (4): after that it starts in its corner, in the state it was left in`, home(a2), JSON.stringify(a2));
+  await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(p);
+  check(`${tag} (4): and after a reload`, home(await pipNow(p)) && (await pipNow(p)).first === 2);
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+  // a press or a key outside sends it home at once; inside it does not
+  for (const how of ['press', 'key']) {
+    const q = await openPage(b, srv.url, { width: w, height: h }); await settle(q);
+    await q.click('#shellNav .lab[data-go="analysis"]'); await settle(q);
+    const box = await q.evaluate(() => { const r = document.getElementById('pipNum').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await q.mouse.move(...box); await q.mouse.down(); await q.mouse.up(); await q.waitForTimeout(100);
+    check(`${tag}: a press inside the PIP leaves it near the centre`, near(await pipNow(q)));
+    if (how === 'press') { await q.mouse.move(w / 2, h - 4); await q.mouse.down(); } else await q.keyboard.press('Shift');
+    await q.waitForTimeout(100); const s = await pipNow(q);
+    check(`${tag}: a ${how} outside sends it home at once, focus not moved to it`, home(s) && !s.focusIn, JSON.stringify(s));
+    await q.mouse.up(); await q.close();
+  }
+  // focus the person put inside a PIP that folds in its corner is never dropped to <body> (UI-K2)
+  if (!wide) {
+    const q = await openPage(b, srv.url, { width: w, height: h }); await settle(q); await q.evaluate(() => __shell.go('analysis')); await settle(q);
+    await q.focus('#win-pip .te-pip-full'); await q.waitForTimeout(4200);
+    check(`${tag} UI-K2: folding with focus inside puts focus on the tab`, await q.evaluate(() => document.activeElement.dataset.tab === 'pip')); await q.close();
+  }
+  // a list tab fills the stage: the PIP is home at once there, so the Members list is never fitted around it (UI-A24)
+  { const q = await openPage(b, srv.url, { width: w, height: h }); await settle(q); await q.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="mem"]').click(); }); await settle(q);
+    check(`${tag} UI-A24: on Members it is home at once`, home(await pipNow(q)), JSON.stringify(await pipNow(q))); await q.close(); }
+  // with Inputs open on a short stage nothing near the centre is free: home at once, never over View options (UI-W16)
+  if (!wide) { const q = await openPage(b, srv.url, { width: w, height: h }); await settle(q); await q.evaluate(() => { __shell.go('analysis'); __shell.setState('inputs', 'W'); }); await settle(q);
+    const s = await pipNow(q), o = s.pip ? await over(q) : []; check(`${tag} UI-W16: no free place: home at once, over no window`, home(s) && o.length === 0, JSON.stringify({ s, o })); await q.close(); }
+  // reduced motion opens it at home, never near the centre
+  { const q = await b.newPage({ viewport: { width: w, height: h }, reducedMotion: 'reduce' }); await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' })); await q.goto(srv.url); await q.waitForFunction(() => window.__dbg && window.__dbg.res); await settle(q);
+    await q.evaluate(() => __shell.go('analysis')); await q.waitForTimeout(100); const s = await pipNow(q); await q.evaluate(() => __shell.go('truss')); await q.waitForTimeout(100); const t = await pipNow(q);
+    check(`${tag}: with reduced motion both first times open at home`, home(s) && home(t) && t.first === 2, JSON.stringify([s, t])); await q.close(); }
+  // a layout saved before 1.5.40 (a PIP state, no pip1) counts as past both
+  { const q = await openPage(b, srv.url, { width: w, height: h }); await settle(q); await past(q);
+    const old = await q.evaluate(() => { const k = Object.keys(localStorage).find(k => { try { const v = JSON.parse(localStorage.getItem(k)); return v && v.shell && v.shell.w; } catch (e) { return false; } }); if (!k) return false; const v = JSON.parse(localStorage.getItem(k)); delete v.shell.pip1; localStorage.setItem(k, JSON.stringify(v)); return true; });
+    await q.reload(); await q.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(q);
+    const s = await pipNow(q); await q.evaluate(() => __shell.go('analysis')); await settle(q); const t = await pipNow(q);
+    check(`${tag}: a PIP state saved before 1.5.40 skips both first times`, old && s.first === 2 && home(s) && home(t), JSON.stringify({ old, s, t })); await q.close(); }
+}
+// UI-H10: what changes how the chart looks shows in the PIP at once (well inside the once-a-second paint for new results), both ways
+{
+  const p = await openPage(b, srv.url, { width: 1440, height: 900 }); await past(p);
+  await p.evaluate(() => { __shell.go('analysis'); document.getElementById('runSweep').click(); });
+  await p.waitForFunction(() => __dbg.rows.length > 0 && __dbg.live.kind === 'none', null, { timeout: 120000 });
+  await p.evaluate(() => document.querySelector('#trackTabs [data-t="curve"]').click()); await settle(p); await pick(p, 'trade'); await p.waitForTimeout(1500);
+  const pic = () => p.evaluate(() => document.getElementById('pipChart').toDataURL());
+  const change = async (name, f) => { const was = await pic(); await p.evaluate(f); await p.waitForTimeout(400); check(`UIE-25 UI-H10: ${name} shows in the PIP's chart at once`, (await pic()) !== was); };
+  await change('Group by', () => { const g = document.getElementById('groupBy'); g.value = g.value === 'panels' ? 'height' : 'panels'; g.dispatchEvent(new Event('change', { bubbles: true })); });
+  await change('Group by, changed again at once', () => { const g = document.getElementById('groupBy'); g.value = 'pattern'; g.dispatchEvent(new Event('change', { bubbles: true })); });
+  await change('a theme change', () => __shell.applyTheme('blueprint'));
+  await p.evaluate(() => { document.querySelector('#trackTabs [data-t="trade"]').click(); }); await settle(p); await p.evaluate(() => document.querySelector('#chartDimDock [data-cd="c3"]').click()); await p.evaluate(() => __shell.go('truss')); await settle(p); await pick(p, 'trade'); await settle(p);
+  const d3 = await p.evaluate(() => document.getElementById('pipChart').dataset.tab); await p.evaluate(() => document.querySelector('[data-cd="trade"]').click()); await p.waitForTimeout(400);
+  const d2 = await p.evaluate(() => document.getElementById('pipChart').dataset.tab);
+  check('UIE-25 UI-H10: the chart is 3D in the PIP while Analysis is in 3D, and 2D again at once', d3 === 'c3' && d2 === 'trade', JSON.stringify({ d3, d2 }));
+  check('UIE-25 UI-H10: no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }
 

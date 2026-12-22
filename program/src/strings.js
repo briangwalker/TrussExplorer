@@ -73,6 +73,24 @@ const TEXT = Object.freeze({
   'chart.state.whatBotEnd': 'the bottom end height',
   'chart.state.whatSides': 'the sides',
   'chart.state.whatSupports': 'the supports',
+  // the PIP (shell.js; UI-W7 1.5.40, UI-H7, UI-H8): it is named by what it shows ({name}, one of pip.name.*), or 'the small view' where no
+  // name fits; never 'PIP' or 'picture in picture'. {dim} is 2D or 3D, {said} one of pip.said.*
+  'pip.name.small': 'The small view',
+  'pip.name.bridge': 'Your bridge {dim}',
+  'pip.name.trade': 'Trade-off chart',
+  'pip.name.curve': 'Required wood',
+  'pip.tab.text': '◂ ⧉ {name}',
+  'pip.tab.show': 'Show {name}',
+  'pip.tab.showHint': 'Show {name} (hover to peek)',
+  'pip.tab.fold': 'Fold {name} to its tab',
+  'pip.pick.label': 'What the small view shows',
+  'pip.pick.none': 'Not in the small view',
+  'pip.swap.full': '{name}: swap with the main view',
+  'pip.swap.picture': '{name}: swap with the main view. {said}',
+  'pip.said.chart': 'The chart, drawn small: point at a dot to preview it in the main view, click it to load it',
+  'pip.said.preview': 'A preview, NOT LOADED, drawn small',
+  'pip.said.bridge': 'The loaded bridge, drawn small',
+  'pip.grip.hint': 'Drag to move · double-click: back to its corner',
 });
 
 function t(key) {
