@@ -110,6 +110,9 @@ if (!SH_CLASSIC) {
   function passCount() { try { let n = 0; for (const r of A.rows) if (r.passes) n++; return n; } catch (e) { return 0; } }
   function paintNav() {
     const P = place(), st = S.shell.bar, words = st === 'W', tOn = P === 'truss';
+    // the innerHTML below replaces the view buttons: the one that had focus gets it back (#782, UI-K2, WCAG 2.4.3)
+    const had = vpT.contains(document.activeElement) || vpA.contains(document.activeElement) ? document.activeElement : null;
+    const same = had && (had.id ? '#' + had.id : had.dataset.sw ? `[data-sw="${had.dataset.sw}"]` : `[data-go="${had.dataset.go}"]`);
     nav.hidden = st === 'T'; barTabBox.hidden = st !== 'T';
     if (st === 'T') { if (menuBtn.parentNode !== barTabBox) barTabBox.prepend(menuBtn); }
     else if (menuBtn.parentNode !== nav) nav.prepend(menuBtn);
@@ -118,6 +121,7 @@ if (!SH_CLASSIC) {
     const n = passCount();
     vpA.innerHTML = (words ? `<button type="button" class="lab" data-go="analysis" aria-pressed="${!tOn}">Analysis${n ? ` <span class="badge" title="designs that pass in the sweep">${n.toLocaleString()}</span>` : ''}</button>` : '') + sw('a', S.tab === 'c3' ? 'c3' : 'trade')
       + (words ? `<button type="button" class="lab" data-go="analysis" id="navLast" title="The analysis tab you were on">${TABNAME[S.tab] || ''}</button>` : '');
+    if (same) { const e = nav.querySelector(same); if (e) e.focus({ preventScroll: true }); }
     backBtn.disabled = !S.shell.hist.length;
     growBar.hidden = st === 'W'; foldBar.setAttribute('aria-label', st === 'W' ? 'Shrink the top bar to icons' : 'Shrink the top bar to a tab');
     growBar.setAttribute('aria-label', 'Grow the top bar to words and icons');

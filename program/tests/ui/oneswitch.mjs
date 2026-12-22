@@ -36,6 +36,23 @@ try {
     check(`${tag}: the Trade-off chart tab, after History, comes back in 3D (follows Analysis 3D)`, await p.evaluate(() => __dbg.S.tab === 'c3'));
     await sw(p, 'a', 2); await p.waitForTimeout(500);
     check(`${tag}: Analysis 2D gives the flat Trade-off chart`, await p.evaluate(() => __dbg.S.tab === 'trade'));
+    // #782 (WCAG 2.4.3, UI-K2): the press repaints the bar; focus stays on the button that was pressed, by Enter and by Space
+    const at = () => p.evaluate(() => { const e = document.activeElement; return (e.closest('#shellNav') && (e.id || e.dataset.sw || e.dataset.go)) || e.tagName; });
+    for (const key of ['Enter', 'Space']) for (const k of ['t:3', 't:2', 'a:3', 'a:2']) {
+      await p.focus(`#shellNav [data-sw="${k}"]`); await p.keyboard.press(key); await p.waitForTimeout(400);
+      check(`${tag}: #782: ${key} on ${k} keeps focus on it`, (await at()) === k, await at());
+    }
+    await p.evaluate(() => { __dbg.S.shell.bar = 'W'; TrussApp.redraw(); document.getElementById('runSweep').click(); });
+    await p.focus('#shellNav [data-sw="a:2"]'); await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 60000 }); await p.waitForTimeout(300);
+    check(`${tag}: #782: a sweep that ends while a view button has focus leaves it there`, (await at()) === 'a:2', await at());
+    for (const [sel, want] of [['.lab[data-go="truss"]', 'truss'], ['.lab[data-go="analysis"]:not([id])', 'analysis'], ['#navLast', 'navLast']]) if (await p.$('#shellNav ' + sel)) {
+      await p.focus('#shellNav ' + sel); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+      check(`${tag}: #782: Enter on the word button ${want} keeps focus on it`, (await at()) === want, await at());
+    }
+    // a pointer press keeps the button too, without a keyboard ring
+    await p.mouse.move(2, H - 2); const box = await p.evaluate(() => { const r = document.querySelector('#shellNav [data-sw="t:2"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await p.mouse.click(...box); await p.waitForTimeout(400);
+    check(`${tag}: #782: a mouse press shows no keyboard ring`, await p.evaluate(() => !document.querySelector('#shellNav :focus-visible')), await at());
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
