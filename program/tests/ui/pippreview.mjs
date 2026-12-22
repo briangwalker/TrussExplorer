@@ -312,14 +312,22 @@ try {
     await sweep({ anaMode: '2d' }, {}); await q.evaluate(() => TrussApp.save()); await q.waitForTimeout(800);
     await reload();
     check('UI-S5: after a reload the saved sweep is up to date', fresh(await state()), JSON.stringify(await state()));
-    // WH-S2: a saved signature that can't be read never stops the page from starting: the sweep still comes back, as out of date
-    const putSig = kind => q.evaluate(kind => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
-      g.onsuccess = () => { const v = g.result, was = v.sig; v.sig = kind === 'text' ? { d: 'x', on: { D: true } } : kind === 'big' ? { d: { curve: 1n } } : kind; const w = st.put(v, 'cur'); w.onsuccess = () => res(was); }; }; }), kind);
-    const goodSig = await putSig('text'), restored = () => q.evaluate(() => /^Restored/.test(document.getElementById('sweepMsg').textContent));
-    for (const kind of ['text', 'big']) {
-      await putSig(kind); const e0 = errs.length; await reload();
-      check(`WH-S2: a saved signature that can't be read (${kind}): the sweep is restored, out of date, with no error`, (await restored()) && stale(await state()) && errs.length === e0, JSON.stringify({ s: await state(), e: errs.slice(e0, e0 + 2) }));
+    // WH-S2: a saved signature of any kind never stops the page from starting: the sweep still comes back, as out of date, and a stopped
+    // large search is still offered; its Resume is refused, not run. (null isn't here: it is the app's own 'no signature', a sweep opened from a file)
+    const SIGS = { 'a number': '5', 'zero': '0', 'true': 'true', 'false': 'false', 'missing': 'undefined', 'a bigint': '1n', 'an empty text': '""', 'a text': '"abc"', 'a text that is a number': '"5"', 'a text that is null': '"null"',
+      'an empty list': '[]', 'a list': '[1, { d: 2 }]', 'a date': 'new Date(0)', 'bytes': 'new Uint8Array(4)', 'an empty object': '({})', 'd a text': '({ d: "x", on: { D: true } })', 'd a number': '({ d: 5 })', 'a bigint inside': '({ d: { curve: 1n } })',
+      "names every object has": '({ toString: 1, valueOf: 2, d: { toString: 1, hasOwnProperty: 2 } })', 'on a text': '({ d: { bottom: "flat" }, on: "x", d3: "y", ana: "3d", opts: 7 })', 'a loop': '(() => { const o = { d: {} }; o.d.o = o; return o; })()' };
+    const putSig = src => q.evaluate(src => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
+      g.onsuccess = () => { const v = g.result, was = v.sig; v.sig = typeof src === 'string' ? (0, eval)(src) : src; st.put(v, 'cur'); const w = st.put(typeof src === 'string' ? { ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: 9, n: 9, k: 1 } : null, 'ckpt'); w.onsuccess = () => res(was); }; }; }), src);
+    const goodSig = await putSig('5'), badSigs = [];
+    for (const [kind, src] of Object.entries(SIGS)) {
+      await putSig(src); const e0 = errs.length;
+      await q.reload({ waitUntil: 'load' }); await waitRows(q); await q.waitForFunction(() => /^Restored/.test(document.getElementById('sweepMsg').textContent) && document.getElementById('ckResume'), null, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(150);
+      const got = await q.evaluate(() => { const r = document.getElementById('ckResume'), out = { restored: /^Restored/.test(document.getElementById('sweepMsg').textContent), resume: !!r }; if (r) r.click(); out.refused = /have changed since that search/.test(document.getElementById('bigMsg').textContent); return out; });
+      const s = await state(); if (!(got.restored && got.resume && got.refused && stale(s) && errs.length === e0)) badSigs.push({ kind, got, s, e: errs.slice(e0, e0 + 1) });
+      errs.length = e0;   // reported just above, per kind
     }
+    check(`WH-S2: a saved signature of ${Object.keys(SIGS).length} other kinds: each time the sweep is restored, out of date, with Resume offered but refused, and no error`, badSigs.length === 0, JSON.stringify(badSigs).slice(0, 1500));
     await putSig(goodSig); await reload();
     check('WH-S2: and with its own signature back it is up to date again', fresh(await state()), JSON.stringify(await state()));
     const n = await q.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
