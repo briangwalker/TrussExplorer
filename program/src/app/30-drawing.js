@@ -397,9 +397,32 @@ $('drawWrap').addEventListener('wheel', ev => {
   i = Math.max(0, Math.min(K.steps.length - 1, i + (ev.deltaY < 0 ? 1 : -1)));
   setInput(F.s, K.steps[i], 'input'); updateSweepCount(); renderDrawing(); refreshPop();
 }, { passive: false });
+// #776 (UI-W8): in the window layout an open pop-up is above every window. The picture's layer sits under the windows, so no z-index
+// inside it can win: while the pop-up shows it is in the browser's top layer (a manual popover), at the spot its own CSS gives it. It
+// keeps its place in the DOM, so the code that opens and closes it (its hidden attribute), the theme's colours and focus don't change.
+function liftPop(el) {
+  if (!el || typeof el.showPopover !== 'function') return;
+  let raf = 0;
+  const at = () => { const r = el.parentElement.getBoundingClientRect(); return `${r.left},${r.top},${r.width},${r.height}`; };
+  const place = () => {
+    cancelAnimationFrame(raf); el.removeAttribute('popover'); el.style.cssText = '';
+    if (el.hidden || !el.closest('#stage')) return;   // the classic page has no windows, so nothing to rise above
+    const r = el.getBoundingClientRect(); if (!r.width) return;
+    el.style.cssText = `position:fixed;inset:auto;left:${r.left}px;top:${r.top}px;width:${r.width}px;box-sizing:border-box;margin:0;overflow:visible;color:${getComputedStyle(el).color}`;
+    el.setAttribute('popover', 'manual'); el.showPopover();
+    // follow its button while it's open: the shell lays the windows out again some time after a resize
+    const was = at(), follow = () => { if (at() !== was) place(); else raf = requestAnimationFrame(follow); };
+    raf = requestAnimationFrame(follow);
+  };
+  new MutationObserver(place).observe(el, { attributes: true, attributeFilter: ['hidden'] });
+}
+liftPop($('infoBox'));
+$('infoBox').addEventListener('mousedown', ev => ev.preventDefault());   // a press inside keeps focus where it was, so the focusin line below doesn't close the box (UI-W8)
+// the box is above the windows now, so it closes when focus moves on: it never hides the control that has focus (WCAG 2.4.11)
+document.addEventListener('focusin', ev => { if (!ev.target.closest('#infoBox') && !ev.target.closest('#infoBtn')) $('infoBox').hidden = true; });
 $('infoBtn').addEventListener('click', ev => { ev.stopPropagation(); $('infoBox').hidden = !$('infoBox').hidden; });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeAdj(); $('infoBox').hidden = true; } });
-document.addEventListener('click', ev => { if (adj && ev.isTrusted && ev.target.isConnected && !ev.target.closest('#drawWrap') && !ev.target.closest('#dimPop') && !ev.target.closest('#c3d') && !ev.target.closest('.d3labs') && !ev.target.closest('#dock')) closeAdj(); if (!ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });
+document.addEventListener('click', ev => { if (adj && ev.isTrusted && ev.target.isConnected && !ev.target.closest('#drawWrap') && !ev.target.closest('#dimPop') && !ev.target.closest('#c3d') && !ev.target.closest('.d3labs') && !ev.target.closest('#dock')) closeAdj(); if (ev.isTrusted && !ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });   // ⓘ: only a person's click; the start-up sweep's own $('runSweep').click() bubbles here too (as BPD-39)
 var v2 = { zoom: 1, px: 0, py: 0 };
 // results written over the drawing (an HTML layer, so the drawing keeps its size); determinacy sits top left, clear of the view pad
 // in full screen the View bar and the options bar float over the top of the bridge; the results sit just below them

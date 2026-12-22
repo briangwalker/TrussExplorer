@@ -651,6 +651,7 @@ function placeLookFrom() {
   lf.addEventListener('focusout', ev => { if (!lf.contains(ev.relatedTarget)) openLookMenu(false); });
   $('lookBtn').addEventListener('click', ev => { ev.stopPropagation(); openLookMenu(true); });
   lf.addEventListener('mousedown', ev => ev.stopPropagation());
+  liftPop($('lookMenu'));   // #776: above every window while it's open
   $('lookMenu').addEventListener('click', ev => { const b = ev.target.closest('[data-look]'); if (!b) return; ev.stopPropagation(); setLook(b.dataset.look); $('lookBtn').focus({ preventScroll: true }); openLookMenu(false); });
   lf.addEventListener('keydown', ev => {
     const it = items(), i = it.indexOf(document.activeElement);

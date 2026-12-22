@@ -125,6 +125,50 @@ try {
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await p.close();
   }
+  // ---- #776 (UI-W8, UI-V7): an open pop-up is above every window: no point of the ⓘ box or the Look from list is covered by a window or a tab
+  for (const [w, h] of [[1440, 900], [1366, 768], [1024, 600]]) for (const id of ['infoBox', 'lookMenu']) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(600);
+    const tag = `#776 ${w}x${h} ${id}`, opener = id === 'infoBox' ? 'infoBtn' : 'lookBtn';
+    if (id === 'lookMenu') { await p.evaluate(() => document.querySelector('#shellNav [data-sw="t:3"]').click()); await p.waitForTimeout(1200); }
+    const open = async () => { await p.evaluate(o => { document.getElementById(o).focus(); if (o === 'infoBtn') document.getElementById(o).click(); }, opener); await p.waitForTimeout(200); };
+    const look = () => p.evaluate(([i, o]) => { const e = document.getElementById(i), r = e.getBoundingClientRect(), by = {}; let cov = 0;
+      for (let y = 0; y < 19; y++) for (let x = 0; x < 19; x++) { const t = document.elementFromPoint(r.left + (x + .5) * r.width / 19, r.top + (y + .5) * r.height / 19); if (!t || !e.contains(t)) { cov++; const k = t ? t.id || t.className || t.tagName : 'off the page'; by[k] = (by[k] || 0) + 1; } }
+      const q = document.getElementById(o).getBoundingClientRect(); return { hidden: e.hidden, w: Math.round(r.width), cov, by, dx: Math.round(q.right - r.right), dy: Math.round(i === 'infoBox' ? q.top - r.bottom : r.top - q.bottom) }; }, [id, opener]);
+    await open(); const a = await look();
+    check(`${tag}: open, 0 of 361 points are covered`, !a.hidden && a.w > 50 && a.cov === 0, JSON.stringify(a));
+    check(`${tag}: it sits by its button (${a.dx}, ${a.dy} px)`, Math.abs(a.dx) <= 12 && a.dy >= 0 && a.dy <= 16, JSON.stringify(a));
+    if (id === 'lookMenu') {   // QA on #777: a popover's own overflow:auto must not clip the items' focus ring (WCAG 2.4.7)
+      await p.keyboard.press('ArrowDown');
+      const f = await p.evaluate(() => ({ on: document.activeElement.dataset.look, ov: getComputedStyle(document.getElementById('lookMenu')).overflow }));
+      check(`${tag}: ↓ focuses Side and the list doesn't clip its focus ring`, f.on === 'side' && f.ov === 'visible', JSON.stringify(f));
+      await p.keyboard.press('Escape'); await open();
+    } else {   // UI Designer on #777: a press inside the open box never closes it, on its plain text or dragged across it (UI-W8)
+      const r = await p.evaluate(() => { const q = document.getElementById('infoBox').getBoundingClientRect(); return { x: q.left, y: q.top, w: q.width, h: q.height }; });
+      for (const [fx, fy] of [[.5, .5], [.1, .15], [.9, .85]]) { await p.mouse.click(r.x + r.w * fx, r.y + r.h * fy); await p.waitForTimeout(100); check(`${tag}: a click inside it (${fx}, ${fy}) leaves it open`, !(await look()).hidden); }
+      await p.mouse.move(r.x + r.w * .2, r.y + r.h * .3); await p.mouse.down(); await p.mouse.move(r.x + r.w * .8, r.y + r.h * .7, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(100);
+      check(`${tag}: a drag inside it leaves it open`, !(await look()).hidden);
+      await p.evaluate(() => document.getElementById('runSweep').click()); await p.waitForTimeout(100);   // as the start-up sweep does, 1.2 s after load
+      check(`${tag}: the app's own click on Run sweep leaves it open`, !(await look()).hidden);
+    }
+    if (id === 'infoBox') for (const key of ['Tab', 'Shift+Tab']) {   // QA on #777: the open box never hides the control that has focus (WCAG 2.4.11)
+      await p.evaluate(() => { document.getElementById('infoBox').hidden = true; document.activeElement.blur(); }); await open(); const was = !(await look()).hidden;
+      // on to the next control that takes focus (Shift+Tab from ⓘ passes <body> first, with the box open or closed)
+      for (let i = 0; i < 3; i++) { await p.keyboard.press(key); await p.waitForTimeout(100); if (await p.evaluate(() => document.activeElement !== document.body)) break; }
+      const f = await p.evaluate(() => { const e = document.activeElement; return { on: e.id || e.getAttribute('aria-label') || e.tagName, moved: e.id !== 'infoBtn' && e !== document.body, hidden: document.getElementById('infoBox').hidden }; });
+      check(`${tag}: ${key} from ⓘ to the next control closes the box`, was && f.moved && f.hidden, JSON.stringify(f));
+      await p.evaluate(() => document.activeElement.blur()); if ((await look()).hidden) await open();
+    }
+    await p.setViewportSize({ width: w - 60, height: h - 20 }); await p.waitForTimeout(500);
+    const z = await look(); check(`${tag}: after a resize it is still by its button and uncovered, if still open`, z.hidden || (z.cov === 0 && Math.abs(z.dx - a.dx) <= 1 && Math.abs(z.dy - a.dy) <= 1), JSON.stringify(z));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    check(`${tag}: Esc closes it (UI-W8)`, await p.evaluate(i => { const e = document.getElementById(i); return e.hidden && e.getClientRects().length === 0; }, id));
+    await p.evaluate(() => document.activeElement.blur()); await open();
+    check(`${tag}: it opens again, uncovered`, await look().then(r => !r.hidden && r.cov === 0));
+    await p.mouse.click(w / 2 - 30, 90); await p.waitForTimeout(150);
+    check(`${tag}: a click outside closes it (UI-W8)`, await p.evaluate(i => document.getElementById(i).hidden, id));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\nlookfrom: ${check.results.length - bad.length}/${check.results.length} passed`);
