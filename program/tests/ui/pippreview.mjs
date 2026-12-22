@@ -318,16 +318,25 @@ try {
       'an empty list': '[]', 'a list': '[1, { d: 2 }]', 'a date': 'new Date(0)', 'bytes': 'new Uint8Array(4)', 'an empty object': '({})', 'd a text': '({ d: "x", on: { D: true } })', 'd a number': '({ d: 5 })', 'a bigint inside': '({ d: { curve: 1n } })',
       "names every object has": '({ toString: 1, valueOf: 2, d: { toString: 1, hasOwnProperty: 2 } })', 'on a text': '({ d: { bottom: "flat" }, on: "x", d3: "y", ana: "3d", opts: 7 })', 'a loop': '(() => { const o = { d: {} }; o.d.o = o; return o; })()' };
     const putSig = src => q.evaluate(src => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
-      g.onsuccess = () => { const v = g.result, was = v.sig; v.sig = typeof src === 'string' ? (0, eval)(src) : src; st.put(v, 'cur'); const w = st.put(typeof src === 'string' ? { ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: 9, n: 9, k: 1 } : null, 'ckpt'); w.onsuccess = () => res(was); }; }; }), src);
-    const goodSig = await putSig('5'), badSigs = [];
+      g.onsuccess = () => { const v = g.result, was = v.sig; v.sig = typeof src === 'string' ? (0, eval)(src) : src; st.put(v, 'cur'); if (typeof src === 'string') st.put(Object.assign({}, v, { mode: 'full' }), 'last'); const w = st.put(typeof src === 'string' ? { ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: 9, n: 9, k: 1 } : null, 'ckpt'); w.onsuccess = () => res(was); }; }; }), src);
+    // the saved copy's mode, to see that the app has saved a loaded large search as the current sweep
+    const curMode = () => q.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const g = o.result.transaction('big').objectStore('big').get('cur'); g.onsuccess = () => res(g.result.mode); }; }));
+    const goodSig = await putSig('5'), badSigs = [], again = [];
     for (const [kind, src] of Object.entries(SIGS)) {
       await putSig(src); const e0 = errs.length;
       await q.reload({ waitUntil: 'load' }); await waitRows(q); await q.waitForFunction(() => /^Restored/.test(document.getElementById('sweepMsg').textContent) && document.getElementById('ckResume'), null, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(150);
       const got = await q.evaluate(() => { const r = document.getElementById('ckResume'), out = { restored: /^Restored/.test(document.getElementById('sweepMsg').textContent), resume: !!r }; if (r) r.click(); out.refused = /have changed since that search/.test(document.getElementById('bigMsg').textContent); return out; });
       const s = await state(); if (!(got.restored && got.resume && got.refused && stale(s) && errs.length === e0)) badSigs.push({ kind, got, s, e: errs.slice(e0, e0 + 1) });
+      // the same signature on the saved large search: load it, let the app save it again as the current sweep, and reload
+      errs.length = e0; await q.evaluate(() => document.getElementById('bigRestore').click());
+      let m = null; for (let i = 0; i < 40 && m !== 'full'; i++) { await q.waitForTimeout(100); m = await curMode(); }
+      const s1 = await state(); await q.reload({ waitUntil: 'load' }); await waitRows(q); await q.waitForFunction(() => /^Restored/.test(document.getElementById('sweepMsg').textContent), null, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(150);
+      const s2 = await state(); if (!(m === 'full' && stale(s1) && stale(s2) && errs.length === e0)) again.push({ kind, m, s1, s2, e: errs.slice(e0, e0 + 1) });
+      await q.evaluate(() => new Promise(res => { const o = indexedDB.open('se310-truss', 1); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur'); g.onsuccess = () => { const w = st.put(Object.assign(g.result, { mode: 'sweep' }), 'cur'); w.onsuccess = () => res(); }; }; }));
       errs.length = e0;   // reported just above, per kind
     }
     check(`WH-S2: a saved signature of ${Object.keys(SIGS).length} other kinds: each time the sweep is restored, out of date, with Resume offered but refused, and no error`, badSigs.length === 0, JSON.stringify(badSigs).slice(0, 1500));
+    check('WH-S2: the same kinds on a loaded large search: out of date when it loads, and still out of date after the app has saved it again and the page is reloaded', again.length === 0, JSON.stringify(again).slice(0, 1500));
     await putSig(goodSig); await reload();
     check('WH-S2: and with its own signature back it is up to date again', fresh(await state()), JSON.stringify(await state()));
     const n = await q.evaluate(() => new Promise((res, rej) => { const o = indexedDB.open('se310-truss', 1); o.onerror = () => rej(o.error); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur');
