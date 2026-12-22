@@ -220,7 +220,9 @@ function paint() {
 }
 
 // ---- where the panel sits: over no control (QA's MUST on #770)
-let folded = false, autoFolded = false, asked = false;   // asked: the person unfolded it where no spot is free
+let folded = false, autoFolded = false, asked = false, openH = 0;
+// asked: the person unfolded it where no spot is free. openH: its height when open, so a folded panel looks for room for the open one
+// without unfolding (a look that changes nothing writes nothing: the Architecture Lead's MUST on #770)
 const hits = (a, r) => a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top;
 function bridgeBox() {   // the bridge itself: the members' box
   let L = Infinity, T = Infinity, R = -Infinity, B = -Infinity;
@@ -229,14 +231,14 @@ function bridgeBox() {   // the bridge itself: the members' box
 }
 const RING = 4;   // room for a control's focus ring (2 px outline plus its offset)
 const grow = r => ({ left: r.left - RING, top: r.top - RING, right: r.right + RING, bottom: r.bottom + RING });
-// the main picture: a canvas that fills most of the window. It takes the keyboard, but it is the picture under everything, not a
-// control to keep clear of (as in shell.js TOAST_CTL); counting it left no free spot at all in Truss 3D and Analysis (QA on #770)
-function mainPicture(e, r) { return e.tagName === 'CANVAS' && r.width * r.height > root.innerWidth * root.innerHeight / 2; }
+// the main picture fills the stage. It takes the keyboard, but it is the picture under everything, not a control to keep clear of;
+// counting it left no free spot at all in Truss 3D and Analysis (QA on #770). By id: a small canvas that is a control still counts.
+const mainPicture = e => ['c3d', 'tradeCanvas', 'c3Canvas'].includes(e.id);
 function obstacles(box, windows) {
   const doc = root.document, out = [];
   for (const e of doc.querySelectorAll(FOCUSABLE)) {
-    if (box.contains(e) || e.disabled || e.tabIndex < 0 || e.closest('[hidden], [inert]')) continue;
-    const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && !mainPicture(e, r)) out.push(grow(r));
+    if (box.contains(e) || e.disabled || e.tabIndex < 0 || mainPicture(e) || e.closest('[hidden], [inert]')) continue;
+    const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(grow(r));
   }
   // the drawing's ✎ dimension labels take a click (they open the value editor), so a pointer needs them too
   for (const e of doc.querySelectorAll('#draw .dimlab')) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.height > 0) out.push(grow(r)); }
@@ -253,9 +255,9 @@ function covering(box) {   // the controls (and the toy search) the panel is ove
 }
 // first a spot over no app window, else one over no control; among those, the one that hides the least of the bridge, then the
 // nearest the bottom left
-function bestSpot(box) { return spot(box, true) || spot(box, false); }
-function spot(box, windows) {
-  const W = root.innerWidth, H = root.innerHeight, w = box.offsetWidth, h = box.offsetHeight, M = 8, G = 8;
+function bestSpot(box, h) { return spot(box, true, h) || spot(box, false, h); }
+function spot(box, windows, h = box.offsetHeight) {
+  const W = root.innerWidth, H = root.innerHeight, w = box.offsetWidth, M = 8, G = 8;
   if (w + 2 * M > W || h + 2 * M > H) return null;
   const obs = obstacles(box, windows), br = bridgeBox(); let best = null, bd = Infinity;
   for (let y = M; y + h <= H - M; y += G) for (let x = M; x + w <= W - M; x += G) {
@@ -272,7 +274,7 @@ function leastCover(box) {
   const W = root.innerWidth, H = root.innerHeight, w = box.offsetWidth, h = box.offsetHeight, M = 8, G = 8;
   const obs = obstacles(box, false), act = root.document.activeElement;
   const foc = act && act !== root.document.body && !box.contains(act) ? act.getBoundingClientRect() : null;
-  const keep = foc && !mainPicture(act, foc) ? foc : null; let best = [M, M], bd = Infinity;
+  const keep = foc && !mainPicture(act) ? foc : null; let best = [M, M], bd = Infinity;
   for (let y = M; y + h <= H - M; y += G) for (let x = M; x + w <= W - M; x += G) {
     const a = { left: x, top: y, right: x + w, bottom: y + h };
     const d = obs.filter(r => hits(a, r)).length + (keep && hits(a, keep) ? 1e4 : 0);
@@ -280,29 +282,29 @@ function leastCover(box) {
   }
   return best;
 }
-function showBody(on) { const body = $('toyRestlessBody'); body.hidden = !on; body.style.display = on ? 'flex' : 'none'; }
 function setFold(f) {
   const body = $('toyRestlessBody'), btn = $('toyRestlessFold'); if (!body || !btn) return;
   if (f && body.contains(root.document.activeElement)) btn.focus();   // it may fold by itself: focus never drops to <body>
-  folded = f; showBody(!f); btn.setAttribute('aria-expanded', String(!f)); btn.textContent = f ? 'Unfold' : 'Fold';
+  folded = f; body.hidden = f; body.style.display = f ? 'none' : 'flex'; btn.setAttribute('aria-expanded', String(!f)); btn.textContent = f ? 'Unfold' : 'Fold';
 }
 function placePanel() {
   const box = $('toyRestless'); if (!box) return;
-  const at = p => { box.style.left = p[0] + 'px'; box.style.top = p[1] + 'px'; box.style.bottom = 'auto'; };
-  if (!folded || autoFolded) {   // try it open first (the person's own Fold is kept)
-    if (folded) showBody(true);
-    const p = bestSpot(box);
+  const at = p => { const l = p[0] + 'px', t = p[1] + 'px'; if (box.style.left !== l || box.style.top !== t) { box.style.left = l; box.style.top = t; box.style.bottom = 'auto'; } };
+  if (!folded) openH = box.offsetHeight;
+  if (!folded || autoFolded) {   // open if there is room (the person's own Fold is kept)
+    const p = bestSpot(box, openH);
     if (p) { if (folded) setFold(false); autoFolded = asked = false; at(p); return; }
     if (asked) { at(leastCover(box)); return; }
-    if (folded) showBody(false); else setFold(true);
+    if (!folded) setFold(true);
     autoFolded = true;
   }
   at(bestSpot(box) || leastCover(box));
 }
 function checkPlace() {
   const box = $('toyRestless'); if (!box) return;
-  if (asked && !bestSpot(box)) return;   // opened on request with no free spot: it stays put until one is free
-  if (asked || autoFolded || covering(box).length) placePanel();
+  // with no room for the open panel, one opened on request stays put, and a folded one moves only if it covers something
+  if ((asked || autoFolded) && bestSpot(box, asked ? undefined : openH)) { placePanel(); return; }
+  if (!asked && covering(box).length) placePanel();
 }
 function mount() {
   const doc = root.document;
@@ -347,7 +349,7 @@ function mount() {
   doc.addEventListener('focusin', ev => {   // focus on a control the panel covers: move the panel at once (WCAG 2.4.11)
     const t = ev.target; if (!t || inPanel(t) || !t.getBoundingClientRect) return;
     const r = t.getBoundingClientRect();
-    if (!mainPicture(t, r) && hits(box.getBoundingClientRect(), r)) { asked = false; placePanel(); }
+    if (!mainPicture(t) && hits(box.getBoundingClientRect(), r)) { asked = false; placePanel(); }
   });
   root.setInterval(checkPlace, 250);
   doc.addEventListener('input', onInput, true);

@@ -15,7 +15,7 @@
 //     centre; focus on a control under the panel moves the panel off it. Fold is a button with aria-expanded.
 //     The same in Truss 3D, Analysis 2D and Analysis 3D, where the picture's canvas fills the stage: the panel is open there and
 //     Unfold opens it (QA's second MUST). At 1024 x 600 Unfold opens it even with no free spot, and focus on a control it then
-//     covers folds it. Folded, Stop now, the counts and the reason still show. Folding by itself never drops focus to <body>.
+//     covers folds it. A look for a spot that changes nothing writes nothing. Folded, Stop now, the counts and the reason still show. Folding by itself never drops focus to <body>.
 // (9) QA's SHOULDs on #770: Stop now stops for good at once (WCAG 2.2.2); the role=status line is written only when its text changes.
 import fs from 'fs';
 import path from 'path';
@@ -266,17 +266,22 @@ try {
       w = await panel(p);
       check(`${t}: Unfold opens it and it stays open`, isOpen(w), JSON.stringify(w));
     }
-    // opened over controls because no spot is free: focus on one of them uncovers it
-    await view(p, 't:2');
-    if ((await st(p)).folded) await p.click('#toyRestlessFold');
-    await p.waitForTimeout(400);
-    const asked = (await st(p)).asked, id = (await under(p)).find(x => /^[\w-]+$/.test(x) && x !== 'dimlab');
-    check('1024 x 600, Truss 2D: with no free spot it is open because it was asked for', asked && !!id, JSON.stringify({ asked, u: await under(p) }));
-    if (id) {
-      await p.focus('#' + id);
-      const free = await p.evaluate(id => { const e = document.getElementById(id), r = e.getBoundingClientRect(), a = document.getElementById('toyRestless').getBoundingClientRect(); return document.activeElement === e && !(a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top); }, id);
-      check('1024 x 600, Truss 2D: focus on a control it covers uncovers that control', free, id);
-    }
+    // 800 x 420 has no room for the open panel anywhere, whatever the fonts
+    await p.setViewportSize({ width: 800, height: 420 }); await view(p, 't:2');
+    // folded by itself, and nothing changing: no write at all to the panel (the Architecture Lead's MUST on #770)
+    if (!(await st(p)).folded) await p.click('#toyRestlessFold');
+    const writes = async () => { await p.evaluate(() => { window.__wr = 0; window.__mo = new MutationObserver(l => { window.__wr += l.length; }); window.__mo.observe(document.getElementById('toyRestless'), { attributes: true, childList: true, characterData: true, subtree: true }); });
+      await p.waitForTimeout(2000); return p.evaluate(() => { window.__mo.disconnect(); return window.__wr; }); };
+    check('800 x 420: folded, no write to the panel in 2 s when nothing changes', (await writes()) === 0, String(await p.evaluate(() => window.__wr)));
+    await p.click('#toyRestlessFold'); await p.waitForTimeout(700);
+    check('800 x 420: Unfold opens it with no free spot, and it stays open', (await st(p)).asked && !(await st(p)).folded, JSON.stringify(await st(p)));
+    check('800 x 420: open on request, no write to the panel in 2 s when nothing changes', (await writes()) === 0, String(await p.evaluate(() => window.__wr)));
+    // put it over ☰, then focus ☰: it must not stay covered
+    await p.evaluate(() => { const b = document.getElementById('toyRestless'); b.style.left = '0px'; b.style.top = '0px'; });
+    await p.focus('#dockBtn');
+    check('800 x 420: focus on a control it covers uncovers that control', await p.evaluate(() => { const e = document.getElementById('dockBtn'), r = e.getBoundingClientRect(), a = document.getElementById('toyRestless').getBoundingClientRect();
+      return document.activeElement === e && r.width > 0 && !(a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top); }), JSON.stringify(await st(p)));
+    check('800 x 420: folded by itself, no write to the panel in 2 s when nothing changes', (await st(p)).autoFolded && (await writes()) === 0, String(await p.evaluate(() => window.__wr)));
     await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(900);
     check('back at 1440 x 900 it opens again by itself', isOpen(await panel(p)), JSON.stringify(await panel(p)));
     await p.focus('#toyRestlessN1');
