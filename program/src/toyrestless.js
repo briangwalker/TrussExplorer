@@ -312,7 +312,7 @@ function mount() {
   const box = doc.createElement('section'); box.id = 'toyRestless'; box.setAttribute('aria-labelledby', 'toyRestlessH');
   // placed by placePanel() once it is in the page: over no control and never over the toy search's box
   box.setAttribute('style', 'position:fixed;left:300px;bottom:12px;z-index:2147483000;width:330px;box-sizing:border-box;max-height:calc(100vh - 16px);overflow:auto;padding:8px;background:#fff;color:#1d232a;'
-    + 'border:1px solid #7f8893;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.2);font:13px/1.35 system-ui,sans-serif;display:flex;flex-direction:column;gap:5px');
+    + 'border:1px solid #7f8893;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.2);font:13px/1.35 system-ui,sans-serif;display:flex;flex-direction:column;gap:4px');
   const row = 'display:flex;align-items:center;justify-content:space-between;gap:6px';
   const num = 'width:4.2em;padding:2px 4px;font:inherit';
   const btn = 'padding:3px 10px;font:inherit;background:#f2f4f6;color:inherit;border:1px solid #7f8893;border-radius:4px;cursor:pointer';
@@ -321,15 +321,17 @@ function mount() {
     + `<button type="button" id="toyRestlessFold" aria-expanded="true" aria-controls="toyRestlessBody" style="${btn};padding:1px 8px">Fold</button></div>`
     + '<p id="toyRestlessCounts" style="margin:0"></p>'
     + '<p id="toyRestlessWhy" role="status" style="margin:0;font-weight:600"></p>'
-    + '<div id="toyRestlessBody" style="display:flex;flex-direction:column;gap:5px">'
+    + '<div id="toyRestlessBody" style="display:flex;flex-direction:column;gap:4px">'
     + '<p style="margin:0;color:#4a525c">It changes your current bridge, which the page saves as usual.</p>'
     + `<label style="${row}" for="toyRestlessN1">Stop after N inputs you set<input type="number" id="toyRestlessN1" min="1" max="99" step="1" value="${st.maxInputs}" style="${num}"></label>`
     + `<label style="${row}" for="toyRestlessN2">Stop after N menus or windows<input type="number" id="toyRestlessN2" min="1" max="99" step="1" value="${st.maxMenus}" style="${num}"></label>`
-    + '<p id="toyRestlessNote" aria-live="polite" style="margin:0;min-height:1.35em;font-style:italic"></p>'
-    + '<fieldset style="margin:0;padding:4px 6px;border:1px solid #d5dae0;border-radius:4px"><legend>In Analysis:</legend>'
+    + '<fieldset style="margin:0;padding:0 6px 3px;border:1px solid #d5dae0;border-radius:4px"><legend>In Analysis:</legend>'
     + ANALYSIS.map(([v, say]) => `<label style="display:block"><input type="radio" name="toyRestlessAna" value="${v}"${v === st.inAnalysis ? ' checked' : ''}> ${say}</label>`).join('')
     + '</fieldset>'
-    + `<div style="display:flex;gap:6px"><button type="button" id="toyRestlessAgain" style="${btn}">Start again</button></div>`
+    // the note sits beside the button, not on its own line: the open panel must fit the free spot in Truss 3D at 1366 x 768 (352 px since
+    // #773) in a wide system font too, or it folds by itself (TE-B-1984: 328 px in Inter, 363 px in DejaVu Sans, red on CI)
+    + `<div style="display:flex;align-items:center;gap:8px"><button type="button" id="toyRestlessAgain" style="${btn};flex:none;padding:1px 8px">Start again</button>`
+    + '<p id="toyRestlessNote" aria-live="polite" style="margin:0;min-height:1.35em;font-style:italic"></p></div>'
     + '</div>';
   doc.body.appendChild(box);
   const setN = (id, key) => $(id).addEventListener('change', () => {
