@@ -73,6 +73,19 @@ const TEXT = Object.freeze({
   'chart.state.whatBotEnd': 'the bottom end height',
   'chart.state.whatSides': 'the sides',
   'chart.state.whatSupports': 'the supports',
+  // the full-screen Inputs page's short row labels (app/20-inputs.js; UI-S3, the UI Designer's rule on #748, TE-B-1905): the window
+  // label's first words, its letter symbol kept, no unit, no ellipsis. Keyed by the input's id; the full window label stays the
+  // tooltip and the accessible name. Only rows whose window label doesn't fit on a card line have one. Plain text only.
+  'inputs.page.height': 'h · height',
+  'inputs.page.topEnd': 'Δh · top ends',
+  'inputs.page.botEnd': 'Δp · bottom ends',
+  'inputs.page.supportOffset': 'Support from edge',
+  'inputs.page.braceDepth': 'Brace depth',
+  'inputs.page.bookContact': 'On a curved top',
+  'inputs.page.loadList': 'Deck loads',
+  'inputs.page.panels': 'Panels',
+  'inputs.page.overlap': 'Overlap',
+  'inputs.page.minOverlap': 'Min. overlap',
 });
 
 function t(key) {

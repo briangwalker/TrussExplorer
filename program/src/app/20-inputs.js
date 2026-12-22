@@ -233,6 +233,7 @@ function update() {
   res = S.anaMode === '3d' ? apply3D(tr, res2d, S.load, d3opts(null)) : res2d;
   clearTimeout(update.bk); update.bk = setTimeout(() => { try { if (res && res.stable) backupBridge('after your changes'); } catch (e) {} }, 15000);
   paintInputs(); if (typeof sizeName === 'function') sizeName(); renderDiagChips(); renderVertChips(); renderDrawing(); renderStats(); renderTable(); renderExport(); updateSweepCount(); renderHistory(); render3D(); if (S.tab === 'mem') renderMembers();
+  if (window.TrussInputsPage && window.TrussInputsPage.on) window.TrussInputsPage.paint();   // BPD-53: the page's rule results follow every change (Undo, a sweep's Load)
   if (window.__catPicsShape) window.__catPicsShape();   // RMA-80 (#734): the Load and 3D cards' pictures follow every load
   save();
 }
@@ -393,8 +394,26 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
 // click on it does nothing. shell.css shows it on the page only (the Inputs window stays as it is). Hover or focus on an input
 // (its box, picker or row) lights that input's parts in its card's picture (light/unlight, ART-H2); the Load picture shows one book
 // per book with a mass (ART-H3), and the 3D picture shears with Tilt (ART-H4, never a rotation). A theme change puts them in again.
+// BPD-53 (ui-spec 1.5.38 UI-S3, TE-B-1868): Sticks and Material are two categories, as on the design canvas's InputsFull board. The
+// Material boxes, the model-values note (UI-W24), the cross-ties switch and Reset to course values leave 'Sticks and material' for
+// a new 'Material' group right after it, in the Inputs window and on the page alike. Every input keeps its id and its .row.
+(function splitMaterial() {
+  const st = $('g-sticks'); if (!st || $('g-mat')) return;
+  const h = st.querySelector('summary h3'); if (h) h.textContent = 'Sticks';
+  const d = document.createElement('details'); d.className = 'grp'; d.id = 'g-mat'; d.dataset.glyph = 'ρ';
+  d.open = !(S.openMap && 'g-mat' in S.openMap) || !!S.openMap['g-mat'];
+  d.innerHTML = '<summary><h3>Material</h3></summary><div class="in"></div>';
+  const inn = d.querySelector('.in'), stIn = st.querySelector('.in');
+  const subh = [...stIn.querySelectorAll(':scope > h4.subh')].find(x => x.textContent.trim() === 'Material'); if (subh) subh.remove();
+  const cross = $('crossTies') && $('crossTies').closest('label'), reset = $('resetMat');
+  const resetHint = reset && reset.previousElementSibling && reset.previousElementSibling.matches('span.hint') ? reset.previousElementSibling : null;
+  [$('matTwo'), $('matNote'), cross, resetHint, reset].forEach(e => e && inn.appendChild(e));
+  st.after(d);
+  let was = d.open;
+  d.addEventListener('toggle', () => { if (d.open !== was) { was = d.open; S.openMap['g-mat'] = d.open; save(); } });
+})();
 (function catPics() {
-  const PICS = { 'g-shape': ['shape'], 'g-geo': ['geo'], 'g-desk': ['sup'], 'g-loads': ['load'], 'g-sticks': ['sticks', 'mat'], 'g-rules': ['rules'], 'g-3d': ['d3'] };
+  const PICS = { 'g-shape': ['shape'], 'g-geo': ['geo'], 'g-desk': ['sup'], 'g-loads': ['load'], 'g-sticks': ['sticks'], 'g-mat': ['mat'], 'g-rules': ['rules'], 'g-3d': ['d3'] };
   const TP = () => window.TrussPictures;
   const all = () => Array.from(document.querySelectorAll('#inputsPane > details.grp > .catpics > svg.te-catpic'));
   const cardOf = el => el && el.closest && el.closest('#inputsPane > details.grp');
@@ -450,7 +469,10 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     const inRow = r => { if (r.id && has(r.id)) return r.id; for (const c of r.querySelectorAll('[id]')) if (has(c.id)) return c.id; return ''; };
     for (let e = t; e && e !== card; e = e.parentElement) {
       if (e.id && has(e.id)) return { card, key: e.id };
+      if (e.dataset && e.dataset.lit && has(e.dataset.lit)) return { card, key: e.dataset.lit };   // a page row without its own box (Total book mass)
       if (e.classList && e.classList.contains('row')) { const k = inRow(e); if (k) return { card, key: k }; }
+      // BPD-53: the page's range pop-up (UI-I1) holds the input's from / to / step and slider; it lights that input (data-for)
+      if (e.classList && e.classList.contains('pgpop') && e.dataset.for && has(e.dataset.for)) return { card, key: e.dataset.for };
       if (e.classList && e.classList.contains('swblock')) {
         let r = e.previousElementSibling; while (r && r.classList.contains('swblock')) r = r.previousElementSibling;
         return { card, key: r ? inRow(r) : '' };
@@ -479,3 +501,449 @@ if (window.TE_FLAGS.sliders) setTimeout(() => { try { mountSliders(); } catch (e
     .observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
   setTimeout(() => { const st = document.getElementById('stage'); was = st && st.dataset.theme; insert(); }, 0);
 })();
+
+// ---------- BPD-53 (#215, ui-spec 1.5.38 UI-S3, UI-I1, UI-W8; TE-B-1868, Brian D53.1 b): the full-screen Inputs page as the canvas board ----------
+// The page is the Inputs window's own groups as eight cards (shell.css). While the page is open each card shows ONE ROW PER INPUT and
+// nothing else: label · value box (or a choice's value as text) · the range chip 'from→to · N' when swept · ⇄ (dark = swept). The rows
+// BORROW the app's real controls (the number box, the picker, the ⇄ switch) and give them back exactly where they were when the page
+// closes, so update(), setVal(), Undo and its toasts (96-undo-toasts.js, which listens on #inputsPane), the sweep and the files all
+// keep working on the same elements. A choice's picker, and an input's from / to / step boxes with its slider (UI-I11), are borrowed
+// into a pop-up only while it is open (UI-W8: Esc or a pointer-down outside closes it and does nothing else; focus goes back to its
+// opener). The Inputs WINDOW is never changed: off the page nothing is borrowed. shell.js calls open() and close().
+const InputsPage = (function () {
+  const pane = $('inputsPane');
+  const SUB = { 'g-shape': 'family and web', 'g-geo': 'mm', 'g-desk': 'desk and table', 'g-loads': 'books and safety', 'g-sticks': 'doubling up', 'g-mat': 'balsa stick', 'g-rules': 'what makes a truss pass', 'g-3d': 'two trusses' };
+  const HELP = 'Hover or change an input and its part lights up. Click a category title to open it full screen.';
+  const KEY = '▭ the input you\'re on, and its part in the picture · ⇄ dark = swept';
+  const RULES_HELP = 'Changing a rule re-checks the last sweep instantly.';
+  // Short page labels (UI-S3, the UI Designer's rule on #748, TE-B-1905): a row whose window label doesn't fit on its card line
+  // shows the label's first words, the letter symbol kept, no unit and no ellipsis. The words are in strings.js as inputs.page.<id>
+  // (the Dev Lead's YES on TE-B-1914); a row without a key keeps its window label. The full window label stays the label's tooltip
+  // and the control's accessible name, and the Inputs window keeps its long labels.
+  const SHORT = id => { const S = window.TrussStrings, k = 'inputs.page.' + id; return S && id && Object.prototype.hasOwnProperty.call(S.TEXT, k) ? S.t(k) : ''; };
+  // the swept total book mass (M), as text: the boxes stay on Book 1 and Book 2 (UI Designer (a) on #748)
+  const kgTotal = () => { const a = +($('mBook1') || {}).value || 0, b = +($('mBook2') || {}).value || 0; return `${+(a + b).toFixed(3)} kg`; };
+  const cbOf = id => { const c = $(id); return c && c.type === 'checkbox' ? c : null; };
+  const chsw = key => { const w = $('chsw_' + key); return w ? { cb: w.querySelector('input[type=checkbox]'), body: w.querySelector('.chips') } : null; };
+  const swk = k => ({ cb: k === 'O' ? $('swVaryOv') : $('swOn' + k), body: () => { const b = document.querySelector(`.swblock[data-k="${k}"] .swbody > div`); return b; }, k });
+  // the rows of each card, in the canvas's order. num: a number box; choice: a picker shown as its value; check: a switch; pop: an
+  // editor too big for a line (the per-panel chips, the load list), shown as a short summary that opens it in a pop-up. sw: its ⇄.
+  // row: the element whose hidden state hides the row (Δh, p, Δp and the overlap follow the shape, as in the window).
+  const ROWS = {
+    'g-shape': [
+      { choice: 'family', label: 'Truss family' },
+      { choice: 'topShape', label: 'Top chord', sw: () => chsw('topShape') },
+      { choice: 'bottom', label: 'Bottom chord', sw: () => chsw('bottom') },
+      { num: 'nTruss', label: 'Side trusses' },
+      { choice: 'pattern', label: 'Diagonals', sw: () => swk('P') },
+      { pop: 'diagChips', label: 'Diagonals per panel', sum: () => chipSum('diagChips') },
+      { choice: 'vertPreset', label: 'Verticals', sw: () => swk('V') },
+      { pop: 'vertChips', label: 'Verticals per joint', sum: () => chipSum('vertChips') }],
+    'g-geo': [
+      { num: 'height', sw: () => swk('H') }, { num: 'topEnd', row: 'topEndRow', sw: () => swk('T') }, { num: 'curve', row: 'curveRow', sw: () => swk('D') },
+      { num: 'botEnd', row: 'botEndRow', sw: () => swk('Q') }, { num: 'panels', sw: () => swk('N') }, { num: 'ratio', sw: () => swk('R') },
+      { num: 'sideAngle', sw: () => swk('A') }, { choice: 'sideLean', label: 'Side lean', row: 'sideRow', sw: () => chsw('sideLean') },
+      { choice: 'deskMode', label: 'Desk panels' }, { num: 'deskPanels' }],
+    'g-desk': [
+      { choice: 'deskEnds', label: 'Foot style', sw: () => chsw('deskEnds') }, { num: 'overlap', row: 'overlapRow', sw: () => swk('O') },
+      { choice: 'supportMode', label: 'Supports', sw: () => chsw('supportMode') }, { choice: 'claw', label: 'Claws', sw: () => swk('C') },
+      { check: 'edgeBear', label: 'Ends bear on the table edge', sw: () => chsw('edgeBear') }, { choice: 'brace', label: 'Edge braces', sw: () => swk('B') },
+      { num: 'supportOffset', sw: () => swk('S') }, { num: 'tableThick' }, { num: 'braceDepth' }, { num: 'fricMu', label: 'Table–balsa friction μ' }],
+    'g-loads': [
+      { num: 'mBook1' }, { num: 'mBook2' }, { num: 'bookLen' }, { num: 'bookWidth' }, { num: 'bookThick' },
+      { choice: 'bookContact', label: 'Book on a curved top', sw: () => chsw('bookContact') },
+      { pop: 'loadList', also: ['addLoad'], label: 'Loads on the deck', sum: () => ($('loadNote') || {}).textContent || '', sw: () => swk('L') },
+      { label: 'Load position', sum: () => 'mid-span', sw: () => swk('X') },
+      { label: 'Total book mass (M)', key: 'mTotal', lit: 'mBook1', sum: kgTotal, sw: () => swk('M') }],
+    'g-sticks': [
+      { label: 'By member type', sum: () => 'as set', sw: () => swk('K') },
+      { pop: 'focusChips', label: 'Focused members', sum: () => chipSum('focusChips'), sw: () => swk('F') }],
+    'g-mat': [{ num: 'E' }, { num: 'rho' }, { num: 'sigT' }, { num: 'sigC' }, { num: 'bS' }, { num: 'hS' }, { check: 'crossTies', label: 'Count deck cross-ties' }],
+    'g-rules': [{ num: 'FS', res: 'strength' }, { num: 'deflLimit', res: 'defl' }, { num: 'minOverlap', res: 'overlap' }, { num: 'width', res: 'fits' }, { key: 'det', label: 'Determinacy', res: 'det' }],
+    'g-3d': [
+      { num: 'tilt3d', sw: () => ({ cb: $('swOnY'), body: () => $('swOnY').closest('.sw3row').querySelector('.trio'), k: 'Y' }) },
+      { num: 'width3d', sw: () => ({ cb: $('swOnW'), body: () => $('swOnW').closest('.sw3row').querySelector('.trio'), k: 'W' }) },
+      { check: 'botTies3d', label: 'Bottom ties', sw: () => ({ cb: $('swOnU') }) },
+      { check: 'imperf3d', label: 'Imperfection loads' }, { num: 'impAlpha', label: 'Bow α' }, { num: 'impBeta', label: 'Sway β' },
+      { choice: 'impDir', label: 'Bow direction' },
+      { pop: 'd3Top', label: 'Lateral bracing', parent: true, sum: () => 'top, bottom and frames', sw: () => ({ cb: $('swOnZ'), body: () => $('swBrace3') }) }]
+  };
+  // A rule's check result for the current design sits at its row's right in place of a chip (UI-S3: 'A check result that belongs to
+  // an input', Pass rules: ✓ 0.131, ✓ 50, ✓ fits). It reads the app's own result (res, as the results card and the callouts do):
+  // strength, the safety factor this design reaches (res.capFactor, the 'x the books' the results card shows), a plain number beside
+  // the factor typed on the row, with the capacity and the kg needed in its name and tooltip (UI Designer (e), TE-B-1948); deflection,
+  // the mid-span sag in mm; overlap, how far each end reaches onto the desks in mm; width, whether the bridge fits its envelope (which
+  // holds the 50-75 mm width check); det, the read-only Determinacy row, m + r against 2j as the drawing's callout has it (UI Designer
+  // (f): last on the card, no box, chip or ⇄, so no Tab stop). ✓ passes, ✗ fails; the words say which, so the mark needs no colour
+  // (WH-T2, UI-A18: no meaning colour here). A design that isn't stable shows only — (Determinacy still counts, from its numbers).
+  const RES = {
+    strength: r => {
+      const ok = r.maxUtil <= 1 + 1e-9, f = isFinite(r.capFactor) ? (+r.capFactor).toFixed(2) : '∞';
+      const books = r.load ? (+r.load.mBook1 || 0) + (+r.load.mBook2 || 0) : (+S.load.mBook1 || 0) + (+S.load.mBook2 || 0);
+      const need = books * (r.mat && isFinite(+r.mat.FS) ? +r.mat.FS : +S.mat.FS), cap = isFinite(r.capKg) ? (+r.capKg).toFixed(1) + ' kg' : 'unlimited';
+      return { ok, text: (ok ? '✓ ' : '✗ ') + f, name: `Safety factor reached ${f}, ${ok ? 'passes' : 'fails'}: capacity ${cap} for ${need.toFixed(1)} kg needed` };
+    },
+    defl: r => [!!r.deflOK, (+r.midDefl).toFixed(3), 'Mid-span deflection', ' mm'],
+    overlap: r => [!!r.edgeOK, Math.max(0, +r.overlap).toFixed(0), 'Overlap on each desk', ' mm'],
+    fits: r => { const n = (r.envelope || []).length; return [!n, n ? 'outside' : 'fits', 'Envelope', n ? `: ${n} check${n > 1 ? 's' : ''} fail` : ''] },
+    det: r => {
+      const a = r.m + r.r, b = 2 * r.j, ok = a === b;
+      return { ok, text: 'm + r = 2j ' + (ok ? '✓ ' + b : `✗ ${a} vs ${b}`),
+        name: ok ? `Determinacy: m plus r equals 2 j, passes, ${b} each side` : `Determinacy: m plus r is ${a}, 2 j is ${b}, ${r.det || (a > b ? 'indeterminate' : 'unstable')}, fails` };
+    }
+  };
+  const ALWAYS = { det: r => Number.isFinite(r.m) && Number.isFinite(r.r) && Number.isFinite(r.j) };   // shown even when not stable
+  function resOf(kind) {
+    const r = typeof res !== 'undefined' ? res : null;
+    if (!r || !RES[kind] || !(r.stable || (ALWAYS[kind] && ALWAYS[kind](r)))) return { text: '—', name: 'no result: the design is not stable' };
+    const o = RES[kind](r);
+    if (!Array.isArray(o)) return o;
+    const [ok, v, what, unit] = o;
+    return { text: (ok ? '✓ ' : '✗ ') + v, name: `${what} ${v}${unit}, ${ok ? 'passes' : 'fails'}`, ok };
+  }
+  let on = false, borrowed = [], rows = [], pop = null, solo = null, mo = null, opened = new Map();
+  // borrow an element into host (a comment marks its place), and give everything back in reverse order
+  function borrow(el, host, cls) {
+    if (!el || !host) return el;
+    const mark = document.createComment('bpd53'); el.parentNode.insertBefore(mark, el); host.appendChild(el);
+    if (cls) el.classList.add(cls);
+    borrowed.push({ el, mark, cls }); return el;
+  }
+  function giveBack(upTo) {
+    while (borrowed.length > upTo) {
+      const b = borrowed.pop();
+      if (b.cls) b.el.classList.remove(b.cls);
+      if (b.mark.parentNode && (b.el.isConnected || !b.el.classList.contains('te-slider'))) b.mark.parentNode.replaceChild(b.el, b.mark); else b.mark.remove();
+    }
+  }
+  const labelOf = id => {
+    const e = $(id); if (!e) return id;
+    const l = e.getAttribute('aria-labelledby') && $(e.getAttribute('aria-labelledby').split(' ')[0]);
+    const r = e.closest('.row'), t = (l || (r && r.querySelector('.lbl')) || {}).textContent || e.getAttribute('aria-label') || id;
+    return String(t).trim();
+  };
+  const hintOf = id => { const e = $(id), r = e && e.closest('.row'), h = r && r.querySelector(':scope > .lab > .hint:not(.val)'); return h ? h.textContent.trim() : (e && e.title) || ''; };
+  function chipSum(id) {
+    const c = $(id); if (!c) return '';
+    const all = [...c.querySelectorAll('button')], n = all.filter(b => b.classList.contains('on')).length;
+    return all.length ? `${n} of ${all.length} set` : 'none';
+  }
+  // the range chip's words: from→to · N for a number range; 'all N' or 'K of N' for chips (choices, panels, patterns)
+  function chipText(sw) {
+    const body = sw.body; if (!body) return '';
+    const trio = body.matches('.trio') ? body : body.querySelector('.trio');
+    const chips = [...body.querySelectorAll('.chips > button, :scope > button.chip, :scope.chips > button')];
+    if (trio && !chips.length) {
+      const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
+      const n = s > 0 && isFinite(f) && isFinite(t) ? Math.floor(Math.abs(t - f) / s + 1e-9) + 1 : 1;
+      return `${f}→${t} · ${n}`;
+    }
+    const cs = chips.length ? chips : [...body.querySelectorAll('button')];
+    const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
+    return n === cs.length ? `all ${n}` : `${n} of ${cs.length}`;
+  }
+  // UI-I5 in the range pop-up (UI-I1 1.5.38): a number range runs from, from + step, ... while it stays within to, so when the step
+  // doesn't land on to the run stops short of what was asked. The line says both then, 'asked 10→65 · runs 10→60 · 6 values', and is
+  // hidden when they are the same. (Its ⓘ reasons with counts need the sweep planner, docs/pieces.md: not on this line yet.)
+  const rnd = x => +(+x).toFixed(6);
+  function askedRun(sw) {
+    const body = sw && sw.body, trio = body && (body.matches('.trio') ? body : body.querySelector('.trio'));
+    if (!trio) return '';
+    const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
+    if (!(s > 0) || !isFinite(f) || !isFinite(t)) return '';
+    const n = Math.floor(Math.abs(t - f) / s + 1e-9) + 1, end = rnd(f + Math.sign(t - f || 1) * (n - 1) * s);
+    return end === rnd(t) ? '' : `asked ${rnd(f)}→${rnd(t)} · runs ${rnd(f)}→${end} · ${n} value${n === 1 ? '' : 's'}`;
+  }
+  // UI-I1 (1.5.38): a choice input's sweep pop-up lists its choices as CHECKBOXES (ticked = in the sweep), not as the window's toggle
+  // chips. The checkboxes are the page's own; each one presses its chip in the window's sweep block, so the app's handler (SW, save,
+  // the sweep count, the drawing) runs exactly as a click there does, and they follow the chips whenever the chips change (an Undo,
+  // a file opened). A number with a chip list (Panels) and a number range keep their own controls.
+  const chipsIn = body => [...body.querySelectorAll('button.chip, .chips > button')];
+  const chipOn = c => c.classList.contains('on') || c.getAttribute('aria-pressed') === 'true';
+  const choiceSet = it => !it.spec.num && !!it.sw.body && !(it.sw.body.matches('.trio') || it.sw.body.querySelector('.trio')) && chipsIn(it.sw.body).length > 0;
+  function makeChecks(it, name) {   // one checkbox per choice, in the chips' order, named by its words
+    const fs = el('fieldset', 'pgchecks'); fs.appendChild(el('legend', 'pgcap', 'Choices in the sweep')); fs.setAttribute('aria-label', name + ': choices in the sweep');
+    chipsIn(it.sw.body).forEach((c, i) => {
+      // on 'input', which runs before the pane's own paint re-reads the chips (on 'change' that paint would undo the tick first)
+      const l = el('label', 'pgcheck'), cb = el('input'); cb.type = 'checkbox'; cb.checked = chipOn(c);
+      cb.addEventListener('input', () => { const now = chipsIn(it.sw.body)[i]; if (now && chipOn(now) !== cb.checked) now.click(); syncChecks(); paint(); });
+      l.append(cb, el('span', '', c.textContent.trim())); fs.appendChild(l);
+    });
+    return fs;
+  }
+  function syncChecks() {
+    const fs = pop && pop.checks; if (!fs) return;
+    const cs = chipsIn(pop.it.sw.body);
+    fs.querySelectorAll('input[type=checkbox]').forEach((cb, i) => { const c = cs[i]; if (c && cb.checked !== chipOn(c)) cb.checked = chipOn(c); });
+  }
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+  function makeRow(card, host, spec) {
+    const id = spec.num || spec.choice || spec.check || spec.pop || '';
+    const r = el('div', 'row pgrow'); r.dataset.for = id || spec.key || spec.label; if (spec.lit) r.dataset.lit = spec.lit;
+    const full = spec.label || labelOf(id), short = SHORT(id);
+    const lab = el('span', 'lbl', short || full); lab.id = 'pg-' + (id || spec.key || spec.label.replace(/\W+/g, '')) + '-lab'; r.appendChild(lab);
+    if (short) { lab.title = full; lab.dataset.full = full; }
+    const tip = id ? hintOf(id) : ''; if (tip) r.title = tip;
+    const val = el('span', 'pgval'); r.appendChild(val);
+    const it = { spec, r, val, lab, card, hint: tip, full };
+    if (spec.num) { const e = $(spec.num); borrow(e.closest('.te-num') || e, val); }
+    else if (spec.check) { const e = $(spec.check); borrow(e, val); e.setAttribute('aria-labelledby', lab.id); it.lbd = e; }
+    else if (spec.choice || spec.pop || spec.sum) {
+      const b = el('button', 'pgpick'); b.type = 'button'; b.setAttribute('aria-haspopup', 'dialog'); b.setAttribute('aria-expanded', 'false');
+      if (!spec.choice && !spec.pop) { b.disabled = true; b.removeAttribute('aria-haspopup'); b.removeAttribute('aria-expanded'); }
+      b.addEventListener('click', ev => { ev.stopPropagation(); if (pop && pop.opener === b) closePop(true); else openPick(it, b); });
+      val.appendChild(b); it.pick = b;
+    }
+    const sw = spec.sw && spec.sw();
+    if (sw && sw.cb) {
+      if (typeof sw.body === 'function') sw.body = sw.body();   // held now: a pop-up borrows it out of its block
+      it.sw = sw;
+      if (sw.body) {
+        const c = el('button', 'pgchip'); c.type = 'button'; c.setAttribute('aria-haspopup', 'dialog'); c.setAttribute('aria-expanded', 'false');
+        c.addEventListener('click', ev => { ev.stopPropagation(); if (pop && pop.opener === c) closePop(true); else openRange(it, c); });
+        r.appendChild(c); it.chip = c;
+      }
+      const tl = sw.cb.closest('label');
+      borrow(tl || sw.cb, r, 'pg-sw');
+      sw.cb.dataset.pgName = sw.cb.getAttribute('aria-label') || '';
+      sw.cb.setAttribute('aria-label', 'Sweep ' + full.split(' · ')[0]);
+      it.swLabel = tl;
+      sw.cb.addEventListener('change', it.onSw = () => { paint(); if (sw.cb.checked && it.chip && on) openRange(it, it.chip); });
+    }
+    if (spec.res) { const c = el('span', 'pgres'); c.setAttribute('role', 'img'); r.appendChild(c); it.res = c; }   // in place of a chip
+    if (!it.sw) r.appendChild(el('span', 'pg-swgap'));   // keeps every value in one column, left of the ⇄ column
+    host.appendChild(r); return it;
+  }
+  // writes only what changed, and drops its own mutation records, so the observer below never loops on paint
+  const setA = (e, a, v) => { if (e.getAttribute(a) !== v) e.setAttribute(a, v); };
+  const setT = (e, v) => { if (e.textContent !== v) e.textContent = v; };
+  const setH = (e, v) => { if (e.hidden !== v) e.hidden = v; };
+  function paint() {
+    if (!on) return;
+    paintRows();
+    if (mo) mo.takeRecords();
+  }
+  function paintRun() {
+    syncChecks();
+    const l = pop && pop.run; if (!l) return;
+    const t = askedRun(pop.it.sw), was = l.hidden; setT(l, t); setH(l, !t);
+    if (l.hidden !== was && pop.p.isConnected) placePop(pop.p, pop.opener);   // the line changes the pop-up's height
+  }
+  function paintRows() {
+    paintRun();
+    for (const it of rows) {
+      const { spec, r } = it;
+      const src = spec.row ? $(spec.row) : null;
+      setH(r, !!(src && (src.hidden || src.closest('[hidden]'))));
+      if (it.pick && spec.choice) {
+        const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]'));
+        setT(it.pick, p ? p.textContent.trim() : '—'); setA(it.pick, 'title', it.pick.textContent);
+        setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}. Change`);
+      } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'title', it.pick.textContent); setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
+      if (it.res) { const o = resOf(spec.res); setT(it.res, o.text); setA(it.res, 'aria-label', o.name); setA(it.res, 'title', o.name); setA(it.res, 'data-ok', o.ok == null ? '' : String(o.ok)); }
+      if (it.sw) {
+        const swept = !!it.sw.cb.checked; if (r.classList.contains('swept') !== swept) r.classList.toggle('swept', swept);
+        if (it.chip) { setH(it.chip, !swept); const t = swept ? chipText(it.sw) : ''; setT(it.chip, t); setA(it.chip, 'aria-label', `${it.full.split(' · ')[0]} sweep range ${t}. Change`); }
+      }
+    }
+  }
+  // ---- pop-ups (UI-W8, UI-I1): one at a time, inside the card (so #inputsPane's listeners see every change), placed by its opener
+  // under its row; over it when there is no room under and there is above, measured in the pane's area on screen, not in the card
+  // (the UI Designer's MUST on #748: Lateral bracing's pop-up is taller than its card, so it opened past the page's end; UI-S3)
+  function placePop(p, opener) {
+    const card = opener.closest('details.grp'), cr = card.getBoundingClientRect(), orr = opener.closest('.pgrow').getBoundingClientRect();
+    p.style.left = '8px'; p.style.right = '8px';
+    const h = p.offsetHeight, view = pane.parentElement.getBoundingClientRect(), top = cr.top + card.clientTop;
+    const under = view.bottom - orr.bottom, over = orr.top - view.top;
+    p.style.top = (h > under - 8 && h <= over - 4 ? orr.top - top - h - 2 : orr.bottom - top + 2) + 'px';
+  }
+  function newPop(it, opener, title) {
+    closePop(false);
+    const p = el('div', 'pgpop'); p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', title); p.dataset.slot = 'win';
+    const fid = it.spec.num || it.spec.choice || it.spec.check || it.spec.pop || it.spec.lit || it.spec.key; if (fid) p.dataset.for = fid;
+    const mark = borrowed.length;
+    // QA MUST on #748 (WCAG 2.4.3): the pop-up sits in the DOM right after its own row, so Tab and Shift+Tab leave it from that row
+    const row = opener.closest('.pgrow'); if (row) row.after(p); else it.card.appendChild(p);
+    opener.setAttribute('aria-expanded', 'true');
+    pop = { p, opener, mark, it }; return p;
+  }
+  function openRange(it, chip) {
+    const name = it.full.split(' · ')[0];
+    const p = newPop(it, chip, name + ': sweep range');
+    if (sliderLook() === 'b') p.classList.add('pgcalc');   // slider B is pixel art: in the Notebook looks its pop-up is a calculator (ART-P7, ART-W12)
+    if (it.hint) p.appendChild(el('p', 'pghint', it.hint));
+    const body = it.sw.body;
+    const slider = it.spec.num && document.querySelector(`.te-slider[data-for="${it.spec.num}"]`);
+    if (slider) borrow(slider, p);
+    if (body && choiceSet(it)) { const fs = makeChecks(it, name); p.appendChild(fs); pop.checks = fs; }
+    else if (body) borrow(body, p);
+    const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; p.appendChild(run); pop.run = run; paintRun();
+    placePop(p, chip);
+    const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });
+  }
+  function openPick(it, b) {
+    const p = newPop(it, b, it.full);
+    if (it.spec.choice) { p.classList.add('row'); const l = el('span', 'lbl pgcap', it.full); p.appendChild(l); borrow($(it.spec.choice), p); }
+    if (it.spec.pop) { const e = $(it.spec.pop); borrow(it.spec.parent ? e.closest('.d3in') || e : e, p); (it.spec.also || []).forEach(x => borrow($(x), p)); }
+    placePop(p, b);
+    const f = p.querySelector('[aria-pressed="true"], select, button, input'); if (f) f.focus({ preventScroll: true });
+  }
+  function closePop(focus) {
+    if (!pop) return;
+    const { p, opener, mark } = pop; pop = null;
+    giveBack(mark); p.remove(); opener.setAttribute('aria-expanded', 'false'); paint();
+    if (focus && opener.isConnected) opener.focus({ preventScroll: true });
+  }
+  // a choice closes its pop-up once the picker's own handler has run (the value is live, with its Undo toast)
+  function onPopClick(ev) {
+    if (!pop || !pop.p.contains(ev.target) || !pop.it.spec.choice) return;
+    if (ev.target.closest('.seg button[data-v]')) setTimeout(() => closePop(true), 0);
+  }
+  function onPopChange(ev) { if (pop && pop.it.spec.choice && ev.target.tagName === 'SELECT' && pop.p.contains(ev.target)) setTimeout(() => closePop(true), 0); }
+  // UI-W8: a pointer-down outside the pop-up closes it and does nothing else (the click that follows is swallowed once)
+  let swallow = false;
+  // The one exception is the change's own toast: its Undo (UI-W10) acts on what the pop-up just changed, so it is not 'outside'.
+  function onDown(ev) {
+    if (!pop || pop.p.contains(ev.target) || pop.opener.contains(ev.target)) return;
+    if (ev.target.closest && ev.target.closest('.te-toast, #toast')) return;
+    closePop(false); swallow = true; ev.preventDefault(); ev.stopPropagation();
+  }
+  // QA MUST on #748 (WCAG 2.4.11): focus leaving the pop-up by Tab or Shift+Tab closes it (as a pointer-down outside does), so the
+  // control that takes focus is never under it; so does focus leaving its opener for anything else (a pop-up with nothing to focus, or
+  // Shift+Tab twice; the UI Designer's and QA's SHOULD). Its opener and the change's toast (UI-W10) are not 'outside'; no target = no close.
+  function onFocusOut(ev) {
+    if (!pop || !(pop.p.contains(ev.target) || pop.opener.contains(ev.target))) return;
+    const to = ev.relatedTarget; if (!to || pop.p.contains(to) || pop.opener.contains(to)) return;
+    if (to.closest && to.closest('.te-toast, #toast')) return;
+    closePop(false);
+  }
+  // QA MUST on #748 (WCAG 2.4.11): Tab past the page's last stop leaves the document, so the focusout above has no target and closes
+  // nothing. The next control that takes focus outside the pop-up, its opener and the toast closes it, wherever focus came from.
+  function onFocusIn(ev) {
+    const to = ev.target; if (!pop || !to || !to.closest || pop.p.contains(to) || pop.opener.contains(to)) return;
+    if (to.closest('.te-toast, #toast')) return;
+    closePop(false);
+  }
+  function onClick(ev) { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } }
+  function onKey(ev) {
+    if (!on || ev.key !== 'Escape') return;
+    if (pop) { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
+    if (solo) { ev.preventDefault(); ev.stopPropagation(); setSolo(null); }
+  }
+  // a category title (or its ⤢) opens that card alone, full size; again, ⤡ or Esc gives back the grid (UI-S3)
+  function setSolo(card) {
+    closePop(false);
+    const prev = solo; solo = card;
+    pane.classList.toggle('pg-solo', !!card);
+    pane.querySelectorAll(':scope > details.grp').forEach(d => { d.classList.toggle('pg-alone', d === card); const x = d.querySelector(':scope > summary .pgx'); if (x) { x.textContent = d === card ? '⤡' : '⤢'; x.setAttribute('aria-label', (d === card ? 'Back to every category' : 'Open ' + d.querySelector('summary h3').textContent.trim() + ' full screen')); x.setAttribute('aria-expanded', String(d === card)); } });
+    const f = (card || prev) && (card || prev).querySelector(':scope > summary'); if (f) f.focus({ preventScroll: true });
+  }
+  function onSummary(ev) {
+    if (!on) return;
+    const s = ev.target.closest('#inputsPane > details.grp > summary'); if (!s) return;
+    ev.preventDefault(); const card = s.parentElement; setSolo(solo === card ? null : card);
+  }
+  function open() {
+    if (on || !pane) return; on = true;
+    pane.classList.add('pg');
+    const help = el('p', 'pghelp hint', HELP); pane.insertBefore(help, pane.firstChild);
+    const foot = el('p', 'pgkey', KEY); pane.appendChild(foot);
+    for (const card of pane.querySelectorAll(':scope > details.grp')) {
+      opened.set(card, card.open); card.open = true;
+      const sum = card.querySelector(':scope > summary');
+      if (SUB[card.id]) sum.insertBefore(el('span', 'pgsub', SUB[card.id]), sum.querySelector('h3').nextSibling);
+      const x = el('span', 'pgx', '⤢'); x.setAttribute('aria-hidden', 'true'); sum.appendChild(x);
+      const host = el('div', 'pgrows');
+      const pics = card.querySelector(':scope > .catpics'); (pics || sum).after(host);
+      for (const spec of ROWS[card.id] || []) { const e = spec.num || spec.choice || spec.check || spec.pop; if (e && !$(e)) continue; rows.push(makeRow(card, host, spec)); }
+      if (card.id === 'g-mat' && $('matNote')) borrow($('matNote'), host);
+      if (card.id === 'g-rules') host.appendChild(el('p', 'pgline hint', RULES_HELP));
+    }
+    mo = new MutationObserver(() => paint());
+    mo.observe(pane, { subtree: true, attributes: true, attributeFilter: ['aria-pressed', 'hidden', 'class'] });
+    pane.addEventListener('input', paint); pane.addEventListener('change', paint);
+    pane.addEventListener('click', onPopClick); pane.addEventListener('change', onPopChange);
+    pane.addEventListener('click', onSummary); pane.addEventListener('focusout', onFocusOut);
+    document.addEventListener('focusin', onFocusIn, true);
+    document.addEventListener('pointerdown', onDown, true); document.addEventListener('click', onClick, true);
+    window.addEventListener('keydown', onKey, true);
+    paint();
+  }
+  function close() {
+    if (!on) return;
+    closePop(false); if (solo) setSolo(null);
+    on = false; if (mo) mo.disconnect(); mo = null;
+    pane.removeEventListener('input', paint); pane.removeEventListener('change', paint);
+    pane.removeEventListener('click', onPopClick); pane.removeEventListener('change', onPopChange); pane.removeEventListener('click', onSummary); pane.removeEventListener('focusout', onFocusOut);
+    document.removeEventListener('focusin', onFocusIn, true);
+    document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true);
+    window.removeEventListener('keydown', onKey, true);
+    for (const it of rows) {
+      if (it.sw) { it.sw.cb.removeEventListener('change', it.onSw); const n = it.sw.cb.dataset.pgName; if (n) it.sw.cb.setAttribute('aria-label', n); else it.sw.cb.removeAttribute('aria-label'); delete it.sw.cb.dataset.pgName; }
+      if (it.lbd) it.lbd.removeAttribute('aria-labelledby');
+    }
+    giveBack(0); rows = [];
+    pane.querySelectorAll('.pgrows, .pghelp, .pgkey, .pgsub, .pgx').forEach(e => e.remove());
+    for (const [card, was] of opened) card.open = was; opened.clear();
+    pane.classList.remove('pg');
+  }
+  // The picture band (the Future Vision Lead's MUST on #748; UI-S3 (2), UI-A24): each card's picture fills its band, the card's full
+  // width at its own shape, so its words read. Only where that would make the four-column page taller than the stage (UI-S3: at
+  // 1366 x 768 and larger the whole page fits with no scroll) does the band get shorter, by just what is over, shared by the two
+  // rows of cards; the picture keeps its shape, centred in the band, every band in a row the same height. On 2 and 1 columns the
+  // cards' area scrolls instead (UI-S3) and the pictures stay full size. Measured again whenever the stage or the cards change size
+  // (a theme puts its pictures in again, a card opens alone).
+  let fitObs = null, fitting = false;
+  const PIC_FLOOR = 72;   // the band's floor in px (the FVL's MUST on #748 at cef86fd)
+  function levelHeads() {   // the FVL's SHOULD on #748 at cef86fd: the title rows of a row of cards are one height, so the bands are level
+    const heads = [...pane.querySelectorAll(':scope > details.grp > summary')];
+    heads.forEach(h => h.style.removeProperty('min-height'));
+    if (solo) return;
+    const byTop = new Map();
+    heads.filter(h => h.offsetHeight).forEach(h => { const k = Math.round(h.parentElement.getBoundingClientRect().top); (byTop.get(k) || byTop.set(k, []).get(k)).push(h); });
+    for (const hs of byTop.values()) { const m = Math.max(...hs.map(h => h.getBoundingClientRect().height)); hs.forEach(h => { if (h.getBoundingClientRect().height < m - 0.5) h.style.minHeight = m + 'px'; }); }
+  }
+  function fitPics() {
+    if (!on || !pane) return;
+    const bd = pane.parentElement;
+    pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband');
+    levelHeads();
+    if (!bd || solo || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
+    let over = bd.scrollHeight - bd.clientHeight; if (over <= 0) return;
+    // the rows give way first (the FVL's (b), TE-B-1909): an 18 px row pitch and a tighter card, then the band, never under 72 px
+    pane.classList.add('pg-tight'); levelHeads();
+    over = bd.scrollHeight - bd.clientHeight;
+    const s = pane.querySelector(':scope > details.grp > .catpics > svg.te-catpic');
+    if (over <= 0 || !s) return;
+    // Pass rules' 'can stop a pass' chip takes its own line on a narrow card; when tight it sits at the band's top right instead, in
+    // the room the centred picture leaves (the FVL's second way), so the bottom row's title rows are one line, not two
+    pane.classList.add('pg-chipband'); levelHeads();
+    const full = s.getBoundingClientRect().height;
+    // the band that fits, measured with no band height set: what is over is shared by the two rows of cards
+    const fitted = () => { pane.style.removeProperty('--pg-pic'); const o = bd.scrollHeight - bd.clientHeight; return o > 0 ? Math.floor(full - Math.ceil(o / 2)) : full; };
+    const setPic = h => { if (h < full) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, h) + 'px'); else pane.style.removeProperty('--pg-pic'); };
+    const fit = fitted(); setPic(fit);
+    if (chipClear()) return;
+    // the chip would sit on the picture: a band a little shorter clears it, or the chip goes back to its own line; the taller band wins
+    let clear = Math.min(Math.floor(fit), Math.floor(full));
+    for (; clear >= PIC_FLOOR; clear--) { setPic(clear); if (chipClear()) break; }
+    pane.classList.remove('pg-chipband'); levelHeads();
+    const own = fitted();
+    if (clear >= PIC_FLOOR && clear >= own) { pane.classList.add('pg-chipband'); levelHeads(); setPic(clear); } else setPic(own);
+  }
+  function chipClear() {   // the chip is clear of the picture drawn in its band (300 x 120, centred: preserveAspectRatio's default)
+    const g = pane.querySelector(':scope > #g-rules'), c = g && g.querySelector(':scope > summary .rulechip'), s = g && g.querySelector(':scope > .catpics > svg.te-catpic');
+    if (!c || !s) return true;
+    const r = s.getBoundingClientRect(), k = c.getBoundingClientRect(), w = Math.min(r.width, r.height * 2.5);
+    return k.left >= r.left + (r.width + w) / 2 + 2 && k.bottom <= r.bottom;
+  }
+  function watchFit() {
+    fitPics();
+    if (fitObs || typeof ResizeObserver !== 'function') return;
+    fitObs = new ResizeObserver(() => { if (fitting) return; fitting = true; requestAnimationFrame(() => { fitPics(); requestAnimationFrame(() => { fitting = false; }); }); });
+    fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
+  }
+  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
+  return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
+})();
+window.TrussInputsPage = InputsPage;

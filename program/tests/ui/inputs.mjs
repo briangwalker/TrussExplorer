@@ -94,12 +94,13 @@ try {
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 
-  // ---------- step 8a (#215): the seven UI-S3 categories, and the full-screen Inputs page as category cards (UI-S3, UI-A24) ----------
-  const CARDS = [['g-shape', 'Shape'], ['g-geo', 'Geometry'], ['g-desk', 'Supports'], ['g-loads', 'Load'], ['g-sticks', 'Sticks and material'], ['g-rules', 'Pass rules'], ['g-3d', '3D']];
+  // ---------- step 8a (#215): the UI-S3 categories, and the full-screen Inputs page as category cards (UI-S3, UI-A24) ----------
+  // BPD-53 (ui-spec 1.5.38, TE-B-1868): eight categories now, Sticks and Material are two cards, as on the canvas's InputsFull board
+  const CARDS = [['g-shape', 'Shape'], ['g-geo', 'Geometry'], ['g-desk', 'Supports'], ['g-loads', 'Load'], ['g-sticks', 'Sticks'], ['g-mat', 'Material'], ['g-rules', 'Pass rules'], ['g-3d', '3D']];
   // each card holds its category's inputs (the ids the category pictures' data-in groups use, ART-H2)
   const HOLDS = { 'g-shape': ['name', 'family', 'topShape', 'bottom', 'nTruss', 'pattern', 'vertPreset'], 'g-geo': ['height', 'topEnd', 'curve', 'botEnd', 'panels', 'ratio', 'sideAngle', 'deskMode', 'deskPanels'],
     'g-desk': ['deskEnds', 'overlap', 'supportMode', 'claw', 'brace', 'tableThick', 'braceDepth', 'fricMu', 'supportOffset'], 'g-loads': ['mBook1', 'mBook2', 'bookLen', 'bookWidth', 'bookThick', 'bookContact', 'addLoad'],
-    'g-sticks': ['focusChips', 'E', 'rho', 'sigT', 'sigC', 'bS', 'hS', 'crossTies', 'resetMat'], 'g-rules': ['FS', 'deflLimit', 'minOverlap', 'width'], 'g-3d': ['tilt3d', 'width3d', 'botTies3d'] };
+    'g-sticks': ['focusChips'], 'g-mat': ['E', 'rho', 'sigT', 'sigC', 'bS', 'hS', 'crossTies', 'resetMat', 'matNote'], 'g-rules': ['FS', 'deflLimit', 'minOverlap', 'width'], 'g-3d': ['tilt3d', 'width3d', 'botTies3d'] };
   for (const [w, h] of [[1366, 768], [1920, 1080]]) {
     const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(600);
     const win = await q.evaluate(([CARDS, HOLDS]) => {
@@ -110,26 +111,26 @@ try {
         chip: (() => { const c = document.querySelector('#g-rules > summary .rulechip'); return c ? c.textContent.trim() + ' ' + getComputedStyle(c).color : ''; })(),
         glyphs: g.map(d => d.dataset.glyph || '').join(' '), icons: [...document.querySelectorAll('#win-inputs .s-icons [data-ic]')].map(x => x.textContent).join(' ') };
     }, [CARDS, HOLDS]);
-    check(`8a ${w}x${h}: the Inputs are seven groups, in UI-S3's order, titled without "1 ·" numbering`, win.ids === CARDS.map(c => c[0]).join(',') && win.titles === CARDS.map(c => c[1]).join(','), JSON.stringify(win));
+    check(`8a ${w}x${h}: the Inputs are eight groups, in UI-S3's order (1.5.38), titled without "1 ·" numbering`, win.ids === CARDS.map(c => c[0]).join(',') && win.titles === CARDS.map(c => c[1]).join(','), JSON.stringify(win));
     check(`8a ${w}x${h}: every input sits in its category (the pictures' data-in ids)`, win.misplaced.length === 0, win.misplaced.join(' '));
     check(`8a ${w}x${h}: moved inputs keep a .row, so toasts and sweeps still find their caption`, win.rows.length === 0, win.rows.join(' '));
     check(`8a ${w}x${h}: Pass rules carries its words, 'can stop a pass', in course-rule pink (UI-A18, ART-K16)`, /^can stop a pass rgb\(200, 40, 140\)$/.test(win.chip), win.chip);
-    check(`8a ${w}x${h}: each group has its own icon glyph, and they all differ`, new Set(win.glyphs.split(' ')).size === 7 && !win.glyphs.split(' ').includes(''), win.glyphs);
+    check(`8a ${w}x${h}: each group has its own icon glyph, and they all differ`, new Set(win.glyphs.split(' ')).size === 8 && !win.glyphs.split(' ').includes(''), win.glyphs);
     await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
     const pg = await q.evaluate(() => {
       const R = id => { const r = document.getElementById(id).getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
-      const c = {}; for (const id of ['g-shape', 'g-geo', 'g-desk', 'g-loads', 'g-sticks', 'g-rules', 'g-3d']) c[id] = R(id);
+      const c = {}; for (const id of ['g-shape', 'g-geo', 'g-desk', 'g-loads', 'g-sticks', 'g-mat', 'g-rules', 'g-3d']) c[id] = R(id);
       const bd = document.querySelector('#win-inputs .s-bd'), stripe = getComputedStyle(document.getElementById('g-rules'), '::before').backgroundImage;
       return { page: __shell.inputsPage, c, scroll: document.scrollingElement.scrollHeight, ih: innerHeight, bdScrolls: bd.scrollHeight > bd.clientHeight && /auto|scroll/.test(getComputedStyle(bd).overflowY), stripe };
     });
     const c = pg.c;
     check(`8a ${w}x${h}: ⤢ opens the page`, pg.page === true);
     check(`8a ${w}x${h}: the cards sit in a grid, Shape · Geometry · Supports · Load across the first row`, c['g-shape'].t === c['g-geo'].t && c['g-geo'].t === c['g-desk'].t && c['g-desk'].t === c['g-loads'].t && c['g-shape'].r < c['g-geo'].l && c['g-geo'].r < c['g-desk'].l && c['g-desk'].r < c['g-loads'].l, JSON.stringify(c));
-    // UI-S3 1.5.34 (the UI Designer's MUST on #713 at f7fe2ec): each card sits directly under the card above it in its column, 12 px apart
-    const under = (lo, hi) => c[lo].l === c[hi].l && Math.abs(c[lo].t - c[hi].b - 12) <= 2;
-    check(`8a ${w}x${h}: four columns, each card directly under the one above it, 12 px apart: Shape over Sticks and material, Geometry alone, Supports over Pass rules, Load over 3D (UI-S3 1.5.34)`,
-      under('g-sticks', 'g-shape') && under('g-rules', 'g-desk') && under('g-3d', 'g-loads') && ['g-shape', 'g-desk', 'g-loads', 'g-sticks', 'g-rules', 'g-3d'].every(k => c[k].l !== c['g-geo'].l), JSON.stringify(c));
-    check(`8a ${w}x${h}: one screen: the page itself never scrolls; the cards' area does (UI-A24)`, pg.scroll === pg.ih && pg.bdScrolls, JSON.stringify({ scroll: pg.scroll, ih: pg.ih, bd: pg.bdScrolls }));
+    // UI-S3 1.5.38 (BPD-53): two rows of four, every card in a row the same height, 12 px apart: Sticks · Material · Pass rules · 3D under them
+    const row2 = ['g-sticks', 'g-mat', 'g-rules', 'g-3d'], row1 = ['g-shape', 'g-geo', 'g-desk', 'g-loads'];
+    check(`8a ${w}x${h}: two rows of four: Sticks · Material · Pass rules · 3D under Shape · Geometry · Supports · Load, each row one height, 12 px gaps (UI-S3 1.5.38)`,
+      row2.every((k, i) => c[k].l === c[row1[i]].l && Math.abs(c[k].t - c[row1[i]].b - 12) <= 2 && c[k].b - c[k].t === c[row2[0]].b - c[row2[0]].t) && row1.every(k => c[k].b - c[k].t === c[row1[0]].b - c[row1[0]].t), JSON.stringify(c));
+    check(`8a ${w}x${h}: one screen: the page itself never scrolls, and at this size the cards fit with no scroll in their area either (UI-A24, UI-S3 1.5.38)`, pg.scroll === pg.ih && !pg.bdScrolls, JSON.stringify({ scroll: pg.scroll, ih: pg.ih, bd: pg.bdScrolls }));
     check(`8a ${w}x${h}: the Pass rules card's edge is the pink stripes, not a flat tint (ART-K16)`, /repeating-linear-gradient/.test(pg.stripe) && /200, 40, 140/.test(pg.stripe), pg.stripe);
     // UI-K4 (QA's MUST on #713 at f7fe2ec): a card header's focus ring shows on every side, inside the cards' scrolling area
     const ring = await q.evaluate(() => {
@@ -195,8 +196,9 @@ try {
     // above (QA saw scrollTop 12 and 15 on the way from ⤢ into Geometry and Supports), the header's whole ring stays inside that area.
     // The state is set up directly: the area scrolled so the header sits 2 px above its top edge, focus on the last control of the card before it, then a real Tab
     for (const theme of ['wireframe', 'blueprint']) for (const scheme of ['light', 'dark']) {
-      const q = await openPage(b, srv.url, { width: 1920, height: 1080 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
+      const q = await openPage(b, srv.url, { width: 1024, height: 600 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
       await q.evaluate(([t]) => __shell.applyTheme(t), [theme]); await q.waitForTimeout(200);
+      await q.evaluate(() => __shell.setState('inputs', 'W')); await q.waitForTimeout(200);   // under 1100 px Inputs starts as icons (UI-W15); ⤢ is in the words state
       await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
       const res = [];
       for (const [prev, id] of [['g-shape', 'g-geo'], ['g-geo', 'g-desk']]) {
@@ -209,23 +211,288 @@ try {
           return { on: s.parentElement.id, top: Math.round(s.getBoundingClientRect().top - o - (bd.getBoundingClientRect().top + bd.clientTop)), st: bd.scrollTop }; });
         res.push({ id, ...set, ...r });
       }
-      check(`8a 1920x1080 ${theme} ${scheme}: Tab into Geometry's and Supports' headers from the card before, scrolling the cards' area: each ring keeps its top edge (UI-K4)`,
+      check(`8a 1024x600 ${theme} ${scheme}: Tab into Geometry's and Supports' headers from the card before, scrolling the cards' area: each ring keeps its top edge (UI-K4)`,
         res.every(r => r.can && r.st > 0 && r.on === r.id && r.top >= 0), JSON.stringify(res));
-      check(`8a 1920x1080 ${theme} ${scheme} (Tab path): no page errors`, q.errs.length === 0, q.errs.join(' | '));
+      check(`8a 1024x600 ${theme} ${scheme} (Tab path): no page errors`, q.errs.length === 0, q.errs.join(' | '));
       await q.close();
     }
   }
-  { // 1200 x 800: three columns, each card in the shortest column, reading order kept, no card on top of another (UI-S3 1.5.34)
-    const q = await openPage(b, srv.url, { width: 1200, height: 800 }); await q.waitForTimeout(600);
+  // ---------- BPD-53 (TE-B-1897; #215, ui-spec 1.5.38 UI-S3, UI-I1, UI-W8, UI-A24; the canvas's InputsFull board): the full-screen Inputs
+  // page as eight cards in two rows of four, ONE ROW PER INPUT (label · value · range chip · ⇄), the range pop-up and a choice's pop-up.
+  // The rows borrow the app's own controls and give them back on close, so the Inputs window keeps its sliders and from / to / step lines.
+  const ORDER = ['g-shape', 'g-geo', 'g-desk', 'g-loads', 'g-sticks', 'g-mat', 'g-rules', 'g-3d'];
+  for (const [w, h, theme] of [[1366, 768, 'notebook-calc'], [1440, 900, 'notebook-calc'], [1024, 600, 'notebook-calc'], [1366, 768, 'wireframe'], [1440, 900, 'blueprint'], [1024, 600, 'wireframe'], [1366, 768, 'notebook-calc-calc'], [1440, 900, 'notebook-calc-calc']]) {
+    const L = `BPD-53 ${w}x${h} ${theme}: `;
+    const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(400);
+    await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(250);
+    if (w < 1100) { await q.evaluate(() => __shell.setState('inputs', 'W')); await q.waitForTimeout(200); }   // Inputs starts as icons under 1100 px (UI-W15)
+    const home = await q.evaluate(() => ['height', 'swOnH', 'swH0', 'topShape', 'E', 'edgeBear', 'matNote', 'loadList'].map(id => { const e = document.getElementById(id); return id + '<' + (e.parentElement.id || e.parentElement.className); }).join(' '));
     await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
-    const r = await q.evaluate(() => { const c = [...document.querySelectorAll('#inputsPane > details.grp')].map(d => { const r = d.getBoundingClientRect(); return { id: d.id, l: Math.round(r.left), t: Math.round(r.top), b: Math.round(r.bottom), w: Math.round(r.width) }; });
-      const ov = []; for (const a of c) for (const o of c) if (a.id < o.id && a.l === o.l && a.t < o.b && o.t < a.b) ov.push(a.id + '/' + o.id);
-      const gaps = []; for (const a of c) { const above = c.filter(o => o.l === a.l && o.b <= a.t).sort((x, y) => y.b - x.b)[0]; if (above && Math.abs(a.t - above.b - 12) > 2) gaps.push(a.id + ':' + (a.t - above.b)); }
-      return { cols: new Set(c.map(x => x.l)).size, ov, gaps, narrow: c.filter(x => x.w < 200).map(x => x.id) }; });
-    check('8a 1200x800: three columns, no card on another, each 12 px under the card above it, none squeezed', r.cols === 3 && !r.ov.length && !r.gaps.length && !r.narrow.length, JSON.stringify(r));
-    check('8a 1200x800: no page errors', q.errs.length === 0, q.errs.join(' | '));
+    const pg = await q.evaluate(() => {
+      const cards = [...document.querySelectorAll('#inputsPane > details.grp')], bd = document.querySelector('#win-inputs .s-bd');
+      const box = e => { const r = e.getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top), r: Math.round(r.right), b: Math.round(r.bottom) }; };
+      const rows = [...document.querySelectorAll('#inputsPane .pgrow')].filter(r => !r.hidden);
+      // one line: the row is one line high and nothing in it sits under the row's line
+      const tall = rows.filter(r => r.getBoundingClientRect().height > 30).map(r => r.dataset.for);
+      const under = rows.filter(r => { const R = r.getBoundingClientRect(); return [...r.querySelectorAll('*')].some(e => { const x = e.getBoundingClientRect(); return x.height > 0 && (x.top < R.top - 1 || x.bottom > R.bottom + 1); }); }).map(r => r.dataset.for);
+      const vis = e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
+      return { ids: cards.map(d => d.id).join(','), c: Object.fromEntries(cards.map(d => [d.id, box(d)])), n: rows.length, tall, under,
+        ranges: [...document.querySelectorAll('#inputsPane input[type=range], #inputsPane .te-slider, #inputsPane .trio, #inputsPane .swnote')].filter(vis).length,
+        boxes: ['height', 'panels', 'mBook1', 'E', 'FS', 'tilt3d'].filter(id => !document.getElementById(id).closest('.pgrow')),
+        name: vis(document.getElementById('name')), help: (document.querySelector('#inputsPane > .pghelp') || {}).textContent || '', key: (document.querySelector('#inputsPane > .pgkey') || {}).textContent || '',
+        scroll: document.scrollingElement.scrollHeight, ih: innerHeight, bdScrolls: bd.scrollHeight > bd.clientHeight + 1 };
+    });
+    const c = pg.c, cols = new Set(Object.values(c).map(x => x.l)).size;
+    check(L + 'eight cards in the board\'s order', pg.ids === ORDER.join(','), pg.ids);
+    if (w >= 1366) {
+      check(L + 'two rows of four: Shape · Geometry · Supports · Load, then Sticks · Material · Pass rules · 3D, each row one height',
+        cols === 4 && ORDER.slice(0, 4).every(k => c[k].t === c['g-shape'].t && c[k].b === c['g-shape'].b) && ORDER.slice(4).every((k, i) => c[k].t === c['g-sticks'].t && c[k].b === c['g-sticks'].b && c[k].l === c[ORDER[i]].l) && c['g-sticks'].t > c['g-shape'].b, JSON.stringify(c));
+      check(L + 'the page fits: no scroll in the cards\' area and the document is the window\'s height (UI-A24)', !pg.bdScrolls && pg.scroll === pg.ih, JSON.stringify({ bd: pg.bdScrolls, s: pg.scroll, ih: pg.ih }));
+    } else {
+      check(L + 'two columns on a narrower stage, in the same reading order', cols === 2 && ORDER.every((k, i) => i < 2 || c[k].t >= c[ORDER[i - 2]].b), JSON.stringify(c));
+      check(L + 'the page itself never scrolls; the cards\' area does (UI-A24)', pg.scroll === pg.ih && pg.bdScrolls, JSON.stringify({ bd: pg.bdScrolls, s: pg.scroll, ih: pg.ih }));
+    }
+    check(L + 'every input row is one line, nothing under its line', pg.n >= 50 && !pg.tall.length && !pg.under.length, JSON.stringify({ n: pg.n, tall: pg.tall, under: pg.under }));
+    check(L + 'no slider, no from / to / step block and no sweep note on a card; the value boxes are in their rows', pg.ranges === 0 && !pg.boxes.length, JSON.stringify(pg));
+    // part 2 (the UI Designer's (a) on #748): Total book mass (M) is its own row, last on the Load card: the total as text, its chip and
+    // ⇄; Book 1 and Book 2 are plain rows. Short page labels (UI-S3, TE-B-1905): no label is cut off; the full words are the tooltip and
+    // stay the box's accessible name.
+    const p2 = await q.evaluate(() => {
+      const rows = [...document.querySelectorAll('#g-loads .pgrow')], tot = document.querySelector('#g-loads .pgrow[data-for="mTotal"]');
+      const kg = (+document.getElementById('mBook1').value || 0) + (+document.getElementById('mBook2').value || 0);
+      const lab = id => { const l = document.querySelector(`.pgrow[data-for="${id}"] .lbl`); return l && { t: l.textContent, tip: l.title }; };
+      const cut = [...document.querySelectorAll('#inputsPane .pgrow:not([hidden]) .lbl')].filter(l => l.scrollWidth > l.clientWidth + 1).map(l => l.closest('.pgrow').dataset.for);
+      const nm = document.getElementById(document.getElementById('height').getAttribute('aria-labelledby') || 'x');
+      return { last: rows.filter(r => !r.hidden).pop() === tot, lab: tot && tot.querySelector('.lbl').textContent, val: tot && tot.querySelector('.pgpick').textContent, kg: +kg.toFixed(3) + ' kg',
+        sw: !!(tot && tot.querySelector('#swOnM')), chip: !!(tot && tot.querySelector('.pgchip')), books: ['mBook1', 'mBook2'].map(id => !!document.querySelector(`.pgrow[data-for="${id}"] .pg-sw, .pgrow[data-for="${id}"] .pgchip`)),
+        h: lab('height'), bot: lab('botEnd'), sup: lab('supportOffset'), ld: lab('loadList'), cut, name: nm && nm.textContent.trim() };
+    });
+    check(L + 'Total book mass (M) is its own row, last on the Load card: the total as text, the chip and ⇄; Book 1 and Book 2 have no ⇄ (UI Designer (a))',
+      p2.last && p2.lab === 'Total book mass (M)' && p2.val === p2.kg && p2.sw && p2.chip && !p2.books.some(Boolean), JSON.stringify(p2));
+    check(L + 'short page labels with the full window words as their tooltip; the height box keeps its window label as its name (UI-S3, TE-B-1905)',
+      p2.h.t === 'h · height' && /^h · height at mid-span/.test(p2.h.tip) && p2.bot.t === 'Δp · bottom ends' && p2.sup.t === 'Support from edge' && p2.ld.t === 'Deck loads' && p2.ld.tip === 'Loads on the deck' && /^h · height at mid-span/.test(p2.name || ''), JSON.stringify(p2));
+    if (w >= 1366) check(L + 'no row\'s label is cut off (the FVL\'s SHOULD 1, TE-B-1905)', !p2.cut.length, JSON.stringify(p2.cut));
+    // part 2b: the short labels are strings.js's inputs.page.<id> keys (the Dev Lead's YES on TE-B-1914); every short row shows its key's words
+    const p3 = await q.evaluate(() => {
+      const keys = Object.keys(TrussStrings.TEXT).filter(k => k.startsWith('inputs.page.'));
+      const bad = keys.map(k => [k.slice(12), TrussStrings.t(k)]).filter(([id, t]) => { const l = document.querySelector(`.pgrow[data-for="${id}"] .lbl`); return l && (l.textContent !== t || !l.title || l.title === t); });
+      return { n: keys.length, bad };
+    });
+    check(L + 'the short page labels come from strings.js inputs.page.<id> (10 keys; Min. overlap since part 2c), each with its full window words as tooltip (TE-B-1914)', p3.n === 10 && !p3.bad.length, JSON.stringify(p3));
+    // part 2c: a rule's check result sits at its row's right in place of a chip (UI-S3, Pass rules: ✓ 0.131, ✓ 50, ✓ fits), read from
+    // the app's own result: capacity in kg, mid-span deflection in mm, overlap on each desk in mm, the envelope; ✓ passes, ✗ fails
+    const rr = () => q.evaluate(() => {
+      const r = __dbg.res, row = id => document.querySelector(`#g-rules .pgrow[data-for="${id}"]`);
+      const one = id => { const e = row(id), c = e && e.querySelector('.pgres'), v = e && e.querySelector('.pgval'), sw = e && e.querySelector('.pg-swgap');
+        if (!c) return null; const C = c.getBoundingClientRect(), V = v.getBoundingClientRect(), G = sw.getBoundingClientRect();
+        return { t: c.textContent, name: c.getAttribute('aria-label'), role: c.getAttribute('role'), shown: C.width > 0, right: C.left >= V.right - 0.5 && C.right <= G.left + 0.5 }; };
+      const n = (r.envelope || []).length;
+      const d = row('det'), rows = [...document.querySelectorAll('#g-rules .pgrow')], need = ((+r.load.mBook1) + (+r.load.mBook2)) * +r.mat.FS;
+      return { FS: one('FS'), deflLimit: one('deflLimit'), minOverlap: one('minOverlap'), width: one('width'), det: one('det'), others: document.querySelectorAll('#inputsPane .pgres').length,
+        detRow: d && { last: rows[rows.length - 1] === d, lbl: d.querySelector('.lbl').textContent, tabs: d.querySelectorAll('input, button, select, a[href], [tabindex]').length, sw: d.querySelectorAll('.pg-sw, .pgchip').length,
+          font: getComputedStyle(d.querySelector('.pgres')).fontFamily === getComputedStyle(document.querySelector('#g-rules .pgrow[data-for="FS"] .pgres')).fontFamily },
+        fsName: 'capacity ' + (+r.capKg).toFixed(1) + ' kg for ' + need.toFixed(1) + ' kg needed',
+        want: { FS: (r.maxUtil <= 1 + 1e-9 ? '✓ ' : '✗ ') + (+r.capFactor).toFixed(2), det: 'm + r = 2j ' + (r.m + r.r === 2 * r.j ? '✓ ' + 2 * r.j : `✗ ${r.m + r.r} vs ${2 * r.j}`), deflLimit: (r.deflOK ? '✓ ' : '✗ ') + (+r.midDefl).toFixed(3),
+          minOverlap: (r.edgeOK ? '✓ ' : '✗ ') + Math.max(0, +r.overlap).toFixed(0), width: n ? '✗ outside' : '✓ fits' }, stable: r.stable };
+    });
+    const k0 = await rr(), RK = ['FS', 'deflLimit', 'minOverlap', 'width'];
+    check(L + 'Pass rules: each rule\'s row shows its check result for this design (✓ 0.131 style: safety factor reached, deflection mm, overlap mm, fits), right of its box in the chip\'s place, named for screen readers (UI-S3)',
+      k0.stable && k0.others === 5 && RK.every(id => k0[id] && k0[id].t === k0.want[id] && k0[id].shown && k0[id].right && k0[id].role === 'img' && / (passes|fails)/.test(k0[id].name)) && k0.deflLimit.t.startsWith('✓') && k0.width.t === '✓ fits', JSON.stringify(k0));
+    check(L + 'Safety factor\'s result is the factor this design reaches (res.capFactor, a plain number beside the typed factor), with the capacity and the kg needed in its name and tooltip (UI Designer (e), TE-B-1948)',
+      /^[✓✗] \d+\.\d\d$/.test(k0.FS.t) && k0.FS.name.startsWith('Safety factor reached ' + k0.FS.t.slice(2) + ', ') && k0.FS.name.endsWith(k0.fsName), JSON.stringify({ FS: k0.FS, fsName: k0.fsName }));
+    check(L + 'a read-only Determinacy row, last on Pass rules: "m + r = 2j ✓ 28" in the results\' code font, no box, chip or ⇄, so no Tab stop, named as text (UI Designer (f), TE-B-1948)',
+      !!k0.det && !!k0.detRow && k0.detRow.last && k0.detRow.lbl === 'Determinacy' && k0.detRow.tabs === 0 && k0.detRow.sw === 0 && k0.detRow.font && k0.det.t === k0.want.det && k0.det.shown && k0.det.right
+      && /^m \+ r = 2j ✓ \d+$/.test(k0.det.t) && /^Determinacy: m plus r equals 2 j, passes, \d+ each side$/.test(k0.det.name), JSON.stringify({ det: k0.det, row: k0.detRow, want: k0.want.det }));
+    await q.evaluate(() => { const e = document.getElementById('deflLimit'); e.value = '0.1'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+    const k1 = await rr();
+    check(L + 'a rule change re-checks at once: a 0.1 mm deflection limit turns that row to ✗ with the same deflection, the others unchanged',
+      k1.deflLimit.t === k1.want.deflLimit && k1.deflLimit.t === '✗ ' + k0.deflLimit.t.slice(2) && / fails$/.test(k1.deflLimit.name) && k1.width.t === k0.width.t && k1.FS.t === k0.FS.t, JSON.stringify({ k0: k0.deflLimit, k1: k1.deflLimit }));
+    await q.evaluate(() => { const b = document.querySelector('.te-toast [data-undo]'); if (b) b.click(); }); await q.waitForTimeout(200);
+    const k2 = await rr();
+    check(L + 'Undo puts the rule back and its result follows (✓ again)', k2.deflLimit.t === k0.deflLimit.t && RK.every(id => k2[id].t === k2.want[id]), JSON.stringify({ k0: k0.deflLimit, k2: k2.deflLimit }));
+    check(L + 'Design name is off the page; one help line on top and the key line under the cards', !pg.name && /^Hover or change an input/.test(pg.help) && /⇄ dark = swept/.test(pg.key), JSON.stringify({ name: pg.name, help: pg.help, key: pg.key }));
+    if (theme === 'notebook-calc' || w === 1024) {
+      // the range chip opens the range pop-up with the input's from / to / step and its slider; a change is live and on the chip; Esc closes, focus on the chip
+      await q.waitForFunction(() => typeof SweepState !== 'undefined' && SweepState.rows().length > 0, null, { timeout: 60000 }).catch(() => {});
+      const chip = '.pgrow[data-for="height"] .pgchip';
+      const c0 = await q.evaluate(s => ({ chip: document.querySelector(s).textContent, n: document.getElementById('sweepCount').textContent, to: document.getElementById('swH1').value }), chip);
+      await q.click(chip); await q.waitForTimeout(150);
+      const op = await q.evaluate(() => { const p = TrussInputsPage.pop; return p && { name: p.getAttribute('aria-label'), trio: !!p.querySelector('#swH0') && !!p.querySelector('#swH1') && !!p.querySelector('#swHs'), slider: !!p.querySelector('.te-slider'), focus: p.contains(document.activeElement), exp: document.querySelector('.pgrow[data-for="height"] .pgchip').getAttribute('aria-expanded') }; });
+      check(L + 'the range chip opens the range pop-up: from / to / step and the slider, focus inside (UI-I1)', !!op && op.trio && op.slider && op.focus && op.exp === 'true', JSON.stringify({ c0, op }));
+      const to2 = String(+c0.to - 10);
+      await q.fill('#swH1', to2); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
+      const c1 = await q.evaluate(s => ({ chip: document.querySelector(s).textContent, n: document.getElementById('sweepCount').textContent }), chip);
+      check(L + 'a to change in the pop-up is live: the chip and the sweep count follow', c1.chip !== c0.chip && c1.chip.includes('→' + to2 + ' ·') && c1.n !== c0.n, JSON.stringify({ c0, c1 }));
+      const t = await q.evaluate(() => { const t = document.querySelector('.te-toast'); return t && !t.hidden ? t.textContent : ''; });
+      if (t) { await q.click('.te-toast [data-undo]'); await q.waitForTimeout(200); }
+      const c2 = await q.evaluate(s => ({ chip: document.querySelector(s).textContent, to: document.getElementById('swH1').value }), chip);
+      check(L + 'its Undo toast puts the range back, on the chip too (UI-W10)', !!t && c2.to === c0.to && c2.chip === c0.chip, JSON.stringify({ t, c2, c0 }));
+      // UI-I5 in the range pop-up (UI-I1 1.5.38): when the step doesn't land on to, 'asked f→t · runs f→end · N values'; hidden when they match
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); }
+      const fs = await q.evaluate(() => ({ f: +document.getElementById('swH0').value, s: +document.getElementById('swHs').value, line: (() => { const l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return l && { hid: l.hidden, t: l.textContent, role: l.getAttribute('role') }; })() }));
+      const odd = +(fs.f + 2 * fs.s + fs.s / 2).toFixed(6), end = +(fs.f + 2 * fs.s).toFixed(6);
+      await q.fill('#swH1', String(odd)); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
+      const r1 = await q.evaluate(() => { const l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return l && { hid: l.hidden, shown: !!l.offsetHeight, t: l.textContent, chip: document.querySelector('.pgrow[data-for="height"] .pgchip').textContent }; });
+      check(L + 'the pop-up\'s asked → run line: hidden when the step lands on to, then "asked f→t · runs f→end · 3 values" when it doesn\'t, a status line (UI-I5)',
+        !!fs.line && fs.line.role === 'status' && (fs.line.hid || /^asked /.test(fs.line.t)) && !!r1 && !r1.hid && r1.shown && r1.t === `asked ${fs.f}→${odd} · runs ${fs.f}→${end} · 3 values` && r1.chip === `${fs.f}→${odd} · 3`, JSON.stringify({ fs, odd, end, r1 }));
+      await q.fill('#swH1', String(end)); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
+      const r2 = await q.evaluate(() => { const l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return l && { hid: l.hidden, t: l.textContent }; });
+      check(L + 'the asked → run line hides again once to is on a step', !!r2 && r2.hid, JSON.stringify(r2));
+      await q.fill('#swH1', c0.to); await q.press('#swH1', 'Tab'); await q.waitForTimeout(200);
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); }
+      await q.focus('#swH0'); await q.keyboard.press('Escape'); await q.waitForTimeout(100);
+      const es = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, page: __shell.inputsPage, focus: document.activeElement.classList.contains('pgchip') && !!document.activeElement.closest('.pgrow[data-for="height"]'), home: !!document.getElementById('swH0').closest('.swblock') }));
+      check(L + 'Esc closes the pop-up (not the page), focus back on the chip, from / to / step back in their block', !es.pop && es.page && es.focus && es.home, JSON.stringify(es));
+      // QA MUST on #748 (WCAG 2.4.3, 2.4.11): Shift+Tab and Tab out of an open range pop-up land on Height's own row and the row after
+      // it, in Geometry (never a row under the pop-up, never the next card), and the pop-up closes, so the focused control is on show
+      const FOC = `(() => { const a = document.activeElement, r = a.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+        const row = a.closest('.pgrow'), geo = Array.from(document.querySelectorAll('#g-geo .pgrow:not([hidden])'));
+        return { pop: !!TrussInputsPage.pop, inPop: !!a.closest('.pgpop'), card: (a.closest('details.grp') || {}).id || '', row: row ? row.dataset.for : '', ri: geo.indexOf(row), hi: geo.indexOf(document.querySelector('.pgrow[data-for="height"]')),
+          seen: r.width > 0 && !!hit && (hit === a || a.contains(hit) || (a.labels && Array.from(a.labels).some(l => l.contains(hit)))), id: a.id || a.className }; })()`;
+      const popEnds = () => q.evaluate(() => { const f = Array.from(TrussInputsPage.pop.querySelectorAll('input:not([type=hidden]):not([disabled]), button:not([disabled]), select, [tabindex]:not([tabindex="-1"])')).filter(e => e.offsetParent); f[0].dataset.qaEnd = 'first'; f[f.length - 1].dataset.qaEnd = 'last'; return f.length; });
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); } await popEnds();
+      await q.focus('#inputsPane .pgpop [data-qa-end="first"]'); await q.keyboard.press('Shift+Tab'); await q.waitForTimeout(150);
+      const st = await q.evaluate(FOC);
+      check(L + 'Shift+Tab out of the range pop-up lands on Height\'s own row, the pop-up closes and the focused control is on show (QA MUST, WCAG 2.4.3, 2.4.11)',
+        !st.pop && !st.inPop && st.card === 'g-geo' && st.row === 'height' && st.seen, JSON.stringify(st));
+      if (await q.evaluate(() => !TrussInputsPage.pop)) { await q.click(chip); await q.waitForTimeout(100); } await popEnds();
+      await q.focus('#inputsPane .pgpop [data-qa-end="last"]'); await q.keyboard.press('Tab'); await q.waitForTimeout(150);
+      const tt = await q.evaluate(FOC);
+      check(L + 'Tab out of the range pop-up lands on the row after Height in Geometry (not the next card), the pop-up closes and the focused control is on show (QA MUST)',
+        !tt.pop && !tt.inPop && tt.card === 'g-geo' && tt.hi >= 0 && tt.ri === tt.hi + 1 && tt.seen, JSON.stringify(tt));
+      await q.evaluate(() => document.querySelectorAll('[data-qa-end]').forEach(e => delete e.dataset.qaEnd));
+      // a choice: its value as text; the picker opens as a pop-up from it; a pick is live, closes it and names the input in its toast
+      await q.click('.pgrow[data-for="topShape"] .pgpick'); await q.waitForTimeout(100);
+      await q.click('#topShape button[data-v="arc"]'); await q.waitForTimeout(250);
+      const ch = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, val: document.querySelector('.pgrow[data-for="topShape"] .pgpick').textContent, s: __dbg.S.topShape, dh: !document.querySelector('.pgrow[data-for="topEnd"]').hidden, t: (document.querySelector('.te-toast') || {}).textContent || '' }));
+      check(L + 'a choice\'s pop-up: the pick is live and shown on the row, Δh\'s row appears with the arch, the toast names Top chord', !ch.pop && ch.val === 'Arc' && ch.s === 'arc' && ch.dh && /Changed Top chord Flat → Arc/.test(ch.t), JSON.stringify(ch));
+      // UI-W8: a pointer-down outside closes a pop-up and does nothing else (the page stays open, nothing under it is clicked)
+      await q.click('.pgrow[data-for="claw"] .pgpick'); await q.waitForTimeout(100);
+      const box = await q.evaluate(() => { const r = document.querySelector('#g-mat .pgrow[data-for="E"] .lbl').getBoundingClientRect(); return { x: r.left + 4, y: r.top + r.height / 2 }; });
+      await q.mouse.click(box.x, box.y); await q.waitForTimeout(100);
+      const oc = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, page: __shell.inputsPage, claw: __dbg.S.claw }));
+      check(L + 'a click outside closes the pop-up and does nothing else (UI-W8)', !oc.pop && oc.page && oc.claw === 'off', JSON.stringify(oc));
+      // ⇄ turning on opens the range pop-up (UI-I1)
+      await q.click('.pgrow[data-for="ratio"] .pg-sw'); await q.waitForTimeout(150);
+      const sw = await q.evaluate(() => ({ on: document.getElementById('swOnR').checked, pop: TrussInputsPage.pop && !!TrussInputsPage.pop.querySelector('#swR0'), dark: document.querySelector('.pgrow[data-for="ratio"]').classList.contains('swept') }));
+      check(L + '⇄ turning on darkens and opens the range pop-up', sw.on && sw.pop && sw.dark, JSON.stringify(sw));
+      await q.keyboard.press('Escape'); await q.waitForTimeout(100);
+      // part 2c (UI-I1 1.5.38): a choice input's sweep pop-up lists its choices as checkboxes, ticked = in the sweep; the chip reads
+      // 'all N' or 'K of N'; a tick is live (the window's own chip follows, so the sweep uses it) and Undo-free, as the window's chips are
+      for (const [row, chips] of [['topShape', '#chsw_topShape .chips'], ['pattern', '#swPatterns']]) {
+        const cb = await q.evaluate(([r, cs]) => {
+          const e = document.querySelector(`.pgrow[data-for="${r}"] .pg-sw input, .pgrow[data-for="${r}"] input.pg-sw`); if (e && !e.checked) e.click();
+          else document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).click();
+          const p = TrussInputsPage.pop, win = [...document.querySelectorAll(cs + ' > button')];
+          const boxes = p ? [...p.querySelectorAll('.pgchecks input[type=checkbox]')] : [];
+          return { pop: !!p, n: boxes.length, win: win.length, words: boxes.map(b => b.closest('label').textContent.trim()).join('|'), want: win.map(c => c.textContent.trim()).join('|'),
+            same: boxes.every((b, i) => b.checked === (win[i].classList.contains('on') || win[i].getAttribute('aria-pressed') === 'true')),
+            chips: p ? p.querySelectorAll('button.chip, .chips').length : -1, focus: !!p && p.contains(document.activeElement) && document.activeElement.type === 'checkbox',
+            name: p && p.querySelector('.pgchecks').getAttribute('aria-label'), chip: document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).textContent };
+        }, [row, chips]);
+        await q.waitForTimeout(100);
+        check(L + `${row}: its sweep pop-up lists its ${cb.win} choices as checkboxes in the window's order and words, ticked as the sweep has them, no toggle chips, focus on the first (UI-I1)`,
+          cb.pop && cb.n === cb.win && cb.n >= 2 && cb.words === cb.want && cb.same && cb.chips === 0 && cb.focus && /: choices in the sweep$/.test(cb.name || '') && /^(all \d+|\d+ of \d+)$/.test(cb.chip), JSON.stringify(cb));
+        const t0 = await q.evaluate(([r, cs]) => {
+          const p = TrussInputsPage.pop, boxes = [...p.querySelectorAll('.pgchecks input[type=checkbox]')], i = boxes.findIndex(b => b.checked), was = boxes.filter(b => b.checked).length;
+          boxes[i].click(); const win = [...document.querySelectorAll(cs + ' > button')];
+          return { i, was, n: boxes.length, now: p.querySelectorAll('.pgchecks input:checked').length, winOn: win.filter(c => c.classList.contains('on')).length, chip: document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).textContent, open: !!TrussInputsPage.pop };
+        }, [row, chips]);
+        await q.waitForTimeout(100);
+        check(L + `${row}: un-ticking a choice is live: the window's chip turns off, the row's chip reads ${t0.was - 1} of ${t0.n}, the pop-up stays open`,
+          t0.now === t0.was - 1 && t0.winOn === t0.now && t0.chip === `${t0.now} of ${t0.n}` && t0.open, JSON.stringify(t0));
+        const t1 = await q.evaluate(([r, cs, i]) => {
+          const p = TrussInputsPage.pop, box = p.querySelectorAll('.pgchecks input[type=checkbox]')[i]; box.click();
+          return { on: box.checked, winOn: [...document.querySelectorAll(cs + ' > button')][i].classList.contains('on'), chip: document.querySelector(`.pgrow[data-for="${r}"] .pgchip`).textContent };
+        }, [row, chips, t0.i]);
+        check(L + `${row}: ticking it again puts it back in the sweep (the row's chip as before)`, t1.on && t1.winOn && t1.chip === cb.chip, JSON.stringify(t1));
+        await q.keyboard.press('Escape'); await q.waitForTimeout(100);
+        const es2 = await q.evaluate(r => ({ pop: !!TrussInputsPage.pop, focus: document.activeElement.classList.contains('pgchip') && !!document.activeElement.closest(`.pgrow[data-for="${r}"]`) }), row);
+        check(L + `${row}: Esc closes the checkbox pop-up, focus back on its chip`, !es2.pop && es2.focus, JSON.stringify(es2));
+      }
+      if (w === 1366 && theme === 'notebook-calc') await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1366x768-notebook-calc.png') });
+    }
+    if (w === 1440 && theme === 'blueprint') await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1440x900-blueprint.png') });
+    // closing the page gives every control back where it was; the Inputs window keeps its sliders and from / to / step lines
+    await q.evaluate(() => { const a = document.activeElement; if (a && a.blur) a.blur(); }); await q.keyboard.press('Escape'); await q.waitForTimeout(300);
+    const back = await q.evaluate(() => {
+      const it = document.createNodeIterator(document.getElementById('inputsPane'), NodeFilter.SHOW_COMMENT); let n = 0, x; while ((x = it.nextNode())) if (x.data === 'bpd53') n++;
+      return { page: __shell.inputsPage, rows: document.querySelectorAll('.pgrow, .pgpop, .pghelp, .pgkey').length, marks: n, sliders: document.querySelectorAll('#inputsPane .slide .te-slider').length,
+        home: ['height', 'swOnH', 'swH0', 'topShape', 'E', 'edgeBear', 'matNote', 'loadList'].map(id => { const e = document.getElementById(id); return id + '<' + (e.parentElement.id || e.parentElement.className); }).join(' ') };
+    });
+    check(L + 'closing the page gives every control back where it was; the window keeps its 11 sliders', !back.page && back.rows === 0 && back.marks === 0 && back.home === home && back.sliders === 11, JSON.stringify({ back, home }));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }
+
+  // ---------- BPD-53 fixes (TE-B-1968; the Graphics Designer's MUSTs 1-3 and the UI Designer's MUST on #748 at 429314b), at the two sizes
+  // where the whole page fits on one screen (UI-S3): every pop-up opens inside #inputsPane's area on screen and nothing scrolls; one plain
+  // ⇄ key on every row; text at least 13 px, VT323 16 px (ART-T2); with slider look B the range pop-up is a calculator (ART-P7, ART-W12)
+  for (const [theme, look] of [['notebook-calc-calc', 'a'], ['notebook-calc', 'a'], ['notebook-calc', 'b'], ['wireframe', 'b']]) for (const [w, h] of [[1366, 768], [1440, 900]]) {
+    const L = `BPD-53 fixes ${w}x${h} ${theme} (slider ${look}): `, nb = theme.startsWith('notebook-calc'), calc = nb && (look === 'b' || theme === 'notebook-calc-calc');
+    const q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(300);
+    await q.evaluate(([t, l]) => { __shell.applyTheme(t); const e = document.getElementById('sliderLookSel'); e.value = l; e.dispatchEvent(new Event('change', { bubbles: true })); }, [theme, look]); await q.waitForTimeout(250);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    // every range chip and picker, one by one (a ⇄ that is off is turned on, which opens its pop-up)
+    const pops = await q.evaluate(async () => {
+      const P = document.getElementById('inputsPane'), bd = P.parentElement, out = [], wait = ms => new Promise(r => setTimeout(r, ms));
+      for (const row of document.querySelectorAll('#inputsPane .pgrow:not([hidden])')) for (const kind of ['pick', 'range']) {
+        const opener = row.querySelector(kind === 'pick' ? '.pgpick:not(:disabled)' : '.pgchip'); if (!opener) continue;
+        const cb = row.querySelector('input.pg-sw, .pg-sw input');
+        if (kind === 'range' && !cb.checked) cb.click(); else opener.click();
+        await wait(20);
+        const p = TrussInputsPage.pop, o = { row: row.dataset.for, kind, open: !!p };
+        if (p) {
+          const r = p.getBoundingClientRect(), v = bd.getBoundingClientRect(), c = getComputedStyle(p), R = row.getBoundingClientRect();
+          o.in = r.top >= v.top && r.bottom <= v.bottom && r.left >= v.left && r.right <= v.right; o.y = [Math.round(r.top), Math.round(r.bottom), Math.round(v.top), Math.round(v.bottom)];
+          o.scroll = bd.scrollHeight > bd.clientHeight + 1; o.clear = r.top >= R.bottom - 1 || r.bottom <= R.top + 1;
+          o.bezel = parseFloat(c.borderTopWidth) >= 5 && c.borderTopColor === 'rgb(42, 45, 51)' && /data:image/.test(c.backgroundImage);
+          const words = [...p.querySelectorAll('p, span.lbl, legend, .trio input, .trio span, .trio label')].filter(e => e.getClientRects().length).map(e => getComputedStyle(e));
+          o.vt = words.every(s => s.fontFamily.startsWith('VT323') || s.fontFamily.startsWith('"VT323"')); o.min = Math.min(99, ...words.map(s => parseFloat(s.fontSize)));
+        }
+        out.push(o);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); await wait(5);
+      }
+      return out;
+    });
+    const ranges = pops.filter(o => o.kind === 'range'), brace = pops.find(o => o.row === 'd3Top' && o.kind === 'pick');
+    check(L + `all ${pops.length} chips' and pickers' pop-ups open inside the cards' area, off their own row, and nothing scrolls (UI Designer MUST, UI-S3)`,
+      pops.length >= 40 && pops.every(o => o.open && o.in && o.clear && !o.scroll), JSON.stringify(pops.filter(o => !(o.open && o.in && o.clear && !o.scroll))));
+    check(L + 'Lateral bracing\'s pop-up opens over its row, whole', !!brace && brace.in && brace.clear, JSON.stringify(brace));
+    if (calc) check(L + 'every range pop-up is a calculator: bezel frame, LCD ground, words and numbers in VT323 at 16 px or more (Graphics MUST 1, ART-P7, ART-W12)', ranges.length >= 20 && ranges.every(o => o.bezel && o.vt && o.min >= 16), JSON.stringify(ranges.filter(o => !(o.bezel && o.vt && o.min >= 16))));
+    else check(L + 'no range pop-up is a calculator with slider A or outside the Notebook looks, and its text is 13 px or more (ART-W12, ART-T2)', ranges.length >= 20 && ranges.every(o => !o.bezel && o.min >= 13), JSON.stringify(ranges.filter(o => o.bezel || o.min < 13)));
+    check(L + 'a choice\'s pop-up is never a calculator (ART-W12)', pops.filter(o => o.kind === 'pick').every(o => !o.bezel));
+    // now with every ⇄ on, so every chip shows: the keys, the text sizes, and no label or row cut off
+    const m = await q.evaluate(() => {
+      const P = document.getElementById('inputsPane'), bd = P.parentElement, vis = e => e.getClientRects().length > 0, all = s => [...P.querySelectorAll(s)].filter(vis);
+      const keys = [...new Set(all('.pg-sw').map(e => { const r = e.getBoundingClientRect(), c = getComputedStyle(e); return [Math.round(r.width), Math.round(r.height), c.boxShadow, c.borderTopWidth, /url/.test(c.backgroundImage), getComputedStyle(e, '::before').fontWeight].join(' '); }))];
+      const sz = s => Math.min(...all(s).map(e => parseFloat(getComputedStyle(e).fontSize)));
+      return { keys, n: all('.pg-sw').length, chip: sz('.pgchip'), res: sz('.pgres'), sub: sz('.pgsub'), help: sz('.pghelp'), key: sz('.pgkey'), chips: all('.pgchip').length,
+        rows: [...new Set(all('.pgrow').map(r => Math.round(r.getBoundingClientRect().height)))], out: all('.pgrow').filter(r => r.scrollWidth > r.clientWidth + 1).map(r => r.dataset.for),
+        band: all('svg.te-catpic').map(e => Math.round(e.getBoundingClientRect().height)), over: bd.scrollHeight - bd.clientHeight };
+    });
+    check(L + 'one plain ⇄ key on every row: one size, no shadow, no picture ground, one weight (Graphics MUST 2)', m.n >= 25 && m.keys.length === 1 && / none 1px false 600$/.test(m.keys[0]), JSON.stringify(m.keys));
+    check(L + 'chips and rule results 13 px or more, VT323 16 px; subtitles, help and key lines 13 px (Graphics MUST 3, ART-T2)', m.chips >= 20 && m.chip >= (nb ? 16 : 13) && m.res >= (nb ? 16 : 13) && m.sub >= 13 && m.help >= 13 && m.key >= 13, JSON.stringify(m));
+    check(L + 'with every range chip showing the cards\' area still doesn\'t scroll, no row runs past its card, the band is 72 px or more (UI-S3)', m.over <= 1 && !m.out.length && m.band.every(x => x >= 72), JSON.stringify(m));
+    // a pop-up with nothing to focus (Focused members at 'none') closes when Tab takes the focus off its opener (UI Designer's and QA's SHOULD)
+    await q.focus('.pgrow[data-for="focusChips"] .pgpick'); await q.keyboard.press('Enter'); await q.waitForTimeout(80);
+    const f0 = await q.evaluate(() => !!TrussInputsPage.pop && document.activeElement === document.querySelector('.pgrow[data-for="focusChips"] .pgpick'));
+    await q.keyboard.press('Tab'); await q.waitForTimeout(80);
+    const f1 = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, row: (document.activeElement.closest('.pgrow') || { dataset: {} }).dataset.for }));
+    check(L + 'Tab off Focused members closes its empty pop-up, focus on the same row\'s next control', f0 && !f1.pop && f1.row === 'focusChips', JSON.stringify({ f0, f1 }));
+    // Lateral bracing's pop-up holds the page's last Tab stop: Tab past it leaves the document (no relatedTarget), and the next control
+    // on the page to take focus (past the last change's toast, if it still shows: UI-W10) closes the pop-up, so it is never left open over focused controls (QA's MUST at 6ef4305, WCAG 2.4.11)
+    await q.focus('.pgrow[data-for="d3Top"] .pgpick'); await q.keyboard.press('Enter'); await q.waitForTimeout(80);
+    const at = () => q.evaluate(() => { const p = TrussInputsPage.pop, a = document.activeElement; return { pop: !!p, in: !!p && p.contains(a), toast: !!a.closest('.te-toast, #toast'), at: a === document.body ? 'body' : a.id || a.className || a.tagName,
+      covered: !!p && !p.contains(a) && ((r, s) => r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top)(a.getBoundingClientRect(), p.getBoundingClientRect()) }; });
+    const g0 = await at(), walk = []; let g = g0;
+    for (let i = 0; i < 40 && (g.in || g.toast || g.at === 'body'); i++) { await q.keyboard.press('Tab'); await q.waitForTimeout(30); g = await at(); walk.push(g.at); }
+    check(L + 'Tab past Lateral bracing\'s last button and on to the next control on the page closes its pop-up, which covers nothing focused (QA MUST, WCAG 2.4.11)', g0.in && !g.in && !g.toast && g.at !== 'body' && !g.pop && !g.covered, JSON.stringify({ g0, g, walk }));
+    if (w === 1366 && theme === 'notebook-calc-calc') { await q.click('.pgrow[data-for="height"] .pgchip'); await q.waitForTimeout(100); await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1366x768-calculator-range.png') }); }
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
+
   // ---------- UIE-22 (TE-B-1690; #215 step 8c-1): the Inputs sliders as TrussPieces sliders, look A or B (ART-W1, ART-W3, ART-W5,
   // ART-W6, ART-O6, UI-I1-I3, UI-I11); on by default since the Dev Lead's ruling on #711, ?sliders=0 turns them off ----------
   for (const scheme of ['light', 'dark']) {
@@ -421,7 +688,7 @@ try {
   // ---------- BPD-47 (#215 step 8b-3; UI-S3, UI-I6, ART-H1 to H4, TE-B-1787): each card on the full-screen Inputs page shows its theme's
   // category picture, and touching an input lights its parts. Notebook + Calculator, light and dark, at 1440 x 900 with the page open.
   {
-    const PIC = { 'g-shape': 1, 'g-geo': 1, 'g-desk': 1, 'g-loads': 1, 'g-sticks': 2, 'g-rules': 1, 'g-3d': 1 };
+    const PIC = { 'g-shape': 1, 'g-geo': 1, 'g-desk': 1, 'g-loads': 1, 'g-sticks': 1, 'g-mat': 1, 'g-rules': 1, 'g-3d': 1 };   // BPD-53: Sticks and Material are two cards, one picture each
     const lit = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane svg.te-catpic g.lit')].map(g => g.closest('details.grp').id + ':' + g.getAttribute('data-in')));
     const books = q => q.evaluate(() => { const s = document.querySelector('#g-loads svg.te-catpic[data-cat="load"]'); if (!s) return -1;
       return [...s.querySelectorAll('g[data-in], g[data-book-copy]')].filter(g => (g.hasAttribute('data-book-copy') || /(^|\s)book\d+(\s|$)/.test(g.getAttribute('data-in'))) && g.getAttribute('display') !== 'none').length; });
@@ -437,15 +704,44 @@ try {
         const sum = d.querySelector(':scope > summary'), first = s[0];
         return { id, n: s.length, want: PIC[id], ok: s.every(x => x.getAttribute('role') === 'img' && String(x.getAttribute('aria-label') || '').trim() !== '' && x.getBoundingClientRect().width > 0 && !x.hasAttribute('tabindex')),
           under: !!first && first.getBoundingClientRect().top >= sum.getBoundingClientRect().bottom - 1 && first.closest('.catpics').previousElementSibling === sum }; }), PIC);
-      check(L + 'every card has exactly one picture (Sticks and material two), role=img with its own aria-label, shown, under the title, not a Tab stop (ART-H1)',
+      check(L + 'every card has exactly one picture (Sticks and Material one each since BPD-53), role=img with its own aria-label, shown, under the title, not a Tab stop (ART-H1)',
         cards.every(c => c.n === c.want && c.ok && c.under), JSON.stringify(cards.filter(c => !(c.n === c.want && c.ok && c.under))));
+      // the Future Vision Lead's MUST on #748 at 6044c40: each picture fills its band, the card's width less the band's 8 px sides, never
+      // a thumbnail centred in an empty band; every band in a row of cards is the same height. The band is the picture's own 300 x 120
+      // shape unless four columns would then be taller than the stage (UI-S3: one screen at 1366 x 768 and up), when fitPics makes it
+      // shorter by just what is over: at 1440 x 900 and 1857 x 960 it is still most of the full height. The FVL's MUST on #748 at
+      // cef86fd ((b), TE-B-1909): at 1366 x 768 the band is never under 72 px; the rows give way first (pg-tight, an 18 px pitch), and
+      // the bands in a row are level (their tops line up: the title rows are one height, Pass rules' chip at the band's top right).
+      for (const [w, h, minR] of [[1857, 960, 0.3], [1440, 900, 0.3], [1366, 768, 0]]) {
+        await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500);
+        const band = await q.evaluate(() => [...document.querySelectorAll('#inputsPane > details.grp')].map(d => { const c = d.getBoundingClientRect(), s = d.querySelector('svg.te-catpic'), r = s && s.getBoundingClientRect();
+          return { id: d.id, top: Math.round(c.top), cw: Math.round(c.width), pw: r ? Math.round(r.width) : 0, ph: r ? Math.round(r.height) : 0, pt: r ? Math.round(r.top) : 0 }; }));
+        const fit = await q.evaluate(() => { const bd = document.getElementById('inputsPane').parentElement; return { over: bd.scrollHeight - bd.clientHeight, doc: document.scrollingElement.scrollHeight, ih: innerHeight }; });
+        const rowsH = {}, rowsT = {}; band.forEach(c => { (rowsH[c.top] = rowsH[c.top] || []).push(c.ph); (rowsT[c.top] = rowsT[c.top] || []).push(c.pt); });
+        const spread = o => Object.values(o).every(a => Math.max(...a) - Math.min(...a) <= 1);
+        check(L + `${w}x${h}: every picture fills its card's band (width ≥ card − 24 px, height ≤ its 300 x 120 shape, ≥ 72 px${minR ? ' and ≥ 0.3 of the width' : ''}), the same height and level across each row, and the page still fits (FVL MUSTs on #748, UI-S3)`,
+          band.every(c => c.pw >= c.cw - 24 && c.ph <= c.pw * 0.4 + 1 && c.ph >= Math.max(72, c.pw * minR)) && spread(rowsH) && spread(rowsT) && fit.over <= 0 && fit.doc === fit.ih,
+          JSON.stringify({ fit, band: band.map(c => `${c.id} ${c.cw}:${c.pw}x${c.ph}@${c.pt}`) }));
+        if (w === 1366) {
+          // the rows gave way first: an 18 px pitch (never under), the card's words still whole; Pass rules' chip sits in the band's top
+          // right, clear of the centred picture and inside its card, on its words (UI-A18), and the subtitle still shows whole
+          const tight = await q.evaluate(() => { const p = document.getElementById('inputsPane'), g = document.getElementById('g-rules'), c = g.querySelector('summary .rulechip'),
+            s = g.querySelector('svg.te-catpic'), sub = g.querySelector('summary .pgsub'), k = c.getBoundingClientRect(), r = s.getBoundingClientRect(), d = g.getBoundingClientRect(), pw = Math.min(r.width, r.height * 2.5);
+            const rows = [...p.querySelectorAll('.pgrow')].filter(x => x.offsetHeight).map(x => x.getBoundingClientRect().height);
+            return { cls: p.className, minRow: Math.min(...rows), maxRow: Math.max(...rows), clear: k.left >= r.left + (r.width + pw) / 2 && k.top >= r.top - 1 && k.bottom <= r.bottom && k.right <= d.right,
+              txt: c.textContent.trim(), sub: sub.scrollWidth <= sub.clientWidth + 1, cut: [...p.querySelectorAll('.pgrow>.lbl')].filter(l => l.offsetWidth && l.scrollWidth > l.clientWidth + 1).map(l => l.textContent) }; });
+          check(L + '1366x768: the rows gave way first (pitch 18 px, no label cut), and Pass rules\' chip sits at its band\'s top right, clear of the picture, its subtitle whole (FVL MUST and SHOULD on #748 at cef86fd)',
+            /pg-tight/.test(tight.cls) && tight.minRow >= 17.5 && tight.maxRow <= 18.5 && tight.clear && tight.txt === 'can stop a pass' && tight.sub && !tight.cut.length, JSON.stringify(tight));
+        }
+      }
+      await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
       await q.focus('#height'); await q.waitForTimeout(100);
       let l = await lit(q);
       check(L + 'focus on Height lights its parts in the Geometry picture, and nothing in another card (UI-I6, ART-H2)', l.some(x => /^g-geo:(.*\s)?height(\s|$)/.test(x)) && l.every(x => x.startsWith('g-geo:')), JSON.stringify(l));
-      // UI-I6 1.5.35 (BPD-51): Height's own sweep block (from / to / step, chips) lights Height too, so Tab on past all of it (⇄ stays on, the default)
-      const inHeightSweep = () => q.evaluate(() => { let r = document.getElementById('height');
-        while (r && !(r.nextElementSibling && r.nextElementSibling.classList.contains('swblock'))) r = r.parentElement;
-        const a = document.activeElement; return !!r && !!a && a.id !== 'height' && (r.contains(a) || r.nextElementSibling.contains(a)); });
+      // UI-I6 1.5.35 (BPD-51): Height's own sweep controls light Height too, so Tab on past all of them (⇄ stays on, the default). On the
+      // page since BPD-53 (UI-S3 1.5.38) they are Height's row: its box, its range chip and its ⇄
+      const inHeightSweep = () => q.evaluate(() => { const r = document.getElementById('height').closest('.pgrow'), a = document.activeElement;
+        return !!r && !!a && a.id !== 'height' && r.contains(a); });
       let tabs = 0; do { await q.keyboard.press('Tab'); tabs++; } while (tabs < 20 && await inHeightSweep());
       await q.waitForTimeout(100); l = await lit(q);
       check(L + 'Tab away from Height (past its own sweep block) clears its parts', tabs < 20 && !l.some(x => /(^|\s|:)height(\s|$)/.test(x)), JSON.stringify({ tabs, l }));
@@ -487,6 +783,22 @@ try {
         await q.screenshot({ path: path.join(SHOTS, 'bpd47-inputs-page-1152x1062.png') });
         await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
       }
+      // the FVL's SHOULDs 2 and 3 on #748: no value box on the page is cut off (Overlap showed '48.' for 48.4 in Wireframe and Blueprint,
+      // UI-I9), and the Pass rules subtitle shows whole with the 'can stop a pass' chip after it, in every theme, at 1366 x 768
+      if (scheme === 'light') {
+        await q.setViewportSize({ width: 1366, height: 768 }); await q.waitForTimeout(300);
+        for (const th of ['notebook-calc', 'wireframe', 'blueprint']) {
+          await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(300);
+          const cut = await q.evaluate(() => {
+            const g = document.getElementById('g-rules'), sub = g.querySelector('summary .pgsub'), chip = g.querySelector('summary .rulechip');
+            return { boxes: [...document.querySelectorAll('#inputsPane .pgrow input[type=number]')].filter(i => i.offsetWidth > 0 && i.scrollWidth > i.clientWidth + 1).map(i => i.id + '=' + i.value),
+              out: [...document.querySelectorAll('#inputsPane .pgrow')].filter(r => r.offsetWidth > 0 && [...r.children].some(c => c.offsetWidth > 0 && c.getBoundingClientRect().right > r.getBoundingClientRect().right + 1)).map(r => r.dataset.for || r.textContent.slice(0, 20)),
+              sub: !!sub && sub.scrollWidth <= sub.clientWidth + 1, after: !!sub && !!chip && (chip.getBoundingClientRect().top >= sub.getBoundingClientRect().bottom - 1 || chip.getBoundingClientRect().left >= sub.getBoundingClientRect().right) };
+          });
+          check(L + `${th} 1366x768: no value box is cut off, nothing in a row runs past the card, and Pass rules' subtitle shows whole with its chip after it (FVL SHOULDs 2, 3 on #748)`, cut.boxes.length === 0 && cut.out.length === 0 && cut.sub && cut.after, JSON.stringify(cut));
+        }
+        await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.setViewportSize({ width: 1440, height: 900 }); await q.waitForTimeout(300);
+      }
       // Wireframe: no picture in any card, and back on Notebook they come again
       await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
       const wf = await q.evaluate(() => document.querySelectorAll('#inputsPane svg.te-catpic, #inputsPane .catpics').length);
@@ -518,12 +830,14 @@ try {
         for (let n; (n = tw.nextNode());) if (!n.parentElement.closest('script,style') && n.nodeValue.includes(NOTE)) hits.push(n.parentElement);
         const els = [...document.querySelectorAll('#matNote')], el = els[0];
         if (!el) return { n: 0, hits: hits.length };
-        const cs = getComputedStyle(el), r = el.getBoundingClientRect(), card = document.getElementById('g-sticks'), cr = card.getBoundingClientRect();
+        const cs = getComputedStyle(el), r = el.getBoundingClientRect(), card = document.getElementById('g-mat'), cr = card.getBoundingClientRect();   // the Material card since BPD-53
         const bg = bgOf(el.parentElement), fg = over(rgba(cs.color), bg), a = lum(fg), b2 = lum(bg);
         const muted = getComputedStyle(document.getElementById('stage')).getPropertyValue('--te-muted').trim();
         const probeC = document.createElement('span'); probeC.style.color = 'var(--te-muted)'; el.parentElement.appendChild(probeC); const mutedRgb = getComputedStyle(probeC).color; probeC.remove();
         const mat = document.getElementById('matTwo');
-        return { n: els.length, hits: hits.length, inSticks: !!el.closest('#g-sticks'), text: el.textContent, afterMat: mat.nextElementSibling === el,
+        // on the page (BPD-53) the Material card's rows are the boxes, and the note is the card's one help line right under its last box row
+        const pgAfter = el.parentElement.classList.contains('pgrows') && !!el.previousElementSibling && el.previousElementSibling.matches('.pgrow') && !!el.parentElement.querySelector('.pgrow[data-for="hS"]');
+        return { n: els.length, hits: hits.length, inSticks: !!el.closest('#g-mat'), text: el.textContent, afterMat: mat.nextElementSibling === el || pgAfter,
           shown: cs.display !== 'none' && cs.visibility === 'visible' && r.width > 0 && r.height > 0 && !el.closest('[hidden]'),
           inCol: r.left >= cr.left - 0.5 && r.right <= cr.right + 0.5, fs: parseFloat(cs.fontSize), font: cs.fontFamily, ui: getComputedStyle(document.getElementById('stage')).getPropertyValue('--te-font-ui').trim(),
           colour: cs.color, mutedRgb, muted, ratio: +((Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05)).toFixed(2),
@@ -534,10 +848,10 @@ try {
         await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(250);
         if (await q.evaluate(() => __shell.inputsPage)) { await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(300); }
         const win = await probe();
-        check(L + `${th} (${scheme}) Inputs window: the note once in Sticks and material, right after the Material boxes, the exact words, shown, inside the card, ${'>'}= 13 px, --te-muted at 4.5:1 or better, not focusable, no icon`, okNote(win), JSON.stringify(win));
+        check(L + `${th} (${scheme}) Inputs window: the note once in Material (BPD-53), right after the Material boxes, the exact words, shown, inside the card, ${'>'}= 13 px, --te-muted at 4.5:1 or better, not focusable, no icon`, okNote(win), JSON.stringify(win));
         await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(400);
         const pg = await probe();
-        check(L + `${th} (${scheme}) full-screen page: the same on the Sticks and material card`, (await q.evaluate(() => __shell.inputsPage)) === true && okNote(pg), JSON.stringify(pg));
+        check(L + `${th} (${scheme}) full-screen page: the same on the Material card`, (await q.evaluate(() => __shell.inputsPage)) === true && okNote(pg), JSON.stringify(pg));
         await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);
       }
       // ☰ › Show help text off: the hints go, the note stays (it isn't help text)
@@ -598,7 +912,7 @@ try {
             }
             return { id, edge, at: id, w: cs.outlineWidth, st: cs.outlineStyle, cut }; }, [id, edge]));
         }
-        check(L + `the theme is on, and Tab reaches all ${seen.length / 3} group headers, with the scroll at the top, from past the bottom and from past the top`, on === theme && seen.length === 21 && seen.every(x => x.at === x.id), JSON.stringify({ on, seen: seen.filter(x => x.at !== x.id) }));
+        check(L + `the theme is on, and Tab reaches all ${seen.length / 3} group headers, with the scroll at the top, from past the bottom and from past the top`, on === theme && seen.length === 24 && seen.every(x => x.at === x.id), JSON.stringify({ on, seen: seen.filter(x => x.at !== x.id) }));
         check(L + 'every header\'s ring is 3 px (UI-K4)' + (theme.startsWith('notebook-calc') ? ', dashed as the theme\'s buttons' : ''),
           seen.every(x => x.w === '3px' && x.st === (theme.startsWith('notebook-calc') ? 'dashed' : 'solid')), JSON.stringify(seen.map(x => x.id + ' ' + x.w + ' ' + x.st)));
         check(L + 'every header\'s ring box sits inside each clipping ancestor: all four sides show (UI-K4)', seen.every(x => x.cut && !x.cut.length), JSON.stringify(seen.filter(x => !x.cut || x.cut.length)));
@@ -621,17 +935,22 @@ try {
   // "Sweep total book mass" switch in its block). Wireframe has no pictures: nothing breaks there. ----------
   {
     const lit = q => q.evaluate(() => [...document.querySelectorAll('#inputsPane svg.te-catpic g.lit')].map(g => g.closest('details.grp').id + ':' + g.getAttribute('data-in')).sort());
-    const INS = [{ name: 'Height', box: 'height', k: 'H', card: 'g-geo' }, { name: 'Book mass', box: 'mBook1', k: 'M', card: 'g-loads' }];
+    const INS = [{ name: 'Height', box: 'height', row: 'height', k: 'H', card: 'g-geo' }, { name: 'Book mass', box: 'mBook1', row: 'mTotal', k: 'M', card: 'g-loads' }];   // M's chip is on its own row since BPD-53 part 2
     for (const scheme of ['light', 'dark']) {
       const L0 = `BPD-51 Notebook + Calculator ${scheme}: `;
       const q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.emulateMedia({ colorScheme: scheme }); await q.waitForTimeout(600);
       await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.waitForTimeout(300);
       await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
       const clear = async () => { await q.evaluate(() => document.activeElement && document.activeElement.blur()); await q.mouse.move(2, 2); await q.waitForTimeout(60); };
+      // the range pop-up closes as soon as focus lands outside it (QA MUST on #748), so it is opened again before each of its own boxes
+      const reopen = async (k, row) => { await q.evaluate(([k, row]) => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#sw' + k + '0')) document.querySelector(`.pgrow[data-for="${row}"] .pgchip`).click(); }, [k, row]); await q.waitForTimeout(80); };
       for (const it of INS) {
         const L = L0 + it.name + ': ';
         const on = await q.evaluate(k => { const c = document.getElementById('swOn' + k); if (!c) return null; if (!c.checked) c.click(); return c.checked; }, it.k);
         await q.waitForTimeout(200);
+        // BPD-53 (UI-I1 1.5.38): on the page the from / to / step boxes live in the input's range pop-up, opened from its chip (or by ⇄ turning on)
+        await q.evaluate(([k, box]) => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#sw' + k + '0')) document.querySelector(`.pgrow[data-for="${box}"] .pgchip`).click(); }, [it.k, it.row]);
+        await q.waitForTimeout(150);
         const ctl = ['swOn' + it.k, 'sw' + it.k + '0', 'sw' + it.k + '1', 'sw' + it.k + 's'];
         const shown = await q.evaluate(ids => ids.map(id => { const e = document.getElementById(id), r = e && (e.closest('label') || e).getBoundingClientRect(); return { id, ok: !!r && r.width > 0 && r.height > 0 }; }), ctl);
         check(L + '⇄ is on and its switch and from / to / step boxes show on the page', on === true && shown.every(x => x.ok), JSON.stringify({ on, shown }));
@@ -640,6 +959,7 @@ try {
         check(L + 'focus on its own box lights its parts, only in its card (the set the others must match)', want.length > 0 && want.every(x => x.startsWith(it.card + ':')), JSON.stringify(want));
         const byFocus = [], byHover = [];
         for (const id of ctl) {
+          if (!id.startsWith('swOn')) await reopen(it.k, it.row);
           await clear(); await q.focus('#' + id); await q.waitForTimeout(100); byFocus.push({ id, at: await q.evaluate(() => document.activeElement && document.activeElement.id), l: await lit(q) });
           await clear(); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(100); byHover.push({ id, l: await lit(q) });
         }
@@ -652,7 +972,9 @@ try {
       }
       // Wireframe: no pictures, so focus and hover on the range boxes light nothing and throw nothing
       await clear(); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
-      for (const id of ['swH0', 'swOnM', 'swM1']) { await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
+      await q.evaluate(() => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#swM0')) document.querySelector('.pgrow[data-for="mTotal"] .pgchip').click(); }); await q.waitForTimeout(150);
+      // each focus starts from none: focus moving from a range box to ⇄ (outside the pop-up) closes it (QA MUST on #748)
+      for (const id of ['swM0', 'swOnM', 'swM1']) { if (id !== 'swOnM') await reopen('M', 'mTotal'); await clear(); await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
       const wf = await q.evaluate(() => ({ pics: document.querySelectorAll('#inputsPane svg.te-catpic').length, lit: document.querySelectorAll('#inputsPane g.lit').length }));
       check(L0 + 'in Wireframe (no pictures) focus and hover on ⇄ and the range boxes light nothing', wf.pics === 0 && wf.lit === 0, JSON.stringify(wf));
       check(L0 + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
