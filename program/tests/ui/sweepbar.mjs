@@ -357,6 +357,39 @@ try {
       await p.close();
     }
   }
+  // BPD-61 (#803, TE-B-2043; UI-W6): "N designs to test" follows every sweep range as it is edited. For each range on its own, in 2D and
+  // 3D: edit from, to and step the way typing does (an input event), and the count changes at once, to the same words that switching
+  // sweep off and on gives. The ranges are read off the page's own boxes, so a new range with no line in EDITS is a failure here.
+  {
+    // k: [from, to, step], then the new from, to and step, one after the other. Each edit gives another number of values.
+    const EDITS = { H: [[10, 30, 10], 0, 40, 5], T: [[10, 30, 10], 0, 40, 5], Q: [[-20, 0, 10], -30, 10, 5], D: [[-10, 10, 10], -20, 20, 5], R: [[0.8, 1, 0.1], 0.7, 1.1, 0.05],
+      A: [[60, 80, 10], 50, 90, 5], O: [[20, 40, 10], 10, 50, 5], S: [[10, 30, 10], 0, 40, 5], X: [[60, 100, 20], 40, 120, 10], M: [[2, 3, 0.5], 1.5, 3.5, 0.25],
+      K: [[2, 3, 1], 1, 4, 3], F: [[2, 3, 1], 1, 4, 3], Y: [[-10, 10, 10], -20, 20, 5], W: [[50, 70, 10], 40, 80, 5] };
+    const p = await fresh(1366, 900)();
+    await p.evaluate(() => { const a = document.getElementById('autoRerun'); if (a && a.checked) a.click(); });
+    const keys = await p.evaluate(() => [...document.querySelectorAll('input')].map(e => (/^sw([A-Z])0$/.exec(e.id) || [])[1]).filter(Boolean).sort());
+    check('BPD-61: every range on the page is tried here', keys.join() === Object.keys(EDITS).sort().join(), keys.join());
+    // load position only counts for a point or partial load, and focused sticks only with a focused member
+    await p.evaluate(() => { const e = Object.values(__dbg.tr.elems)[0]; __dbg.S.focus = [{ key: e.key, mkey: null, label: 'test member' }]; });
+    for (const mode of ['2d', '3d']) {
+      await p.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), mode); await p.waitForTimeout(300);
+      check(`BPD-61 ${mode}: the page is in ${mode}`, await p.evaluate(() => __dbg.S.anaMode) === mode);
+      for (const k of keys.filter(k => EDITS[k] && (mode === '3d' || !'YW'.includes(k)))) {
+        const r = await p.evaluate(([k, [base, ...to]]) => {
+          const $ = id => document.getElementById(id), sw = k => $(k === 'O' ? 'swVaryOv' : 'swOn' + k), count = () => $('sweepCount').textContent;
+          const turn = (k, on) => { if (sw(k).checked !== on) sw(k).click(); };
+          const type = (id, v) => { $(id).value = String(v); $(id).dispatchEvent(new Event('input', { bubbles: true })); };
+          [...document.querySelectorAll('input[id^="swOn"], #swVaryOv')].forEach(e => { if (e.checked) e.click(); });
+          if (k === 'X') { turn('L', true); [...document.querySelectorAll('#swLoad .chip')].forEach(c => { if (c.classList.contains('on') !== /point/i.test(c.textContent)) c.click(); }); }
+          ['0', '1', 's'].forEach((e, i) => type('sw' + k + e, base[i])); turn(k, true);
+          return ['0', '1', 's'].map((e, i) => { const was = count(); type('sw' + k + e, to[i]); const now = count(); sw(k).click(); sw(k).click(); return { was, now, want: count() }; });
+        }, [k, EDITS[k]]);
+        ['from', 'to', 'step'].forEach((n, i) => check(`BPD-61 ${mode} ${k}: editing ${n} updates the count at once (#803)`, /^[\d,.]+ designs to test/.test(r[i].now) && r[i].now === r[i].want && r[i].now !== r[i].was, JSON.stringify(r[i])));
+      }
+    }
+    check('BPD-61: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} sweep-bar checks passed`);
