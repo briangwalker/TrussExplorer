@@ -58,7 +58,7 @@ function groupsOf(rows) {
   const g = S.groupBy || 'none';
   if (g === 'none') return [{ label: 'this sweep', rows }];
   const m = new Map();
-  rows.forEach(r => { const key = g === 'overlap' || g === 'supportOffset' ? Math.round(r[g]) : r[g]; if (!m.has(key)) m.set(key, []); m.get(key).push(r); });
+  rows.forEach(r => { const key = groupKey(g, r); if (!m.has(key)) m.set(key, []); m.get(key).push(r); });
   return [...m.entries()].sort((a, b) => (typeof a[0] === 'number' ? a[0] - b[0] : String(a[0]).localeCompare(String(b[0]))))
     .map(([k, rr]) => ({ label: (GLABEL[g] || String)(k), rows: rr }));
 }
@@ -98,8 +98,30 @@ $('saveSweep').addEventListener('click', () => {
   $('saveMsg').textContent = persistSaved() ? `Saved "${name}" in this browser.` : `Saved "${name}" for this visit only (this browser blocks storage).`;
   $('cmpName').value = ''; renderSaved(); drawTrackers();
 });
+// BPD-57 (#767, UI-C10): until the person picks something in Group by, the charts start coloured. Panels, unless the sweep has only one
+// panels value; then the first swept input, in Inputs order, that makes 2 to 8 groups; none has: 'none' (one colour).
+// GROUP_ORDER is Inputs order (the sections' and rows' order in the Inputs window); tests/ui/groupstart.mjs holds it to the page.
+// Each has its name in the sweep's own list (dimLabel, 85-sweep-sheets.js): pattern and side angle share one, load shape and position too.
+const GROUP_ORDER = ['c_topShape', 'c_bottom', 'pattern', 'height', 'topEnd', 'curve', 'botEnd', 'ratio', 'sideAngle', 'c_deskEnds', 'overlap', 'c_supportMode', 'claw', 'c_edgeBear', 'brace',
+  'supportOffset', 'bookKg', 'loadShape', 'loadX', 'tilt3', 'width3', 'ties3', 'brace3'];
+const GROUP_DIM = { pattern: 'pv', sideAngle: 'pv', loadShape: 'lx', loadX: 'lx' };
+const groupKey = (g, r) => g === 'overlap' || g === 'supportOffset' ? Math.round(r[g]) : r[g];
+function groupStartOf(rows, sheet) {
+  rows = rows.filter(r => !r.refined);   // zooming in around one design adds rows, not a new sweep
+  const count = g => { const s = new Set(); for (const r of rows) { s.add(groupKey(g, r)); if (s.size > 8) break; } return s.size; };   // groups g makes, counted no further than 9
+  if (!rows.length || count('panels') > 1) return 'panels';
+  // rows also carry values that only follow from another input, so ask the sweep's data sheet what was swept (an old file may have none)
+  const names = sheet && Array.isArray(sheet.rows) ? new Set(sheetRows(sheet).map(q => q.name)) : null;
+  const swept = g => !names || names.has(dimLabel(GROUP_DIM[g] || g));
+  return GROUP_ORDER.find(g => { if (!swept(g)) return false; const n = count(g); return n >= 2 && n <= 8; }) || 'none';
+}
+function groupStart() {
+  if (S.c3.groupPicked) return;
+  S.groupBy = groupStartOf(SweepState.rows(), (SweepState.ctx() || {}).sheet); $('groupBy').value = S.groupBy;
+}
+groupStart(); SweepState.on(groupStart);   // before the first sweep, then after each one (run, restored or opened from a file)
 $('groupBy').value = S.groupBy || 'none';
-$('groupBy').addEventListener('change', () => { S.groupBy = $('groupBy').value; save(); drawTrackers(); });
+$('groupBy').addEventListener('change', ev => { S.groupBy = $('groupBy').value; if (ev.isTrusted) S.c3.groupPicked = 1; save(); drawTrackers(); });
 renderSaved();
 
 let tradePts = null, curvePts = null;

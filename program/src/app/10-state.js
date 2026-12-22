@@ -106,6 +106,12 @@ function savedKinds(s) {
   });
 }
 savedKinds(S);
+// BPD-57 (#767, UI-C10): has the person picked a Group by? 1 = yes, keep it; 0 = no, the charts work out a start (groupStart, 70-charts.js).
+// It sits in S.c3, the charts' own saved settings, because that is already saved in this browser and never in a bridge code or file (UI_ONLY,
+// 50-files.js). A save from before this change has no flag: there 'none' was only the default, so it counts as not picked, and any other
+// choice as picked.
+if (!S.c3 || typeof S.c3 !== 'object' || Array.isArray(S.c3)) S.c3 = {};
+if (S.c3.groupPicked == null) S.c3.groupPicked = (S.groupBy || 'none') === 'none' ? 0 : 1;
 if (FIRST_VISIT) S.name = S.autoName = TrussNames.make(S);   // a new design gets a generated name, e.g. "Maple Pratt k3f9" (#27); it can be renamed
 if (!S.migOv5) { if (S.opts && +S.opts.minOverlap === 20) S.opts.minOverlap = 5; S.migOv5 = true; }
 // v61: the envelope is checked on the built bridge's outer faces (#133), and how the ties are joined belongs to the bridge
