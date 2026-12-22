@@ -125,6 +125,29 @@ try {
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await p.close();
   }
+  // ---- #776 (UI-W8, UI-V7): an open pop-up is above every window: no point of the ⓘ box or the Look from list is covered by a window or a tab
+  for (const [w, h] of [[1440, 900], [1366, 768], [1024, 600]]) for (const id of ['infoBox', 'lookMenu']) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(600);
+    const tag = `#776 ${w}x${h} ${id}`, opener = id === 'infoBox' ? 'infoBtn' : 'lookBtn';
+    if (id === 'lookMenu') { await p.evaluate(() => document.querySelector('#shellNav [data-sw="t:3"]').click()); await p.waitForTimeout(1200); }
+    const open = async () => { await p.evaluate(o => { document.getElementById(o).focus(); if (o === 'infoBtn') document.getElementById(o).click(); }, opener); await p.waitForTimeout(200); };
+    const look = () => p.evaluate(([i, o]) => { const e = document.getElementById(i), r = e.getBoundingClientRect(), by = {}; let cov = 0;
+      for (let y = 0; y < 19; y++) for (let x = 0; x < 19; x++) { const t = document.elementFromPoint(r.left + (x + .5) * r.width / 19, r.top + (y + .5) * r.height / 19); if (!t || !e.contains(t)) { cov++; const k = t ? t.id || t.className || t.tagName : 'off the page'; by[k] = (by[k] || 0) + 1; } }
+      const q = document.getElementById(o).getBoundingClientRect(); return { hidden: e.hidden, w: Math.round(r.width), cov, by, dx: Math.round(q.right - r.right), dy: Math.round(i === 'infoBox' ? q.top - r.bottom : r.top - q.bottom) }; }, [id, opener]);
+    await open(); const a = await look();
+    check(`${tag}: open, 0 of 361 points are covered`, !a.hidden && a.w > 50 && a.cov === 0, JSON.stringify(a));
+    check(`${tag}: it sits by its button (${a.dx}, ${a.dy} px)`, Math.abs(a.dx) <= 12 && a.dy >= 0 && a.dy <= 16, JSON.stringify(a));
+    await p.setViewportSize({ width: w - 60, height: h - 20 }); await p.waitForTimeout(500);
+    const z = await look(); check(`${tag}: after a resize it is still by its button and uncovered, if still open`, z.hidden || (z.cov === 0 && Math.abs(z.dx - a.dx) <= 1 && Math.abs(z.dy - a.dy) <= 1), JSON.stringify(z));
+    await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+    check(`${tag}: Esc closes it (UI-W8)`, await p.evaluate(i => { const e = document.getElementById(i); return e.hidden && e.getClientRects().length === 0; }, id));
+    await p.evaluate(() => document.activeElement.blur()); await open();
+    check(`${tag}: it opens again, uncovered`, await look().then(r => !r.hidden && r.cov === 0));
+    await p.mouse.click(w / 2 - 30, 90); await p.waitForTimeout(150);
+    check(`${tag}: a click outside closes it (UI-W8)`, await p.evaluate(i => document.getElementById(i).hidden, id));
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\nlookfrom: ${check.results.length - bad.length}/${check.results.length} passed`);
