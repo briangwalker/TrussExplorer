@@ -585,6 +585,73 @@ try {
     await p.close();
   });
 
+  // RMA-89 (#755, TE-B-2034): picking a row in the ☰ menu closes it and puts focus on ☰ (#dockBtn), not on <body>, before the row does
+  // its own work: so focus is on ☰ while the file picker is open, after a good file, a file that isn't valid, and no file at all.
+  // Build documents still takes focus into its dialog. Focus outside the menu stays put. setInputFiles, as filebad.mjs does.
+  await section('RMA-89 a row picked in the ☰ menu: focus', async () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'te-rma89-'));
+    const file = (name, text) => { const f = path.join(tmp, name); fs.writeFileSync(f, text); return f; };
+    const good = file('good.bridge.json', JSON.stringify({ format: 'se310-truss-bridge', version: 1, name: 'RMA89', savedAt: new Date().toISOString(), bridge: { name: 'RMA89', height: 47, panels: 4 } }));
+    const bad = file('bad.bridge.json', 'not a bridge');
+    for (const shell of [false, true]) {
+      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
+      const p = await openPage(b, s2.url, { width: 1400, height: 900 }); await waitRows(p);
+      const where = () => p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded'), active: document.activeElement.id || document.activeElement.tagName }));
+      const onMenu = r => r.hidden && r.exp === 'false' && r.active === 'dockBtn';
+      // by keyboard only: Enter on ☰, focus on the row, Enter. Where focus was when the row's own button was clicked is kept too
+      const pick = async id => {
+        await p.focus('#dockBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+        await p.evaluate(id => { window.__at = null; document.getElementById(id).addEventListener('click', () => { window.__at = document.activeElement.id || document.activeElement.tagName; }, { once: true, capture: true }); }, id);
+        await p.focus(`#dockMenu [data-click="${id}"]`); await p.keyboard.press('Enter'); await p.waitForTimeout(250);
+        return p.evaluate(() => window.__at);
+      };
+      // a Save row asks for a file name first: that pop-up takes focus, Enter saves, and focus comes back to ☰ (RMA-66)
+      const saveRow = async id => {
+        const got = p.waitForEvent('download', { timeout: 10000 }).catch(() => null), at = await pick(id);
+        const named = await p.evaluate(() => document.activeElement.id); await p.keyboard.press('Enter');
+        const d = await got; await p.waitForTimeout(300); return [named === 'saveName' ? d : null, at];
+      };
+      // the sweep to open is the page's own, saved from the menu
+      const [sw, swAt] = await saveRow('saveSweepFile');
+      const goodSweep = path.join(tmp, 'good.sweep.json'); if (sw) await sw.saveAs(goodSweep);
+      const r0 = await where();
+      check(`RMA-89 ${L}: Save sweep file saves, and focus is on ☰`, !!sw && swAt === 'dockBtn' && onMenu(r0), JSON.stringify({ saved: !!sw, at: swAt, r: r0 }));
+      for (const [id, what] of [['loadBridge', 'Open bridge file'], ['loadSweepFile', 'Open sweep file']]) {
+        const at = await pick(id); let r = await where();
+        check(`RMA-89 ${L}: ${what}, no file picked: the menu is closed and focus is on ☰, before the picker opens and after`, at === 'dockBtn' && onMenu(r), JSON.stringify({ at, r }));
+        for (const [f, kind] of [id === 'loadBridge' ? [good, 'a good file'] : [goodSweep, 'a good file'], [bad, "a file that isn't valid"]]) {
+          await pick(id); await p.setInputFiles('#filePick', f); await p.waitForTimeout(900);
+          r = await where();
+          const h = await p.evaluate(() => +__dbg.S.height);
+          check(`RMA-89 ${L}: ${what}, ${kind}: focus is on ☰ afterwards`, onMenu(r) && h === 47, JSON.stringify({ r, h }));
+        }
+      }
+      const [dl, at] = await saveRow('saveBridge');
+      let r = await where();
+      check(`RMA-89 ${L}: Save bridge file saves, and focus is on ☰`, !!dl && at === 'dockBtn' && onMenu(r), JSON.stringify({ saved: !!dl, at, r }));
+      await pick('openDocs'); await p.waitForTimeout(400);
+      const d = await p.evaluate(() => { const a = document.activeElement, m = a.closest('.modal, dialog, [role="dialog"]'); return { inDialog: !!m && !m.hidden, active: a.id || a.tagName, stable: __dbg.res.stable }; });
+      check(`RMA-89 ${L}: Build documents moves focus into its dialog`, d.inDialog, JSON.stringify(d));
+      await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      r = await where();
+      check(`RMA-89 ${L}: closing the Build documents dialog brings focus back to ☰`, onMenu(r), JSON.stringify(r));
+      // focus outside the open menu (a script or screen reader's click on a row doesn't move it) stays where it is
+      await p.click('#dockBtn'); await p.waitForTimeout(150);
+      const tgt = await p.evaluate(() => { const e = [...document.querySelectorAll('input[type=number], input[type=text]')].find(q => q.id && q.checkVisibility() && !q.closest('#dock, #dockMenu')); if (!e) return null; e.focus(); document.querySelector('#dockMenu [data-click="loadBridge"]').click(); return e.id; });
+      await p.waitForTimeout(150); r = await where();
+      check(`RMA-89 ${L}: focus outside the menu stays where it is when a row is picked`, !!tgt && r.hidden && r.active === tgt, JSON.stringify({ tgt, r }));
+      // a click outside the menu closes it and keeps its own focus (RMA-54), never pulled to ☰ (in the window layout the open menu covers the text boxes: a list does)
+      await p.click('#dockBtn'); await p.waitForTimeout(150);
+      const out = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=number], input[type=text], select')) { if (e.closest('#dock, #dockMenu')) continue; const q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (q.width && document.elementFromPoint(x, y) === e) { window.__out = e; return { what: e.id || e.getAttribute('aria-label') || e.tagName, x, y }; } } return null; });
+      if (out) { await p.mouse.click(out.x, out.y); await p.waitForTimeout(200); }
+      r = await where();
+      check(`RMA-89 ${L}: a click outside the menu closes it and keeps its own focus`, !!out && r.hidden && await p.evaluate(() => document.activeElement === window.__out), JSON.stringify({ out: out && out.what, r }));
+      check(`RMA-89 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close(); if (shell) s2.close();
+    }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
   // RMA-57 (#641, TE-B-1513): five Inputs boxes are named by the caption you can see once their row shows (aria-labelledby on the
   // existing span.lbl, no second copy of the words, no placeholder). The number box and its slider share the one caption; their roles
   // differ (spinbutton, slider). #fricK's row is hidden today, so the test un-hides it. A slider still moves its box and the drawing.
