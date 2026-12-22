@@ -797,6 +797,59 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   check('UI-H9: no page errors after the reloads', p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
 
+// UI-H10, the bridge in 3D (TrussApp.view3dInto, the Architecture Lead's and the UI Designer's answers on #799)
+await Promise.all([[1440, 900], [1024, 600]].map(async ([w, h]) => {
+  const p = await openPage(b, srv.url, { width: w, height: h }); await settle(p);
+  const tag = `${w}x${h} UI-H10 3D`;
+  await p.evaluate(() => { __shell.state.pipFirst = 2; document.querySelector('[data-sw="t:3"]').click(); __shell.go('analysis'); __shell.setState('pip', 'W'); }); await settle(p);
+  const now = () => p.evaluate(() => { const vis = id => { const e = document.getElementById(id); return !e.hasAttribute('hidden') && e.getClientRects().length > 0; }, c = document.getElementById('pipView3'), W = document.getElementById('win-pip'), a = document.activeElement;
+    return { v3: vis('pipView3'), d: vis('pipDraw'), ch: vis('pipChart'), drawn: +c.dataset.drawn, n: __dbg.m3.elems.length, title: W.querySelector('.wt').textContent, name: W.getAttribute('aria-label'), tab: document.querySelector('.tabE[data-tab="pip"]').textContent,
+      opt: [...W.querySelector('.te-pip-pick').options].map(o => o.textContent), cut: W.querySelector('.wt').scrollWidth > W.querySelector('.wt').clientWidth + 1, focus: a && a.id, px: c.toDataURL(), h: Math.round(W.getBoundingClientRect().height), tape: !document.getElementById('pipTape').hidden }; });
+  const a = await now();
+  check(`${tag}: with the top bar on 3D the small view paints the 3D bridge, every member`, a.v3 && !a.d && !a.ch && a.drawn === a.n && a.n > 0, JSON.stringify([a.v3, a.d, a.ch, a.drawn, a.n]));
+  check(`${tag}: the title, name, tab and list say 3D (UI-A19), not cut off`, a.title === 'Your bridge 3D' && a.name === a.title && a.tab === '◂ ⧉ Your bridge 3D' && a.opt.includes('Your bridge 3D') && !a.opt.includes('Your bridge 2D') && !a.cut, JSON.stringify([a.title, a.name, a.tab, a.opt, a.cut]));
+  // the door: a picture only, the main view's direction but never its zoom or pan, Look from Top and End, its own canvases refused
+  const d = await p.evaluate(() => {
+    const v = __dbg.v3, c = document.createElement('canvas'); c.style.cssText = 'position:absolute;left:0;top:0;width:340px;height:180px'; document.body.appendChild(c);
+    const pic = (design, o) => { const r = TrussApp.view3dInto(c, o, design); return [c.toDataURL(), r]; };
+    const state = () => JSON.stringify([__dbg.S, Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)]), v, document.getElementById('c3d').toDataURL()]);
+    const s0 = state(), keep = Object.keys(v).map(k => v[k]), home = pic()[0], same = state() === s0 && Object.keys(v).every((k, i) => v[k] === keep[i]);
+    const o = { yaw: v.yaw, zoom: v.zoom, px: v.px }; v.zoom = 2.5; v.px = 80; const zoomed = pic()[0]; v.zoom = o.zoom; v.px = o.px; v.yaw = 0.7; const turned = pic()[0]; v.yaw = o.yaw;
+    __look.set('top'); const top = pic(); __look.set('end'); const end = pic(); __look.set('end');
+    const throws = x => { try { TrussApp.view3dInto(x); return false; } catch (e) { return true; } };
+    // a preview: its own model and sizes; one that is unstable in 3D (no mode3) is drawn, not thrown
+    const S0 = JSON.parse(JSON.stringify(__dbg.S)); __dbg.load({ ...S0, panels: +S0.panels === 6 ? 4 : 6 });
+    const snap = window.__snap3 = { tr: __dbg.tr, res: __dbg.res, S: JSON.parse(JSON.stringify(__dbg.S)) }; __dbg.load(S0);
+    const s1 = state(), pv = pic(snap), dash = pic(snap, { dash: [7, 5] })[0], book = pic({ ...snap, S: { ...snap.S, bookWidth: 60 } })[0];
+    let un = null; try { un = pic({ ...snap, res: { ...snap.res, stable: false, mode3: undefined } }); } catch (e) { un = String(e); }
+    const pure = state() === s1, r = { same, pure, zoomed: zoomed === home, turned: turned !== home, top: top[0] !== home && top[1].look === 'top', end: end[0] !== home && end[0] !== top[0] && end[1].look === 'end', main: throws(document.getElementById('c3d')), track: throws(document.querySelector('#s-track canvas')), svg: throws(document.getElementById('pipDraw')),
+      pv: pv[1].drawn, want: snap.res.mode3 && snap.res.mode3.m3.elems.length, live: __dbg.m3.elems.length, dash: dash !== pv[0], book: book !== pv[0], un: Array.isArray(un) ? un[1].drawn : un, ink: Array.isArray(un) && un[0] !== pv[0] };
+    c.remove(); return r;
+  });
+  check(`${tag}: drawing it changes nothing: S, storage, every camera field, the main view's pixels; with a preview too`, d.same && d.pure, JSON.stringify([d.same, d.pure]));
+  check(`${tag}: it turns with the main view, and ignores its zoom and pan`, d.turned && d.zoomed, JSON.stringify([d.turned, d.zoomed]));
+  check(`${tag}: Look from Top and End are drawn from above and from the end`, d.top && d.end, JSON.stringify([d.top, d.end]));
+  check(`${tag}: the app's own canvases and an <svg> are refused`, d.main && d.track && d.svg, JSON.stringify([d.main, d.track, d.svg]));
+  check(`${tag}: a preview is drawn from its own model and sizes, dashed when asked`, d.pv === d.want && d.pv !== d.live && d.dash && d.book, JSON.stringify(d));
+  check(`${tag}: a preview that is unstable in 3D is drawn in ink, not thrown`, d.un === d.want && d.ink, JSON.stringify([d.un, d.want, d.ink]));
+  await settle(p);
+  // a preview through the channel, in Truss: 3D, taped, and it turns while the main view is dragged
+  await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await settle(p); await p.evaluate(() => TrussPreview.preview(window.__snap3, 'test')); await settle(p);
+  const q0 = await now(); check(`${tag}: a preview in Truss 3D shows as 3D, NOT LOADED, at the same height`, q0.v3 && q0.tape && q0.drawn === d.want && q0.title === 'Your bridge 3D' && q0.h === a.h, JSON.stringify([q0.v3, q0.tape, q0.drawn, q0.title, q0.h, a.h]));
+  const at = await p.evaluate(() => { const c = document.getElementById('c3d'); for (let y = innerHeight * 0.3; y < innerHeight * 0.8; y += 20) for (let x = innerWidth * 0.3; x < innerWidth * 0.8; x += 20) if (document.elementFromPoint(x, y) === c) return { x, y }; return null; });
+  const y0 = await p.evaluate(() => __dbg.v3.yaw);
+  if (at) { await p.mouse.move(at.x, at.y); await p.mouse.down(); await p.mouse.move(at.x + 60, at.y + 10, { steps: 6 }); await p.mouse.up(); await p.waitForTimeout(600); }
+  const y1 = await p.evaluate(() => __dbg.v3.yaw), q1 = await now();
+  check(`${tag}: a preview turns with the main view as it is dragged`, !!at && y1 !== y0 && q1.px !== q0.px, JSON.stringify([at, y0, y1, q1.px !== q0.px]));
+  await p.evaluate(() => TrussPreview.clear('test')); await settle(p);
+  // the swap keeps focus on the picture; back to 2D the name and the picture follow
+  await p.evaluate(() => { const c = document.getElementById('pipChart'); c.focus(); }); await p.keyboard.press('Enter'); await settle(p); const s1 = await now();
+  check(`${tag}: Enter on the chart swaps: the small view shows the bridge in 3D`, s1.v3 && s1.title === 'Your bridge 3D', JSON.stringify([s1.v3, s1.title]));
+  await p.evaluate(() => { document.querySelector('[data-sw="t:2"]').click(); __shell.go('analysis'); }); await settle(p); const s2 = await now();
+  check(`${tag}: with the top bar back on 2D it is the 2D drawing, and says so`, s2.d && !s2.v3 && s2.title === 'Your bridge 2D', JSON.stringify([s2.d, s2.v3, s2.title]));
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}));
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);

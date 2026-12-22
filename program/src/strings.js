@@ -90,6 +90,7 @@ const TEXT = Object.freeze({
   // {what} is one of the names, filled in by the shell. Plain text only.
   'pip.name.any': 'The small view',
   'pip.name.truss': 'Your bridge 2D',
+  'pip.name.truss3': 'Your bridge 3D',
   'pip.name.trade': 'Trade-off chart',
   'pip.name.curve': 'Required wood',
   'pip.tab.show': 'Show {what}',
