@@ -417,11 +417,12 @@ function liftPop(el) {
   new MutationObserver(place).observe(el, { attributes: true, attributeFilter: ['hidden'] });
 }
 liftPop($('infoBox'));
+$('infoBox').addEventListener('mousedown', ev => ev.preventDefault());   // a press inside keeps focus where it was, so the focusin line below doesn't close the box (UI-W8)
 // the box is above the windows now, so it closes when focus moves on: it never hides the control that has focus (WCAG 2.4.11)
 document.addEventListener('focusin', ev => { if (!ev.target.closest('#infoBox') && !ev.target.closest('#infoBtn')) $('infoBox').hidden = true; });
 $('infoBtn').addEventListener('click', ev => { ev.stopPropagation(); $('infoBox').hidden = !$('infoBox').hidden; });
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeAdj(); $('infoBox').hidden = true; } });
-document.addEventListener('click', ev => { if (adj && ev.isTrusted && ev.target.isConnected && !ev.target.closest('#drawWrap') && !ev.target.closest('#dimPop') && !ev.target.closest('#c3d') && !ev.target.closest('.d3labs') && !ev.target.closest('#dock')) closeAdj(); if (!ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });
+document.addEventListener('click', ev => { if (adj && ev.isTrusted && ev.target.isConnected && !ev.target.closest('#drawWrap') && !ev.target.closest('#dimPop') && !ev.target.closest('#c3d') && !ev.target.closest('.d3labs') && !ev.target.closest('#dock')) closeAdj(); if (ev.isTrusted && !ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });   // ⓘ: only a person's click; the start-up sweep's own $('runSweep').click() bubbles here too (as BPD-39)
 var v2 = { zoom: 1, px: 0, py: 0 };
 // results written over the drawing (an HTML layer, so the drawing keeps its size); determinacy sits top left, clear of the view pad
 // in full screen the View bar and the options bar float over the top of the bridge; the results sit just below them

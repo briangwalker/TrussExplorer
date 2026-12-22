@@ -142,7 +142,15 @@ try {
       const f = await p.evaluate(() => ({ on: document.activeElement.dataset.look, ov: getComputedStyle(document.getElementById('lookMenu')).overflow }));
       check(`${tag}: ↓ focuses Side and the list doesn't clip its focus ring`, f.on === 'side' && f.ov === 'visible', JSON.stringify(f));
       await p.keyboard.press('Escape'); await open();
-    } else for (const key of ['Tab', 'Shift+Tab']) {   // QA on #777: the open box never hides the control that has focus (WCAG 2.4.11)
+    } else {   // UI Designer on #777: a press inside the open box never closes it, on its plain text or dragged across it (UI-W8)
+      const r = await p.evaluate(() => { const q = document.getElementById('infoBox').getBoundingClientRect(); return { x: q.left, y: q.top, w: q.width, h: q.height }; });
+      for (const [fx, fy] of [[.5, .5], [.1, .15], [.9, .85]]) { await p.mouse.click(r.x + r.w * fx, r.y + r.h * fy); await p.waitForTimeout(100); check(`${tag}: a click inside it (${fx}, ${fy}) leaves it open`, !(await look()).hidden); }
+      await p.mouse.move(r.x + r.w * .2, r.y + r.h * .3); await p.mouse.down(); await p.mouse.move(r.x + r.w * .8, r.y + r.h * .7, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(100);
+      check(`${tag}: a drag inside it leaves it open`, !(await look()).hidden);
+      await p.evaluate(() => document.getElementById('runSweep').click()); await p.waitForTimeout(100);   // as the start-up sweep does, 1.2 s after load
+      check(`${tag}: the app's own click on Run sweep leaves it open`, !(await look()).hidden);
+    }
+    if (id === 'infoBox') for (const key of ['Tab', 'Shift+Tab']) {   // QA on #777: the open box never hides the control that has focus (WCAG 2.4.11)
       await p.evaluate(() => { document.getElementById('infoBox').hidden = true; document.activeElement.blur(); }); await open(); const was = !(await look()).hidden;
       // on to the next control that takes focus (Shift+Tab from ⓘ passes <body> first, with the box open or closed)
       for (let i = 0; i < 3; i++) { await p.keyboard.press(key); await p.waitForTimeout(100); if (await p.evaluate(() => document.activeElement !== document.body)) break; }
