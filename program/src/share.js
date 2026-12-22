@@ -3,10 +3,14 @@
 //   as SweepState.rows() gives them); dims is the list of input keys to rank, passed in by the caller (the app passes GROUP_DIMS from
 //   60-sweep.js), so this file imports nothing. Group select's panel only paints the list; nothing calls it yet (the group-select row
 //   wires it in beta.4).
-// THE MEASURE (the Architecture Lead's proposal on TE-B-1943; the Math Consultant's review line decides it): a sweep's inputs take a few
-//   discrete values, so every dim is categorical. For each dim, H_all = the Shannon entropy of its values over all, H_group = the same over
-//   group; score = 1 - H_group / H_all, clamped to 0..1. 1 means the whole group shares one value of something that varies in the sweep;
-//   0 means the group is as mixed as the sweep (or more). A dim with H_all = 0 (one value in the whole sweep) is left out.
+// THE MEASURE (the Math Consultant's, on #765; it replaced Shannon entropy, which scores a small random group high by chance, more so on
+//   a dim with many values): score = 1 - M_group / M_all, clamped to 0..1, where M is the mean difference over all pairs of different rows.
+//   The difference is |a - b| when every value of the dim in all is a number; otherwise (any string, boolean or null in all) it is 0 for
+//   the same value and 1 for two different ones. all decides which, never the group, so group's rows should come from all.
+//   1 means the whole group shares one value of something that varies in the sweep; about 0 means the group is as mixed as the sweep (a
+//   random group's expected M is M_all), and more mixed is clamped to 0. Values close together score higher than values far apart.
+//   On purpose: a group split between both ends of a numeric dim (say heights 10 and 100) scores 0; groupValues still shows the two values.
+//   A group of one row scores 1 on every dim. A dim with one value in the whole sweep (M_all = 0) is left out.
 // Values: a finite number is compared after rounding to 1e-6; a string or a boolean as it is; a missing key, null, NaN, an infinity or
 //   any other kind of value counts as null. groupValues and allValues are the distinct values with their counts, [{ value, count }],
 //   sorted numbers (ascending), then strings, then false, true, then null, so the panel can say 'all panels = 6' or 'height 60-80 of 40-120'.
@@ -41,25 +45,30 @@ function countAll(rows, dims) {
   return vals.map((vs, d) => vs.map((value, j) => ({ value, count: cnt[d][j] })).sort(cmp));
 }
 
-// Shannon entropy (natural log) of a sorted count list; summed in sorted order, so the same counts always give the same bits
-function entropy(list, n) {
-  let h = 0;
-  for (const { count } of list) { const p = count / n; h -= p * Math.log(p); }
-  return h;
+// mean difference between two different rows, from a sorted count list: |a - b| when num, else 0 (same value) or 1 (different). One pass:
+// each value is paired with the n rows before it, whose values add up to sx.
+function spread(list, num) {
+  let sum = 0, n = 0, sx = 0;
+  for (const { value, count } of list) {
+    sum += num ? count * (value * n - sx) : count * n;
+    n += count; if (num) sx += count * value;
+  }
+  return n < 2 ? 0 : sum / (n * (n - 1) / 2);
 }
 
 function rank(group, all, dims) {
   if (!Array.isArray(group) || !Array.isArray(all) || !Array.isArray(dims) || !group.length || !all.length) return [];
   const seen = new Set(), use = [];
   for (const dim of dims) if (typeof dim === 'string' && !seen.has(dim)) { seen.add(dim); use.push(dim); }
-  const allC = countAll(all, use), keep = use.map((_, d) => allC[d].length >= 2);   // one value in the whole sweep: H_all = 0, left out
+  const allC = countAll(all, use), keep = use.map((_, d) => allC[d].length >= 2);   // one value in the whole sweep: M_all = 0, left out
   const kept = use.filter((_, d) => keep[d]), groupC = countAll(group, kept), out = [];
   let k = 0;
   use.forEach((dim, d) => {
     if (!keep[d]) return;
     const allValues = allC[d], groupValues = groupC[k++];
-    const hAll = entropy(allValues, all.length), hGroup = groupValues.length < 2 ? 0 : entropy(groupValues, group.length);
-    out.push({ dim, score: Math.min(1, Math.max(0, 1 - hGroup / hAll)), groupValues, allValues, i: out.length });
+    const num = allValues.every(v => typeof v.value === 'number');   // from all, never from the group
+    const mAll = spread(allValues, num), mGroup = groupValues.length < 2 ? 0 : spread(groupValues, num);
+    out.push({ dim, score: Math.min(1, Math.max(0, 1 - mGroup / mAll)), groupValues, allValues, i: out.length });
   });
   out.sort((a, b) => b.score - a.score || a.i - b.i);
   return out.map(({ dim, score, groupValues, allValues }) => ({ dim, score, groupValues, allValues }));

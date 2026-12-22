@@ -43,7 +43,29 @@ test('ordering: best first; equal scores keep the order of dims', () => {
   // a part share is between 0 and 1: two of three heights
   const two = byDim(S.rank(ALL.filter(r => r.height !== 40), ALL, DIMS)).height.score;
   assert.ok(two > 0 && two < 1, String(two));
-  assert.ok(Math.abs(two - (1 - Math.log(2) / Math.log(3))) < 1e-12, 'entropy ratio, log 2 / log 3');
+  assert.ok(Math.abs(two - 37 / 88) < 1e-12, 'mean pairwise difference: 1 - (120 / 11) / (320 / 17) = 37/88');
+});
+
+test('numbers: neighbouring values score higher than the same number of spread-out ones; both ends score 0', () => {
+  const all = Array.from({ length: 73 }, (_, i) => ({ h: 10 + i * 1.25 }));   // 73 heights, 10 to 100
+  const score = g => S.rank(g, all, ['h'])[0].score;
+  const near = score(all.slice(20, 29)), far = score(all.filter((_, i) => i % 9 === 0));   // nine heights each
+  assert.ok(near > 0.8 && near < 1, 'nine neighbours: ' + near);
+  assert.strictEqual(far, 0, 'nine heights across the whole sweep');
+  const ends = S.rank([all[0], all[0], all[72], all[72]], all, ['h'])[0];
+  assert.strictEqual(ends.score, 0, 'split between both ends: 0 on purpose');
+  assert.deepStrictEqual(ends.groupValues, [{ value: 10, count: 2 }, { value: 100, count: 2 }]);
+});
+
+test('a string or a null anywhere in all: same / not same, however far apart the numbers are', () => {
+  for (const odd of [null, 'auto', true]) {
+    const all = [{ x: 1 }, { x: 2 }, { x: 100 }, { x: odd }];   // 6 pairs, all different: M_all = 1
+    const score = g => S.rank(g, all, ['x'])[0].score;
+    // three rows, one of the three pairs the same: M_group = 2/3, for near and far numbers alike; the group itself is all numbers
+    for (const g of [[1, 1, 2], [1, 1, 100]]) assert.ok(Math.abs(score(g.map(x => ({ x }))) - 1 / 3) < 1e-12, String(odd) + ' ' + g);
+    assert.strictEqual(score([{ x: 1 }, { x: 2 }]), 0, 'two different values');
+    assert.strictEqual(score([{ x: odd }, { x: odd }]), 1, 'the odd value shared');
+  }
 });
 
 test('a group more mixed than the sweep is clamped to 0', () => {
