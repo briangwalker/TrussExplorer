@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.5 · 2026-12-19 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.20**
+**Version 1.6 · 2026-12-20 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.21**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -116,7 +116,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-D3 | Books are drawn as hardback books (cover colour, page edges, spine ban… | built | — | — | pile.js, 30-drawing.js |
 | ART-D4 | No label is drawn twice: when UI's ✎ tag names the load, `books.svg` c… | built | — | — |  |
 | ART-D5 | Value tags on the drawing are small balsa tags (current) or, when edit… | built | — | — |  |
-| ART-D6 | Pencil member lines (Notebook looks only): D ruled coloured pencil (default) or C pen + highlighter; zero grey `#848f99` on Notebook paper | not built | #221 | to set (PM) | new in art-spec 1.0.15; build row from the Dev Lead after the spec PRs (TE-B-1306). Was alpha.13, which has passed: new target asked of the PM (TE-B-1697) |
+| ART-D6 | Pencil member lines (Notebook looks only): D ruled coloured pencil (default) or C pen + highlighter; zero grey `#848f99` on Notebook paper | not built | #221 | beta.3 | pencil member lines, beta.3 (PM, TE-B-1940, 2.5 days); new in art-spec 1.0.15 |
 
 ## ART-H · Pictures and hooks
 
@@ -154,12 +154,12 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | to set (PM) | after the PIP (decision 210); scene transition not built |
+| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built |
 | ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | not built | #143 | to set (PM) | after the PIP (decision 210) |
-| ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | not built | #144 | to set (PM) | restless bridge not built |
+| ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | not built | #144 | beta.4 | the half-day toy is beta.3, the full restless bridge (with the tour) beta.4 (PM, TE-B-1940; when it stops is D63.4) |
 | ART-M4 | Value tags put away (when the view changes): tags fly to the Drawing w… | not built | #143 | to set (PM) |  |
 | ART-M5 | Press: 120 ms ease-out | partly | #143 | to set (PM) | press timing in pieces.js; panel open/fold not checked in this pass |
-| ART-M6 | Chart dots plot right to left like a TI-84, in LCD cells; the dot size… | partly | #211 | alpha.12 | chart look, decision 210; LCD cells in Notebook; right-to-left plotting not built |
+| ART-M6 | Chart dots plot right to left like a TI-84, in LCD cells; the dot size… | partly | #211 | beta.3 | Analysis on the calculator, beta.3 (PM, TE-B-1940); LCD cells in Notebook; right-to-left plotting not built. Was alpha.12, which had passed |
 | ART-M7 | Undo mark: a hand-drawn red circle, redrawn with a new random wobble o… | not built | #209 | to set (PM) | undo mark not built |
 | ART-M8 | Settled: the scene transition lasts 1000 ms in both directions (ART-M1) | settled (record) | — | — | decision record |
 
@@ -171,12 +171,13 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-O2 | Window look | not built | #221 | to set (PM) | window look setting not built |
 | ART-O3 | Favicon | built | — | — | build.py favicon(), four icons at random |
 | ART-O4 | LCD pixel size; chart dot size | not built | #211 | to set (PM) | LCD pixel and dot size settings not built |
-| ART-O5 | Motion tuning (ART-M1–M4 numbers), with Reset to defaults | not built | #143 | to set (PM) | motion tuning not built |
+| ART-O5 | Motion tuning (ART-M1–M4 numbers), with Reset to defaults; hidden behind a special link (1.0.21) | not built | #143 | beta.4 | comes with ART-M1 and the full ART-M3 (TE-B-1940); hidden, not in the menu (TE-B-1937) |
 | ART-O6 | Slider look (ART-W6) | not built | #215 | beta.1 | slider look setting not built |
-| ART-O7 | Member stroke (ART-D6), Notebook looks only | not built | #221 | to set (PM) | new in art-spec 1.0.15; the switch's place is UI's rule (TE-B-1306). Was alpha.13, which has passed: new target asked of the PM (TE-B-1697) |
+| ART-O7 | Member stroke (ART-D6), Notebook looks only | not built | #221 | beta.3 | the choice between the two pencil strokes comes with ART-D6 (TE-B-1306, TE-B-1940); the switch's place is UI's rule |
 
 ## Change log
 
+- **1.6 · 2026-12-20** Targets from the Project Manager's order of work (TE-B-1940): ART-M6 and ART-D6 beta.3; ART-M1 beta.4; ART-M3 toy beta.3, full beta.4. I also set ART-O7 (the D/C pencil choice, part of ART-D6's build) to beta.3 and ART-O5 (the tuning, which needs M1 and M3) to beta.4; the PM can change either on the board. ART-O5's row says it is hidden (art-spec 1.0.21, TE-B-1937). Counts unchanged. The full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.5 · 2026-12-19** art-spec 1.0.20: new rows ART-P7 (pixel art only on calculator ground, TE-B-1868; not built, beta.2) and ART-P8 (looks real, TE-B-1876; partly, beta.2). ART-W12 goes to partly: the range pop-up with slider B is a calculator pop-up now. The full rule 3e re-check after beta.1 (TE-B-1883) is still owed and comes in the next art/ PR. Graphics Designer I.
 - **1.4 · 2026-12-12** Rule 3e check (TE-B-1697, the 12-12 all-hands), on 5ee24ff. (1) ART-D6 and ART-O7 had the passed target alpha.13: now `to set (PM)`, new targets asked of the PM. (2) Every #215 row targets beta.1 (D39.0 b): ART-W1, W5, W6, W9, W15, H1 to H5 and O6; the Target key now allows `beta.N`. (3) ART-H1 to H4: the picture files merged with #703, so they are partly (the page reads them with #708, the cards are step 8a); ART-H5's note says the same and records the books-width finding from #708. (4) ART-W5's conflict with UI-I1 is settled by UI-I11 (ui-spec 1.5.32), and art-spec 1.0.19 points there.
 - **1.3 · 2026-12-12** ART-W2, W3, W4, W5, W6 rows follow art-spec 1.0.18: the slider setting is A and B only, B without wood (D48.1 b, TE-B-1640).

@@ -3,19 +3,14 @@
 // in dark mode; the classic page (no #stage) reads the page's own
 function cssv(v) { return getComputedStyle(document.getElementById('stage') || document.documentElement).getPropertyValue(v).trim(); }
 $('trackTabs').addEventListener('click', ev => {
-  if (ev.target.closest('.tdim2')) return;
   const b = ev.target.closest('button[data-t]'); if (!b) return;
   ev.preventDefault(); ev.stopPropagation(); $('s-track').open = true;   // a tab in the header must not fold the section
   S.tab = b.dataset.t === 'trade' && S.tradeDim === 'c3' ? 'c3' : b.dataset.t; save(); paintTabs(); drawTrackers(); if (fsEl === '#trackBody') setFs('#trackBody');
 });
-document.querySelectorAll('.tdim2').forEach(sg => sg.addEventListener('click', ev => {
-  const b = ev.target.closest('[data-v]'); if (!b) return; ev.preventDefault(); ev.stopPropagation(); $('s-track').open = true;
-  S.tab = b.dataset.v; S.tradeDim = b.dataset.v; save(); paintTabs(); drawTrackers(); if (fsEl === '#trackBody') setFs('#trackBody');
-}));
+// #759 (UI-A7): the Trade-off chart has no 2D | 3D of its own; its form follows Analysis 2D / 3D (#chartDimDock, the top bar's switch)
 function paintTabs() {
   document.querySelectorAll('#trackTabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.t === S.tab || (b.dataset.t === 'trade' && S.tab === 'c3'))));
   document.querySelectorAll('#chartDimDock [data-cd]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.cd === (S.tab === 'c3' ? 'c3' : (S.tab === 'trade' ? 'trade' : (S.tradeDim || 'trade'))))));
-  document.querySelectorAll('.tdim2').forEach(sg => sg.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === (S.tab === 'c3' ? 'c3' : S.tab === 'trade' ? 'trade' : (S.tradeDim || 'trade'))))));
   document.querySelectorAll('#s-track [data-panel]').forEach(p => { p.hidden = p.dataset.panel !== S.tab; });
 }
 function niceTicks(lo, hi, n) {

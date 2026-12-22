@@ -188,6 +188,24 @@ test('books: 1, 2 and 4 books (ART-H3: copies of the last group at translate(2·
   assert.strictEqual(P.books(new El('svg'), 3), 0);                                   // a picture with no books
 });
 
+test('books: the picture\'s name follows the count, the theme\'s other words kept (TE-B-1915, WCAG 1.1.1)', () => {
+  const s = loadPic();
+  const LBL = 'Load: two books on the deck and the safety factor; the input you point at lights up';
+  s.setAttribute('aria-label', LBL);
+  const want = { 0: 'no books', 1: 'one book', 2: 'two books', 3: 'three books', 4: 'four books', 6: '6 books' };
+  for (const n of [0, 1, 2, 3, 4, 6, 2]) {
+    P.books(s, n);
+    assert.strictEqual(s.getAttribute('aria-label'), LBL.replace('two books', want[n]), String(n));
+  }
+  assert.strictEqual(s.getAttribute('data-label-src'), LBL);                          // the theme's words, never rewritten
+  const other = loadPic(); other.setAttribute('aria-label', 'Load: a stack on the deck');
+  P.books(other, 1);
+  assert.strictEqual(other.getAttribute('aria-label'), 'Load: a stack on the deck');   // no 'two books': left alone
+  assert.strictEqual(other.hasAttribute('data-label-src'), false);
+  const bare = new El('svg', { 'aria-label': 'two books' });
+  assert.strictEqual(P.books(bare, 1), 0); assert.strictEqual(bare.getAttribute('aria-label'), 'two books');   // no book groups: unchanged
+});
+
 test('tilt 0 is the identity on all three groups', () => {
   const s = d3Pic();
   assert.strictEqual(P.tilt(s, 0), 3);

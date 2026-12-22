@@ -162,6 +162,17 @@ try {
   // BPD-54 (TE-B-1899, UI-A24 1.5.38, Brian D53.2 a): the table uses the WHOLE width, to 8 px from the stage's right edge, under the
   // right-edge windows, whenever that shows at least as many rows as the narrower box beside the stack; else the narrower box (the
   // tall-stack short-window case: the PIP open at the bottom right). Each size in 2D and 3D, with the PIP open and with it folded.
+  // BPD-56 (TE-B-1951, #764): a fold moves the window at once and memFit follows 2 or 3 animation frames later. In 3D a software-drawn
+  // frame takes 0.25 to 0.75 s here, so a fixed 500 ms could read the list before its fit. settled() counts frames instead: the fit
+  // (its row counts, box and css) and every window's box the same over 5 frames in a row, 20 s at most. It never looks at WHICH box won.
+  const settled = p => p.evaluate(async () => {
+    const box = document.getElementById('memPanel'), w = document.getElementById('memWrap'), t0 = performance.now();
+    const sig = () => JSON.stringify([box.dataset.wide, box.dataset.rows, box.dataset.short, box.style.cssText, w.style.cssText,
+      [...document.getElementById('stage').children].filter(e => getComputedStyle(e).position === 'absolute').map(e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(Math.round); })]);
+    let last = sig(), same = 0, frames = 0;
+    while (same < 5 && performance.now() - t0 < 20000) { await new Promise(r => requestAnimationFrame(r)); frames++; const s = sig(); same = s === last ? same + 1 : 0; last = s; }
+    return { ok: same >= 5, frames, ms: Math.round(performance.now() - t0) };
+  });
   for (const vp of [{ width: 1366, height: 768 }, { width: 1440, height: 900 }, { width: 1857, height: 960 }, { width: 1024, height: 600 }]) for (const mode of ['2d', '3d']) {
     const p = await openPage(b, srv.url, vp);
     await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
@@ -170,6 +181,7 @@ try {
     for (const pip of ['W', 'T']) {
       const L = `BPD-54 ${vp.width}x${vp.height} ${mode} PIP ${pip === 'W' ? 'open' : 'folded'}`;
       await p.evaluate(s => __shell.setState('pip', s), pip); await p.waitForTimeout(500);
+      const fit = await settled(p); check(`${L}: the list's fit settles`, fit.ok, JSON.stringify(fit));
       const m = await p.evaluate(() => {
         const box = document.getElementById('memPanel'), w = document.getElementById('memWrap'), st = document.getElementById('stage'), q = w.getBoundingClientRect();
         const wins = [...st.children].filter(e => getComputedStyle(e).position === 'absolute' && !e.contains(box)).map(e => e.getBoundingClientRect()).filter(r => r.width > 1 && r.height > 1);
@@ -178,27 +190,66 @@ try {
         const tabR = wins.filter(o => o.right >= innerWidth - 1 && o.width <= 40 && o.top < q.bottom && o.bottom > q.top).map(o => o.left);
         const edge = tabR.length ? Math.min(...tabR) : innerWidth;
         // the narrower box's rows, measured: the free box beside the right-edge stack (what the list had before 1.5.38)
-        return { wide: box.dataset.wide === '1', right: Math.round(q.right), edge, under, sh: document.scrollingElement.scrollHeight, h: innerHeight,
+        // counts: the two boxes' rows as memFit measured them when it chose (free / wide), read with the box itself (BPD-56), never a call later
+        return { counts: box.dataset.rows || '', wide: box.dataset.wide === '1', right: Math.round(q.right), edge, under, sh: document.scrollingElement.scrollHeight, h: innerHeight,
           rowsNow: Math.floor((w.clientHeight - w.querySelector('thead').getBoundingClientRect().height) / (rows[0] ? rows[0].height : 36)), short: !!box.dataset.short };
       });
       if (m.wide) check(`${L}: the full-width box: the table's right edge is within 8 px of the stage's right edge (or a right-edge tab)`, m.edge - m.right >= 0 && m.edge - m.right <= 8.5, JSON.stringify(m));
       check(`${L}: no row under a window, and the document is the window's height`, !m.under && m.sh === m.h, JSON.stringify(m));
-      // the two boxes' rows as memFit measured them when it chose (free / wide), and the box in use measured here
-      const rows = await p.evaluate(() => (document.getElementById('memPanel').dataset.rows || '').split('/').map(Number));
+      const rows = m.counts.split('/').map(Number);   // against the box in use, measured here
       if (rows.length === 2) check(`${L}: the box in use shows at least as many rows as the other one (free ${rows[0]} / wide ${rows[1]})`, m.wide ? rows[1] >= rows[0] && m.rowsNow >= rows[0] : rows[1] < rows[0], JSON.stringify({ m, rows }));
       if (pip === 'T') check(`${L}: with nothing tall at the right, the full-width box is the one in use`, m.wide || m.short, JSON.stringify(m));
       if (pip === 'W') check(`${L}: the tall-stack case (the PIP open at the bottom right) keeps the narrower box`, !m.wide, JSON.stringify(m));
     }
     // a window folding re-lays it out at once, the scroll and the focused row kept (UI-A24)
-    await p.evaluate(() => __shell.setState('pip', 'W')); await p.waitForTimeout(500);
+    await p.evaluate(() => __shell.setState('pip', 'W')); await p.waitForTimeout(500); await settled(p);
     await p.focus('#memTbl tbody [tabindex="0"]'); for (let i = 0; i < 6; i++) await p.keyboard.press('ArrowDown');
     const was = await p.evaluate(() => ({ k: document.activeElement.closest('tr').dataset.key, s: document.getElementById('memWrap').scrollTop }));
-    await p.evaluate(() => __shell.setState('pip', 'T')); await p.waitForTimeout(500);
+    await p.evaluate(() => __shell.setState('pip', 'T')); await p.waitForTimeout(500); await settled(p);
     const now = await p.evaluate(() => { const a = document.activeElement, tr = a && a.closest && a.closest('#memTbl tbody tr'), w = document.getElementById('memWrap'), q = w.getBoundingClientRect(), r = a.getBoundingClientRect();
       return { k: tr ? tr.dataset.key : null, wide: document.getElementById('memPanel').dataset.wide === '1', inView: r.top >= q.top && r.bottom <= q.bottom, page: document.scrollingElement.scrollTop }; });
     check(`BPD-54 ${vp.width}x${vp.height} ${mode}: folding the PIP re-lays the list at once; the focused row is kept and in view, the page not scrolled`, now.k === was.k && now.inView && now.page === 0 && now.wide, JSON.stringify({ was, now }));
     check(`BPD-54 ${vp.width}x${vp.height} ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
+  }
+  // RMA-81 (TE-B-1911; #735, Chaos Tester, WCAG 2.4.3, UI-K3): a window resize (1 px; 1366x768 -> 1024x600 -> back; a browser
+  // zoom, emulated as device metrics at 110, 125, 150 and 90 %) and a sweep Run re-draw the Members panel; keyboard focus stays on the same control
+  // (its new copy): the All columns switch, the sort button, the Design facts summary and 'All members to 1 stick'. Never <body>.
+  // Measured on 14b98bf (beta.1, before #736): every cell lost focus to <body>; RMA-73 (#736) and RMA-76 (#744) fixed it.
+  {
+    const ctls = [['All columns', '#memAll'], ['the sort button', '#memTbl .te-sort'], ['Design facts (hand-check)', '#memPanel .mv-facts > summary'],
+      ['All members to 1 stick', '#memPanel [data-act="mem-reset"]']];
+    const acts = [
+      ['a 1 px resize', async p => { await p.setViewportSize({ width: 1366, height: 767 }); }],
+      ['1366x768 -> 1024x600 -> back', async p => { await p.setViewportSize({ width: 1024, height: 600 }); await p.waitForTimeout(400); await p.setViewportSize({ width: 1366, height: 768 }); }],
+      ['a browser zoom (110, 125, 150, 90 %)', async (p, i) => { const z = [1.1, 1.25, 1.5, 0.9][i]; p.cdp = p.cdp || await p.context().newCDPSession(p);
+        await p.cdp.send('Emulation.setDeviceMetricsOverride', { width: Math.round(1366 / z), height: Math.round(768 / z), deviceScaleFactor: z, mobile: false }); }],
+      ['a sweep Run', async p => { await p.evaluate(() => document.getElementById('runSweep').click());
+        await p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.rows.length > 0 && !/Running/.test(document.getElementById('sweepMsg').textContent), null, { timeout: 120000 }); }]];
+    const who = p => p.evaluate(() => { const a = document.activeElement;
+      return { tag: a ? a.tagName : null, id: a ? a.id : '', act: a && a.dataset ? a.dataset.act || '' : '', sort: !!a && !!a.classList && a.classList.contains('te-sort'),
+        facts: !!a && !!a.closest && !!a.closest('#memPanel .mv-facts') && a.tagName === 'SUMMARY', copy: !!a && !a.__rma81, fv: !!a && a.matches(':focus-visible') }; });
+    for (const theme of ['notebook-calc', 'wireframe']) for (const [an, act] of acts) {   // each control its own zoom step, so each is a real resize
+      const p = await openPage(b, srv.url, { width: 1366, height: 768 }), L = `RMA-81 ${theme}, ${an}`;
+      await p.emulateMedia({ colorScheme: 'light' });
+      await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
+      await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+      await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(600);
+      await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 }).catch(() => {});   // the starter sweep done
+      const k = await p.evaluate(() => document.querySelector('#memTbl tbody tr[data-key]').dataset.key);
+      await p.evaluate(k => document.querySelector(`#memTbl tbody tr[data-key="${k}"] [data-act="mem-more"]`).click(), k); await p.waitForTimeout(300);   // 'All members to 1 stick' live
+      for (const [i, [cn, sel]] of ctls.entries()) {
+        if (an === '1366x768 -> 1024x600 -> back' || an === 'a 1 px resize') await p.setViewportSize({ width: 1366, height: 768 });
+        await p.waitForTimeout(400);
+        await p.keyboard.press('Shift'); await p.focus(sel);   // a key first, so the focus is a keyboard one (:focus-visible)
+        await p.evaluate(() => { document.activeElement.__rma81 = 1; });
+        const was = await who(p); await act(p, i); await p.waitForTimeout(700); const now = await who(p);
+        const same = sel === '#memAll' ? now.id === 'memAll' : sel.includes('te-sort') ? now.sort : sel.includes('mv-facts') ? now.facts : now.act === 'mem-reset';
+        check(`${L}: focus stays on '${cn}' (its new copy), ring on, never <body>`, now.tag !== 'BODY' && same && now.copy && now.fv, JSON.stringify({ was, now }));
+      }
+      check(`${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
   }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);

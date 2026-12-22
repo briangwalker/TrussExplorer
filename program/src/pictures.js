@@ -11,7 +11,9 @@
 //   css()               the active theme's packed pictures.css, or ''.
 //   light(svgEl, key) / unlight(svgEl)   class 'lit' on every g[data-in~=key] (ART-H2).
 //   books(svgEl, n)     show book1 ... bookN; for more books than the picture has, copies of the last book group at
-//                       translate(2·k, −9·k), k = 1, 2, ... (ART-H3).
+//                       translate(2·k, −9·k), k = 1, 2, ... (ART-H3). Its name follows the count: the theme's own
+//                       label (kept in data-label-src) with 'two books' swapped for 'no books', 'one book', ... '6 books';
+//                       a label without 'two books' is left as it is (TE-B-1915, WCAG 1.1.1).
 //   tilt(svgEl, deg)    ART-H4's shear: right/left trusses by style.transform (transform-box fill-box, origin from
 //                       data-lean-origin), the bracing ('in') by the SVG transform attribute. Never a rotation.
 // It never inserts a picture (step 8a does), never puts anything but packed text into the DOM, and never changes a place,
@@ -107,6 +109,16 @@ function unlight(svgEl) {
   for (const g of Array.from(svgEl.querySelectorAll('g.lit'))) g.classList.remove('lit');
 }
 
+// TE-B-1915: the Load picture's name says how many books it shows (the theme's words, only 'two books' swapped).
+const BOOK_WORDS = Object.freeze(['no books', 'one book', 'two books', 'three books', 'four books']);
+const bookWords = n => (n < BOOK_WORDS.length ? BOOK_WORDS[n] : `${n} books`);
+function nameBooks(svgEl, n) {
+  const src = svgEl.hasAttribute('data-label-src') ? svgEl.getAttribute('data-label-src') : svgEl.getAttribute('aria-label');
+  if (typeof src !== 'string' || !/\btwo books\b/.test(src)) return;
+  svgEl.setAttribute('data-label-src', src);
+  svgEl.setAttribute('aria-label', src.replace(/\btwo books\b/, bookWords(n)));
+}
+
 // ART-H3: the picture's own book groups are book1, book2, ... (by data-in key); copies carry data-book-copy.
 function books(svgEl, n) {
   if (!svgEl || typeof svgEl.querySelectorAll !== 'function') return 0;
@@ -116,6 +128,7 @@ function books(svgEl, n) {
   for (const g of groups(svgEl)) { const m = keysOf(g).map(k => /^book(\d+)$/.exec(k)).find(Boolean); if (m) mine.push({ i: Number(m[1]), g }); }
   mine.sort((a, b) => a.i - b.i);
   if (!mine.length) return 0;
+  nameBooks(svgEl, n);
   mine.forEach(({ g }, j) => { if (j < n) g.removeAttribute('display'); else g.setAttribute('display', 'none'); });
   const last = mine[mine.length - 1].g;
   let after = last;

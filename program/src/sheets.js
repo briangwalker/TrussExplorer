@@ -138,6 +138,15 @@ function toasts(doc, o) {
     const fn = cur.undo; hide(); fn();
   };
   doc.addEventListener('keydown', keyUndo);
+  // Inside a text field the browser's undo is page-wide: in a box with nothing of its own to undo, Ctrl+Z would move focus
+  // into another box and rewrite it (#739's variant, RMA-79). A history step (historyUndo / historyRedo) whose target isn't
+  // the focused field is cancelled; one on the focused field's own typing goes through (TE-B-502 MUST A). The focused
+  // field at beforeinput is still the one that had focus when the key went down (measured, Chromium; PR note).
+  const ownHistory = ev => {
+    if (!/^history(Undo|Redo)$/.test(ev.inputType) || ev.target === doc.activeElement) return;
+    if (ev.cancelable) ev.preventDefault();
+  };
+  doc.addEventListener('beforeinput', ownHistory, true);
   function arm(ms) { clearTimeout(timer); timer = setTimeout(hide, ms); }
   // closing a toast that holds focus (Undo by keyboard) puts focus back where it was, never on the page (WCAG 2.4.3)
   function giveBack(had) { const to = back; back = null; if (had && to && to.isConnected && !box.contains(to)) to.focus(); }
@@ -161,7 +170,7 @@ function toasts(doc, o) {
     if (had) giveBack(true);           // a new toast replaced the one that held focus
     return { close: hide };
   }
-  return { show, hide, get el() { return box; }, destroy() { doc.removeEventListener('keydown', keyUndo); hide(); } };
+  return { show, hide, get el() { return box; }, destroy() { doc.removeEventListener('keydown', keyUndo); doc.removeEventListener('beforeinput', ownHistory, true); hide(); } };
 }
 
 // The look, Wireframe values from --te-* tokens (themes win: their rules are more specific). Text 13 px or more.
