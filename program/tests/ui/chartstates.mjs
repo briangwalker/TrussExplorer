@@ -59,7 +59,7 @@ try {
   check('page load: each chart (2D, 3D) has one role=status, aria-live=polite element, empty', lv0.every(x => !x.missing && x.role === 'status' && x.live === 'polite' && x.text === '' && x.n === 1), JSON.stringify(lv0));
   await p.evaluate(() => { const a = document.getElementById('autoRerun'); if (a && a.checked) { a.checked = false; a.dispatchEvent(new Event('change', { bubbles: true })); } });
   await p.evaluate(() => { const e = document.querySelector('#shellNav [data-go="analysis"]'); if (e) e.click(); }); await p.waitForTimeout(600);
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300);
 
   // 1. no sweep yet (2D)
   let s = await st(p, 'tradeCanvas');
@@ -84,7 +84,7 @@ try {
     const L = await look();
     check(`no sweep (${L.th}): Go to Run sweep is an ink outline on the paper, not a wood stick`, L.th === id && !/\bs-b\b|\bdark\b|\bbtn\b/.test(L.cls) && L.part === 'note-button' && L.img === 'none' && L.sh === 'none' && /rgba\(0, 0, 0, 0\)|transparent/.test(L.bg) && L.bw === '2px' && L.ink, JSON.stringify(L));
   }
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="c3"]'); if (e) e.click(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="c3"]'); if (e) e.click(); }); await p.waitForTimeout(400);
   s = await st(p, 'c3Canvas');
   check('3D no sweep: the words and the button point to Run sweep (chart.state.noSweep3d)', s.kind === 'no-sweep' && !!s.note && s.note.vis && s.note.text === T.t('chart.state.noSweep3d') && s.note.btn === T.t('chart.state.goRun'), JSON.stringify(s));
   ac = await arrowClear(p, 'c3Canvas');
@@ -93,13 +93,13 @@ try {
   await p.setViewportSize({ width: 512, height: 384 }); await p.waitForTimeout(700);
   ac = await arrowClear(p, 'c3Canvas');
   check('3D no sweep 512x384: the arrow is clear of the note', ac.ok, JSON.stringify(ac));
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="trade"]'); if (e) e.click(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="trade"]'); if (e) e.click(); }); await p.waitForTimeout(400);
   ac = await arrowClear(p, 'tradeCanvas');
   check('no sweep 512x384: the arrow is clear of the note', ac.ok, JSON.stringify(ac));
   await p.setViewportSize({ width: 1366, height: 900 }); await p.waitForTimeout(500);
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="c3"]'); if (e) e.click(); }); await p.waitForTimeout(400);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="c3"]'); if (e) e.click(); }); await p.waitForTimeout(400);
   await axeStage(p, 'no sweep 3D');
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300);
 
   // 2. after a sweep: dots, no banner; focus on the note's button does not fall to the page when the note goes (WCAG 2.4.3, QA MUST on #551)
   const focusOk = () => p.evaluate(() => { const a = document.activeElement; return { ok: !!a && a !== document.body && (a.id === 'runSweep' || a.dataset.ic === 'run'), at: a ? (a.id || a.tagName) : null }; });
@@ -184,7 +184,7 @@ try {
     await p.waitForTimeout(300); return { ms: Math.round(t1 - t0), draws: d1 - d0 };
   };
   const goView = async where => { await p.evaluate(w => { const e = document.querySelector(`#shellNav [data-go="${w}"]`); if (e) e.click(); }, where); await p.waitForTimeout(500);
-    if (where === 'analysis') { await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300); } };
+    if (where === 'analysis') { await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300); } };
   const tShown = await timed();
   check('live draws: at most one a second while the chart is on screen, and some (the dots do fill in)', tShown.draws >= 1 && tShown.draws <= Math.ceil(tShown.ms / 1000) + 1, JSON.stringify(tShown));
   await goView('truss');
@@ -197,7 +197,7 @@ try {
   check('live draws: back on the chart after those runs, it is fresh', s.kind === 'fresh' && !s.note, JSON.stringify(s));
 
   // 5. the 3D chart the same, after the switch
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="c3"]'); if (e) e.click(); }); await p.waitForTimeout(500);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="c3"]'); if (e) e.click(); }); await p.waitForTimeout(500);
   s = await st(p, 'c3Canvas');
   check('3D: fresh after a sweep, dots and no banner', s.kind === 'fresh' && s.dots > 0 && !s.note, JSON.stringify(s));
   await bumpBook(p);
@@ -214,7 +214,7 @@ try {
 
   // 6. quick look (UIE-12, TE-B-737; UI-S5 'Quick look: the pilot says so'): after a pilot the banner says the chart shows only its {n} random designs
   // and offers the full search through the pilot box's own handler; the full search clears it
-  await p.evaluate(() => { const e = document.querySelector('.tdim2 [data-v="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300);
+  await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="trade"]'); if (e) e.click(); }); await p.waitForTimeout(300);
   const idle = () => p.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden, null, { timeout: 240000 });
   await p.evaluate(() => document.getElementById('bigSearch').click());
   await idle(); await p.waitForTimeout(500);

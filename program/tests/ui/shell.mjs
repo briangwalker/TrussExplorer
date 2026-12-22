@@ -156,10 +156,12 @@ try {
   check('Esc does not leave the place', await p.evaluate(() => document.getElementById('fsFill').contains(document.getElementById('drawWrap'))));
 
   // ---------- 2D | 3D, Analysis, back ----------
+  const inputs2d = await rect(p, '#win-inputs');
   await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(1200);
-  { const v = await rect(p, '#win-view'), i = await rect(p, '#win-inputs');
-    const both = await visible(p, '#win-view') && await visible(p, '#win-inputs');
-    check('UI-W16: on the left edge, Inputs stacks under View options with an 8 px gap, never overlapping it', both && Math.abs(i.t - v.b - 8) <= 1 && i.t >= v.b, JSON.stringify({ viewB: v && v.b, inputsT: i && i.t, both })); }
+  { // #759 (UI-W3): View options is Analysis only, so in Truss 3D the left edge holds Inputs alone (UI-W16), at the same home as in Truss 2D (UI-A2)
+    const i = await rect(p, '#win-inputs'), wins = await p.evaluate(() => [...document.querySelectorAll('#stage [id^="win-"]')].filter(e => e.id !== 'win-inputs' && e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return { id: e.id, l: r.left, t: r.top, r: r.right, b: r.bottom }; }));
+    const hit = wins.filter(w => overlaps(i, w)).map(w => w.id), viewOn = await visible(p, '#win-view');
+    check('UI-W3, UI-W16: in Truss 3D there is no View options window, and Inputs is alone on the left edge, where it is in Truss 2D, never overlapped', await visible(p, '#win-inputs') && !viewOn && !!inputs2d && Math.abs(i.l - 12) <= 1 && Math.abs(i.l - inputs2d.l) <= 1 && Math.abs(i.t - inputs2d.t) <= 1 && !hit.length, JSON.stringify({ viewOn, inputs2d, inputs3d: i, hit })); }
   { // BPD-9: in Truss 3D, Plan view and End view are back, as toggles and as icons, and they switch their layers
     const icons3 = await p.locator('#win-drawing .s-icons [data-ic]').count();
     await p.click('#win-drawing [data-step="grow"]').catch(() => {}); await p.waitForTimeout(300);
