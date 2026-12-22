@@ -774,6 +774,15 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   const m1 = await tbl(); n = await now25(p);
   check('UI-H9: the Members table keeps its place when it goes from the centre to its corner', c0.mid && cornered(n) && m0 === m1, JSON.stringify([m0, m1]));
   check('UI-H9 Members: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
+  // no clear place near the centre (Inputs open beside View options, 1024 x 600): straight to its corner, never over a window or a control
+  p = await openPage(b, srv.url, { width: 1024, height: 600 }); await settle(p);
+  for (const t of ['trade', 'hist']) {
+    await p.evaluate(t => { __shell.state.pipFirst = 0; __shell.go('truss'); __shell.go('analysis'); document.querySelector(`#trackTabs [data-t="${t}"]`).click(); }, t); await settle(p);
+    const c = await now25(p); await p.evaluate(() => __shell.setState('inputs', 'W')); await settle(p); n = await now25(p);
+    check(`UI-H9, UI-W16 1024x600 ${t}: it is in a clear place, or straight in its corner when there is none`, [c, n].every(q => q.mid ? centred(q) : cornered(q)) && (t !== 'trade' || cornered(n)), JSON.stringify([c, n]));
+    await p.evaluate(() => __shell.setState('inputs', 'T')); await settle(p);
+  }
+  check('UI-H9, UI-W16 1024x600: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
   p = await open({ reducedMotion: 'reduce' });
   await click25(p, '#shellNav .lab[data-go="analysis"]'); await settle(p); n = await now25(p);
   check('UI-H9: with reduced motion it opens straight in its corner', cornered(n) && n.first === 1 && n.title === 'Your bridge 2D', JSON.stringify(n));

@@ -391,7 +391,7 @@ if (!SH_CLASSIC) {
     S.shell.pipFirst = p === 'analysis' ? 1 : 2; save();
     pipAt = null; pipMain = mainShows(); pipShow = pipOther(pipMain);
     if (pipStill()) return;
-    pipMid = true; if (S.shell.w[p].pip !== 'W') PIP.classList.add('peek'); clearTimeout(pipMidT); pipMidT = setTimeout(() => pipToCorner(true), PIP_STAY);
+    pipSpot = null; pipMid = true; if (S.shell.w[p].pip !== 'W') PIP.classList.add('peek'); clearTimeout(pipMidT); pipMidT = setTimeout(() => pipToCorner(true), PIP_STAY);
   }
   function pipToCorner(slide) {
     if (!pipMid) return;
@@ -402,17 +402,18 @@ if (!SH_CLASSIC) {
     PIP.style.transition = ''; PIP.style.transform = ''; pipMidT = setTimeout(pipSlid, 700);
   }
   function pipSlid() { if (!PIP.classList.contains('pip-slide')) return; clearTimeout(pipMidT); PIP.classList.remove('pip-slide', 'peek'); layout(); }
-  // the place nearest the stage's centre, under the top band, that no shown window or edge tab covers (8 px clear); the centre if there is none
+  // The place nearest the stage's centre, under the top band, that covers no window, edge tab, control or chart note (8 px clear; what a
+  // toast keeps clear of, UI-W16, UI-W10), or null when there is none: then it goes straight to its corner. It stays put while it is clear.
+  let pipSpot = null;
   function pipCentre(top) {
     const w = PIP.offsetWidth, h = PIP.offsetHeight, vw = innerWidth, vh = innerHeight, cx = (vw - w) / 2, cy = Math.max(top, (vh - h) / 2);
-    const obs = Object.values(wins).concat(Object.values(tabs)).filter(e => e !== PIP && !e.hidden && e.getClientRects().length).map(e => e.getBoundingClientRect()).filter(q => q.width > 0 && q.height > 0);
+    const obs = toastObstacles([PIP, over, overTape]);
+    const clear = (x, y) => x >= 8 && x + w <= vw - 8 && y >= top && y + h <= vh - 8 && !obs.some(q => x < q.right + 7.5 && x + w > q.left - 7.5 && y < q.bottom + 7.5 && y + h > q.top - 7.5);
+    if (pipSpot && clear(pipSpot.x, pipSpot.y)) return pipSpot;
     const xs = [cx].concat(...obs.map(q => [q.left - 8 - w, q.right + 8])), ys = [cy, top].concat(...obs.map(q => [q.top - 8 - h, q.bottom + 8]));
-    let best = null;
-    for (const x of xs) for (const y of ys) {
-      if (x < 8 || x + w > vw - 8 || y < top || y + h > vh - 8 || obs.some(q => x < q.right + 7.5 && x + w > q.left - 7.5 && y < q.bottom + 7.5 && y + h > q.top - 7.5)) continue;
-      const d = Math.hypot(x - cx, y - cy); if (!best || d < best.d) best = { x, y, d };
-    }
-    return best || { x: cx, y: cy };
+    pipSpot = null; let d0 = Math.hypot(vw, vh) / 4;   // farther than this isn't near the centre
+    for (const x of xs) for (const y of ys) { const d = Math.hypot(x - cx, y - cy); if (d < d0 && clear(x, y)) { d0 = d; pipSpot = { x, y }; } }
+    return pipSpot;
   }
   PIP.addEventListener('transitionend', ev => { if (ev.target === PIP && ev.propertyName === 'transform') pipSlid(); });
   ['pointerdown', 'keydown'].forEach(k => document.addEventListener(k, ev => { if (!PIP.contains(ev.target)) { pipToCorner(false); pipSlid(); } }, true));
@@ -962,7 +963,7 @@ if (!SH_CLASSIC) {
       // UI-H9: its first times start near the stage's centre; the corner stays kept for it, so no other window moves
       const away = pipAway(); PIP.classList.toggle('pip-away', away); pipHold.hidden = !away || pipSt !== 'W';
       if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
-      if (pipMid) { const c = pipCentre(top0); Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
+      if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => pipToCorner(false)); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
     // the full results under the card
     const RS = wins.results;
@@ -988,14 +989,14 @@ if (!SH_CLASSIC) {
   // own width wraps to the widest gap. Placement only: nothing is saved, and the boxes keep their own look (sheets.js, ui.html).
   // a chart canvas takes the keyboard (UI-K3, tabindex 0) but is the picture under everything, not a control to keep clear of (BPD-36, #648)
   const TOAST_CTL = 'button, input, select, textarea, summary, a[href], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"]):not(canvas), .chartstate';
-  function toastObstacles(skip) {
+  function toastObstacles(skip) {   // skip: the boxes that don't count, with what is in them
     const out = [], vw = innerWidth, vh = innerHeight;
     const vis = e => { if (!e || !e.isConnected || e.closest('[hidden]')) return null; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;
       const cs = getComputedStyle(e); if (cs.visibility === 'hidden' || cs.display === 'none' || +cs.opacity === 0) return null;
       return r.right > 0 && r.left < vw && r.bottom > 0 && r.top < vh ? r : null; };
     const boxes = Object.values(wins).concat(Object.values(tabs), [card, S.shell.bar === 'T' ? barTabBox : nav]).filter(Boolean);
     const shownBoxes = [];
-    for (const e of boxes) { const r = vis(e); if (r) { out.push(r); shownBoxes.push([e, r]); } }
+    for (const e of boxes) { if (skip.includes(e)) continue; const r = vis(e); if (r) { out.push(r); shownBoxes.push([e, r]); } }
     for (const e of stage.querySelectorAll(TOAST_CTL)) {
       if (skip.some(t => t.contains(e))) continue;
       let r = vis(e); if (!r) continue;
