@@ -521,7 +521,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     await p.evaluate(() => { __shell.go('analysis'); });
     await p.evaluate(() => document.getElementById('runSweep').click());
     await p.waitForFunction(() => __dbg.rows.length > 0 && __dbg.live.kind === 'none', null, { timeout: 120000 });
-    if (d === '3D') { await p.evaluate(() => { const b = document.querySelector('.tdim2 [data-v="c3"]'); if (b) b.click(); }); await settle(p); }
+    if (d === '3D') { await p.evaluate(() => document.querySelector('#chartDimDock [data-cd="c3"]').click()); await settle(p); }
     await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await settle(p); await settle(p);
     const info = await p.evaluate(() => { const c = document.getElementById('pipChart'); return { vis: !c.hidden && c.getClientRects().length > 0, drawn: +c.dataset.drawn || 0, tab: c.dataset.tab, w: c.width, main: +document.getElementById(__dbg.S.tradeDim === 'c3' ? 'c3Canvas' : 'tradeCanvas').dataset.dots || 0 }; });
     check(`${tag}: the PIP chart is drawn, with dots (${info.drawn}), as the ${d} chart`, info.vis && info.drawn > 0 && info.tab === (d === '3D' ? 'c3' : 'trade'), JSON.stringify(info));
