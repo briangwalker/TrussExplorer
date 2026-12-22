@@ -817,6 +817,13 @@ const InputsPage = (function () {
     if (to.closest && to.closest('.te-toast, #toast')) return;
     closePop(false);
   }
+  // QA MUST on #748 (WCAG 2.4.11): Tab past the page's last stop leaves the document, so the focusout above has no target and closes
+  // nothing. The next control that takes focus outside the pop-up, its opener and the toast closes it, wherever focus came from.
+  function onFocusIn(ev) {
+    const to = ev.target; if (!pop || !to || !to.closest || pop.p.contains(to) || pop.opener.contains(to)) return;
+    if (to.closest('.te-toast, #toast')) return;
+    closePop(false);
+  }
   function onClick(ev) { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } }
   function onKey(ev) {
     if (!on || ev.key !== 'Escape') return;
@@ -857,6 +864,7 @@ const InputsPage = (function () {
     pane.addEventListener('input', paint); pane.addEventListener('change', paint);
     pane.addEventListener('click', onPopClick); pane.addEventListener('change', onPopChange);
     pane.addEventListener('click', onSummary); pane.addEventListener('focusout', onFocusOut);
+    document.addEventListener('focusin', onFocusIn, true);
     document.addEventListener('pointerdown', onDown, true); document.addEventListener('click', onClick, true);
     window.addEventListener('keydown', onKey, true);
     paint();
@@ -867,6 +875,7 @@ const InputsPage = (function () {
     on = false; if (mo) mo.disconnect(); mo = null;
     pane.removeEventListener('input', paint); pane.removeEventListener('change', paint);
     pane.removeEventListener('click', onPopClick); pane.removeEventListener('change', onPopChange); pane.removeEventListener('click', onSummary); pane.removeEventListener('focusout', onFocusOut);
+    document.removeEventListener('focusin', onFocusIn, true);
     document.removeEventListener('pointerdown', onDown, true); document.removeEventListener('click', onClick, true);
     window.removeEventListener('keydown', onKey, true);
     for (const it of rows) {

@@ -480,6 +480,14 @@ try {
     await q.keyboard.press('Tab'); await q.waitForTimeout(80);
     const f1 = await q.evaluate(() => ({ pop: !!TrussInputsPage.pop, row: (document.activeElement.closest('.pgrow') || { dataset: {} }).dataset.for }));
     check(L + 'Tab off Focused members closes its empty pop-up, focus on the same row\'s next control', f0 && !f1.pop && f1.row === 'focusChips', JSON.stringify({ f0, f1 }));
+    // Lateral bracing's pop-up holds the page's last Tab stop: Tab past it leaves the document (no relatedTarget), and the next control
+    // on the page to take focus (past the last change's toast, if it still shows: UI-W10) closes the pop-up, so it is never left open over focused controls (QA's MUST at 6ef4305, WCAG 2.4.11)
+    await q.focus('.pgrow[data-for="d3Top"] .pgpick'); await q.keyboard.press('Enter'); await q.waitForTimeout(80);
+    const at = () => q.evaluate(() => { const p = TrussInputsPage.pop, a = document.activeElement; return { pop: !!p, in: !!p && p.contains(a), toast: !!a.closest('.te-toast, #toast'), at: a === document.body ? 'body' : a.id || a.className || a.tagName,
+      covered: !!p && !p.contains(a) && ((r, s) => r.left < s.right && r.right > s.left && r.top < s.bottom && r.bottom > s.top)(a.getBoundingClientRect(), p.getBoundingClientRect()) }; });
+    const g0 = await at(), walk = []; let g = g0;
+    for (let i = 0; i < 40 && (g.in || g.toast || g.at === 'body'); i++) { await q.keyboard.press('Tab'); await q.waitForTimeout(30); g = await at(); walk.push(g.at); }
+    check(L + 'Tab past Lateral bracing\'s last button and on to the next control on the page closes its pop-up, which covers nothing focused (QA MUST, WCAG 2.4.11)', g0.in && !g.in && !g.toast && g.at !== 'body' && !g.pop && !g.covered, JSON.stringify({ g0, g, walk }));
     if (w === 1366 && theme === 'notebook-calc-calc') { await q.click('.pgrow[data-for="height"] .pgchip'); await q.waitForTimeout(100); await q.screenshot({ path: path.join(SHOTS, 'bpd53-inputs-page-1366x768-calculator-range.png') }); }
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
