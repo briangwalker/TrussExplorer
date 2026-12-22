@@ -6,14 +6,14 @@ function queueSweepSave() {
     try { if (!SweepState.rows().length || sweepBusy) return; } catch (e) { return; }
     if (queueSweepSave.ref === SweepState.rows() && queueSweepSave.len === SweepState.rows().length) return;
     queueSweepSave.ref = SweepState.rows(); queueSweepSave.len = SweepState.rows().length;
-    idbPut('cur', { ver: APP_VER, when: new Date().toISOString(), msg: $('sweepMsg').textContent, rows: SweepState.rows(), top: SweepState.top(), ctx: SweepState.ctx(), sig: lastSig, mode: SweepState.mode() }).catch(() => {});
+    idbPut('cur', { ver: APP_VER, when: new Date().toISOString(), msg: $('sweepMsg').textContent, rows: SweepState.rows(), top: SweepState.top(), ctx: SweepState.ctx(), sig: sigStore(lastSig), mode: SweepState.mode() }).catch(() => {});
   }, 800);
 }
 (async () => {
   let v = null, ck = null;
   try { v = await idbGet('cur'); } catch (e) { v = null; }
   if (v && v.rows && v.rows.length && !SweepState.rows().length) {
-    SweepState.set(v.rows, { top: v.top || [], ctx: v.ctx || SweepState.ctx(), mode: v.mode === 'pilot' ? 'sweep' : (v.mode || 'sweep') }); lastSig = v.sig || null;
+    SweepState.set(v.rows, { top: v.top || [], ctx: v.ctx || SweepState.ctx(), mode: v.mode === 'pilot' ? 'sweep' : (v.mode || 'sweep') }); lastSig = sigNow(v.sig);
     queueSweepSave.ref = SweepState.rows(); queueSweepSave.len = SweepState.rows().length;
     const old = v.ver !== APP_VER;
     $('sweepMsg').innerHTML = `<b>Restored</b> the sweep from ${new Date(v.when).toLocaleString()}${old ? ` (made with an older version of the Explorer${v.ver ? ` (v${v.ver})` : ''}; the solver may have changed since, so <button type="button" class="btn ghost sm" id="rerunOld">re-run it</button> to be sure)` : ''}. ` + escH(v.msg || '');
@@ -25,7 +25,7 @@ function queueSweepSave() {
   if (ck && ck.k < ck.n) {
     $('bigMsg').innerHTML = `A large search stopped at ${ck.k.toLocaleString()} of ${ck.n.toLocaleString()} designs (${new Date(ck.when).toLocaleString()}). <button type="button" class="btn acc sm" data-level="main" id="ckResume">Resume it</button> <button type="button" class="btn ghost sm" data-level="quiet" id="ckDrop">Discard</button>`;
     $('ckResume').addEventListener('click', () => {
-      if (sweepSig() !== ck.sig || sweepDims().total !== ck.total) { $('bigMsg').textContent = 'The inputs or sweep ranges have changed since that search, so resuming would mix two different searches. Set them back, or start a new search.'; return; }
+      if (sweepSig() !== sigNow(ck.sig) || sweepDims().total !== ck.total) { $('bigMsg').textContent = 'The inputs or sweep ranges have changed since that search, so resuming would mix two different searches. Set them back, or start a new search.'; return; }
       if (!ck.wv && ck.total > WALK_SPLIT_MAX && typeof ck.m === 'number') toast(`That search started before v59. For spaces past 137 billion designs its sampler favoured some designs and repeated others, so it carries on the same way. For a fair sample, start a new search.`, true);
       else if (ck.ver !== APP_VER) toast('That search was started in an older version; the rest will use the new solver.');
       $('s-sweep') && ($('s-sweep').open = true);

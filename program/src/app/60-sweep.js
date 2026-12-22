@@ -280,14 +280,43 @@ function lastSigReady() { try { return lastSig !== undefined; } catch (e) { retu
 // ---------- stale results: the charts show the last sweep; flag it when any input that feeds the sweep has changed since
 let lastSig = null, autoTimer = null;
 S.autoRerun = !!S.autoRerun; S.autoLimit = +S.autoLimit || 500;
+// Two settings can differ and still give the same sweep, row for row, and loading one of the sweep's own dots sets them. The signature is
+// kept in one normal form, so that isn't 'out of date' (UI-S5): a flat top has no end height (core.js takes the height), a swept curve
+// bends a 'flat' bottom as a parabola (evalCandidate), and an unswept bottom with no curve is flat. Any setting that changes a row still counts.
+// A shape that is itself swept keeps its fields: its curved designs use them.
+function sigForm(o) {
+  const d = o && o.d, on = (o && o.on) || {}; if (!d) return o;
+  if (!on.c_topShape && (d.topShape || 'flat') === 'flat') delete d.topEnd;
+  if (!on.c_bottom) {
+    if (on.D) { if (d.bottom === 'flat') d.bottom = 'parabola'; }
+    else if (d.bottom === 'flat' || !+d.curve) { d.bottom = 'flat'; d.curve = 0; }
+  }
+  // 3D: a swept width, tilt or bottom ties replaces its own single value in every design (evalCandidate, d3opts); only its range counts
+  if (o.ana === '3d') {
+    if (on.W && o.opts) { o.opts = Object.assign({}, o.opts); delete o.opts.width; }   // a copy: opts is S.opts itself
+    if (Array.isArray(o.d3)) { if (on.Y) o.d3[3] = null; if (on.U) o.d3[4] = null; }
+  }
+  return o;
+}
+// as text, with every object's keys in one order: Undo and an opened bridge put the same settings back in another order
+const sigText = o => JSON.stringify(sigForm(o), (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
+// The signature in this browser's storage is an object, not text: cleanData (formats.js) turns a text's quotes curly and cuts it at 2,000
+// characters, so a stored text never matched again after a reload. sigStore writes it, sigNow reads it back as text to compare. A text from
+// an earlier build stays as it is: it doesn't match, so that one sweep is out of date until it is run again, as it was before.
+// Only null is stored as null: a signature that couldn't be read stays unreadable ('') when the sweep is saved again, so it is still out of date.
+const sigStore = sig => { if (sig === null) return null; try { const v = JSON.parse(sig); return v && typeof v === 'object' ? v : ''; } catch (e) { return ''; } };
+// null is 'no signature' (a sweep opened from a file: never out of date). Anything else that can't be read comes back as '', which matches
+// nothing: the sweep is out of date and Resume is refused, but the page still starts.
+const sigNow = v => { if (v === null) return null; try { return typeof v === 'object' ? sigText(v) : typeof v === 'string' ? v : ''; } catch (e) { return ''; } };
 function sweepSig() {
   const d = design({ name: '' });
   // inputs that are swept don't matter to the sweep: only their ranges do
-  const drop = { H: ['height'], D: ['curve'], N: ['panels', 'diagLeft', 'vertLeft'], R: ['ratio'], A: ['sideAngle', 'sideLean'], O: ['overlap', 'deskMode'], S: ['supportOffset'],
+  // (p is the exception while the bottom shape is swept too: a curved shape at p = 0 is built with the p in Inputs, choiceOver)
+  const drop = { H: ['height'], D: swOn('c_bottom') ? [] : ['curve'], N: ['panels', 'diagLeft', 'vertLeft'], R: ['ratio'], A: ['sideAngle', 'sideLean'], O: ['overlap', 'deskMode'], S: ['supportOffset'],
     P: ['family', 'diagLeft', 'diagMiddle'], V: ['vertLeft', 'edgeVert'], C: ['claw'], B: ['brace'], L: ['loads'], K: ['sticks'], T: ['topEnd'], Q: ['botEnd'] };
   Object.keys(drop).forEach(k => { if (swOn(k)) drop[k].forEach(f => { delete d[f]; }); });
   CHOICES.forEach(ch => { if (swOn('c_' + ch.key)) delete d[ch.key]; });
-  return JSON.stringify({ ana: S.anaMode || '2d', d3: S.anaMode === '3d' ? [S.d3.topPat, S.d3.botPat, S.d3.framePat, S.d3.tilt, S.d3.botTies, swOn('Z') ? SW.brace3 : null].concat(S.d3.imperf && S.d3.imperf.on ? [S.d3.imperf] : []) : null, d, pat: swOn('P') ? null : S.pattern, vp: swOn('V') ? null : S.vertPreset, mat: S.mat, load: swOn('M') ? null : S.load, opts: S.opts, on: S.swOn, vals: SW_IDS.map(id => $(id).value), sel: SW, focus: swOn('F') ? S.focus : null });
+  return sigText({ ana: S.anaMode || '2d', d3: S.anaMode === '3d' ? [S.d3.topPat, S.d3.botPat, S.d3.framePat, S.d3.tilt, S.d3.botTies, swOn('Z') ? SW.brace3 : null].concat(S.d3.imperf && S.d3.imperf.on ? [S.d3.imperf] : []) : null, d, pat: swOn('P') ? null : S.pattern, vp: swOn('V') ? null : S.vertPreset, mat: S.mat, load: swOn('M') ? null : S.load, opts: S.opts, on: S.swOn, vals: SW_IDS.map(id => $(id).value), sel: SW, focus: swOn('F') ? S.focus : null });
 }
 function checkStale() {
   const stale = lastSig !== null && sweepSig() !== lastSig;
@@ -693,7 +722,7 @@ function frontPos(pos, woodA, yA) {
   return out;
 }
 function runFull(ck) {
-  const P = ck ? { Dm: sweepDims(), total: ck.total, sig: ck.sig } : big.pilot; if (!P || big.running || sweepBusy) return;
+  const P = ck ? { Dm: sweepDims(), total: ck.total, sig: sigNow(ck.sig) } : big.pilot; if (!P || big.running || sweepBusy) return;
   // big runs go in batches of BATCH designs: each batch keeps only its best-trade designs, then its memory is reused.
   // The best-trade lines of the whole run are the best of every batch's, so they stay exact.
   const BATCH = window.__batch || 2000000, RUN_MAX = 100000000;
@@ -745,7 +774,7 @@ function runFull(ck) {
   let lastCk = performance.now();
   const checkpoint = (i, ms) => {
     lastCk = performance.now(); const L = i - bStart;
-    idbPut('ckpt', { ver: APP_VER, wv: 2, when: new Date().toISOString(), sig, total: P.total, n, m: pick ? pick.m : null, b: pick ? pick.b : null, T: pick && pick.T ? pick.T : null, kpos: !oldIds, hrs: big.hrs, k: i, bStart, ms: msBefore + ms, ctx: sweepCtx,
+    idbPut('ckpt', { ver: APP_VER, wv: 2, when: new Date().toISOString(), sig: sigStore(sig), total: P.total, n, m: pick ? pick.m : null, b: pick ? pick.b : null, T: pick && pick.T ? pick.T : null, kpos: !oldIds, hrs: big.hrs, k: i, bStart, ms: msBefore + ms, ctx: sweepCtx,
       idxA: idxA.slice(0, L), woodA: woodA.slice(0, L), capA: capA.slice(0, L), combA: combA.slice(0, L), flag: flag.slice(0, L), kept: [...kept.values()], sample, seen, unstable, passN, why, top, pre, screened }).catch(() => {});
   };
   const nb = Math.ceil(n / B);
@@ -781,7 +810,7 @@ function runFull(ck) {
       big.running = false; sweepBusy = false; sweepMode = 'full'; lastSig = sig;
       if (!big.cancel) sweepFinished();
       renderSweep(); drawTrackers(); setBigButtons(); paintBigMode(); checkStale();   // buttons back on before the box goes, so focus can land on Run sweep
-      idbPut('last', { when: new Date().toISOString(), msg, rows: sweepAll, top, ctx: sweepCtx, sig }).catch(() => { $('bigMsg').textContent = 'Could not save the results in this browser.'; });
+      idbPut('last', { when: new Date().toISOString(), msg, rows: sweepAll, top, ctx: sweepCtx, sig: sigStore(sig) }).catch(() => { $('bigMsg').textContent = 'Could not save the results in this browser.'; });
       idbPut('ckpt', null).catch(() => {});
     } catch (e) { searchFailed(e, 'while finding the best-trade lines'); } }, 0);
   }, start);
@@ -794,7 +823,7 @@ $('bigRestore').addEventListener('click', async () => {
   if (big.running || sweepBusy) return;
   let v = null; try { v = await idbGet('last'); } catch (e) { v = null; }
   if (!v) { $('bigMsg').textContent = 'No large search is saved in this browser yet.'; return; }
-  SweepState.set(v.rows, { top: v.top, ctx: v.ctx, mode: 'full' }); lastSig = v.sig;
+  SweepState.set(v.rows, { top: v.top, ctx: v.ctx, mode: 'full' }); lastSig = sigNow(v.sig);
   $('sweepMsg').textContent = `Loaded the large search from ${new Date(v.when).toLocaleString()}. ${v.msg}`;
   renderSweep(); drawTrackers(); paintBigMode(); checkStale();
 });
