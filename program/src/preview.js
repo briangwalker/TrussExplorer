@@ -4,6 +4,9 @@
 // TWO SIDES, ONE CHANNEL. Senders only send: the chart dots (app/70-charts.js) and the History and Winners rows (app/85-sweep-sheets.js), list B.
 // Listeners only listen: the PIP in shell.js (list A part 2 / list B) draws previews; the app's existing load path (list B) handles 'load'.
 // Nobody else calls on(): if you think you need a second listener, ask the Architecture Lead first.
+// The sender 'pip' (UIE-24 part 2, UI-H6; the Architecture Lead on #751): a dot in the PIP's own small chart sends preview(design, 'pip')
+// and load(params, 'pip'). The PIP's one listener draws a 'pip' preview into its own overlay <svg> over the MAIN view (dashed, taped,
+// NOT LOADED; never #draw, S, tr or res), not into the PIP; a 'pip' load goes through the app's one load listener. Still two listeners.
 //   preview(design, from) -> the PIP shows design, dashed and taped, NOT LOADED.
 //   load(design, from)    -> a request to put design in the main view through the app's existing load path. The channel itself never
 //                            loads, saves or touches S; the listener in the app does, and its Undo toast comes from there.
@@ -16,7 +19,7 @@
 // (app/30-drawing.js), or a params object the loader understands. The channel checks only that it is a non-null object (anything else
 // is a programmer error: TypeError, nothing sent, CODE-N3); it never reads, copies or freezes its fields, and keeps no reference
 // to it once a load or a clear ends the preview, so a preview can't pin a big result in memory.
-// from is optional: a short string naming the sender ('chart', 'history', 'winners'), kept for tests; missing reads as null.
+// from is optional: a short string naming the sender ('chart', 'history', 'winners', 'pip'), kept for tests; missing reads as null.
 // Pure: no page, no timers, no app state, no saving (CODE-F5). The only state is the listener list, the live preview and the counter.
 (function (root) {
 'use strict';
