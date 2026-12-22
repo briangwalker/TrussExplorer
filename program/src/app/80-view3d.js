@@ -108,7 +108,6 @@ function paintAna() {
   sw.querySelectorAll('[data-ana]').forEach(b => { const on = b.dataset.ana === S.anaMode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
   $('brace3Sweep').style.opacity = S.anaMode === '3d' ? '' : '.5';
 }
-$('topViewSeg').addEventListener('click', ev => { const b = ev.target.closest('[data-v]'); if (!b) return; S.topView = b.dataset.v; save(); if (fsEl === '#sideSheet') { setFs(null); placeTopView(); setFs('#sideSheet'); } else placeTopView(); renderDrawing(); render3D(); });
 $('anaSwitch').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ana]'); if (!b || b.dataset.ana === S.anaMode) return;
   if (adj) closeAdj();   // #408: a 2D<->3D switch closes an open ✎ value editor properly (UI-I8, UI-W8), so no input stays marked active
@@ -132,7 +131,9 @@ CHOICES.forEach(ch => {
 $('swOnZ').checked = swOn('Z');
 $('swOnZ').addEventListener('change', () => { S.swOn.Z = $('swOnZ').checked; save(); updateSweepCount(); checkStale(); });
 paintAna();
-function topOn() { return S.anaMode === '3d' && S.topView !== '2d'; }
+// #759 (UI-A7, UI-W3): Truss 2D / Truss 3D in the top bar is the only switch, so a 3D analysis always shows the 3D bridge
+// (an old saved S.topView '2d' from the removed '3D bridge | 2D side view' switch is ignored)
+function topOn() { return S.anaMode === '3d'; }
 function placeTopView() {
   const on = topOn(), box = $('c3d').closest('.chartbox');
   if (!(fsMoved && fsMoved.length)) {
@@ -140,7 +141,6 @@ function placeTopView() {
     if (!on && box.parentElement === $('topD3Slot')) $('d3BoxHome').appendChild(box);
   }
   $('drawWrap').hidden = on; $('d3Facts').hidden = !on;
-  $('topViewSeg').hidden = S.anaMode !== '3d'; paintSeg('topViewSeg', on ? '3d' : '2d');
   $('viewTitle').textContent = `${on ? '3D bridge' : 'Side view'} · ${S.name}`;
 }
 function render3D() {
@@ -324,7 +324,37 @@ function home3Free(cv) {
   const cube = vis(cv.parentElement && cv.parentElement.querySelector('.navcube')); if (cube && cube.top < vh / 3) r = Math.min(r, cube.left);
   l = Math.max(l, sr.left); r = Math.min(r, sr.right);
   if (r - l < HOMEFIT.minW || b - t < 120) return null;
-  return { l: l - sr.left, t: t - sr.top, r: r - sr.left, b: b - sr.top };
+  const F = { l: l - sr.left, t: t - sr.top, r: r - sr.left, b: b - sr.top }, p = homePipBox();
+  if (p) F.pip = { l: p.l - sr.left, t: p.t - sr.top };   // the PIP's default box runs to the window's right and bottom edges
+  return F;
+}
+// #771 (UI-D7, the PIP part, in 3D): Home keeps the supports (with the desk corner under them) and the books 8 px off the PIP's DEFAULT box,
+// whatever the PIP's state or place, as homeClear does in 2D: slide up / left inside the free box at the same size, or else fit smaller, only
+// as far as it must and never below the real drawing's fit with the box left out. Worked out at the Home camera, whatever the camera is now, so turning,
+// zooming and panning never move the bridge by themselves. keep / all = points [x right, y down] in model units from the anchor.
+function home3Clear(F, s0, ay, keep, all) {
+  const P = F.pip, none = { s: s0, dx: 0, dy: 0 }; if (!P || P.l >= F.r || P.t >= F.b) return none;
+  const g = 8, ax = (F.l + F.r) / 2;
+  const slide = s => {
+    const hit = keep.map(q => [ax + q[0] * s + q[2] + g, ay + q[1] * s + q[2] + g]).filter(q => q[0] > P.l && q[1] > P.t);
+    if (!hit.length) return [0, 0];
+    const maxX = Math.max(0, ax + Math.min(...all.map(q => q[0])) * s - F.l), maxY = Math.max(0, ay + Math.min(...all.map(q => q[1])) * s - F.t);
+    let best = null;
+    [0, ...hit.map(q => q[0] - P.l + 0.5)].filter(dx => dx <= maxX).forEach(dx => {
+      const dy = Math.max(0, ...hit.filter(q => q[0] - dx > P.l).map(q => q[1] - P.t + 0.5));
+      if (dy <= maxY && (!best || dx + dy < best[0] + best[1])) best = [dx, dy];
+    });
+    return best;
+  };
+  const at = (s, d) => ({ s, dx: d[0], dy: d[1] }), d0 = slide(s0); if (d0) return at(s0, d0);
+  // the floor is the fit of the REAL drawing (supports, books and joints), not of a fixed frame, in the free box with the PIP's box left out:
+  // left of it, or above it. There the slide always has room, so a tall bridge never falls back to a view with a support under the PIP
+  const rad = Math.max(...keep.map(q => q[2])) + g + 1, ext = i => Math.max(...all.map(q => q[i])) - Math.min(...all.map(q => q[i]));
+  const lo0 = Math.min(s0, Math.max((P.l - F.l - rad) / ext(0), (P.t - F.t - rad) / ext(1)));
+  if (!(lo0 > 0)) return none;
+  let lo = lo0, hi = s0, d = slide(lo); if (!d) return none;
+  for (let k = 0; k < 30 && hi - lo > 1e-4 * hi; k++) { const m = (lo + hi) / 2, e = slide(m); if (e) { lo = m; d = e; } else hi = m; }
+  return at(lo, d);
 }
 function draw3D() {
   const cv = $('c3d'); const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
@@ -332,10 +362,24 @@ function draw3D() {
   const H = Math.max(10, +S.height), cyw = Math.cos(v3.yaw), syw = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
   // the box the first view and Home fit into (#758); with no free box it is the whole canvas, which gives the same numbers as before
   const F = v3.free = home3Free(cv) || { l: 0, t: 0, r: w, b: h, whole: true }, fw = F.r - F.l, fh = F.b - F.t;
-  const sc = Math.min(fw / 330, fh / 210) * v3.zoom, ox = (F.l + F.r) / 2 + (v3.px || 0), oy = (F.t + F.b) / 2 + 20 * fh / h + (v3.py || 0);
+  const Wd = (+S.opts.width || 60) / 2 + 20, deckZ = Math.max(...m3.deck.map(d => m3.nodes[d][2]));
+  const [b0, b1] = tr.bookSpan, bw = (+S.bookWidth || 209) / 2, bt = Math.min(+S.bookThick || 32, 80);
+  const s0 = Math.min(fw / 330, fh / 210), oy0 = (F.t + F.b) / 2 + 20 * fh / h;
+  let hc = { s: s0, dx: 0, dy: 0 };
+  if (F.pip) {   // #771: the Home camera's picture of what the PIP's box must not cover
+    const cy0 = Math.cos(-0.55), sy0 = Math.sin(-0.55), cp0 = Math.cos(0.42), sp0 = Math.sin(0.42);
+    const at = (x, y, z, r) => { const X = x - 100, Z = z - H / 3; return [X * cy0 - y * sy0, -((X * sy0 + y * cy0) * sp0 + Z * cp0), r || 0]; };
+    const sup = m3.supports.filter(q => !q.ghost).map(q => m3.nodes[q.node]), keep = [];
+    sup.forEach(p => keep.push(at(...p, 7), at(p[0] < 100 ? 0 : 200, p[1], 0)));   // the support's dot, and the desk corner under it
+    const bx = [b0, b1], by = [-bw, bw], bz = [deckZ, deckZ + bt], N = 12;   // the books' 12 edges, as points
+    for (let k = 0; k <= N; k++) { const t = k / N, mix = a => a[0] + (a[1] - a[0]) * t;
+      [0, 1].forEach(i => [0, 1].forEach(j => keep.push(at(mix(bx), by[i], bz[j]), at(bx[i], mix(by), bz[j]), at(bx[i], by[j], mix(bz))))); }
+    hc = home3Clear(F, s0, oy0, keep, keep.concat(m3.nodes.filter((p, i) => !(m3.ghost && m3.ghost.has(i))).map(p => at(...p))));
+  }
+  v3.homeClear = hc;
+  const sc = hc.s * v3.zoom, ox = (F.l + F.r) / 2 - hc.dx + (v3.px || 0), oy = oy0 - hc.dy + (v3.py || 0);
   const proj = (x, y, z) => { const X1 = x - 100, Y1 = y, Z1 = z - H / 3; const x1 = X1 * cyw - Y1 * syw, y1 = X1 * syw + Y1 * cyw; const y2 = y1 * cp - Z1 * sp, z2 = y1 * sp + Z1 * cp; return [ox + sc * x1, oy - sc * z2, y2]; };
   const poly = (pts, fill, stroke) => { const q = pts.map(p => proj(...p)); ctx.beginPath(); q.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); } };
-  const Wd = (+S.opts.width || 60) / 2 + 20;
   ctx.globalAlpha = 0.5; poly([[-90, -Wd, 0], [0, -Wd, 0], [0, Wd, 0], [-90, Wd, 0]], cssv('--desk')); poly([[200, -Wd, 0], [290, -Wd, 0], [290, Wd, 0], [200, Wd, 0]], cssv('--desk')); ctx.globalAlpha = 1;
   // members, far ones first
   const U = r3 && r3.stable ? r3.U : null;
@@ -387,8 +431,6 @@ function draw3D() {
   // supports
   m3.supports.forEach(s => { if (s.ghost) return; const q = proj(...m3.nodes[s.node]); ctx.fillStyle = r3 && r3.lifted.includes(s.node) ? cssv('--warn') : cssv('--ink'); ctx.beginPath(); ctx.arc(q[0], q[1] + 4, 2.6, 0, 7); ctx.fill(); });
   // the book, as a see-through box on the deck
-  const deckZ = Math.max(...m3.deck.map(d => m3.nodes[d][2]));
-  const [b0, b1] = tr.bookSpan, bw = (+S.bookWidth || 209) / 2, bt = Math.min(+S.bookThick || 32, 80);
   ctx.globalAlpha = 0.18; ctx.lineWidth = 1;
   [[[b0, -bw, deckZ], [b1, -bw, deckZ], [b1, bw, deckZ], [b0, bw, deckZ]], [[b0, -bw, deckZ + bt], [b1, -bw, deckZ + bt], [b1, bw, deckZ + bt], [b0, bw, deckZ + bt]],
    [[b0, -bw, deckZ], [b1, -bw, deckZ], [b1, -bw, deckZ + bt], [b0, -bw, deckZ + bt]], [[b0, bw, deckZ], [b1, bw, deckZ], [b1, bw, deckZ + bt], [b0, bw, deckZ + bt]]].forEach(f => poly(f, cssv('--book'), cssv('--tens')));
@@ -405,7 +447,10 @@ function draw3D() {
 function draw3Overlays(ctx, w, h, segs, proj) {
   ctx.save(); ctx.textAlign = 'center';
   // #758 (UI-D7): the results sit in the free box's corners (v3.free) when there is one, never under the top bar, Inputs or the sweep bar
-  const F = v3.free || { l: 0, t: 0, r: w, b: h, whole: true }, tp = F.whole ? fsTopPad() : F.t, cxF = (F.l + F.r) / 2;
+  const F = v3.free || { l: 0, t: 0, r: w, b: h, whole: true }, tp = F.whole ? fsTopPad() : F.t, cxF = (F.l + F.r) / 2,
+    // #771 (UI-D7 (1)): where the PIP's default box would cover the two bottom-right results, they go to the top right, as 2D's 'fits' does
+    pipR = !!F.pip && F.r - 12 > F.pip.l && F.b - 10 > F.pip.t, y1 = pipR ? 22 + tp : F.b - 62, y2 = y1 + 38;
+  v3.resAt = pipR ? 'top' : 'bottom';
   const mid = s => [(s.pa[0] + s.pb[0]) / 2, (s.pa[1] + s.pb[1]) / 2];
   if (S.showElems) {
     ctx.font = '9px IBM Plex Mono, monospace';
@@ -430,15 +475,15 @@ function draw3Overlays(ctx, w, h, segs, proj) {
     const real = m3.supports.filter(s => !s.ghost), m = m3.elems.length, r = real.reduce((t, s) => t + s.dofs.length, 0), j = m3.nodes.length - m3.ghost.size;
     big(cxF, 22 + tp, `${r3.capKg.toFixed(1)} kg`, `3D capacity · needs ${need.toFixed(1)}`, r3.capKg >= need - 1e-9 ? cssv('--ok') : cssv('--bad'));
     big(F.l + 12, 22 + tp, `${m + r} vs ${3 * j}`, `m + r vs 3j · ${m + r === 3 * j ? 'determinate' : m + r > 3 * j ? 'indeterminate' : 'too few'}`, cssv('--ink'), 'left');
-    big(F.r - 12, F.b - 62, `D ${r3.deckDefl.toFixed(3)} mm`, `3D deck deflection · limit ${S.opts.deflLimit}`, r3.deckDefl <= +S.opts.deflLimit ? cssv('--ok') : cssv('--bad'), 'right');
-    big(F.r - 12, F.b - 24, `${r3.wood.toFixed(0)} mm`, 'wood in the 3D model', cssv('--accent'), 'right');
+    big(F.r - 12, y1, `D ${r3.deckDefl.toFixed(3)} mm`, `3D deck deflection · limit ${S.opts.deflLimit}`, r3.deckDefl <= +S.opts.deflLimit ? cssv('--ok') : cssv('--bad'), 'right');
+    big(F.r - 12, y2, `${r3.wood.toFixed(0)} mm`, 'wood in the 3D model', cssv('--accent'), 'right');
   } else if (S.resOnDraw && res && res.stable) {
     const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS;
     const big = (x, y, a, b, col, al) => { ctx.textAlign = al || 'center'; ctx.font = '700 15px IBM Plex Mono, monospace'; ctx.fillStyle = col; ctx.fillText(a, x, y); ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--muted'); ctx.fillText(b, x, y + 14); };
     big(cxF, 22 + tp, `${res.capKg.toFixed(1)} kg`, `capacity · needs ${need.toFixed(1)}`, res.capKg >= need - 1e-9 ? cssv('--ok') : cssv('--bad'));
     big(F.l + 12, 22 + tp, `${res.m + res.r} vs ${2 * res.j}`, `m + r vs 2j · ${res.det}`, cssv('--ink'), 'left');
-    big(F.r - 12, F.b - 62, `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, res.deflOK ? cssv('--ok') : cssv('--bad'), 'right');
-    big(F.r - 12, F.b - 24, `${res.wood.toFixed(0)} mm`, 'wood used ΣL', cssv('--accent'), 'right');
+    big(F.r - 12, y1, `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, res.deflOK ? cssv('--ok') : cssv('--bad'), 'right');
+    big(F.r - 12, y2, `${res.wood.toFixed(0)} mm`, 'wood used ΣL', cssv('--accent'), 'right');
   }
   ctx.restore();
 }
