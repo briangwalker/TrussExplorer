@@ -66,6 +66,9 @@ const under = p => p.evaluate(() => {
     .filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top; })
     .map(e => e.id || e.getAttribute('class') || e.tagName);
 });
+// the same, once the panel has had its look (every 250 ms): a moment can move a ✎ label under it just as the test looks (red once
+// on CI). A panel that stays over a control for 700 ms still fails.
+async function clear(p) { let u; for (let i = 0; i < 8; i++) { u = await under(p); if (!u.length) return u; await p.waitForTimeout(100); } return u; }
 const runFree = p => p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(); const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest('#runSweep'); });
 const VIEWS = [['Truss 2D', 't:2'], ['Truss 3D', 't:3'], ['Analysis 2D', 'a:2'], ['Analysis 3D', 'a:3']];
 // go to a view by the top bar's own switch (called from the page, so it isn't a click the toy counts)
@@ -195,12 +198,12 @@ try {
     const tag = `${vp.width} x ${vp.height}`;
     const p = await open(`?toy=restless&toyms=${MS}`, { vp });
     await p.waitForTimeout(600);   // the panel looks again every 250 ms while the page settles
-    let u = await under(p);
+    let u = await clear(p);
     check(`${tag}: no control is under the open panel`, u.length === 0, u.join(', '));
     check(`${tag}: Run sweep is the element at its own centre`, await runFree(p));
     await p.evaluate(() => { window.__why = 0; new MutationObserver(() => window.__why++).observe(document.getElementById('toyRestlessWhy'), { childList: true, characterData: true, subtree: true }); });
     const got = await moreChanges(p, 2); await p.waitForTimeout(600);   // the panel looks again every 250 ms
-    u = await under(p);
+    u = await clear(p);
     check(`${tag}: after two moments, still no control under the panel`, got && u.length === 0, u.join(', '));
     check(`${tag}: the status line isn't rewritten when its text stays the same`, (await p.evaluate(() => window.__why)) === 0, String(await p.evaluate(() => window.__why)));
     // Fold
@@ -208,16 +211,16 @@ try {
     await p.click('#toyRestlessFold');
     const f1 = await p.evaluate(() => ({ exp: document.getElementById('toyRestlessFold').getAttribute('aria-expanded'), hid: document.getElementById('toyRestlessBody').offsetParent === null,
       h: document.getElementById('toyRestless').offsetHeight, focus: document.activeElement && document.activeElement.id, st: TrussToyRestless.state().folded }));
-    u = await under(p);
+    u = await clear(p);
     check(`${tag}: Fold is a button with aria-expanded; it folds the panel to its short bar and keeps focus`, f0.tag === 'BUTTON' && f0.exp === 'true' && f0.ctl === 'toyRestlessBody' && f1.exp === 'false' && f1.hid && f1.h < 110 && f1.focus === 'toyRestlessFold' && f1.st, JSON.stringify({ f0, f1 }));
     check(`${tag}: no control is under the folded panel`, u.length === 0, u.join(', '));
     await p.click('#toyRestlessFold');
-    u = await under(p);
+    u = await clear(p);
     check(`${tag}: Unfold opens it again, over no control`, (await p.evaluate(() => document.getElementById('toyRestlessFold').getAttribute('aria-expanded'))) === 'true' && u.length === 0, u.join(', '));
     // focus on a control under the panel moves the panel off it
     await p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(), b = document.getElementById('toyRestless'); b.style.left = Math.round(r.left) + 'px'; b.style.top = Math.round(r.top - 20) + 'px'; });
     await p.focus('#runSweep');
-    check(`${tag}: focus on a control under the panel moves the panel off it`, (await runFree(p)) && (await under(p)).length === 0, (await under(p)).join(', '));
+    check(`${tag}: focus on a control under the panel moves the panel off it`, (await runFree(p)) && (await clear(p)).length === 0, (await clear(p)).join(', '));
     // Stop now
     await p.click('#toyRestlessStop');
     let s = await st(p);
@@ -231,17 +234,17 @@ try {
     for (const [name, sw] of VIEWS) {
       const t = `${tag}, ${name}`;
       await view(p, sw);
-      let w = await panel(p); u = await under(p);
+      let w = await panel(p); u = await clear(p);
       check(`${t}: the panel is open and all of it can be reached, over no control`, isOpen(w) && u.length === 0, JSON.stringify({ u, w }));
       await p.click('#toyRestlessFold'); await p.waitForTimeout(400);
-      w = await panel(p); u = await under(p);
+      w = await panel(p); u = await clear(p);
       check(`${t}: folded, it stays folded and still shows Stop now, the counts and the reason, over no control`, isBar(w) && u.length === 0, JSON.stringify({ u, w }));
       await p.focus('#toyRestlessFold'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-      w = await panel(p); u = await under(p);
+      w = await panel(p); u = await clear(p);
       check(`${t}: Unfold by keyboard opens it, and it stays open, over no control`, isOpen(w) && w.focus === 'toyRestlessFold' && u.length === 0, JSON.stringify({ u, w }));
       await p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(), b = document.getElementById('toyRestless'); b.style.left = Math.round(r.left) + 'px'; b.style.top = Math.round(r.top - 20) + 'px'; });
       await p.focus('#runSweep');
-      check(`${t}: focus on Run sweep under the panel moves the panel off it`, (await runFree(p)) && (await under(p)).length === 0, (await under(p)).join(', '));
+      check(`${t}: focus on Run sweep under the panel moves the panel off it`, (await runFree(p)) && (await clear(p)).length === 0, (await clear(p)).join(', '));
     }
     await p.click('#toyRestlessAgain'); await view(p, 't:3');
     check(`${tag}, Truss 3D: the toy still changes the bridge`, await moreChanges(p, 1));
@@ -260,7 +263,7 @@ try {
       await view(p, sw);
       if (!(await st(p)).folded) await p.click('#toyRestlessFold');
       await p.waitForTimeout(400);
-      let w = await panel(p); const u = await under(p);
+      let w = await panel(p); const u = await clear(p);
       check(`${t}: folded, Stop now, the counts and the reason show, over no control`, isBar(w) && u.length === 0, JSON.stringify({ u, w }));
       await p.click('#toyRestlessFold'); await p.waitForTimeout(700);
       w = await panel(p);
