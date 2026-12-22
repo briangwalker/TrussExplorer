@@ -231,21 +231,26 @@ try {
     await p.click('#toyRestlessAgain');
     check(`${tag}: Start again after Stop now: moments come again`, !(await p.evaluate(() => document.getElementById('toyRestlessStop').disabled)) && await moreChanges(p, 1));
     // every view: in the last three the picture's canvas fills the stage (QA's second MUST on #770)
+    // on a quiet page with the starting bridge: a bridge the toy has made (2 panels, say) can put its 3D labels in the only gap, and
+    // then folding is right (the 800 x 420 checks cover that case)
+    const q = await open('?toy=restless&toyms=60000', { vp });
     for (const [name, sw] of VIEWS) {
       const t = `${tag}, ${name}`;
-      await view(p, sw);
-      let w = await panel(p); u = await clear(p);
+      await view(q, sw);
+      let w = await panel(q); u = await clear(q);
       check(`${t}: the panel is open and all of it can be reached, over no control`, isOpen(w) && u.length === 0, JSON.stringify({ u, w }));
-      await p.click('#toyRestlessFold'); await p.waitForTimeout(400);
-      w = await panel(p); u = await clear(p);
+      await q.click('#toyRestlessFold'); await q.waitForTimeout(400);
+      w = await panel(q); u = await clear(q);
       check(`${t}: folded, it stays folded and still shows Stop now, the counts and the reason, over no control`, isBar(w) && u.length === 0, JSON.stringify({ u, w }));
-      await p.focus('#toyRestlessFold'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
-      w = await panel(p); u = await clear(p);
+      await q.focus('#toyRestlessFold'); await q.keyboard.press('Enter'); await q.waitForTimeout(400);
+      w = await panel(q); u = await clear(q);
       check(`${t}: Unfold by keyboard opens it, and it stays open, over no control`, isOpen(w) && w.focus === 'toyRestlessFold' && u.length === 0, JSON.stringify({ u, w }));
-      await p.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(), b = document.getElementById('toyRestless'); b.style.left = Math.round(r.left) + 'px'; b.style.top = Math.round(r.top - 20) + 'px'; });
-      await p.focus('#runSweep');
-      check(`${t}: focus on Run sweep under the panel moves the panel off it`, (await runFree(p)) && (await clear(p)).length === 0, (await clear(p)).join(', '));
+      await q.evaluate(() => { const r = document.getElementById('runSweep').getBoundingClientRect(), b = document.getElementById('toyRestless'); b.style.left = Math.round(r.left) + 'px'; b.style.top = Math.round(r.top - 20) + 'px'; });
+      await q.focus('#runSweep');
+      check(`${t}: focus on Run sweep under the panel moves the panel off it`, (await runFree(q)) && (await clear(q)).length === 0, (await clear(q)).join(', '));
     }
+    check(`${tag}, every view: no page errors`, q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
     await p.click('#toyRestlessAgain'); await view(p, 't:3');
     check(`${tag}, Truss 3D: the toy still changes the bridge`, await moreChanges(p, 1));
     await p.click('#toyRestlessStop');
