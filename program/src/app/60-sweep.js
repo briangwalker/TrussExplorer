@@ -159,6 +159,48 @@ function sweepDims() {
   // total as a plain number for display, and exact as a BigInt: past 2^53 (about 9 quadrillion) plain numbers lose digits
   return { dims, total: dims.reduce((n, d) => n * d[1].length, 1), totalBig: dims.reduce((n, d) => n * BigInt(d[1].length), 1n) };
 }
+// UI-I5 (#131, BPD-58, TE-B-1969): what one swept number range asks for, what sweepDims() runs of it, and why the two differ. READ ONLY,
+// for the range pop-up's asked → run line. It holds no limit of its own: each value's fate is read off sweepDims()'s own list (a clamp
+// shows as the end the value was moved to, the cap as range()'s length), so the reasons can't drift from what runs.
+//   k: the sweep key (SWV, or Y / W for the 3D ranges). null when k isn't swept, isn't a number range, or its step is 0.
+//   -> { from, to, asked, run, lo, hi, lost, moved, repeats, short }
+//   asked: how many values the boxes ask for (no cap); run: how many are in the sweep's list, lo to hi (null when none run).
+//   lost: [{ why, n, at }], counts that add up to asked - run. why: 'cap' (at = the most one range runs), 'below' / 'above' (at = the
+//   limit), 'zero' (0 is dropped too), 'whole' (rounds to a number already there), 'same' (equal once rounded), 'unused' (no design reads it).
+//   moved: [{ why: 'below' | 'above' | 'whole', n, at }], values that still run, but as another value. repeats: how many of the run's
+//   values repeat another. short: the run's last value when only the step stops it before the far end, else null.
+function sweepAsked(k) {
+  if (!swOn(k) || !$('sw' + k + '0')) return null;
+  const from = +$('sw' + k + '0').value, to = +$('sw' + k + '1').value, step = +$('sw' + k + 's').value;
+  if (!isFinite(from) || !isFinite(to) || !isFinite(step) || (!(step > 0) && from !== to)) return null;
+  const { dims } = sweepDims(), dim = n => (dims.find(d => d[0] === n) || [n, []])[1];
+  const first = pre => (dims.find(d => d[0].startsWith(pre)) || [pre, []])[1];
+  const lx = dim('lx').filter(x => x.loadX != null);
+  const ran = { H: () => dim('height'), R: () => dim('ratio'), D: () => dim('curve'), S: () => dim('supportOffset'), O: () => dim('overlap'), T: () => dim('topEnd'), Q: () => dim('botEnd'), M: () => dim('bookKg'),
+    A: () => [...new Set(dim('pv').filter(p => p.family === 'grid').map(p => p.sideAngle))], X: () => lx.filter(x => x.loadShape === lx[0].loadShape).map(x => x.loadX),
+    Y: () => dim('tilt3').filter(v => v != null), W: () => dim('width3').filter(v => v != null), K: () => first('st_'), F: () => first('fc_') }[k]();
+  const raw = range(from, to, step), a = Math.min(from, to), b = Math.max(from, to), s = Math.abs(step) || 1;
+  // range() stops early only at its cap: then the count comes from the boxes
+  const all = Math.floor((b - a + 1e-9) / s) + 1, last = a + (raw.length - 1) * s, asked = last + s <= b + 1e-9 ? Math.max(raw.length, all) : raw.length;
+  const end = +(a + (asked - 1) * s).toFixed(6), tally = {}, put = (list, why, at) => { const id = list + why + at; (tally[id] = tally[id] || { list, why, at, n: 0 }).n++; };
+  const out = { from, to, asked, run: ran.length, lo: ran.length ? Math.min(...ran) : null, hi: ran.length ? Math.max(...ran) : null, lost: [], moved: [], repeats: ran.length - new Set(ran).size, short: null };
+  if (end < b - 1e-6 && ran.length && Math.abs(out.hi - end) < 1e-4) out.short = end;
+  if (!ran.length && !'HRM'.includes(k)) { out.lost.push({ why: 'unused', n: asked, at: null }); return out; }
+  const has = new Set(ran), kept = ran.length === raw.length, drops = 'HRM'.includes(k), whole = 'KF'.includes(k);   // H, R and M drop what they can't use; the others move it to the limit
+  const fate = raw.map((v, i) => kept ? ran[i] : has.has(v) ? v : drops ? null : whole && has.has(Math.round(v)) ? Math.round(v) : v < out.lo ? out.lo : out.hi);
+  const why = (v, f) => whole && f === Math.round(v) ? ['whole', null] : [v < f ? 'below' : 'above', f];
+  const zero = raw.some((v, i) => fate[i] === null && v === 0), taken = new Set(), exact = new Set(raw.filter((v, i) => fate[i] === v));
+  raw.forEach((v, i) => {
+    const f = fate[i];
+    if (f === null) put('lost', zero ? 'zero' : 'below', 0);
+    else if (v === f) { if (!kept && !drops && taken.has(f)) put('lost', 'same', null); taken.add(f); }
+    else if (kept || (!exact.has(f) && !taken.has(f))) { put('moved', ...why(v, f)); taken.add(f); }   // the first value moved to a limit runs, as that limit
+    else put('lost', ...why(v, f));
+  });
+  Object.values(tally).forEach(({ list, why, n, at }) => out[list].push({ why, n, at }));
+  if (asked > raw.length) out.lost.push({ why: 'cap', n: asked - raw.length, at: raw.length });
+  return out;
+}
 // design number idx of the sweep (mixed-radix count over the dimensions; the last one changes fastest)
 function candAt(Dm, idx) {
   if (typeof idx === 'bigint') {   // a design number past 2^53: exact BigInt digits, kept as text in the row
