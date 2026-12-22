@@ -96,6 +96,62 @@ try {
   const tc = await p.evaluate(() => { const t = document.getElementById('toast'); return { cls: t.className, text: t.textContent }; });
   check('bad values alone: the toast is the plain one (no err class) and still says why', !/\berr\b/.test(tc.cls) && /outside the limits/.test(tc.text), JSON.stringify(tc));
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+
+  // SEC-017, SEC-019 (TE-B-2029): values of the wrong kind in a file. The card belongs to what is loaded now, also after a reload.
+  const shown = q => q.evaluate(() => ({ card: document.getElementById('resCard').textContent, pill: document.getElementById('statusPill').textContent, stats: document.getElementById('stats').textContent,
+    wood: __dbg.res.stable ? __dbg.res.wood.toFixed(0) : '', name: __dbg.S.name, nums: [...Object.values(__dbg.S.mat), ...Object.values(__dbg.S.load), __dbg.S.opts.width, __dbg.S.opts.deflLimit, __dbg.S.opts.minOverlap, __dbg.S.d3.tilt].every(v => typeof v === 'number' && isFinite(v)) }));
+  const own = r => r.nums && (r.wood ? r.card.includes(r.wood + ' mm') && r.stats.includes(r.wood + ' mm') : /no capacity|No result/.test(r.card));
+  const KINDS = { 'other text': 'abc', empty: '', 'a list': [4], 'an object': { a: 1 }, 'a number as text': '2' };
+  for (const [kind, v] of Object.entries(KINDS)) {
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    await open(q, GOOD);
+    await open(q, file('kind.bridge.json', { name: 'Kind', height: 50, panels: 6, anaMode: '3d', mat: { E: v, b: v, FS: v }, load: { mBook1: v, nTruss: v }, opts: { width: v, deflLimit: v, minOverlap: v }, d3: { tilt: v, sec: v } }));
+    const r1 = await shown(q);
+    check(`a bridge file with ${kind} in its number fields: the results are this bridge's`, r1.name === 'Kind' && own(r1), JSON.stringify(r1));
+    await q.reload({ waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && window.__dbg.res); await q.waitForTimeout(500);
+    const r2 = await shown(q);
+    check(`...and after a reload (${kind})`, r2.name === 'Kind' && own(r2) && r2.wood === r1.wood, JSON.stringify(r2));
+    check(`...with no page error (${kind})`, q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
+  }
+  {
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    // no row the app makes holds a list or an object, in a 3D sweep with bracing sets and a focused member, so dropping them loses nothing
+    await q.evaluate(() => { const S = __dbg.S; document.querySelector('[data-ana="3d"]').click(); const e = __dbg.tr.elems[0], m = __dbg.tr.elems[e.mirror]; S.focus = [{ key: e.key, mkey: m && m !== e ? m.key : null, label: 'one' }];
+      Object.keys(S.swOn).forEach(k => { S.swOn[k] = k === 'F' || k === 'Z' || k === 'P'; }); S.swOn.F = S.swOn.Z = S.swOn.P = true; });
+    const v0 = await q.evaluate(() => __dbg.sweepVersion);
+    await q.evaluate(() => document.getElementById('runSweep').click());
+    await q.waitForFunction(v => __dbg.sweepVersion > v && !document.getElementById('runSweep').disabled && __dbg.rows.length > 0 && 'fc_0' in __dbg.rows[0], v0, { timeout: 60000 });
+    const flat = await q.evaluate(() => ({ n: __dbg.rows.length, sets: new Set(__dbg.rows.map(r => r.brace3)).size, bad: __dbg.rows.filter(r => Object.values(r).some(x => x !== null && typeof x === 'object')).length }));
+    check('a 3D sweep with bracing sets and a focused member: every row field is a plain value', flat.n > 0 && flat.sets > 1 && flat.bad === 0, JSON.stringify(flat));
+    // a sweep file whose rows hold lists and objects opens, charts and re-opens without them
+    const SW = path.join(tmp, 'rows.sweep.json'), src = JSON.parse(fs.readFileSync(new URL('../formats/fixtures/v2-v61-height-panels.sweep.json', import.meta.url), 'utf8'));
+    src.rows.forEach((r, i) => { r.family = i % 2 ? ['x'] : { a: 1 }; r.curve = [1]; }); fs.writeFileSync(SW, JSON.stringify(src));
+    await open(q, SW);
+    const sw = await q.evaluate(() => { __dbg.drawTrackers(); return { n: __dbg.rows.length, bad: __dbg.rows.filter(r => Object.values(r).some(x => x !== null && typeof x === 'object')).length }; });
+    check('a sweep file with lists and objects in its rows: they are dropped, the rows stay', sw.n === src.rows.length && sw.bad === 0, JSON.stringify(sw));
+    await q.reload({ waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && window.__dbg.res); await q.waitForTimeout(500);
+    check('...no page error, also after a reload', q.errs.length === 0, q.errs.join(' | '));
+    await q.close();
+  }
+  // a redraw that stops on an error leaves no earlier result on screen, and the next good one brings the results back
+  for (const [where, brk] of [['while solving', () => { const f = TrussCore.analyze; TrussCore.analyze = () => { throw new Error('test stop'); }; window.__mend = () => { TrussCore.analyze = f; }; }],
+    ['while drawing', () => { const el = document.getElementById('stats'), d = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML'); let n = 0; Object.defineProperty(el, 'innerHTML', { configurable: true, get() { return d.get.call(this); }, set(v) { if (!n++) throw new Error('test stop'); d.set.call(this, v); } }); window.__mend = () => { delete el.innerHTML; }; }]]) {
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    await open(q, GOOD);
+    const r0 = await shown(q);
+    await q.evaluate(brk);
+    const set = h => q.evaluate(h => { const e = document.getElementById('height'); e.value = h; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, h);
+    await set(66); await q.waitForTimeout(300);
+    const r1 = await shown(q), left = await q.evaluate(() => [document.getElementById('resCard'), document.getElementById('stats'), document.getElementById('msgs'), document.getElementById('keyStrip'), document.getElementById('pipNum'), document.getElementById('facts')].map(e => e ? e.textContent : '').join(' '));
+    check(`an error ${where}: the results say 'No result' and nothing of the last one is left`, /No result/.test(r1.card) && /No result/.test(r1.pill) && !r1.wood && !left.includes(r0.wood) && !/PASSES|FAILS/.test(left), JSON.stringify({ r1, left: left.slice(0, 200) }));
+    check(`an error ${where}: it is still reported, not hidden`, q.errs.some(e => /test stop/.test(e)), q.errs.join(' | '));
+    await q.evaluate(() => window.__mend()); await set(60); await q.waitForTimeout(300);
+    const r2 = await shown(q);
+    check(`an error ${where}: the next good update brings the results back`, r2.wood === r0.wood && own(r2) && !/No result/.test(r2.card + r2.pill), JSON.stringify(r2));
+    await q.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} file-values checks pass`);

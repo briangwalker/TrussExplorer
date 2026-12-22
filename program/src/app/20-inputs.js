@@ -225,7 +225,23 @@ function normalize(s = S) {
   { const n = numOrNull(s.load.nTruss); s.load.nTruss = n === null ? 2 : Math.max(1, Math.min(4, Math.round(n))); }   // under 1 is 1; 2 only for a non-number (Physics, TE-B-755)
   s.deskPanels = Math.max(0, Math.min(6, Math.round(+s.deskPanels || 0))); s.supportOffset = Math.max(0, Math.min(50, +s.supportOffset || 0)); s.overlap = Math.max(0, Math.min(50, +s.overlap || 0));
 }
+// SEC-017: if any step below stops on an error, no earlier result may stay on screen: the results show 'No result' until an update
+// gets through. The error is thrown on, as before, so it is never hidden.
 function update() {
+  update.failed = false;
+  try { updateAll(); } catch (e) { update.failed = true; showNoResult(); throw e; }
+}
+const NO_RESULT = { noResult: true, bad: [], geometry: [], result: [], warnings: [], summary: 'This design could not be worked out. Undo the last change, or open another bridge.' };
+function showNoResult() {
+  const each = (...fns) => fns.forEach(f => { try { f(); } catch (e) { /* the first error is the one thrown on */ } });
+  res = res2d = { stable: false, passes: false, members: [], failing: [], envelope: [], activeSupports: [], m: 0, r: 0, j: 0 };
+  each(() => { $('statusPill').innerHTML = '<span class="pill"><span aria-hidden="true">⟂</span> No result</span>'; },
+    () => { $('stats').innerHTML = '<div class="stat"><span class="k">Capacity</span><span class="v">—</span><span class="s">No result</span></div>'; },
+    () => { $('msgs').innerHTML = `<li class="warn">${escH(NO_RESULT.summary)}</li>`; },
+    () => { $('facts').innerHTML = ''; },
+    () => renderKey(), () => { $('draw').innerHTML = ''; }, () => renderDrawing(), () => paintResOverlay(), () => render3D(), () => renderMembers(), () => drawTrackers());
+}
+function updateAll() {
   normalize(S);
   syncArrays();
   tr = C.buildTruss(design());
@@ -268,6 +284,7 @@ if (window.TE_FLAGS.limitsBoxes && window.TrussLimitRows && window.TrussInputs &
 // there is no result: never PASS, never a capacity in kg. Asked live, so fixing the last value (F5) brings the kg back.
 // Returns fileReport's object when there is no result, else null. Only with the flag on (limitRows); off, it is always null.
 function noResultNow() {
+  if (update.failed) return NO_RESULT;   // SEC-017
   try {   // a render before the rows are mounted (limitRows not set up yet) is simply 'a result'
     if (!limitRows || !window.TrussLimits || !TrussLimits.fileReport) return null;
     const v = limitRows.values(), r = TrussLimits.fileReport(v, tr); if (r && r.noResult) return r;
