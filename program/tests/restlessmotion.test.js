@@ -63,6 +63,16 @@ test('opts: the tuning numbers (ART-O5) scale the shake; a bad one is its defaul
     assert.deepStrictEqual(M.frame(700, 'panels', bad), M.frame(700, 'panels'), JSON.stringify(bad));
 });
 
+test("the shake's bob and the tag's pulse scale with the settings, as in the Lab; the bob and the pop after the change don't", () => {
+  for (const key of KEYS) for (let ms = 0; ms < 1600; ms += 25) {
+    const p = ms / 1600, r = Math.min(1, 1.6 * p), t = ms / 1000, bob = .6 * (1 - p) * Math.sin(16 * t), pulse = .072 * r * Math.sin(26.3 * t);
+    const now = M.frame(ms, key); near(now.bob, bob, 'bob at 50 %', 1e-15); near(now.tag, 1 + pulse, 'tag at 120 %', 1e-15);   // Brian's picks: as before
+    const f = M.frame(ms, key, { wiggle: 100, part: 60 }); near(f.bob, 2 * bob, 'bob at 100 %'); near(f.tag, 1 + pulse / 2, 'tag at 60 %');
+    assert.ok(M.frame(ms, key, { wiggle: 0 }).bob === 0, 'wiggle 0: no bob'); assert.strictEqual(M.frame(ms, key, { part: 0 }).tag, 1, 'part 0: no pulse');
+  }
+  for (let ms = 1760; ms < 2660; ms += 25) { const a = M.frame(ms, 'height'), b = M.frame(ms, 'height', { wiggle: 0, part: 0 }); assert.strictEqual(a.bob, b.bob); assert.strictEqual(a.tag, b.tag); }
+});
+
 test("move: the spec's formula, worked out by hand for one joint of each kind", () => {
   const f = M.frame(1000, 'height'), t = 1, q = { x: 50, y: 70 }, e = Math.sin(Math.PI / 4), k = .35 + .65 * e;
   let [dx, dy] = offset(q, f, 'height');

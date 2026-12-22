@@ -8,6 +8,7 @@
 //   { phase: 'shake' | 'squash' | 'change' | 'settle' | 'rest', t (seconds since the start),
 //     amp, focus, lift (screen px: whole bridge, changing part, both books), share (the changing part's sideways share, 0 to 1),
 //     squash (0 to 1 of the height; below 0 is a stretch), bob (mm, the top book), tag (the ✎ tag's size, 1 = at rest),
+//     bob above 0 moves the top book DOWN; lift above 0 moves both books UP,
 //     spring (0 = the old shape, 1 = the new one; it passes 1), changed (set the input when this turns true), done }
 // move(pt, frame, key, view) -> { x, y }, the joint as drawn. pt = { x, y } in mm (y up, 0 at the table line).
 //   view = { u: drawing units per screen px, span: 200 (mm), sx, sy: the joint as drawn at rest (y down),
@@ -48,14 +49,15 @@ function frame(ms, key, opts) {
   if (!part || !num(ms)) return still(part ? part.share : 0, false);
   if (o.reduced) return still(part.share, true);
   const pct = (v, d) => num(v) && v >= 0 ? v : d;
-  const A = PX * pct(o.wiggle, 50) / 100, F = PX * pct(o.part, 120) / 100, shakeMs = num(o.shakeMs) && o.shakeMs > 0 ? o.shakeMs : 1600;
+  const wiggle = pct(o.wiggle, 50), pulse = pct(o.part, 120), A = PX * wiggle / 100, F = PX * pulse / 100;
+  const shakeMs = num(o.shakeMs) && o.shakeMs > 0 ? o.shakeMs : 1600;
   ms = Math.max(0, ms);
   const t = ms / 1000, f = Object.assign(still(part.share, false), { t, done: false });
   if (ms < shakeMs) {
     const p = ms / shakeMs, r = Math.min(1, 1.6 * p);
     f.phase = 'shake';
     f.amp = A * Math.min(1, 4 * p) * (1 - .35 * p); f.focus = F * r * r;
-    f.tag = 1 + .072 * r * Math.sin(26.3 * t); f.bob = .6 * (1 - p) * Math.sin(16 * t);
+    f.tag = 1 + .072 * (pulse / 120) * r * Math.sin(26.3 * t); f.bob = .6 * (wiggle / 50) * (1 - p) * Math.sin(16 * t);
   } else if (ms < shakeMs + SQUASH_MS) {
     f.phase = 'squash';
     f.amp = .4 * A; f.focus = .5 * F; f.squash = .07 * Math.sin(Math.PI * (ms - shakeMs) / SQUASH_MS);
