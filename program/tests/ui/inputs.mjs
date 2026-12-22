@@ -942,6 +942,8 @@ try {
       await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.waitForTimeout(300);
       await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
       const clear = async () => { await q.evaluate(() => document.activeElement && document.activeElement.blur()); await q.mouse.move(2, 2); await q.waitForTimeout(60); };
+      // the range pop-up closes as soon as focus lands outside it (QA MUST on #748), so it is opened again before each of its own boxes
+      const reopen = async (k, row) => { await q.evaluate(([k, row]) => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#sw' + k + '0')) document.querySelector(`.pgrow[data-for="${row}"] .pgchip`).click(); }, [k, row]); await q.waitForTimeout(80); };
       for (const it of INS) {
         const L = L0 + it.name + ': ';
         const on = await q.evaluate(k => { const c = document.getElementById('swOn' + k); if (!c) return null; if (!c.checked) c.click(); return c.checked; }, it.k);
@@ -957,6 +959,7 @@ try {
         check(L + 'focus on its own box lights its parts, only in its card (the set the others must match)', want.length > 0 && want.every(x => x.startsWith(it.card + ':')), JSON.stringify(want));
         const byFocus = [], byHover = [];
         for (const id of ctl) {
+          if (!id.startsWith('swOn')) await reopen(it.k, it.row);
           await clear(); await q.focus('#' + id); await q.waitForTimeout(100); byFocus.push({ id, at: await q.evaluate(() => document.activeElement && document.activeElement.id), l: await lit(q) });
           await clear(); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(100); byHover.push({ id, l: await lit(q) });
         }
@@ -971,7 +974,7 @@ try {
       await clear(); await q.evaluate(() => __shell.applyTheme('wireframe')); await q.waitForTimeout(300);
       await q.evaluate(() => { const p = TrussInputsPage.pop; if (!p || !p.querySelector('#swM0')) document.querySelector('.pgrow[data-for="mTotal"] .pgchip').click(); }); await q.waitForTimeout(150);
       // each focus starts from none: focus moving from a range box to ⇄ (outside the pop-up) closes it (QA MUST on #748)
-      for (const id of ['swM0', 'swOnM', 'swM1']) { await clear(); await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
+      for (const id of ['swM0', 'swOnM', 'swM1']) { if (id !== 'swOnM') await reopen('M', 'mTotal'); await clear(); await q.focus('#' + id); await q.waitForTimeout(60); await q.hover(id.startsWith('swOn') ? `label:has(> #${id})` : '#' + id); await q.waitForTimeout(60); }
       const wf = await q.evaluate(() => ({ pics: document.querySelectorAll('#inputsPane svg.te-catpic').length, lit: document.querySelectorAll('#inputsPane g.lit').length }));
       check(L0 + 'in Wireframe (no pictures) focus and hover on ⇄ and the range boxes light nothing', wf.pics === 0 && wf.lit === 0, JSON.stringify(wf));
       check(L0 + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
