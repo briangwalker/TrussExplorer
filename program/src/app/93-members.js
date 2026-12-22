@@ -114,13 +114,13 @@ function renderMembers() {
 // Only #memWrap (or the 3D Whole bridge table) scrolls; the page never does. A short height (fewer than 3 rows) first folds the help
 // line to its first sentence + ⓘ, then closes Design facts (only if the person did not open it: TE-B-1826); if 3 rows still don't
 // fit, the whole tab scrolls inside #memPanel.
-const MEM_MIN_W = 480, MEM_FULL_W = 1000;
-// every window, edge tab, the top bar and the results strip on the stage, each grown by 8 px (the clearance); tab: a right-edge tab
+const MEM_MIN_W = 480, MEM_FULL_W = 1000, MEM_EDGE_H = 0.8, MEM_EDGE_MIN = 400;
+// every window, edge tab, the top bar and the results strip on the stage, each grown by 8 px (the clearance); tab: a right-edge tab; inp: the Inputs window or its tab
 function memObs(W) {
   const st = document.getElementById('stage'), obs = [];
   if (st) for (const e of st.children) {
     if (getComputedStyle(e).position !== 'absolute') continue; const q = e.getBoundingClientRect(); if (q.width < 2 || q.height < 2) continue;
-    obs.push({ l: q.left - 8, t: q.top - 8, r: q.right + 8, b: q.bottom + 8, tab: q.right >= W - 1 && q.width <= 40 });
+    obs.push({ l: q.left - 8, t: q.top - 8, r: q.right + 8, b: q.bottom + 8, tab: q.right >= W - 1 && q.width <= 40, inp: e.id === 'win-inputs' || e.dataset.tab === 'inputs' });
   }
   return obs;
 }
@@ -129,7 +129,12 @@ function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
   const uniq = a => [...new Set(a)];
   const Ls = uniq([8, ...obs.map(o => o.r)]).filter(v => v < W - 8), Rs = uniq([W - 8, ...obs.map(o => o.l)]).filter(v => v > 8);
   const Ts = uniq([8, ...obs.map(o => o.b)]).filter(v => v < H - 8);
-  let best = null;
+  // BPD-55 (#753, UI-A24): the list starts at the Inputs window or its tab. Beside a wide PIP tab the box right of the Sweep bar won by
+  // 1 or 2 % and the list started mid-stage. So the best box from that edge is taken (the wider one when two tie), unless it is less
+  // than MEM_EDGE_H of the best box's height, or too short for the fixed parts and 3 rows (MEM_EDGE_MIN) while the best box is taller:
+  // that is Sweep settings open beside it (0.55 to 0.71 of the height; the bar alone leaves 0.89 or more)
+  const edge = Math.max(0, ...obs.filter(o => o.inp).map(o => o.r));
+  let best = null, side = null;
   for (const l of Ls) for (const r of Rs) {
     if (r - l < minW) continue;
     const cols = obs.filter(o => o.l < r && o.r > l);   // what stands in this column of the stage
@@ -139,8 +144,11 @@ function memFree(H, W, minW = Math.min(MEM_MIN_W, Math.floor(W * 0.85))) {
       const h = b - t; if (h <= 0) continue;
       const sc = h * h * Math.min(r - l, MEM_FULL_W);   // rows count most; width counts up to what the table can use
       if (!best || sc > best.sc + 0.5) best = { l, t, r, b, sc };
+      if (l === edge && (!side || sc > side.sc + 0.5 || (sc > side.sc - 0.5 && r - l > side.r - side.l))) side = { l, t, r, b, sc };
     }
   }
+  const sh = side ? side.b - side.t : 0, bh = best ? best.b - best.t : 0;
+  if (side && sh >= MEM_EDGE_H * bh && (sh >= MEM_EDGE_MIN || sh >= bh)) best = side;
   if (!best && minW > 120) return memFree(H, W, Math.max(120, Math.floor(minW / 2)));   // a narrow stage (phone): a narrower box
   return best ? { t: best.t, r: W - best.r, b: H - best.b, l: best.l } : { t: 8, r: 8, b: 8, l: 8 };
 }
