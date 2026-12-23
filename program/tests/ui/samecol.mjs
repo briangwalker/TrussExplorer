@@ -85,7 +85,8 @@ try {
   await Promise.all(['light', 'dark'].map(async scheme => {
     const p = await openPage(b, srv.url, { width: 1366, height: 768 });
     await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await seed(p);
-    await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+    // past the small view's first times (UI-H9): on a first visit it lies over the table for a few seconds (White Hat, #820)
+    await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); }); await p.waitForTimeout(400);
     const themes = (await p.$$eval('#themeSel option', o => o.map(x => x.value))).filter(t => t !== 'og');
     check(`${scheme}: there are themes to check`, themes.length > 1, themes.join(', '));
     for (const id of TABLES) {
