@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.7 · 2026-12-22 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.22**
+**Version 1.8 · 2026-12-22 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.23**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -154,11 +154,11 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built |
+| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built; the full timeline is in art-spec 1.0.23 |
 | ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | not built | #143 | to set (PM) | after the PIP (decision 210) |
 | ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | not built | #144 | beta.4 | the half-day toy is beta.3, the full restless bridge (with the tour) beta.4 (PM, TE-B-1940; when it stops is D63.4); the full numbers are in art-spec 1.0.22 |
 | ART-M4 | Value tags put away (when the view changes): tags fly to the Drawing w… | not built | #143 | to set (PM) |  |
-| ART-M5 | Press: 120 ms ease-out | partly | #143 | to set (PM) | press timing in pieces.js; panel open/fold not checked in this pass |
+| ART-M5 | Press: 120 ms ease-out | partly | #143 | to set (PM) | press timing in pieces.js; panel open/fold not checked in this pass; the PIP's first-time slide is in #799, still open when this line was written |
 | ART-M6 | Chart dots plot right to left like a TI-84, in LCD cells; the dot size… | partly | #211 | beta.3 | Analysis on the calculator, beta.3 (PM, TE-B-1940); LCD cells in Notebook; right-to-left plotting not built. Was alpha.12, which had passed |
 | ART-M7 | Undo mark: a hand-drawn red circle, redrawn with a new random wobble o… | not built | #209 | to set (PM) | undo mark not built |
 | ART-M8 | Settled: the scene transition lasts 1000 ms in both directions (ART-M1) | settled (record) | — | — | decision record |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.8 · 2026-12-22** art-spec 1.0.23: the notes of ART-M1 and ART-M5. No status or count changes; the full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.7 · 2026-12-22** art-spec 1.0.22: ART-H5 partly → built (the books fill their slot, TE-B-1876); ART-P8 stays partly (the category pictures are left); ART-M3's note points to its full numbers. Only these rows were re-checked, so the count line above is not updated; the full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.6 · 2026-12-20** Targets from the Project Manager's order of work (TE-B-1940): ART-M6 and ART-D6 beta.3; ART-M1 beta.4; ART-M3 toy beta.3, full beta.4. I also set ART-O7 (the D/C pencil choice, part of ART-D6's build) to beta.3 and ART-O5 (the tuning, which needs M1 and M3) to beta.4; the PM can change either on the board. ART-O5's row says it is hidden (art-spec 1.0.21, TE-B-1937). Counts unchanged. The full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.5 · 2026-12-19** art-spec 1.0.20: new rows ART-P7 (pixel art only on calculator ground, TE-B-1868; not built, beta.2) and ART-P8 (looks real, TE-B-1876; partly, beta.2). ART-W12 goes to partly: the range pop-up with slider B is a calculator pop-up now. The full rule 3e re-check after beta.1 (TE-B-1883) is still owed and comes in the next art/ PR. Graphics Designer I.
