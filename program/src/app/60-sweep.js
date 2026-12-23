@@ -244,7 +244,8 @@ function overlapWarning() {
   return ` · Warning: every design will have ${ov.toFixed(0)} mm on each desk, under the ${mn.toFixed(0)} mm minimum, so none can pass. ` +
     (tr.deskPanels === 0 ? 'Desk panels is 0 in the inputs, so the bridge stops at the desk edges. Set desk panels to 1 or more, or tick "Sweep" under the overlap.' : 'Raise the overlap, tick "Sweep" under the overlap, or lower the minimum.');
 }
-['swH0', 'swH1', 'swHs', 'swR0', 'swR1', 'swRs', 'swA0', 'swA1', 'swAs', 'swD0', 'swD1', 'swDs', 'swS0', 'swS1', 'swSs', 'swO0', 'swO1', 'swOs', 'swVaryOv'].forEach(id => $(id).addEventListener('input', updateSweepCount));
+// every range in SWV (the ones with from / to / step boxes), so a new one can't be forgotten (#803); 3D tilt and width do the same in 80-view3d.js
+['swVaryOv', ...SWV.filter(v => v.trio || !v.chips).flatMap(v => ['0', '1', 's'].map(e => 'sw' + v.k + e))].forEach(id => $(id).addEventListener('input', updateSweepCount));
 let sweepRows = [], sweepAll = [], sweepBusy = false, sweepCtx = null;
 // The run in progress (UIE-12 'sweeping', TE-B-838 a): read only through SweepState.live(). rows() is the list the run is filling (the
 // normal sweep's and the pilot's own list; the full search's grey-cloud sample), done and total its progress, kind 'sweep' | 'pilot' | 'full'.
