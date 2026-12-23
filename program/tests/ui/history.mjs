@@ -2,10 +2,11 @@
 // balsaPixel layout at 1366 x 768 and 1024 x 600. renderHistory() replaces the whole table, so without help the control that
 // has focus is gone and focus drops to <body>. Every step below waits until the table really was drawn again.
 //  (1) ArrowDown twice, ArrowUp and Space on the 'Compare the others with this one' radios
-//  (2) Load by Enter, (3) an entry logged while a radio or a Load button has focus, (4) a 1 px window resize
+//  (2) Load by Enter, and the same-in-every-row and ditto marks after it, (3) an entry logged while a radio or a Load button has focus, (4) a 1 px window resize
 //  (5) focus outside the table stays there, and an entry that is gone leaves focus alone
 //  (6) an entry whose saved time holds quotes, < and & is only text
-//  (7) giving focus back doesn't scroll
+//  (7) giving focus back doesn't scroll to a row that was out of view
+//  (8) a control in view stays in view, at the same place, when a new row comes in above it (UI-K4, WCAG 2.4.11; TE-B-2068)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -96,6 +97,16 @@ try {
     await focusOn(p, 'Entry B', 'button'); n = (await at(p)).rows;
     got = await redraw(p, () => p.keyboard.press('Enter'));
     check(t + 'Load by Enter: the bridge before it is added as a row, focus stays on the same Load button', got.on === 'load Entry B' && got.rows > n, JSON.stringify({ before: n, ...got }));
+    // a load draws the table twice in one go: the second one has its marks too (the Architecture Lead's MUST on #817)
+    const marks = await p.evaluate(() => {
+      const tb = document.getElementById('histTbl'), rows = [...tb.tBodies[0].rows], cell = (r, c) => r.cells[c].textContent.trim(), want = { same: 0, dit: 0 };
+      for (let c = 0; c < rows[0].cells.length; c++) {
+        if (rows.some(r => r.cells[c].querySelector('button, input, select'))) continue;
+        if (rows.every(r => cell(r, c) === cell(rows[0], c))) want.same++; else want.dit += rows.filter((r, k) => k && cell(r, c) !== '' && cell(r, c) === cell(rows[k - 1], c)).length;
+      }
+      return { want, got: { same: tb.tHead.querySelectorAll('.samecol').length, dit: tb.querySelectorAll('tbody .dit').length } };
+    });
+    check(t + 'and the columns that are the same in every row, and the ditto cells, are still marked', marks.want.same > 0 && marks.want.dit > 0 && JSON.stringify(marks.got) === JSON.stringify(marks.want), JSON.stringify(marks));
     check(t + 'and that entry is the bridge now', await p.evaluate(() => __dbg.S.height) === 41, String(await p.evaluate(() => __dbg.S.height)));
 
     // ---------- (5) focus elsewhere, and an entry that is gone ----------
@@ -123,6 +134,23 @@ try {
     await p.evaluate(() => { for (let e = document.getElementById('histTbl'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = e.scrollHeight; break; } });
     const s0 = await scrolls(); got = await redraw(p, () => p.setViewportSize({ width: w - 1, height: h })); const s1 = await scrolls();
     check(t + 'focus goes back to a row scrolled out of view without scrolling to it', got.on === 'radio Entry A' && s0.some(v => v > 50) && JSON.stringify(s0) === JSON.stringify(s1), JSON.stringify({ ...got, s0, s1 }));
+
+    // ---------- (8) a new row above ----------
+    // the last row that shows whole in the list's box, so one more row above would push it out
+    // In Wireframe too: there the ' =' that markSame() adds to a header makes the rows taller (QA's MUST on #817)
+    let hh = 66;
+    for (const [theme, sel] of ['notebook-calc', 'wireframe'].flatMap(th => ['button[data-h]', 'input'].map(s => [th, s]))) {
+      await p.evaluate(th => __shell.applyTheme(th), theme); await p.waitForTimeout(400);
+      const low = await p.evaluate(sel => {
+        let box = document.getElementById('histTbl'); while (box && !(box.scrollHeight > box.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+        box.id = box.id || 'histBox'; box.scrollTop = 0;
+        const v = box.getBoundingClientRect(), tr = [...document.querySelectorAll('#histTbl tbody tr')].filter(r => r.querySelector(sel).getBoundingClientRect().bottom <= Math.min(v.bottom, innerHeight)).pop();
+        const c = tr.querySelector(sel); c.focus({ preventScroll: true }); return { box: box.id, when: tr.dataset.when, y: Math.round(c.getBoundingClientRect().top), room: Math.round(v.bottom - c.getBoundingClientRect().bottom), row: Math.round(tr.getBoundingClientRect().height) };
+      }, sel);
+      const was = await at(p), g = await redraw(p, () => logNew(p, hh++));
+      const now = await p.evaluate(id => { const c = document.activeElement.getBoundingClientRect(), v = document.getElementById(id).getBoundingClientRect(); return { when: document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.when, y: Math.round(c.top), inside: c.top >= v.top && c.bottom <= v.bottom }; }, low.box);
+      check(t + `${theme}, a new row above: the focused ${sel === 'input' ? 'radio' : 'Load button'} is still in view, where it was`, low.room < low.row && now.when === low.when && g.on === was.on && g.rows === was.rows + 1 && now.inside && Math.abs(now.y - low.y) <= 1, JSON.stringify({ low, was, g, now }));
+    }
 
     check(t + 'no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
