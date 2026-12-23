@@ -138,7 +138,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 /* ---------- windows: three states ---------- */
 #stage .s-pan .s-bd{overflow:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain}
 #stage .s-pan .s-icons{display:none;gap:6px;padding:6px;flex-wrap:wrap;align-content:flex-start}
-#stage .s-pan[data-state="I"]>.s-bd,#stage .s-pan[data-state="I"]>.s-sum{display:none!important}
+#stage .s-pan[data-state="I"]>.s-bd,#stage .s-pan[data-state="I"] .s-sum{display:none!important}
 #stage .s-pan[data-state="I"] .s-icons{display:flex}
 #stage .s-pan[data-state="I"] .s-ph .wt,#stage .s-pan[data-state="I"] .s-ph .grip{display:none}
 #stage .s-pan[data-state="I"] .s-ph{justify-content:center;padding:5px}
@@ -153,7 +153,19 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .s-pan[data-win="view"] .s-bd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px}
 #stage .s-pan[data-win="drawing"] .s-bd,#stage .s-pan[data-win="results"] .s-bd{padding:8px 10px;display:grid;gap:10px;align-content:start}
 #stage .s-pan[data-win="sweep"] .s-bd{padding:8px 10px;display:grid;gap:12px;align-content:start}
-#stage .s-pan[data-win="sweep"] .s-sum{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--te-line-soft)}
+#stage .s-pan[data-win="sweep"] .s-sum{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 10px}
+/* UI-W6: the sweep bar is one row: Run sweep, the count line, Sweep settings, then the state keys. No title is shown; the window's accessible
+   name is still Sweep. The two ids win over a theme's own title-line rule. */
+#stage #win-sweep .s-line1{display:flex;align-items:center;flex:none;min-width:0;padding:0}
+#stage #win-sweep .s-line1>.s-sum{flex:1 1 auto;min-width:0;padding-right:6px}
+/* room for the state key, so the words still fit on a 1024 px stage: an empty message takes no gap, and the idle progress line may be 44 px */
+#stage #win-sweep .s-sum>#bigMsg:empty{display:none}
+#stage #win-sweep .s-sum>.te-sweepprog{min-width:44px}
+#stage #win-sweep .s-line1>.s-ph{flex:none;min-height:0;padding:0 6px 0 0;border-bottom:0}
+#stage #win-sweep .s-ph .wt{display:none}
+#stage #win-sweep[data-more="1"]:not([data-state="I"]) .s-line1{border-bottom:1px solid var(--te-line-soft)}
+#stage #win-sweep[data-state="I"] .s-line1{justify-content:center}
+#stage #win-sweep[data-state="I"] .s-line1>.s-ph{padding:5px}
 #stage .s-pan[data-win="results"] .status{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;border:0;padding:0}
 #stage .s-pan .tablewrap{max-height:none}
 /* the ☰ drawer */

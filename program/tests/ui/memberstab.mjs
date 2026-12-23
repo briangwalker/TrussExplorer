@@ -118,10 +118,10 @@ try {
     await p.close();
   }
   // RMA-76 (TE-B-1854; QA TE-B-1847, #736 follow-up, WCAG 2.4.3, UI-K3): a re-draw also keeps keyboard focus on the Design facts
-  // summary, the table's sort button and the help line's ⓘ (#memHelpBtn, shown in 3D at 1024x600 when the help line folds):
+  // summary, the table's sort button and the help line's ⓘ (#memHelpBtn, shown in 3D at 1024x560 when the help line folds; at 1024x600 the one-row sweep bar, #766, may leave it room):
   // same control, :focus-visible, the page not scrolled. An ⓘ that the re-draw's fit hides (the line unfolds) falls back to the
   // All columns switch, never <body>. It re-draws on purpose, with no wait-out of re-draws, as the RMA-73 block does.
-  for (const theme of ['wireframe', 'notebook-calc']) for (const mode of ['2d', '3d']) for (const vp of [{ width: 1280, height: 720 }, { width: 1024, height: 600 }]) {
+  for (const theme of ['wireframe', 'notebook-calc']) for (const mode of ['2d', '3d']) for (const vp of [{ width: 1280, height: 720 }, { width: 1024, height: 600 }, { width: 1024, height: 560 }]) {
     const p = await openPage(b, srv.url, vp), L = `RMA-76 ${theme} ${mode} ${vp.width}x${vp.height}`;
     await p.emulateMedia({ colorScheme: 'light' });
     await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(400);
@@ -133,7 +133,7 @@ try {
         fv: !!a && a.matches(':focus-visible'), page: (document.scrollingElement || document.documentElement).scrollTop }; });
     const ctls = [['Design facts (hand-check)', '#memPanel .mv-facts > summary', n => n.tag === 'SUMMARY' && n.inFacts],
       ['the sort button', '#memTbl .te-sort', (n, w) => n.tag === 'BUTTON' && /\bte-sort\b/.test(n.cls) && n.sort === w.sort]];
-    const help = mode === '3d' && vp.width === 1024;
+    const help = mode === '3d' && vp.height === 560;
     if (help) ctls.push(['More help on sticks (ⓘ)', '#memHelpBtn', n => n.id === 'memHelpBtn']);
     if (help) check(`${L}: the help line is folded, so ⓘ shows (the case under test)`, await p.evaluate(() => { const x = document.getElementById('memHelpBtn'); return !!x && x.getClientRects().length > 0; }));
     for (const [name, sel, same] of ctls) {
@@ -211,6 +211,67 @@ try {
     check(`BPD-54 ${vp.width}x${vp.height} ${mode}: folding the PIP re-lays the list at once; the focused row is kept and in view, the page not scrolled`, now.k === was.k && now.inView && now.page === 0 && now.wide, JSON.stringify({ was, now }));
     check(`BPD-54 ${vp.width}x${vp.height} ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
+  }
+  // BPD-55 (TE-B-1907; #752, #753; UI-A24): (1) on a short stage with Inputs open the tab scrolls inside #memPanel, so the list's own
+  // rectangle can reach past the Sweep bar while #memPanel clips it 8 px above: what is PAINTED is checked (the clipped rectangle and a
+  // hit test), never the bare rectangle. (2) The list starts at the Inputs window or its tab, not right of the Sweep bar, unless Sweep
+  // settings stand open beside it. (3) The Use bar is wider in the full-width box; the Member column keeps its width.
+  {
+    const look = p => p.evaluate(() => {
+      const box = document.getElementById('memPanel'), w = document.getElementById('memWrap'), st = document.getElementById('stage'), B = box.getBoundingClientRect(), q = w.getBoundingClientRect();
+      const sr = e => { const r = e && e.getBoundingClientRect(); return r && r.width > 1 && r.height > 1 ? r : null; };
+      const top = Math.max(q.top, B.top), bottom = Math.min(q.bottom, B.top + box.clientHeight), sweep = sr(document.getElementById('win-sweep'));
+      const wins = [...st.children].filter(e => getComputedStyle(e).position === 'absolute' && !e.contains(box)).map(sr).filter(Boolean);
+      const rows = [...w.querySelectorAll('tbody tr')].map(e => ({ e, r: e.getBoundingClientRect() }));
+      const head = w.querySelector('thead').getBoundingClientRect().bottom;
+      // whole rows on screen, and any window over a painted part of the list
+      const whole = rows.filter(({ e, r }) => r.top >= head - 1 && r.top >= top - 1 && r.bottom <= bottom + 1 && e.contains(document.elementFromPoint(q.left + 20, (r.top + r.bottom) / 2))).length;
+      const under = bottom > top && wins.some(o => o.left < q.right && o.right > q.left && o.top < bottom && o.bottom > top);
+      const inp = sr(document.getElementById('win-inputs')) || sr(st.querySelector('.tabE[data-tab="inputs"]'));
+      const bars = [...new Set([...w.querySelectorAll('.mv-bar')].map(e => Math.round(e.getBoundingClientRect().width)))], use = w.querySelector('.mv-bar').closest('td');
+      return { short: !!box.dataset.short, fold: !!document.querySelector('#memHelp[data-fold]'), facts: document.querySelector('#memPanel .mv-facts').open, whole, under, gap: sweep ? Math.round(sweep.top - bottom) : null,
+        fromInputs: inp ? Math.round(q.left - inp.right) : null, wide: box.dataset.wide === '1', bars, member: Math.round(w.querySelector('tbody .rh').getBoundingClientRect().width * 10) / 10, spill: use.scrollWidth - use.clientWidth, page: document.scrollingElement.scrollHeight - innerHeight };
+    });
+    const open = async (vp, mode) => {
+      const p = await openPage(b, srv.url, vp);
+      await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(300);
+      await p.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), mode); await p.waitForTimeout(300);
+      await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(300);
+      return p;
+    };
+    const put = async (p, inputs, pip) => { await p.evaluate(([i, q]) => { __shell.setState('inputs', i); __shell.setState('pip', q); }, [inputs, pip]); await p.waitForTimeout(400); return settled(p); };
+    for (const mode of ['2d', '3d']) {
+      const p = await open({ width: 1024, height: 600 }, mode);
+      for (const pip of ['T', 'W']) {
+        const L = `BPD-55 1024x600 ${mode} Inputs open, PIP ${pip === 'W' ? 'open' : 'folded'}`, fit = await put(p, 'W', pip), a = await look(p);
+        check(`${L}: too short for 3 rows, so the short-height steps ran (help line folded, Design facts closed, the tab scrolls)`, fit.ok && a.short && a.fold && !a.facts, JSON.stringify({ fit, a }));
+        check(`${L}: no painted row under a window, 8 px or more above the Sweep bar, the page doesn't scroll`, !a.under && a.gap >= 8 && a.page === 0, JSON.stringify(a));
+        await p.evaluate(() => { const x = document.getElementById('memPanel'); x.scrollTop = x.scrollHeight; }); const z = await look(p);
+        check(`${L}: the tab scrolled to its end: rows still clear of every window, the list ends 8 px above the Sweep bar or higher`, !z.under && z.gap >= 8 && (pip === 'W' || (z.gap === 8 && z.whole >= 3)), JSON.stringify(z));
+        await p.evaluate(() => { document.getElementById('memPanel').scrollTop = 0; });
+      }
+      check(`BPD-55 1024x600 ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+    }
+    for (const vp of [{ width: 1857, height: 960 }, { width: 1920, height: 1080 }, { width: 2560, height: 1300 }]) for (const mode of ['2d', '3d']) {
+      const p = await open(vp, mode), S = `BPD-55 ${vp.width}x${vp.height} ${mode}`;
+      let free = null;
+      for (const [inputs, pip] of [['T', 'W'], ['T', 'T'], ['W', 'T']]) {
+        const L = `${S} Inputs ${inputs === 'W' ? 'open' : 'as its tab'}, PIP ${pip === 'W' ? 'open' : 'folded'}`, fit = await put(p, inputs, pip), a = await look(p);
+        check(`${L}: the list starts 8 px from the Inputs ${inputs === 'W' ? 'window' : 'tab'}`, fit.ok && a.fromInputs === 8 && !a.under && a.gap >= 8, JSON.stringify({ fit, a }));
+        if (pip === 'W') free = a;
+        else if (inputs === 'T') {
+          check(`${S}: the Use bar is wider in the full-width box than in the free box, every bar the same length`, a.wide && !free.wide && a.bars.length === 1 && free.bars.length === 1 && a.bars[0] > free.bars[0] && a.spill <= 0 && free.spill <= 0, JSON.stringify({ free: free.bars, wide: a.bars, spill: [free.spill, a.spill] }));
+          check(`${S}: the Member column keeps its width`, a.member === free.member, JSON.stringify([free.member, a.member]));
+        }
+      }
+      check(`${S}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+    }
+    {   // Sweep settings open take most of the height at the left: there the taller box beside them still wins
+      const p = await open({ width: 1366, height: 768 }, '2d'), L = 'BPD-55 1366x768 2d Sweep settings open'; await put(p, 'T', 'T');
+      await p.evaluate(() => [...document.querySelectorAll('#win-sweep button')].find(x => /Sweep settings/.test(x.textContent)).click()); await p.waitForTimeout(400);
+      const fit = await settled(p), a = await look(p);
+      check(`${L}: the list takes the taller box beside them (8 rows or more, not short)`, fit.ok && !a.short && !a.under && a.whole >= 8, JSON.stringify({ fit, a })); await p.close();
+    }
   }
   // RMA-81 (TE-B-1911; #735, Chaos Tester, WCAG 2.4.3, UI-K3): a window resize (1 px; 1366x768 -> 1024x600 -> back; a browser
   // zoom, emulated as device metrics at 110, 125, 150 and 90 %) and a sweep Run re-draw the Members panel; keyboard focus stays on the same control

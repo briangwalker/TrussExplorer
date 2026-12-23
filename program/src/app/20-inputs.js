@@ -659,17 +659,23 @@ const InputsPage = (function () {
     const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
     return n === cs.length ? `all ${n}` : `${n} of ${cs.length}`;
   }
-  // UI-I5 in the range pop-up (UI-I1 1.5.38): a number range runs from, from + step, ... while it stays within to, so when the step
-  // doesn't land on to the run stops short of what was asked. The line says both then, 'asked 10→65 · runs 10→60 · 6 values', and is
-  // hidden when they are the same. (Its ⓘ reasons with counts need the sweep planner, docs/pieces.md: not on this line yet.)
+  // UI-I5 in the range pop-up (UI-I1 1.5.38; BPD-58, #131): what the range asks for and what the sweep runs of it, both read from the
+  // sweep planner (sweepAsked() in 60-sweep.js). The line says 'asked 10→65 · runs 10→60 · 6 values', or '· 6 of 11 values' when some
+  // don't run, and is hidden when asked and run are the same. why: the ⓘ's reasons, each with its count (words: strings.js inputs.run.*).
   const rnd = x => +(+x).toFixed(6);
+  const UNIT_OF = { H: 'height', D: 'curve', T: 'topEnd', Q: 'botEnd', R: 'ratio', A: 'sideAngle', O: 'overlap', S: 'supportOffset', X: 'overlap', M: 'mBook1', Y: 'tilt3d', W: 'width3d' };   // X, the load position, is in mm and has no row in limits.js
   function askedRun(sw) {
-    const body = sw && sw.body, trio = body && (body.matches('.trio') ? body : body.querySelector('.trio'));
-    if (!trio) return '';
-    const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
-    if (!(s > 0) || !isFinite(f) || !isFinite(t)) return '';
-    const n = Math.floor(Math.abs(t - f) / s + 1e-9) + 1, end = rnd(f + Math.sign(t - f || 1) * (n - 1) * s);
-    return end === rnd(t) ? '' : `asked ${rnd(f)}→${rnd(t)} · runs ${rnd(f)}→${end} · ${n} value${n === 1 ? '' : 's'}`;
+    const none = { line: '', why: [] }, q = sw && sw.k ? sweepAsked(sw.k) : null; if (!q) return none;
+    const { from, to, asked, run, lo, hi } = q;
+    if (run === asked && !q.moved.length && !q.repeats && q.short === null) return none;
+    const row = UNIT_OF[sw.k] && window.TrussLimits ? TrussLimits.rowFor(UNIT_OF[sw.k]) : null, u = row ? { deg: '°', '-': '' }[row.unit] : '';
+    const unit = v => rnd(v) + (u != null ? u : ' ' + row.unit);
+    const say = (key, m) => TrussStrings.t('inputs.run.' + key).replace(/\{(n|at|to)\}/g, (x, n) => m[n]);
+    const why = q.lost.map(r => say(r.why === 'unused' ? 'unused' + sw.k : r.why, { n: r.n, at: r.why === 'cap' ? r.at : unit(r.at) }))
+      .concat(q.moved.map(r => say('moved' + r.why[0].toUpperCase() + r.why.slice(1), { n: r.n, at: unit(r.at) })));
+    if (q.repeats) why.push(say('repeats', { n: q.repeats }));
+    if (q.short !== null) why.push(say('short', { at: unit(q.short), to: unit(Math.max(from, to)) }));
+    return { line: `asked ${rnd(from)}→${rnd(to)} · runs ${run ? rnd(lo) + '→' + rnd(hi) : 'none'} · ${run === asked ? run : run + ' of ' + asked} value${asked === 1 ? '' : 's'}`, why };
   }
   // UI-I1 (1.5.38): a choice input's sweep pop-up lists its choices as CHECKBOXES (ticked = in the sweep), not as the window's toggle
   // chips. The checkboxes are the page's own; each one presses its chip in the window's sweep block, so the app's handler (SW, save,
@@ -743,8 +749,17 @@ const InputsPage = (function () {
   function paintRun() {
     syncChecks();
     const l = pop && pop.run; if (!l) return;
-    const t = askedRun(pop.it.sw), was = l.hidden; setT(l, t); setH(l, !t);
-    if (l.hidden !== was && pop.p.isConnected) placePop(pop.p, pop.opener);   // the line changes the pop-up's height
+    const { line, why } = askedRun(pop.it.sw), { info, list } = pop, sig = line + '\n' + why.join('\n');
+    if (sig === pop.sig) return;
+    pop.sig = sig; setT(l, line); setH(l, !line);
+    list.textContent = ''; why.forEach(t => { const li = el('li'); li.appendChild(el('span', '', t)); list.appendChild(li); });
+    if (!why.length && document.activeElement === info) { const f = pop.p.querySelector('.trio input'); if (f) f.focus({ preventScroll: true }); }   // the ⓘ goes away (an Undo): focus stays in the pop-up
+    setH(info, !why.length); showWhy(pop.whyOpen && !!why.length);
+  }
+  // the ⓘ opens its reasons in place, under the line (as the Members help line's does); Esc closes them first, focus on the ⓘ
+  function showWhy(open) {
+    pop.whyOpen = open; pop.info.setAttribute('aria-expanded', String(open)); setH(pop.list, !open);
+    if (pop.p.isConnected) placePop(pop.p, pop.opener);   // the line and the reasons change the pop-up's height
   }
   function paintRows() {
     paintRun();
@@ -794,7 +809,13 @@ const InputsPage = (function () {
     if (slider) borrow(slider, p);
     if (body && choiceSet(it)) { const fs = makeChecks(it, name); p.appendChild(fs); pop.checks = fs; }
     else if (body) borrow(body, p);
-    const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; p.appendChild(run); pop.run = run; paintRun();
+    const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; pop.run = run;
+    const info = el('button', 'pginfo', 'ⓘ'), list = el('ul', 'pgwhy'), line = el('div', 'pgrunline');
+    info.type = 'button'; info.hidden = true; list.hidden = true; list.id = 'pgWhy'; info.setAttribute('aria-controls', list.id); info.setAttribute('aria-label', TrussStrings.t('inputs.run.info')); info.title = info.getAttribute('aria-label');
+    info.addEventListener('click', () => showWhy(!pop.whyOpen));
+    line.style.cssText = 'display:flex;align-items:center;gap:10px'; list.style.cssText = 'margin:0;padding:0 0 0 18px;font-size:13px';
+    info.style.cssText = 'flex:none;min-width:24px;min-height:24px;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:16px/1 var(--te-font-ui,sans-serif);cursor:pointer';
+    line.append(run, info); p.append(line, list); pop.info = info; pop.list = list; pop.whyOpen = false; paintRun();
     placePop(p, chip);
     const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });
   }
@@ -844,6 +865,7 @@ const InputsPage = (function () {
   function onClick(ev) { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } }
   function onKey(ev) {
     if (!on || ev.key !== 'Escape') return;
+    if (pop && pop.whyOpen) { ev.preventDefault(); ev.stopPropagation(); showWhy(false); pop.info.focus({ preventScroll: true }); return; }
     if (pop) { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
     if (solo) { ev.preventDefault(); ev.stopPropagation(); setSolo(null); }
   }

@@ -110,7 +110,8 @@ const CSS = `
 #stage .te-tbl .mv-tc{font-weight:700}
 #stage .te-tbl .mv-tc.tc-0{color:var(--te-ink)}
 #stage .te-tbl .mv-w{font-weight:400;color:var(--te-muted)}
-#stage .te-tbl .mv-bar{display:inline-block;width:48px;height:8px;margin-right:6px;vertical-align:middle;background:transparent;border:1px solid var(--te-line-soft)}
+#stage #memPanel .te-tbl .rh{width:1px}
+#stage .te-tbl .mv-bar{display:inline-block;box-sizing:content-box;min-width:48px;width:calc(100% - 13em);height:8px;margin-right:6px;vertical-align:middle;background:transparent;border:1px solid var(--te-line-soft)}
 #stage .te-tbl .mv-bar>span{display:block;height:100%}
 #stage .te-tbl .mv-fail{color:var(--bad)}
 #stage .te-tbl .mv-n{display:inline-block;min-width:1.2em;text-align:center}
