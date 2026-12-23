@@ -127,16 +127,19 @@ try {
 
     // ---------- (8) a new row above ----------
     // the last row that shows whole in the list's box, so one more row above would push it out
-    for (const sel of ['button[data-h]', 'input']) {
+    // In Wireframe too: there the ' =' that markSame() adds to a header makes the rows taller (QA's MUST on #817)
+    let hh = 66;
+    for (const [theme, sel] of ['notebook-calc', 'wireframe'].flatMap(th => ['button[data-h]', 'input'].map(s => [th, s]))) {
+      await p.evaluate(th => __shell.applyTheme(th), theme); await p.waitForTimeout(400);
       const low = await p.evaluate(sel => {
         let box = document.getElementById('histTbl'); while (box && !(box.scrollHeight > box.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
         box.id = box.id || 'histBox'; box.scrollTop = 0;
         const v = box.getBoundingClientRect(), tr = [...document.querySelectorAll('#histTbl tbody tr')].filter(r => r.querySelector(sel).getBoundingClientRect().bottom <= Math.min(v.bottom, innerHeight)).pop();
         const c = tr.querySelector(sel); c.focus({ preventScroll: true }); return { box: box.id, when: tr.dataset.when, y: Math.round(c.getBoundingClientRect().top), room: Math.round(v.bottom - c.getBoundingClientRect().bottom), row: Math.round(tr.getBoundingClientRect().height) };
       }, sel);
-      const was = await at(p), g = await redraw(p, () => logNew(p, sel === 'input' ? 67 : 66));
+      const was = await at(p), g = await redraw(p, () => logNew(p, hh++));
       const now = await p.evaluate(id => { const c = document.activeElement.getBoundingClientRect(), v = document.getElementById(id).getBoundingClientRect(); return { when: document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.when, y: Math.round(c.top), inside: c.top >= v.top && c.bottom <= v.bottom }; }, low.box);
-      check(t + `a new row above: the focused ${sel === 'input' ? 'radio' : 'Load button'} is still in view, where it was`, low.room < low.row && now.when === low.when && g.on === was.on && g.rows === was.rows + 1 && now.inside && Math.abs(now.y - low.y) <= 1, JSON.stringify({ low, was, g, now }));
+      check(t + `${theme}, a new row above: the focused ${sel === 'input' ? 'radio' : 'Load button'} is still in view, where it was`, low.room < low.row && now.when === low.when && g.on === was.on && g.rows === was.rows + 1 && now.inside && Math.abs(now.y - low.y) <= 1, JSON.stringify({ low, was, g, now }));
     }
 
     check(t + 'no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
