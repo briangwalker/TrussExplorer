@@ -5,6 +5,8 @@
 //      (these cells hold plain text; one that ever holds another element reads 0, so this test gets looked at again)
 //  (2) the header still ends in ' =', and 'Hide same columns' still hides them
 //  (3) OG (frozen, ART-K15) and the v61 layout keep opacity .5
+//  (4) a value that repeats the row above (td.dit; RMA-95, TE-B-2077): 4.5 : 1 or more by the same measure, in another colour than a
+//      plain cell's; a repeated better or worse difference (.pos, .neg) keeps its meaning colour, and is measured by itself; OG and the v61 layout keep opacity .4
 //   node tests/ui/samecol.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -14,16 +16,18 @@ const BKEY = 'se310-truss-backups', TABLES = ['histTbl', 'sweepTbl'];
 const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
 const theme = async (p, t) => { await p.evaluate(t => __shell.applyTheme(t), t); await p.waitForTimeout(400); return p.evaluate(() => document.getElementById('stage').dataset.theme); };
 
-// three entries made from the app's own first backup: another name, height and wood, everything else the same
+// six entries made from the app's own first backup: another name, height and wood, everything else the same. The fourth's wood
+// repeats the third's (more than the first's: a repeated 'worse'), and the sixth's the fifth's (less: a repeated 'better')
+const WOOD = [10, 20, 30, 30, -10, -10];
 async function seed(p) {
   await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
-  await p.evaluate(k => {
+  await p.evaluate(([k, wood]) => {
     const one = JSON.parse(localStorage.getItem(k))[0];
-    localStorage.setItem(k, JSON.stringify([0, 1, 2].map(i => {
-      const q = JSON.parse(JSON.stringify(one)); q.name = 'Entry ' + 'ABC'[i]; q.why = 'test'; q.bridge.height = 40 + i; q.sum.wood += 10 * (i + 1);
+    localStorage.setItem(k, JSON.stringify(wood.map((w, i) => {
+      const q = JSON.parse(JSON.stringify(one)); q.name = 'Entry ' + 'ABCDEF'[i]; q.why = 'test'; q.bridge.height = 40 + i; q.sum.wood += w;
       q.when = new Date(Date.UTC(2026, 11, 1, 12 - i)).toISOString(); return q;
     })));
-  }, BKEY);
+  }, [BKEY, WOOD]);
   await p.reload({ waitUntil: 'load' });
   await p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 });
   await waitRows(p);
@@ -78,7 +82,12 @@ async function measure(p, sel) {
   const whole = await p.evaluate(() => { __sc.forEach(c => c.classList.remove('scCell')); document.getElementById('scTest').remove(); return __sc.every(c => c.isConnected); });
   return { out, whole };
 }
-const opacities = (p, id) => p.$$eval(`#${id} .samecol`, l => [...new Set(l.map(c => getComputedStyle(c).opacity))].join());
+const opacities = (p, id, cls = '.samecol') => p.$$eval(`#${id} ${cls}`, l => [...new Set(l.map(c => getComputedStyle(c).opacity))].join());
+// the text colours of the repeats and of the plain cells, and for Δ cells (.pos, .neg) the repeats' against the others'
+const colours = (p, id) => p.evaluate(id => {
+  const of = sel => [...new Set([...document.querySelectorAll(`#${id} tbody ${sel}`)].map(c => getComputedStyle(c).color))].join(' ');
+  return { dit: of('td.dit:not(.pos, .neg)'), plain: of('td:not(.dit, .samecol, .pos, .neg)'), pos: [of('td.pos.dit'), of('td.pos:not(.dit)')], neg: [of('td.neg.dit'), of('td.neg:not(.dit)')] };
+}, id);
 
 try {
   const srv = await serve(undefined, { shell: true });
@@ -96,6 +105,17 @@ try {
         check(`${scheme}, ${t}, #${id}: every same-value cell and header is 4.5 : 1 or more`, on === t && all.length > 3 && !low.length,
           `${all.length} cells, lowest ${Math.min(...all.map(c => c.r))}` + (low.length ? `, ${low.length} under: ${low.slice(0, 4).map(c => `${c.t} ${c.r}`).join(' | ')}` : ''));
       }
+      for (const t of themes) {
+        const on = await theme(p, t), all = await contrast(p, `#${id} td.dit:not(.pos, .neg)`), low = all.filter(c => c.r < 4.5), c = await colours(p, id);
+        check(`${scheme}, ${t}, #${id}: every value that repeats the row above is 4.5 : 1 or more`, on === t && all.length > 0 && !low.length,
+          `${all.length} cells, lowest ${Math.min(...all.map(c => c.r))}` + (low.length ? `, ${low.length} under: ${low.slice(0, 4).map(c => `${c.t} ${c.r}`).join(' | ')}` : ''));
+        check(`${scheme}, ${t}, #${id}: a repeat has one colour, and a plain cell another`, c.dit && c.plain && !c.dit.includes(') ') && !c.plain.includes(c.dit), `${c.dit} / ${c.plain}`);
+        if (id !== 'histTbl') continue;
+        check(`${scheme}, ${t}: a repeated better or worse difference keeps its colour`, [c.pos, c.neg].every(([d, o]) => d && d === o), `better ${c.pos.join(' / ')}, worse ${c.neg.join(' / ')}`);
+        // its colour is the theme's own, so where that is under 4.5 : 1 a difference that doesn't repeat is too: Wireframe's green, open in #642
+        const d = await contrast(p, '#histTbl td.dit:is(.pos, .neg)'), dl = d.filter(c => c.r < 4.5);
+        check(`${scheme}, ${t}: a repeated better or worse difference is 4.5 : 1 or more`, d.length > 1 && !dl.length, d.map(c => `${c.t} ${c.r}`).join(' | '), t === 'wireframe' && d.length > 1 && dl.every(c => c.r >= 4) ? '#642' : '');
+      }
       const marks = await p.$$eval(`#${id} th.samecol`, l => l.map(c => getComputedStyle(c, '::after').content));
       check(`${scheme}, #${id}: every same-value header ends in ' ='`, marks.length > 0 && marks.every(m => m === '" ="'), marks.join());
     }
@@ -108,6 +128,8 @@ try {
     await p.evaluate(() => __shell.noteUnlock('sweep-finished'));
     const on = await theme(p, 'og'), op = [await opacities(p, 'histTbl'), await opacities(p, 'sweepTbl')];
     check(`${scheme}, OG: the same-value cells keep opacity .5 (ART-K15)`, on === 'og' && op.every(o => o === '0.5'), `${on}: ${op.join(' / ')}`);
+    const od = [await opacities(p, 'histTbl', 'td.dit'), await opacities(p, 'sweepTbl', 'td.dit')];
+    check(`${scheme}, OG: the repeats keep opacity .4 (ART-K15)`, on === 'og' && od.every(o => o === '0.4'), od.join(' / '));
     check(`${scheme}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }));
@@ -117,6 +139,8 @@ try {
   await waitRows(p); await seed(p);
   const op = [await opacities(p, 'histTbl'), await opacities(p, 'sweepTbl')];
   check('v61 layout: the same-value cells keep opacity .5', op.every(o => o === '0.5'), op.join(' / '));
+  const od = [await opacities(p, 'histTbl', 'td.dit'), await opacities(p, 'sweepTbl', 'td.dit')];
+  check('v61 layout: the repeats keep opacity .4', od.every(o => o === '0.4'), od.join(' / '));
   check('v61 layout: no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   old.close();
 } finally { await b.close(); }
