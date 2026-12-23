@@ -303,11 +303,15 @@ try {
     check(L + 'a read-only Determinacy row, last on Pass rules: "m + r = 2j ✓ 28" in the results\' code font, no box, chip or ⇄, so no Tab stop, named as text (UI Designer (f), TE-B-1948)',
       !!k0.det && !!k0.detRow && k0.detRow.last && k0.detRow.lbl === 'Determinacy' && k0.detRow.tabs === 0 && k0.detRow.sw === 0 && k0.detRow.font && k0.det.t === k0.want.det && k0.det.shown && k0.det.right
       && /^m \+ r = 2j ✓ \d+$/.test(k0.det.t) && /^Determinacy: m plus r equals 2 j, passes, \d+ each side$/.test(k0.det.name), JSON.stringify({ det: k0.det, row: k0.detRow, want: k0.want.det }));
-    await q.evaluate(() => { const e = document.getElementById('deflLimit'); e.value = '0.1'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+    // typed with real keys: the app offers Undo only for a person's own change, within 1 s of a key or a click (96-undo-toasts.js), so a change
+    // sent by script got its toast only when an earlier click was recent enough, and not on a slow run (TE-B-2053)
+    const box = '#g-rules .pgrow[data-for="deflLimit"] .pgval input:visible';
+    await q.click(box, { timeout: 5000 }); await q.keyboard.press('Control+A'); await q.keyboard.type('0.1'); await q.keyboard.press('Enter');
+    await q.waitForSelector('.te-toast [data-undo]', { state: 'visible', timeout: 5000 }).catch(() => {});
     const k1 = await rr();
     check(L + 'a rule change re-checks at once: a 0.1 mm deflection limit turns that row to ✗ with the same deflection, the others unchanged',
       k1.deflLimit.t === k1.want.deflLimit && k1.deflLimit.t === '✗ ' + k0.deflLimit.t.slice(2) && / fails$/.test(k1.deflLimit.name) && k1.width.t === k0.width.t && k1.FS.t === k0.FS.t, JSON.stringify({ k0: k0.deflLimit, k1: k1.deflLimit }));
-    await q.evaluate(() => { const b = document.querySelector('.te-toast [data-undo]'); if (b) b.click(); }); await q.waitForTimeout(200);
+    await q.click('.te-toast [data-undo]', { timeout: 5000 }).catch(() => {}); await q.waitForTimeout(200);
     const k2 = await rr();
     check(L + 'Undo puts the rule back and its result follows (✓ again)', k2.deflLimit.t === k0.deflLimit.t && RK.every(id => k2[id].t === k2.want[id]), JSON.stringify({ k0: k0.deflLimit, k2: k2.deflLimit }));
     check(L + 'Design name is off the page; one help line on top and the key line under the cards', !pg.name && /^Hover or change an input/.test(pg.help) && /⇄ dark = swept/.test(pg.key), JSON.stringify({ name: pg.name, help: pg.help, key: pg.key }));
