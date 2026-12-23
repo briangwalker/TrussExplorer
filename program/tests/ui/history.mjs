@@ -1,0 +1,133 @@
+// Design history keeps keyboard focus when its table is drawn again (#640, WCAG 2.4.3; RMA-91, TE-B-2048), on the
+// balsaPixel layout at 1366 x 768 and 1024 x 600. renderHistory() replaces the whole table, so without help the control that
+// has focus is gone and focus drops to <body>. Every step below waits until the table really was drawn again.
+//  (1) ArrowDown twice, ArrowUp and Space on the 'Compare the others with this one' radios
+//  (2) Load by Enter, (3) an entry logged while a radio or a Load button has focus, (4) a 1 px window resize
+//  (5) focus outside the table stays there, and an entry that is gone leaves focus alone
+//  (6) an entry whose saved time holds quotes, < and & is only text
+//  (7) giving focus back doesn't scroll
+//   node tests/ui/history.mjs
+import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
+
+const srv = await serve(undefined, { shell: true });
+const b = await browser();
+const check = checker('history: ');
+const BKEY = 'se310-truss-backups', ODD = `2026-12-01"'><b id="odd">x</b>&amp;<`;
+// what the app holds after reading it: cleanData() swaps quotes and angle brackets for look-alikes and leaves & alone
+const ODD_READ = '2026-12-01”’›‹b id=”odd”›x‹/b›&amp;‹';
+
+// where focus is: the entry is known by its own name (in its Design cell), never by its row number
+const at = p => p.evaluate(() => {
+  const a = document.activeElement, tr = a && a.closest('#histTbl tr'), r = document.querySelector('#histTbl input[name="base"]:checked');
+  const name = x => (x.cells[2].textContent.match(/Entry \w+/) || ['another entry'])[0];
+  return { on: tr ? `${a.matches('input') ? 'radio' : a.matches('button') ? 'load' : a.tagName} ${name(tr)}` : a === document.body ? 'body' : a.id || a.tagName, base: r ? name(r.closest('tr')) : '', rows: document.querySelectorAll('#histTbl tbody tr').length };
+});
+// do something, then wait until the table it started with has been replaced
+async function redraw(p, act) {
+  await p.evaluate(() => { document.querySelector('#histTbl tbody').id = 'histOld'; });
+  await act();
+  await p.waitForFunction(() => !document.getElementById('histOld'), null, { timeout: 5000 });
+  await p.waitForTimeout(300);   // a changed bridge draws the table once more a moment later; let that pass, so the next step waits for its own
+  return at(p);
+}
+const focusOn = (p, name, sel) => p.evaluate(([n, s]) => { [...document.querySelectorAll('#histTbl tbody tr')].find(r => r.cells[2].textContent.includes(n)).querySelector(s).focus(); }, [name, sel]);
+// change the bridge, then log it: a new first row (the button is pressed by script, so focus stays where it is)
+const logNew = (p, h) => p.evaluate(v => {
+  const e = document.getElementById('height'); e.value = v; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true })));
+  document.getElementById('logDesign').click();
+}, h);
+// n entries made from the app's own first backup, each with its own name, height and saved time; `odd` replaces one time
+async function seed(p, n, odd) {
+  await p.evaluate(([k, n, odd]) => {
+    const one = JSON.parse(localStorage.getItem(k))[0], L = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    localStorage.setItem(k, JSON.stringify(Array.from({ length: n }, (_, i) => {
+      const q = JSON.parse(JSON.stringify(one)); q.name = `Entry ${L[i]}`; q.why = 'test'; q.bridge.height = 40 + i; q.sum.wood += 10 * (i + 1);
+      q.when = odd && i === 1 ? odd : new Date(Date.UTC(2026, 11, 1, 12, 0, 0) - i * 3600e3).toISOString(); return q;
+    })));
+  }, [BKEY, n, odd]);
+  await p.reload({ waitUntil: 'load' });
+  await p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 });
+  await waitRows(p);
+  await p.waitForFunction(([k, n]) => JSON.parse(localStorage.getItem(k)).length > n, [BKEY, n], { timeout: 10000 });   // the 'when the page opened' copy
+  await openHist(p);
+}
+async function openHist(p) {
+  await p.evaluate(() => __shell.go('analysis'));
+  await p.waitForSelector('#trackTabs [data-t="hist"]', { state: 'visible', timeout: 10000 });
+  await p.focus('#trackTabs [data-t="hist"]'); await p.keyboard.press('Enter');
+  await p.waitForSelector('#histTbl input[name="base"]', { state: 'visible', timeout: 10000 });
+}
+
+try {
+  await Promise.all([[1366, 768], [1024, 600]].map(async ([w, h]) => {   // side by side: each page has its own storage
+    const t = `${w}x${h}: `, p = await openPage(b, srv.url, { width: w, height: h });
+    const is = (name, got, on, base) => check(t + name, got.on === on && (base == null || got.base === base), JSON.stringify(got));
+    await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
+    await seed(p, 4);
+
+    // ---------- (1) the radios, reached by Tab ----------
+    await redraw(p, () => p.evaluate(() => { const r = [...document.querySelectorAll('#histTbl tbody tr')].find(r => r.cells[2].textContent.includes('Entry A')); r.querySelector('input').click(); }));
+    await p.focus('#trackTabs [data-t="hist"]');
+    let got = await at(p); for (let i = 0; i < 40 && !got.on.startsWith('radio'); i++) { await p.keyboard.press('Tab'); got = await at(p); }
+    is('Tab reaches the checked radio', got, 'radio Entry A', 'Entry A');
+    is('ArrowDown: the next radio is checked and has focus', await redraw(p, () => p.keyboard.press('ArrowDown')), 'radio Entry B', 'Entry B');
+    await focusOn(p, 'Entry B', 'input');   // already there, unless the check above failed: each step is judged on its own
+    is('ArrowDown again', await redraw(p, () => p.keyboard.press('ArrowDown')), 'radio Entry C', 'Entry C');
+    await focusOn(p, 'Entry C', 'input');
+    is('ArrowUp goes back one', await redraw(p, () => p.keyboard.press('ArrowUp')), 'radio Entry B', 'Entry B');
+    await focusOn(p, 'Entry D', 'input');
+    is('Space checks a radio and keeps focus on it', await redraw(p, () => p.keyboard.press('Space')), 'radio Entry D', 'Entry D');
+
+    // ---------- (3) an entry logged, (4) a resize ----------
+    let n = (await at(p)).rows;
+    got = await redraw(p, () => logNew(p, 61));
+    check(t + 'an entry logged while a radio has focus: one more row, same entry', got.on === 'radio Entry D' && got.base === 'Entry D' && got.rows > n, JSON.stringify({ before: n, ...got }));
+    await focusOn(p, 'Entry D', 'input');
+    is('a 1 px resize keeps a radio', await redraw(p, () => p.setViewportSize({ width: w - 1, height: h })), 'radio Entry D', 'Entry D');
+    await focusOn(p, 'Entry B', 'button'); n = (await at(p)).rows;
+    got = await redraw(p, () => logNew(p, 62));
+    check(t + 'an entry logged while a Load button has focus: one more row, same button', got.on === 'load Entry B' && got.rows > n, JSON.stringify({ before: n, ...got }));
+    await focusOn(p, 'Entry B', 'button');
+    is('a 1 px resize keeps a Load button', await redraw(p, () => p.setViewportSize({ width: w, height: h })), 'load Entry B');
+
+    // ---------- (2) Load by Enter ----------
+    await p.evaluate(() => { const e = document.getElementById('height'); e.value = 63; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); });
+    await p.waitForTimeout(300);
+    await focusOn(p, 'Entry B', 'button'); n = (await at(p)).rows;
+    got = await redraw(p, () => p.keyboard.press('Enter'));
+    check(t + 'Load by Enter: the bridge before it is added as a row, focus stays on the same Load button', got.on === 'load Entry B' && got.rows > n, JSON.stringify({ before: n, ...got }));
+    check(t + 'and that entry is the bridge now', await p.evaluate(() => __dbg.S.height) === 41, String(await p.evaluate(() => __dbg.S.height)));
+
+    // ---------- (5) focus elsewhere, and an entry that is gone ----------
+    await p.focus('#logDesign');
+    is('focus on a button outside the table stays there when an entry is logged', await redraw(p, () => logNew(p, 64)), 'logDesign');
+    await p.evaluate(() => { const i = document.createElement('input'); i.id = 'boxOutside'; document.querySelector('[data-panel="hist"]').prepend(i); i.focus(); });
+    is('focus in a box outside the table stays there too', await redraw(p, () => logNew(p, 65)), 'boxOutside');
+    await p.evaluate(() => document.getElementById('boxOutside').remove());
+    await focusOn(p, 'Entry C', 'input');
+    await p.evaluate(k => localStorage.setItem(k, JSON.stringify(JSON.parse(localStorage.getItem(k)).filter(q => q.name !== 'Entry C'))), BKEY);
+    is('an entry that is gone: focus is not put on another row', await redraw(p, () => p.setViewportSize({ width: w - 1, height: h })), 'body');
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(300);
+
+    // ---------- (6) a saved time that is not a time ----------
+    await seed(p, 4, ODD);
+    const odd = await p.evaluate(() => { const r = [...document.querySelectorAll('#histTbl tbody tr')].find(r => r.cells[2].textContent.includes('Entry B')); return { cells: r.cells.length, when: r.dataset.when, tag: !!document.getElementById('odd') }; });
+    check(t + 'a saved time with quotes and < is only text: the whole row, no new element', odd.cells === 12 && odd.when === ODD_READ && !odd.tag, JSON.stringify(odd));
+    await focusOn(p, 'Entry B', 'input');
+    is('and that row keeps focus like any other', await redraw(p, () => p.keyboard.press('Space')), 'radio Entry B', 'Entry B');
+
+    // ---------- (7) no scrolling ----------
+    await seed(p, 24);
+    await focusOn(p, 'Entry A', 'input');
+    const scrolls = () => p.evaluate(() => { const o = []; for (let e = document.getElementById('histTbl'); e; e = e.parentElement) o.push(Math.round(e.scrollTop)); return o; });
+    await p.evaluate(() => { for (let e = document.getElementById('histTbl'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = e.scrollHeight; break; } });
+    const s0 = await scrolls(); got = await redraw(p, () => p.setViewportSize({ width: w - 1, height: h })); const s1 = await scrolls();
+    check(t + 'focus goes back to a row scrolled out of view without scrolling to it', got.on === 'radio Entry A' && s0.some(v => v > 50) && JSON.stringify(s0) === JSON.stringify(s1), JSON.stringify({ ...got, s0, s1 }));
+
+    check(t + 'no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }));
+} finally { await b.close(); srv.close(); }
+const bad = check.results.filter(r => !r.ok);
+console.log(`\n${check.results.length - bad.length}/${check.results.length} history checks passed`);
+process.exit(bad.length ? 1 : 0);
