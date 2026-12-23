@@ -144,6 +144,17 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .s-pan[data-state="I"] .s-ph{justify-content:center;padding:5px}
 #stage .s-pan[data-home="left"][data-state="I"] .s-icons,#stage .s-pan[data-home="right"][data-state="I"] .s-icons{flex-direction:column;align-items:center;flex-wrap:nowrap;overflow:auto}
 #stage .s-pan[data-state="T"]:not(.peek){display:none}
+/* BPD-60 (#794, UI-W11): the folded Chart key: one 24 px swatch per group in the group's own colour, in one row that wraps */
+#stage .te-keysw{box-sizing:border-box;position:relative;width:24px;height:24px;padding:2px;border:1px solid var(--te-ctl-line);border-radius:5px;background:var(--te-ctl-bg);color:var(--te-ink);flex:none;display:block}
+#stage button.te-keysw{cursor:pointer}
+#stage .te-keysw i{display:block;width:100%;height:100%;border-radius:2px}
+#stage .te-keysw.dash{border-style:dashed}
+#stage .te-keysw[aria-pressed="false"] i{opacity:.35}
+#stage .te-keysw[aria-pressed="false"]::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1.5px),currentColor calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1.5px))}
+#stage #win-drawing[data-state="I"][data-row="1"]{flex-direction:row;align-items:stretch}
+#stage #win-drawing[data-state="I"][data-row="1"]>.s-ph{border-bottom:0;align-items:center}
+#stage #win-drawing[data-state="I"][data-row="1"] .stp{flex-direction:row}
+#stage #win-drawing[data-state="I"][data-row="1"]>.s-icons{flex-direction:row;flex-wrap:wrap;align-items:center;align-content:flex-start;align-content:safe center;min-width:0;flex:0 1 auto;gap:4px}
 #stage .s-pan .s-ic .n{font:600 11px var(--te-font-mono)}
 /* what moves into the windows from the v61 page */
 #stage .s-pan #inputsPane{position:static;max-height:none;border:0;background:transparent;display:block;width:auto}

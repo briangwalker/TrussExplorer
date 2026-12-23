@@ -12,8 +12,8 @@ const spyFill = `(() => { const P = CanvasRenderingContext2D.prototype, d = Obje
   Object.defineProperty(P, 'fillStyle', { configurable: true, get() { return d.get.call(this); }, set(v) { d.set.call(this, v); const id = this.canvas.id; if (id) (window.__fills[id] = window.__fills[id] || new Set()).add(String(v)); } }); })();`;
 const ready = async p => { await p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 }); };
 const rowsIn = async p => { await p.waitForFunction(() => __dbg.rows.length > 0 && !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await p.waitForTimeout(400); };
-const open = async (scheme = 'light', seed = null) => {
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme }); await ctx.addInitScript(spyFill);
+const open = async (scheme = 'light', seed = null, viewport = { width: 1440, height: 900 }) => {
+  const ctx = await b.newContext({ viewport, colorScheme: scheme }); await ctx.addInitScript(spyFill);
   const p = await ctx.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
   await p.goto(srv.url, { waitUntil: 'load' }); await ready(p);
@@ -107,6 +107,68 @@ try {
     L = await look(q, 'tradeCanvas', 'tradeLegend'); s = await q.evaluate(() => __dbg.S.c3.groupPicked);
     check(`an old save with ${was === null ? 'no Group by' : `'${was}'`} ${why}: ${want}`, L.S === want && L.box === want && L.key.length > 1 && L.pass > 1 && L.colours === L.pass && s === (was === 'pattern' ? 1 : 0), JSON.stringify({ L, picked: s }));
     check(`an old save with ${was === null ? 'no Group by' : `'${was}'`}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
+    await q.context().close();
+  }
+  // BPD-60 (#794, UI-W11): folded to icons, the Chart key shows one swatch per group: the open key's order, colours and names, whole and
+  // on the page, following Group by, a hidden group and a new sweep at once
+  const fold = q => q.evaluate(() => {
+    const D = document.getElementById('win-drawing'), box = D.querySelector('.s-icons'), dr = D.getBoundingClientRect();
+    const norm = c => { const i = document.createElement('i'); i.style.background = c; return i.style.background; };
+    const lg = [...D.querySelectorAll('.s-bd .legend .swatch')].map(e => ({ n: e.parentElement.textContent.trim(), c: norm(e.style.background), off: e.parentElement.classList.contains('off') }));
+    const hit = (x, y, e) => { const t = document.elementFromPoint(x, y); return !!t && (t === e || e.contains(t)); };
+    const sw = [...box.querySelectorAll('.te-keysw')].map(e => { const r = e.getBoundingClientRect(), i = e.firstElementChild;
+      return { n: e.getAttribute('aria-label'), tip: e.title, c: norm(i.style.background), off: e.getAttribute('aria-pressed') === 'false', tag: e.tagName, w: r.width, h: r.height,
+        whole: r.left >= dr.left && r.right <= dr.right && r.top >= dr.top && r.bottom <= dr.bottom && [[r.left + 2, r.top + 2], [r.right - 2, r.top + 2], [r.left + 2, r.bottom - 2], [r.right - 2, r.bottom - 2]].every(([x, y]) => hit(x, y, e)) }; });
+    const over = ['#win-sweep', '#win-view', '#win-inputs', '#win-pip', '#resCard', '.tabE:not([hidden])'].flatMap(k => [...document.querySelectorAll(k)]).filter(e => e.getClientRects().length).filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.left < dr.right - .5 && r.right > dr.left + .5 && r.top < dr.bottom - .5 && r.bottom > dr.top + .5; }).map(e => e.id || e.dataset.tab);
+    return { state: D.dataset.state, lg, sw, over, box: [dr.left, dr.top, dr.right, dr.bottom].map(Math.round), on: dr.left >= 0 && dr.top >= 0 && dr.right <= innerWidth && dr.bottom <= innerHeight, icons: box.children.length };
+  });
+  const same = F => F.state === 'I' && F.lg.length > 0 && F.sw.length === F.lg.length && F.icons === F.lg.length && F.lg.every((g, i) => g.n === F.sw[i].n && g.n === F.sw[i].tip && g.c === F.sw[i].c && g.off === F.sw[i].off);
+  const whole = F => F.on && F.sw.length > 0 && F.over.length === 0 && F.sw.every(s => s.whole && s.w >= 24 && s.h >= 24);
+  const small = async (scheme, theme) => {   // opened at that size, as a new person there has it (the PIP as its tab, UI-W15)
+    const q = await open(scheme, null, { width: 1024, height: 600 }); await rowsIn(q);
+    await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(300); return q;
+  };
+  const foldKey = q => q.evaluate(() => __shell.setState('drawing', 'I'));
+  for (const scheme of ['light', 'dark']) for (const theme of ['wireframe', 'blueprint', 'notebook-calc']) {
+    const q = await small(scheme, theme);
+    for (const cd of ['trade', 'c3']) {
+      const tag = `BPD-60: ${scheme}, ${theme}, 1024x600, ${cd === 'c3' ? '3D' : '2D'}`;
+      await chart(q, cd); await foldKey(q); await q.waitForTimeout(300);
+      let F = await fold(q);
+      check(`${tag}: the folded key's swatches have the open key's count, order, colours and names`, same(F) && F.sw.length > 1 && F.sw.every(s => s.tag === 'BUTTON'), JSON.stringify(F));
+      check(`${tag}: every swatch is whole, on top and at least 24 px, and the key covers no other window or tab`, whole(F), JSON.stringify(F));
+      await q.focus('#win-drawing [data-step="grow"]'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);
+      const W = await q.evaluate(() => ({ st: document.getElementById('win-drawing').dataset.state, lg: document.querySelector('#win-drawing .legend').getClientRects().length > 0 }));
+      await q.focus('#win-drawing [data-step="shrink"]'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);
+      F = await fold(q); const f = await q.evaluate(() => !!document.activeElement.closest('#win-drawing'));
+      check(`${tag}: grow and fold work by keyboard, and folding keeps focus in the key`, W.st === 'W' && W.lg && same(F) && whole(F) && f, JSON.stringify({ W, F, f }));
+    }
+    check(`BPD-60: ${scheme}, ${theme}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
+    await q.context().close();
+  }
+  {
+    const q = await small('light', 'notebook-calc'); await chart(q, 'trade'); await foldKey(q); await q.waitForTimeout(300);
+    // a swatch is the key's own switch: by keyboard, focus stays on it, and the folded key shows the hidden group at once
+    await q.focus('#win-drawing .te-keysw:nth-child(2)'); await q.keyboard.press('Space'); await q.waitForTimeout(300);
+    let F = await fold(q); const f = await q.evaluate(() => [...document.querySelectorAll('#win-drawing .te-keysw')].indexOf(document.activeElement));
+    check('BPD-60: Space on the second swatch hides that group: it is marked hidden and not pressed, the others stay, focus stays on it', same(F) && F.sw.filter(s => s.off).length === 1 && F.sw[1].off && f === 1, JSON.stringify({ F, f }));
+    await q.keyboard.press('Space'); await q.waitForTimeout(300); F = await fold(q);
+    check('BPD-60: Space again shows it', same(F) && F.sw.every(s => !s.off), JSON.stringify(F));
+    await q.evaluate(() => document.querySelector('#tradeLegend [data-hideall]').click()); await q.waitForTimeout(200); F = await fold(q);
+    check('BPD-60: groups hidden from the open key show as hidden in the folded one', same(F) && F.sw.every(s => s.off), JSON.stringify(F));
+    await q.evaluate(() => document.querySelector('#tradeLegend [data-showall]').click()); await q.waitForTimeout(200);
+    // a new Group by, by real keys; then nothing
+    await q.selectOption('#groupBy', 'pattern'); await q.waitForTimeout(300); F = await fold(q);
+    check('BPD-60: Group by pattern: the swatches are the patterns at once', same(F) && F.sw.length === 4 && whole(F), JSON.stringify(F));
+    await q.selectOption('#groupBy', 'none'); await q.waitForTimeout(300); F = await fold(q);
+    check('BPD-60: Group by nothing: the one swatch the open key has, a named picture', same(F) && F.sw.length === 1 && F.sw[0].tag === 'SPAN' && whole(F), JSON.stringify(F));
+    // more groups than one row holds: they wrap, and none is lost
+    await q.focus('#groupBy'); await q.keyboard.type('height'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);   // real keys, so it counts as picked
+    await setVal(q, { swH0: 20, swH1: 100, swHs: 5 }); await sweep(q); F = await fold(q);
+    check('BPD-60: a new sweep with 17 heights: 17 swatches at once, wrapped and all whole', same(F) && F.sw.length === 17 && whole(F), JSON.stringify(F));
+    for (const [w, h] of [[800, 600], [1366, 768], [1440, 900]]) { await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500); F = await fold(q);
+      check(`BPD-60: 17 swatches at ${w}x${h}: the same groups, and the key covers no other window or tab`, same(F) && F.on && F.over.length === 0, JSON.stringify(F)); }
+    check('BPD-60: changes: no script errors', q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
     await q.context().close();
   }
 } finally { await b.close(); srv.close(); }
