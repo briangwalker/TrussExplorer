@@ -479,6 +479,8 @@ body:not(.free3d) #sideSheet #c3d { cursor: default !important; }
 .staleMsg.anamix { border-color: var(--warn) !important; font-weight: 600; }
 /* same-value cells in the result tables */
 table .samecol { color: var(--muted); opacity: .5; }
+/* window layout, every theme but OG (frozen, ART-K15): no fade, so the muted text stays 4.5 : 1 (ART-C1, WCAG 1.4.3; #642) */
+body.shell #stage:not([data-theme="og"]) table .samecol { opacity: 1; }
 table th.samecol::after { content: ' ='; font-weight: 700; }
 table td.dit { opacity: .4; }
 body.hidesame table .samecol { display: none; }
