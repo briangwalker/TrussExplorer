@@ -5,7 +5,8 @@
 //  (2) Load by Enter, (3) an entry logged while a radio or a Load button has focus, (4) a 1 px window resize
 //  (5) focus outside the table stays there, and an entry that is gone leaves focus alone
 //  (6) an entry whose saved time holds quotes, < and & is only text
-//  (7) giving focus back doesn't scroll
+//  (7) giving focus back doesn't scroll to a row that was out of view
+//  (8) a control in view stays in view, at the same place, when a new row comes in above it (UI-K4, WCAG 2.4.11; TE-B-2068)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -123,6 +124,20 @@ try {
     await p.evaluate(() => { for (let e = document.getElementById('histTbl'); e; e = e.parentElement) if (e.scrollHeight > e.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(e).overflowY)) { e.scrollTop = e.scrollHeight; break; } });
     const s0 = await scrolls(); got = await redraw(p, () => p.setViewportSize({ width: w - 1, height: h })); const s1 = await scrolls();
     check(t + 'focus goes back to a row scrolled out of view without scrolling to it', got.on === 'radio Entry A' && s0.some(v => v > 50) && JSON.stringify(s0) === JSON.stringify(s1), JSON.stringify({ ...got, s0, s1 }));
+
+    // ---------- (8) a new row above ----------
+    // the last row that shows whole in the list's box, so one more row above would push it out
+    for (const sel of ['button[data-h]', 'input']) {
+      const low = await p.evaluate(sel => {
+        let box = document.getElementById('histTbl'); while (box && !(box.scrollHeight > box.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+        box.id = box.id || 'histBox'; box.scrollTop = 0;
+        const v = box.getBoundingClientRect(), tr = [...document.querySelectorAll('#histTbl tbody tr')].filter(r => r.querySelector(sel).getBoundingClientRect().bottom <= Math.min(v.bottom, innerHeight)).pop();
+        const c = tr.querySelector(sel); c.focus({ preventScroll: true }); return { box: box.id, when: tr.dataset.when, y: Math.round(c.getBoundingClientRect().top), room: Math.round(v.bottom - c.getBoundingClientRect().bottom), row: Math.round(tr.getBoundingClientRect().height) };
+      }, sel);
+      const was = await at(p), g = await redraw(p, () => logNew(p, sel === 'input' ? 67 : 66));
+      const now = await p.evaluate(id => { const c = document.activeElement.getBoundingClientRect(), v = document.getElementById(id).getBoundingClientRect(); return { when: document.activeElement.closest('tr') && document.activeElement.closest('tr').dataset.when, y: Math.round(c.top), inside: c.top >= v.top && c.bottom <= v.bottom }; }, low.box);
+      check(t + `a new row above: the focused ${sel === 'input' ? 'radio' : 'Load button'} is still in view, where it was`, low.room < low.row && now.when === low.when && g.on === was.on && g.rows === was.rows + 1 && now.inside && Math.abs(now.y - low.y) <= 1, JSON.stringify({ low, was, g, now }));
+    }
 
     check(t + 'no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();

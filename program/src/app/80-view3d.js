@@ -824,6 +824,11 @@ function renderHistory() {
   // changes when an entry is added) and focus the same one afterwards (#640, WCAG 2.4.3)
   const at = tb.contains(document.activeElement) ? document.activeElement.closest('input[data-b], button[data-h]') : null;
   const kind = at && (at.matches('input') ? 'input[data-b]' : 'button[data-h]'), when = at && at.closest('tr').dataset.when;
+  // ... and where it stands on the screen, if all of it shows: a new row above pushes it down, out of the list's box, so the list
+  // scrolls along with it (UI-K4, WCAG 2.4.11). A control scrolled out of view before is left there.
+  const boxes = []; for (let e = tb.parentElement; at && e; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) boxes.push(e);
+  const y0 = at && at.getBoundingClientRect().top, inView = e => { const c = e.getBoundingClientRect(); return boxes.every(x => { const v = x.getBoundingClientRect(); return c.top >= v.top && c.bottom <= v.bottom; }); };
+  const follow = at && inView(at);
   // one row per saved bridge; an entry whose row can't be shown is skipped, not thrown on (SEC-011, as #552 did for SEC-009)
   const rowOf = (q, i, bi, b) => {
     const r = q.sum, dW = r.wood - b.wood, dWp = dW / b.wood * 100, dC = b.capKg ? (r.capKg - b.capKg) / b.capKg * 100 : 0;
@@ -844,7 +849,8 @@ function renderHistory() {
   tb.innerHTML = t + '</tbody>';
   tb.querySelectorAll('input[data-b]').forEach(el => el.addEventListener('change', () => { S.histBase = list[+el.dataset.b].when; save(); renderHistory(); }));
   tb.querySelectorAll('button[data-h]').forEach(el => el.addEventListener('click', () => { const q = list[+el.dataset.h]; applyBridge(q.bridge, 'before loading a bridge from the history'); toast(`Loaded the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
-  if (at) { const row = [...tb.rows].find(x => x.dataset.when === when), el = row && row.querySelector(kind); if (el) el.focus({ preventScroll: true }); }
+  if (at) { const row = [...tb.rows].find(x => x.dataset.when === when), el = row && row.querySelector(kind); if (el) el.focus({ preventScroll: true });
+    if (el && follow) boxes.forEach(x => { x.scrollTop += el.getBoundingClientRect().top - y0; }); }   // each box takes what the one inside it couldn't
 }
 function bridgeLine(b) {
   if (!b) return '';
