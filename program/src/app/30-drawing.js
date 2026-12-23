@@ -607,6 +607,7 @@ function renderDrawing(target, design, opts) {
       if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
   });
+  if (restless) restless.redrawn();   // 97-restless.js picks up its lines again (#144)
 }
 function drawingSVG(design, opts) {
   const { tr, res, S } = design;   // the design's own, never the shared ones
@@ -656,10 +657,10 @@ function drawingSVG(design, opts) {
   const hx = Math.min(...xs) - 12;
 
   const ok = res.stable;
-  if (ok) res.members.forEach(m => {
+  if (ok) res.members.forEach((m, k) => {
     if (!m.fails) return;
     const a = tr.nodes[m.i], b = tr.nodes[m.j];
-    o.push(`<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" stroke="var(--bad)" stroke-opacity=".28" stroke-width="9" stroke-linecap="round"/>`);
+    o.push(`<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" data-halo="${k}" stroke="var(--bad)" stroke-opacity=".28" stroke-width="9" stroke-linecap="round"/>`);
   });
   tr.elems.forEach((e, k) => {
     const a = tr.nodes[e.i], b = tr.nodes[e.j];
@@ -730,7 +731,7 @@ function drawingSVG(design, opts) {
   });
   tr.nodes.forEach((n, i) => {
     const loose = !ok && res.loose && res.loose.includes(i);
-    o.push(`<circle cx="${n[0]}" cy="${Y(n[1])}" r="${loose ? 3.2 : 1.9}" fill="${loose ? 'var(--bad)' : 'var(--sheet)'}" stroke="var(--ink)" stroke-width=".7"/>`);
+    o.push(`<circle data-n="${i}" cx="${n[0]}" cy="${Y(n[1])}" r="${loose ? 3.2 : 1.9}" fill="${loose ? 'var(--bad)' : 'var(--sheet)'}" stroke="var(--ink)" stroke-width=".7"/>`);
     if (S.showIds) {
       const up = n[1] >= Math.max(+S.height, 0) - 0.01;
       o.push(`<text x="${n[0] + (up ? 0 : 3.5)}" y="${Y(n[1]) + (up ? -4 : 9.5)}" font-family="${MONO}" font-size="${fl(4.6, TEXTFLOOR.other)}" font-weight="500" fill="${loose ? 'var(--bad)' : 'var(--accent)'}" text-anchor="${up ? 'middle' : 'start'}">${i}</text>`);
