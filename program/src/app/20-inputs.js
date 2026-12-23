@@ -643,7 +643,7 @@ const InputsPage = (function () {
     }
     const cs = chips.length ? chips : [...body.querySelectorAll('button')];
     const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
-    return n === cs.length ? `all ${n}` : `${n} of ${cs.length}`;
+    return n === cs.length ? `all ${n}` : `${n} of ${cs.length}${sw.k === 'K' ? ' types' : ''}`;   // By member type: types, so it isn't read as a run count
   }
   // UI-I5 in the range pop-up (UI-I1 1.5.38; BPD-58, #131): what the range asks for and what the sweep runs of it, both read from the
   // sweep planner (sweepAsked() in 60-sweep.js). The line says 'asked 10→65 · runs 10→60 · 6 values', or '· 6 of 11 values' when some

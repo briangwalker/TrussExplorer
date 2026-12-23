@@ -1124,7 +1124,12 @@ try {
     // a choice's chip, and By member type's (which member types are swept), read as before
     const ch = await q.evaluate(() => { document.querySelectorAll('.pg-sw input').forEach(c => { if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } });
       return [...document.querySelectorAll('#inputsPane .pgrow .pgchip')].map(c => c.textContent).filter(t => !t.includes('→')); });
-    check(L + 'the choices\' chips are unchanged: \'all N\' or \'K of N\', no range', ch.length >= 12 && ch.every(t => /^(all \d+|\d+ of \d+)$/.test(t)), JSON.stringify(ch));
+    check(L + 'the choices\' chips are unchanged: \'all N\' or \'K of N\', no range', ch.length >= 12 && ch.every(t => /^(all \d+|\d+ of \d+( types)?)$/.test(t)), JSON.stringify(ch));
+    // 'K of N types' on By member type only (the UI Designer's SHOULD on #826), so it can't be read as how many values run
+    const ty = await q.evaluate(() => { const row = document.querySelector('.pgrow[data-for="By member type"]'), bs = [...document.querySelectorAll('#swStick button')], on = x => x.classList.contains('on') || x.getAttribute('aria-pressed') === 'true';
+      const was = bs.map(on); bs.forEach((x, i) => { if (on(x) !== (i < 2)) x.click(); }); TrussInputsPage.paint(); const c = row.querySelector('.pgchip'), o = { t: c.textContent, name: c.getAttribute('aria-label'), n: bs.length, others: [...document.querySelectorAll('#inputsPane .pgchip')].filter(x => x !== c && / types/.test(x.textContent)).length };
+      [...document.querySelectorAll('#swStick button')].forEach((x, i) => { if (on(x) !== was[i]) x.click(); }); TrussInputsPage.paint(); return o; });
+    check(L + 'By member type\'s chip says what it counts, \'2 of N types\', in its name too, and no other chip does', ty.n > 2 && ty.t === `2 of ${ty.n} types` && ty.name.includes(ty.t) && ty.others === 0, JSON.stringify(ty));
     // every ⇄ on and every range past a limit, at 1366 x 768: no chip is cut off, and every chip and ⇄ is inside its card
     await q.evaluate(R => { const P = document.querySelector('.pgchip[aria-expanded="true"]'); if (P) P.click(); __dbg.S.anaMode = '3d'; __dbg.S.focus = ['0'];
       for (const [k, r] of Object.entries(R)) r[3].slice(0, 3).forEach((v, i) => { const e = document.getElementById('sw' + k + ['0', '1', 's'][i]); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }); TrussInputsPage.paint(); }, ROWS64);
@@ -1135,6 +1140,17 @@ try {
           if (c.scrollWidth > c.clientWidth + 1 || x.left < l.right - 1 || x.right > w.left + 1 || w.right > k.right || r.scrollWidth > r.clientWidth + 1) bad.push([r.dataset.for, c.textContent]); }
         return { theme: document.getElementById('stage').dataset.theme, of: rows.filter(r => /→.* of /.test(r.querySelector('.pgchip').textContent)).length, bad, over: bd.scrollHeight - bd.clientHeight }; });
       check(L + `1366x768 ${th}: with every range past a limit no chip is cut off, each is between its label and its ⇄ inside the card, and nothing scrolls`, o.theme === th && o.of === 13 && !o.bad.length && o.over <= 1, JSON.stringify(o));
+    }
+    // the UI Designer's MUST on #826 (UI-S3: a row shows label, value and chip): beside a long chip the value stays whole, the label
+    // gives way, and ⇄ stays inside its card with room for its focus ring (outline offset + width, 6 px)
+    for (const th of ['notebook-calc', 'notebook-calc-calc', 'wireframe', 'blueprint']) {
+      await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(350);
+      for (const [k, row, r, words] of [['M', 'mTotal', [0, 10, 1], '0→10 · 10 of 11'], ['X', 'Load position', [-100, 300, 0.5], '-100→300 · 400 of 801']]) {
+        const c = await ask(k, r, row);
+        const o = await q.evaluate(row => { const e = document.querySelector(`.pgrow[data-for="${row}"]`), R = x => x.getBoundingClientRect(), v = e.querySelector('.pgpick'), val = R(e.querySelector('.pgval')), b = R(v), l = R(e.querySelector('.lbl')), ch = e.querySelector('.pgchip');
+          return { v: v.textContent, need: v.scrollWidth, has: v.clientWidth, box: Math.round(val.width - b.width), gap: Math.round(R(e.closest('details.grp')).right - R(e.querySelector('.pg-sw')).right), order: l.right <= val.left + 1 && val.right <= R(ch).left + 1, chipCut: ch.scrollWidth > ch.clientWidth + 1, theme: document.getElementById('stage').dataset.theme }; }, row);
+        check(L + `1366x768 ${th}: ${row} at '${words}' shows its whole value, and its ⇄ and ring stay inside the card`, c.chip === words && o.theme === th && !!o.v && o.has > 20 && o.has >= o.need && o.box >= -1 && o.gap >= 6 && o.order && !o.chipCut, JSON.stringify({ chip: c.chip, ...o }));
+      }
     }
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
