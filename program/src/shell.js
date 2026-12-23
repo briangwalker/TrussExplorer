@@ -203,7 +203,8 @@ if (!SH_CLASSIC) {
   // ⛶ (Analysis only) and the picture as one swap stop (Truss only), below.
   // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
   const PIP = wins.pip, pipTab = tabs.pip;
-  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><canvas class="te-pip-view3" id="pipView3" hidden></canvas><canvas class="te-pip-chart" id="pipChart" hidden></canvas><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
+  let inPage = false;   // the full-screen Inputs page is open (below)
+  PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><canvas class="te-pip-view3" id="pipView3" hidden></canvas><canvas class="te-pip-chart" id="pipChart" hidden></canvas><div class="te-pip-inputs" id="pipInputs" hidden></div><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
   { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
   let pipAt = null;   // { x, y }: where the grip put the window (viewport px), or null at home
   let pipFreeBox = null;   // { l, t, r, b }: the PIP's home box while it is open, for Home's free area (UI-D7), or null
@@ -264,21 +265,21 @@ if (!SH_CLASSIC) {
   const pipChartTab = () => pipWhat() === 'curve' ? 'curve' : S.tradeDim === 'c3' ? 'c3' : 'trade';
   // UI-H10: the bridge is drawn in 3D when the top bar's Truss switch says 3D (a preview: when that design was worked out in 3D)
   const pipIs3 = () => (pipPrev ? pipPrev.S : S).anaMode === '3d';
-  // the picture's element now: the chart's canvas, the 3D bridge's canvas or the 2D drawing's <svg>
-  const pipPics = () => [$('pipDraw'), $('pipView3'), $('pipChart')], pipPic = () => pipPics().find(e => !e.hasAttribute('hidden')) || $('pipDraw');
+  // the picture's element now: the chart's canvas, the 3D bridge's canvas, the 2D drawing's <svg> or the Inputs page's box
+  const pipPics = () => [$('pipDraw'), $('pipView3'), $('pipChart'), $('pipInputs')], pipPic = () => pipPics().find(e => !e.hasAttribute('hidden')) || $('pipDraw');
   function paintPip() {
     pipFollow();
     const st = S.shell.w[place()].pip, open = st === 'W' || PIP.classList.contains('peek');
     // UIE-24 part 2: the PIP shows the chart small (TrussApp.chartInto) when the chart is picked and no chart preview is on; else the bridge
-    const chart = PIP_CHARTS.includes(pipWhat()) && !pipPrev, cv = $('pipChart');
-    const prev = !!pipPrev, tape = $('pipTape'), in3 = !chart && pipIs3(), svg = chart ? cv : in3 ? $('pipView3') : $('pipDraw');
+    const chart = PIP_CHARTS.includes(pipWhat()) && !pipPrev, cv = $('pipChart'), inp = pipWhat() === 'inputs' && !pipPrev;
+    const prev = !!pipPrev, tape = $('pipTape'), in3 = !chart && !inp && pipIs3(), svg = chart ? cv : inp ? $('pipInputs') : in3 ? $('pipView3') : $('pipDraw');
     // the hidden ATTRIBUTE (QA's MUST on #751): an <svg> has no .hidden property, so .hidden = true set only an expando and #pipDraw kept its box
     const had = pipPics().includes(document.activeElement) && document.activeElement !== svg;
     pipPics().filter(e => e !== svg).forEach(e => { e.toggleAttribute('hidden', true); e.removeAttribute('tabindex'); e.removeAttribute('aria-label'); }); svg.toggleAttribute('hidden', false); if (!chart) pipHit = null;
     PIP.classList.toggle('pip-prev', prev); tape.hidden = !prev; tape.textContent = prev ? 'NOT LOADED' : '';
     // UIE-24 (UI-H8): in Truss the picture is the swap's one Tab stop, named '<what it shows>: swap with the main view'; in Analysis it is
     // a picture again (⛶ swaps there). The drawing's own words follow, so NOT LOADED still reaches a screen reader (QA, UIE-19).
-    const said = chart ? 'The chart, drawn small: point at a dot to preview it in the main view, click it to load it' : prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small', inT = place() === 'truss';
+    const said = chart ? 'The chart, drawn small: point at a dot to preview it in the main view, click it to load it' : inp ? TXT('pip.said.inputs') : prev ? 'A preview, NOT LOADED, drawn small' : 'The loaded bridge, drawn small', inT = place() === 'truss';
     svg.setAttribute('aria-label', inT ? `${pipSay('pip.swap.label', pipName(pipWhat()))}. ${said}` : said);
     svg.setAttribute('role', inT ? 'button' : 'img'); if (inT) svg.setAttribute('tabindex', '0'); else svg.removeAttribute('tabindex');
     if (had && inT) svg.focus({ preventScroll: true });   // the picture changed its element under the focus (UI-K2: never <body>)
@@ -287,6 +288,7 @@ if (!SH_CLASSIC) {
     const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
     if (open && !PIP.hidden) {
       if (chart) pipChartPaint(cv);
+      else if (inp) pipInputsPaint(svg);
       else if (in3) { try { svg.dataset.drawn = String(A.view3dInto(svg, { dash: prev ? [7, 5] : null }, pipPrev || undefined).drawn); } catch (e) { svg.dataset.drawn = '0'; } }
       else { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
     }
@@ -307,6 +309,37 @@ if (!SH_CLASSIC) {
     try { const out = A.chartInto(cv, pipChartTab(), { small: true }); pipHit = out.hit; cv.dataset.drawn = String(out.drawn); cv.dataset.tab = out.tab; pipCh.sig = sig; pipCh.rows = rows; }
     catch (e) { pipHit = null; pipCh.sig = ''; }
   }
+  // ---------- UIE-26 (TE-B-2028; UI-H8, UI-H10, UI-S3): the full-screen Inputs page, small ----------
+  // The picture is a read-only copy of the page's eight cards, scaled to the box. TrussInputsPage.picture() (20-inputs.js) makes it from the page's
+  // own row list and words, so there is no second list here to drift; without that door Inputs isn't offered (UI-A19). It hangs in a shadow
+  // tree: its ids are not the page's ids, and the page's own CSS, theme included, is adopted there, so it is drawn by the same rules.
+  // It is inert: no press, no focus; the box around it is the one stop.
+  let pipCss = { key: null, sheet: null }, pipInSig = '';
+  function pipSheet() {
+    const all = [...document.querySelectorAll('style')], key = [all.length, themeStyle.textContent, ($('tePicCss') || {}).textContent].join('|');
+    if (pipCss.key === key) return pipCss.sheet;
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(all.map(x => x.textContent).join('\n') + `
+      #stage{position:absolute!important;inset:auto!important;left:0!important;top:0!important;overflow:visible!important;background:none!important;transform-origin:0 0}
+      #stage .s-pan[data-win="inputs"].page{position:static!important;border:0!important;box-shadow:none!important;background:none!important}
+      #stage .s-pan[data-win="inputs"].page>.s-bd{overflow:visible!important;max-height:none!important}`);
+    pipCss = { key, sheet }; return sheet;
+  }
+  function pipInputsPaint(host) {
+    let copy = null; try { copy = window.TrussInputsPage.picture(); } catch (e) { console.error(e); }
+    if (!copy) return;
+    const sheet = pipSheet(), w = innerWidth - 2 * M;
+    const sig = [copy.outerHTML, stage.className, stage.dataset.theme, stage.style.cssText, document.documentElement.dataset.theme, w, innerHeight, host.clientWidth, host.clientHeight].join('|');
+    const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
+    if (sig === pipInSig && root.adoptedStyleSheets[0] === sheet) return;
+    root.adoptedStyleSheets = [sheet];
+    const st = el('div', stage.className), win = el('section', 's-pan page'), bd = el('div', 's-bd');
+    st.id = 'stage'; st.dataset.theme = stage.dataset.theme; st.style.cssText = stage.style.cssText; st.style.width = w + 'px'; st.inert = true; st.setAttribute('aria-hidden', 'true');
+    win.dataset.win = 'inputs'; win.dataset.state = 'W'; bd.appendChild(copy); win.appendChild(bd); st.appendChild(win); tagIn(st); root.replaceChildren(st);
+    const k = Math.min(host.clientWidth / w, host.clientHeight / Math.max(1, st.offsetHeight));
+    st.style.transform = `translate(${(host.clientWidth - w * k) / 2}px, ${(host.clientHeight - st.offsetHeight * k) / 2}px) scale(${k})`;
+    pipInSig = sig;
+  }
   function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
   // ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap ----------
   // What the PIP shows is a key: 'truss' or an Analysis tab ('trade', 'hist', 'curve', 'mem', from #trackTabs). By default it is the other
@@ -316,16 +349,18 @@ if (!SH_CLASSIC) {
   // Truss: no ⛶; a click on the picture, or Enter / Space on it, swaps. Analysis: ⛶ in the title row swaps; the picture is a picture.
   // UI-H7: nothing in the PIP opens another PIP, and the picker's last line says so. In memory only: nothing new is saved (RMA-35).
   // Part 2 (TE-B-1910): the chart is drawn small through TrussApp.chartInto (the Trade-off or 3D chart, as S.tradeDim says), and a dot in
-  // it previews in the main view (UI-H6, above). Part 2b: the Required-wood curve too. History, Members and Inputs come when their small
-  // pictures exist. On Truss the default is Analysis' current tab when the PIP can draw it, else the Trade-off chart (UI-W7).
+  // it previews in the main view (UI-H6, above). Part 2b: the Required-wood curve too. History and Members come when their small
+  // pictures exist; Inputs is UIE-26, above. On Truss the default is Analysis' current tab when the PIP can draw it, else the Trade-off chart (UI-W7).
+  let pipPage = false;   // the Inputs page was opened by the small view's swap
   let pipShow = null;   // the picked key, or null: the other screen
   // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss, the chart and (part 2b) the
-  // curve. History and Members (lists) and Inputs come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
-  const PIP_CHARTS = ['trade', 'curve'], PIP_CAN = ['truss'].concat(PIP_CHARTS);
+  // curve. History and Members (lists) come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
+  const PIP_CHARTS = ['trade', 'curve'];
+  const pipCan = () => ['truss'].concat(window.TrussInputsPage && typeof window.TrussInputsPage.picture === 'function' ? ['inputs'] : [], PIP_CHARTS);
   const curTab = () => (S.tab === 'c3' ? 'trade' : S.tab) || 'trade';
-  const mainShows = () => place() === 'truss' ? 'truss' : curTab();
+  const mainShows = () => inPage ? 'inputs' : place() === 'truss' ? 'truss' : curTab();
   const pipOther = m => m === 'truss' ? (PIP_CHARTS.includes(curTab()) ? curTab() : 'trade') : 'truss';   // the other screen
-  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && PIP_CAN.includes(pipShow) ? pipShow : pipOther(m); }
+  function pipWhat() { const m = mainShows(); return pipShow && pipShow !== m && pipCan().includes(pipShow) ? pipShow : pipOther(m); }
   // UIE-25 (UI-H8, 'it swaps by every route'): whatever moved the main view (the picture, ⛶, the top bar, ☰, a tab), when it now shows what the
   // PIP showed, the PIP takes the screen just left (or, when the PIP can't draw that one yet, the other screen); any other move leaves
   // the PIP as it is. Read once a frame (paintPip), so a press that goes to a place and then a tab counts as one move.
@@ -333,17 +368,17 @@ if (!SH_CLASSIC) {
   function pipFollow() {
     const now = mainShows(); if (!pipShow) pipShow = pipOther(pipMain);
     if (now === pipMain) return;
-    if (pipShow === now) pipShow = PIP_CAN.includes(pipMain) ? pipMain : pipOther(now);
+    if (pipShow === now) pipShow = pipCan().includes(pipMain) ? pipMain : pipOther(now);
     pipMain = now;
   }
   const pipSay = (key, what) => TXT(key).replace('{what}', () => what);
   // UI-W7: the name of what the PIP shows. The bridge says 2D or 3D, as its picture is drawn (UI-A19, UI-H10)
-  const pipName = k => TXT(!PIP_CAN.includes(k) ? 'pip.name.any' : k === 'truss' && pipIs3() ? 'pip.name.truss3' : 'pip.name.' + k);
+  const pipName = k => TXT(!pipCan().includes(k) ? 'pip.name.any' : k === 'truss' && pipIs3() ? 'pip.name.truss3' : 'pip.name.' + k);
   const pipPick = el('select', 'te-pip-pick'); pipPick.setAttribute('aria-label', TXT('pip.picker.label')); pipPick.title = TXT('pip.picker.label');
   const pipFull = el('button', 's-ic sm te-pip-full'); pipFull.type = 'button'; pipFull.textContent = '⛶';
   { const stp = PIP.querySelector('.s-ph .stp'); stp.parentNode.insertBefore(pipPick, stp); stp.parentNode.insertBefore(pipFull, stp); }
   function paintPipPick() {
-    const m = mainShows(), w = pipWhat(), keys = PIP_CAN.filter(k => k !== m).map(k => [k, pipName(k)]);
+    const m = mainShows(), w = pipWhat(), keys = pipCan().filter(k => k !== m).map(k => [k, pipName(k)]);
     const sig = keys.map(k => k.join(':')).join('|') + '#' + w;
     if (pipPick.dataset.sig !== sig) {
       pipPick.textContent = '';
@@ -360,18 +395,24 @@ if (!SH_CLASSIC) {
     layoutSoon();   // the tab's length follows its words
   }
   // its tab says open while it shows near the centre or slides home too, where its own state is the tab (UI-H9, WCAG 4.1.2; QA on #799)
-  function pipTabOpen() { pipTab.setAttribute('aria-expanded', String(S.shell.w[place()].pip !== 'T' || pipAway())); }
+  function pipTabOpen() {
+    const shut = S.shell.w[place()].pip === 'T' && !pipAway(), t = pipNow.title;
+    pipTab.setAttribute('aria-expanded', String(!shut));
+    pipTab.setAttribute('aria-label', pipSay(shut ? 'pip.tab.show' : 'pip.tab.fold', t)); pipTab.title = pipSay(shut ? 'pip.tab.peek' : 'pip.tab.fold', t);
+  }
   function namePip() {
     const t = pipNow.title, st = S.shell.w[place()].pip, sh = PIP.querySelector('[data-step="shrink"]'), gr = PIP.querySelector('[data-step="grow"]');
     PIP.setAttribute('aria-label', t); PIP.querySelector('.s-ph .wt').textContent = t;
     sh.title = st === 'I' ? `Hide ${t}` : `Shrink ${t} to icons`; sh.setAttribute('aria-label', sh.title);
     gr.title = `Grow ${t} to words and icons`; gr.setAttribute('aria-label', gr.title);
     pipTab.textContent = '◂ ⧉ ' + t; pipTabOpen();
-    pipTab.setAttribute('aria-label', pipSay(st === 'T' ? 'pip.tab.show' : 'pip.tab.fold', t)); pipTab.title = pipSay(st === 'T' ? 'pip.tab.peek' : 'pip.tab.fold', t);
   }
   pipPick.addEventListener('change', () => { if (pipPick.value) { pipShow = pipPick.value; pipSoon(); } });
   function pipSwap() {
     const was = mainShows(), to = pipWhat(), ps = S.shell.w[place()].pip;
+    // Inputs: the full-screen page opens over this place, and the small view takes the screen just left. The page hides every other window
+    // (UI-S3); closing it is the swap back (pipFollow), with focus on the swap control again (closePage)
+    if (to === 'inputs') { pipShow = was; openPage(); pipMain = mainShows(); pipPage = true; return; }
     if (to === 'truss') go('truss');
     else { if (place() !== 'analysis') go('analysis'); if (curTab() !== to) { const b = document.querySelector(`#trackTabs [data-t="${to}"]`); if (b) b.click(); } }
     // the PIP stays as it was (each place keeps its own window states, but a swap is one PIP trading places, UI-H8)
@@ -387,7 +428,7 @@ if (!SH_CLASSIC) {
   // there at once, with no slide. Under 1100 px its corner state is the tab (UI-W15, UIE-18), so there it shows as a peek that folds to the
   // tab once it is home. It never takes focus. Reduced motion: straight to the corner. Only S.shell.pipFirst is saved.
   const PIP_STAY = 4000;
-  let pipMid = false, pipMidT = 0;
+  let pipMid = false, pipMidT = 0, pipFolds = false;
   // What lies under it is laid out for its corner from the start (the Members list and History read the stage's boxes): while it is away,
   // .pip-away takes it out of those sums (position: fixed) and this empty box holds its corner, so nothing moves when it goes home.
   const pipHold = el('div', 'te-pip-hold'); pipHold.id = 'pipHold'; pipHold.setAttribute('aria-hidden', 'true'); pipHold.hidden = true; stage.appendChild(pipHold);
@@ -430,10 +471,15 @@ if (!SH_CLASSIC) {
     return pipSpot;
   }
   PIP.addEventListener('transitionend', ev => { if (ev.target === PIP && ev.propertyName === 'transform') pipSlid(); });
-  ['pointerdown', 'keydown'].forEach(k => document.addEventListener(k, ev => { if (!PIP.contains(ev.target)) { pipToCorner(false); pipSlid(); } }, true));
+  ['pointerdown', 'keydown'].forEach(k => document.addEventListener(k, ev => {
+    if (PIP.contains(ev.target)) return;
+    pipFolds = (k === 'pointerdown' || ev.key === 'Enter' || ev.key === ' ') && pipTab.contains(ev.target) && pipAway() && S.shell.w[place()].pip === 'T';   // its tab says 'Fold' then, so this press folds it and doesn't open it again
+    pipToCorner(false); pipSlid();
+  }, true));
   // UIE-25 (UI-H10, UI-H8): a press or a pick anywhere (a tab, the 2D / 3D switch, Group by, a group hidden in the key) can change the screen
   // the PIP shows, and the app has no call for each. So look again after it, once a frame; the chart repaints only if its signature changed.
   ['click', 'change'].forEach(k => document.addEventListener(k, () => pipSoon(), true));
+  document.addEventListener('input', () => { if (pipWhat() === 'inputs') pipSoon(); }, true);   // a value shows while it is typed
   // UI-H10: a preview of a 3D bridge turns with the main 3D view. A drag, the view cube, a key and their short glides turn it, so the picture is
   // painted once a frame while one goes on and for 400 ms after; never otherwise.
   let pipTurnTo = 0, pipTurnF = 0;
@@ -472,7 +518,7 @@ if (!SH_CLASSIC) {
   $('pipChart').addEventListener('mouseleave', pipUnpoint);
   // a canvas is pixels: when the PIP's box changes size (layout, a fold, the window's resize) the chart is painted again at the new size,
   // so the picture is never stretched and the dots a pointer finds are where they are drawn
-  if (typeof ResizeObserver !== 'undefined') { const sz = {}, ro = new ResizeObserver(l => l.forEach(({ target: c }) => { const k = c.clientWidth + 'x' + c.clientHeight; if (k !== sz[c.id]) { sz[c.id] = k; if (!c.hidden) pipSoon(); } })); ro.observe($('pipChart')); ro.observe($('pipView3')); }
+  if (typeof ResizeObserver !== 'undefined') { const sz = {}, ro = new ResizeObserver(l => l.forEach(({ target: c }) => { const k = c.clientWidth + 'x' + c.clientHeight; if (k !== sz[c.id]) { sz[c.id] = k; if (!c.hidden) pipSoon(); } })); ro.observe($('pipChart')); ro.observe($('pipView3')); ro.observe($('pipInputs')); }
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && over.style.display !== 'none') pipUnpoint(); }, true);
   // the ⋮⋮ grip: drag the window anywhere on the stage (kept whole inside it); a double-click on the grip sends it home
   const pipGrip = PIP.querySelector('.s-ph .grip');
@@ -494,7 +540,6 @@ if (!SH_CLASSIC) {
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
   // (the page is in memory only, like a peek: nothing is saved, TE-B-447), and the drawing re-fits as UI-D7 says (inputsMode() below).
-  let inPage = false;
   const pageBtn = el('button', 's-ic sm'); pageBtn.type = 'button'; pageBtn.id = 'inputsPageBtn';
   const pageX = el('button', 's-ic sm', '✕'); pageX.type = 'button'; pageX.id = 'inputsPageClose'; pageX.hidden = true;
   pageX.setAttribute('aria-label', 'Close the Inputs page'); pageX.title = 'Close the Inputs page (Esc)';
@@ -527,7 +572,9 @@ if (!SH_CLASSIC) {
     if (!inPage) return;
     if (window.TrussInputsPage) window.TrussInputsPage.close();   // BPD-53: every borrowed control back in the Inputs window
     inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); rulesGround();
+    const swapped = pipPage; pipPage = false;
     if (!focus) return;
+    if (swapped) { paintPip(); const f = place() === 'truss' ? pipPic() : pipFull, g = onScreen(f) ? f : pipTab; if (onScreen(g)) { g.focus({ preventScroll: true }); return; } }   // UI-K2: back on the control that swapped
     const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
     const t = [pageBtn, tabs.inputs, menuBtn].find(vis); if (t) t.focus({ preventScroll: true });
   }
@@ -585,6 +632,7 @@ if (!SH_CLASSIC) {
     // handler has already run for its windows) and focus goes to the window's Shrink key, the first title-row control, never <body>
     const t = ev.target.closest('.tabE[data-tab]');
     if (t && t.dataset.tab === 'pip') {
+      if (pipFolds) { pipFolds = false; t.focus({ preventScroll: true }); return; }
       if (S.shell.w[place()].pip === 'T') { setState('pip', 'W'); const k = PIP.querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true}); }
       else { setState('pip', 'T'); t.focus({ preventScroll: true }); }
       return;
@@ -903,6 +951,11 @@ if (!SH_CLASSIC) {
       const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
       const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
       Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, Math.min(640, Math.floor(vw * 0.4), vw - M - leftKeep)) + 'px', maxHeight: 'none', bottom: 'auto' });   // UI-W15: 640 px, 40 % of the stage
+      // #818 (UI-W16, UI-W7): where the open small view shares its column, View options ends 8 px above it and its body scrolls
+      if (pipOpen && !pipAt && !inPage && !pipAway() && !V.classList.contains('peek') && V.getClientRects().length) {
+        const pt = vh - pipPB - pipH, vr = V.getBoundingClientRect();
+        if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8) V.style.maxHeight = Math.max(0, Math.floor(pt - 8 - vTop)) + 'px';
+      }
       if (shown('view')) vRB = Math.ceil(V.getBoundingClientRect().bottom);
       if (tabs.view) { tabs.view.style.top = vTop + 'px'; tabs.view.style.left = Math.max(M, vw - M - (tabs.view.offsetWidth || 0)) + 'px'; if (!tabs.view.hidden && tabs.view.getClientRects().length) vRB = Math.max(vRB, Math.ceil(tabs.view.getBoundingClientRect().bottom)); }
     }
@@ -924,6 +977,9 @@ if (!SH_CLASSIC) {
     // a peeking Drawing window is placed by the window piece, beside its tab (UI-W17); its home is put back when the peek ends
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });
+    // #818: on a short stage the open small view can leave it no room even for its title row; its keys then lay over the small view's.
+    // It is hidden (and out of the Tab order) until the small view folds, moves or the stage grows
+    D.style.visibility = pipOpen && !pipAway() && D.getClientRects().length && parseFloat(dMax) < D.querySelector('.s-ph').offsetHeight ? 'hidden' : '';
     const dShown = shown('drawing'), rightUsed = dShown ? dW + 2 * M : 0;
     // view options under the bar on the left (on every Analysis screen it is on the right, placed above)
     // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad (or, BPD-27, the cube) is on screen, View options also
@@ -1290,12 +1346,13 @@ if (!SH_CLASSIC) {
     ['.res', 'results', 'disp'], ['.toast', 'toast', 'disp'], ['.pill', 'badge', 'disp'], ['.badge', 'count-badge', 'disp'], ['table', 'table', 'disp'], ['#draw', 'drawing', 'disp'],
     ['#c3d', 'drawing', 'disp'], ['.progress', 'progress', 'disp']];
   const ON_Q = '.seg button, [role="tab"], [role="radio"], .s-b, .s-ic, .nb, .tab';
-  function tagAll() {
-    stage.querySelectorAll('.btn:not(.s-b)').forEach(b => { b.classList.add('s-b'); if (!b.classList.contains('ghost')) b.classList.add('dark'); });
-    stage.querySelectorAll('[role="tab"]:not(.tab)').forEach(b => b.classList.add('tab'));
-    stage.querySelectorAll('table:not(.tt)').forEach(t => t.classList.add('tt'));
-    PARTS.forEach(([q, part, slot]) => stage.querySelectorAll(q).forEach(e => { if (!e.dataset.part) { e.dataset.part = part; e.dataset.slot = slot; } }));
-    stage.querySelectorAll(ON_Q).forEach(e => { const on = ['aria-pressed', 'aria-checked', 'aria-selected'].some(a => e.getAttribute(a) === 'true'); if (e.hasAttribute('aria-pressed') || e.hasAttribute('aria-checked') || e.hasAttribute('aria-selected')) e.classList.toggle('on', on); });
+  function tagAll() { tagIn(stage); }
+  function tagIn(root) {   // the stage, or the small Inputs picture's own tree (UIE-26)
+    root.querySelectorAll('.btn:not(.s-b)').forEach(b => { b.classList.add('s-b'); if (!b.classList.contains('ghost')) b.classList.add('dark'); });
+    root.querySelectorAll('[role="tab"]:not(.tab)').forEach(b => b.classList.add('tab'));
+    root.querySelectorAll('table:not(.tt)').forEach(t => t.classList.add('tt'));
+    PARTS.forEach(([q, part, slot]) => root.querySelectorAll(q).forEach(e => { if (!e.dataset.part) { e.dataset.part = part; e.dataset.slot = slot; } }));
+    root.querySelectorAll(ON_Q).forEach(e => { const on = ['aria-pressed', 'aria-checked', 'aria-selected'].some(a => e.getAttribute(a) === 'true'); if (e.hasAttribute('aria-pressed') || e.hasAttribute('aria-checked') || e.hasAttribute('aria-selected')) e.classList.toggle('on', on); });
   }
   let tagT = 0;
   new MutationObserver(ms => {

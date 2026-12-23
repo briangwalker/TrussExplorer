@@ -744,6 +744,7 @@ const InputsPage = (function () {
     pop.whyOpen = open; pop.info.setAttribute('aria-expanded', String(open)); setH(pop.list, !open);
     if (pop.p.isConnected) placePop(pop.p, pop.opener);   // the line and the reasons change the pop-up's height
   }
+  const choiceText = spec => { const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]')); return p ? p.textContent.trim() : '—'; };
   function paintRows() {
     paintRun();
     for (const it of rows) {
@@ -751,8 +752,7 @@ const InputsPage = (function () {
       const src = spec.row ? $(spec.row) : null;
       setH(r, !!(src && (src.hidden || src.closest('[hidden]'))));
       if (it.pick && spec.choice) {
-        const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]'));
-        setT(it.pick, p ? p.textContent.trim() : '—'); setA(it.pick, 'title', it.pick.textContent);
+        setT(it.pick, choiceText(spec)); setA(it.pick, 'title', it.pick.textContent);
         setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}. Change`);
       } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'title', it.pick.textContent); setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
       if (it.res) { const o = resOf(spec.res); setT(it.res, o.text); setA(it.res, 'aria-label', o.name); setA(it.res, 'title', o.name); setA(it.res, 'data-ok', o.ok == null ? '' : String(o.ok)); }
@@ -980,6 +980,43 @@ const InputsPage = (function () {
     fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
   }
   function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
-  return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
+  // UIE-26 (TE-B-2028; UI-H8, UI-H10): the page as it is now, as a detached read-only copy for the small view. It is built from ROWS and the
+  // same words as the page's own rows; it borrows nothing, listens to nothing and changes nothing on the page. Null while the page is open.
+  // Values are written as attributes, so the copy's markup alone says whether anything changed.
+  function picture() {
+    if (on || !pane) return null;
+    const copyOf = e => { const c = e.cloneNode(true), a = [e, ...e.querySelectorAll('input')], b = [c, ...c.querySelectorAll('input')];
+      a.forEach((x, i) => { if (x.tagName !== 'INPUT') return; if (x.type === 'checkbox') b[i].toggleAttribute('checked', x.checked); else b[i].setAttribute('value', x.value); }); return c; };
+    const out = pane.cloneNode(false); out.classList.add('pg');
+    out.appendChild(el('p', 'pghelp hint', HELP));
+    for (const card of pane.querySelectorAll(':scope > details.grp')) {
+      const d = card.cloneNode(false), sum = card.querySelector(':scope > summary').cloneNode(true), pics = card.querySelector(':scope > .catpics'), host = el('div', 'pgrows');
+      d.open = true; if (SUB[card.id]) sum.insertBefore(el('span', 'pgsub', SUB[card.id]), sum.querySelector('h3').nextSibling);
+      sum.appendChild(el('span', 'pgx', '⤢')); d.appendChild(sum);
+      if (pics) { const p = pics.cloneNode(true); if (window.TrussPictures) p.querySelectorAll('svg.te-catpic').forEach(s => window.TrussPictures.unlight(s)); d.appendChild(p); }
+      for (const spec of ROWS[card.id] || []) {
+        const id = spec.num || spec.choice || spec.check || spec.pop, e = id && $(id); if (id && !e) continue;
+        const src = spec.row ? $(spec.row) : null; if (src && (src.hidden || src.closest('[hidden]'))) continue;
+        const r = el('div', 'row pgrow'), val = el('span', 'pgval'); r.append(el('span', 'lbl', SHORT(id) || spec.label || labelOf(id)), val);
+        if (spec.num) val.appendChild(copyOf(e.closest('.te-num') || e)); else if (spec.check) val.appendChild(copyOf(e));
+        else if (spec.choice || spec.sum) val.appendChild(el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()));
+        const sw = spec.sw && spec.sw();
+        if (sw && sw.cb) {
+          const body = typeof sw.body === 'function' ? sw.body() : sw.body, k = copyOf(sw.cb.closest('label') || sw.cb); k.classList.add('pg-sw');
+          if (sw.cb.checked) { r.classList.add('swept'); if (body) r.appendChild(el('button', 'pgchip', chipText({ body }))); }
+          r.appendChild(k);
+        }
+        if (spec.res) r.appendChild(el('span', 'pgres', resOf(spec.res).text));
+        if (!(sw && sw.cb)) r.appendChild(el('span', 'pg-swgap'));
+        host.appendChild(r);
+      }
+      if (card.id === 'g-mat' && $('matNote')) host.appendChild($('matNote').cloneNode(true));
+      if (card.id === 'g-rules') host.appendChild(el('p', 'pgline hint', RULES_HELP));
+      d.appendChild(host); out.appendChild(d);
+    }
+    out.appendChild(el('p', 'pgkey', KEY));
+    return out;
+  }
+  return { picture, open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
 })();
 window.TrussInputsPage = InputsPage;
