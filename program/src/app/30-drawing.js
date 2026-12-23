@@ -844,9 +844,15 @@ function woodTotalText() {
 // the four project measurements, at the top of the page, so everyone reads the same numbers
 function renderKey() { return HOOKS.renderKey(); }
 function renderKeyCore() {
+  const nr = noResultNow();
+  if (nr && update.failed) {   // SEC-017: an update stopped on an error, so no value of the design is read here: the limits go unnumbered
+    $('keyStrip').innerHTML = `<b>What Project I measures:</b> wood used ΣL (less is better) · capacity in kg of books (must reach books × FS) · mid-span deflection · fits the 300 × 100 mm envelope.
+    <div class="kv"><span>This design: <b>No result</b>. ${escH(nr.summary)}</span></div>`;
+    return;
+  }
   const bk = S.load.mBook1 + S.load.mBook2, need = bk * S.mat.FS;
   const ok = (c, txt) => `<b class="${c ? 'ok' : 'bad'}">${txt}</b>`;
-  const s = res.stable, nr = noResultNow();
+  const s = res.stable;
   if (nr) {   // UI-I10: no kg and no PASS while a value or the shape breaks the limits table (the summary is the app's own words)
     $('keyStrip').innerHTML = `<b>What Project I measures:</b> wood used ΣL (less is better) · capacity in kg of books (must reach books × FS = ${need.toFixed(1)} kg) · mid-span deflection (≤ ${S.opts.deflLimit} mm) · fits the 300 × 100 mm envelope with ≥ ${S.opts.minOverlap} mm on each desk.
     <div class="kv"><span>This design: <b>No result</b>. ${escH(nr.summary)}</span></div>`;

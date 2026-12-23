@@ -788,3 +788,32 @@ test('SEC-019: a list or an object in a sweep row is dropped; one in a field the
   const plain = JSON.parse(JSON.stringify(src.rows)).map(r => Object.assign(r, { t: 'x', b: false, n: null }));
   assert.deepStrictEqual(F.cleanRows(JSON.parse(JSON.stringify(plain))), plain, 'plain values are untouched');
 });
+
+// SEC-017, second part (TE-B-2045): the parts of a bridge, and the sweep choices of a bridge or of a sweep's settings, are objects or left out
+test('SEC-017: a part that is null, text, a number or a list is left out with its own warning, at every door', async () => {
+  const sel = { panels: { 4: true }, patterns: { pratt: true }, verts: { all: true }, claw: { off: true }, brace: { off: true }, loadShape: { current: true }, stickGroups: { top: true }, brace3: { full: true }, choice: { 'a:b': true } };
+  assert.deepStrictEqual(Object.keys(sel), [...F.SEL_PARTS]);
+  const has = { doc: { kerf: 1 }, swSel: sel };
+  for (const [door, fx, open] of numDoors) {
+    const paths = F.BRIDGE_PARTS.map(k => ['bridge', k]).concat([['bridge', 'swSel']], F.SEL_PARTS.map(k => ['bridge', 'swSel', k]));
+    if (door !== 'bridge file') paths.push(['settings', 'swSel'], ...F.SEL_PARTS.map(k => ['settings', 'swSel', k]));
+    for (const p of paths) for (const v of [null, 'abc', 7, true, [], [1]]) {
+      const make = put => { const d = JSON.parse(fix(fx)); Object.assign(d.bridge, JSON.parse(JSON.stringify(has))); if (d.settings) d.settings.swSel = JSON.parse(JSON.stringify(sel));
+        const o = p.slice(0, -1).reduce((q, k) => q[k], d), k = p[p.length - 1]; if (put) o[k] = v; else delete o[k]; return d; };
+      const at = `${door} ${p.join('.')} ${JSON.stringify(v)}`, o = await open(make(true)), want = await open(make(false));
+      assert.strictEqual(o.ok, true, at);
+      assert.deepStrictEqual(o.warnings.filter(w => !want.warnings.includes(w)), ['not-an-object:' + p.join('.')], at);
+      assert.deepStrictEqual([o.doc.bridge, o.doc.settings], [want.doc.bridge, want.doc.settings], at + ': only that part goes');
+    }
+  }
+});
+test('SEC-017: a file that never had a part, and every saved fixture, gets no such warning; a .tsweep header stays as saved', async () => {
+  for (const f of fs.readdirSync(FIX).filter(f => /\.(bridge|sweep)\.json$/.test(f))) {
+    const o = F.open(fix(f)), was = JSON.parse(fix(f));
+    assert.ok(!o.warnings.some(w => /^not-an-object:(bridge|settings)\./.test(w)), f + ': ' + o.warnings);
+    if (was.settings) assert.deepStrictEqual(o.doc.settings.swSel, was.settings.swSel, f);
+  }
+  const d = JSON.parse(fix('v2-v61-height-panels.sweep.json')); d.bridge.mat = 'abc'; d.settings.swSel.panels = null;
+  const h = (await F.openBytes((await F.toTsweep(d)).bytes)).header.explorer;
+  assert.strictEqual(h.bridge.mat, 'abc'); assert.strictEqual(h.settings.swSel.panels, null);
+});

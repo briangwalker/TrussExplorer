@@ -74,6 +74,21 @@ function eachBridgeNum(b, fn) {
     if (isObj(o) && k in o) fn(o, k, `bridge.${g}.${f}`);
   }); });
 }
+// SEC-017: a bridge's parts, and the sweep choices (swSel) a bridge or a sweep's settings carry, are objects or are left out, at every
+// door, so nothing is spread or read from text, a number, a list or null. The warning 'not-an-object:<path>' names each one.
+// Only a part that is there counts: one an old file never had gives no warning.
+const BRIDGE_PARTS = Object.freeze(['mat', 'load', 'opts', 'd3', 'doc']);
+const SEL_PARTS = Object.freeze(['panels', 'patterns', 'verts', 'claw', 'brace', 'loadShape', 'stickGroups', 'brace3', 'choice']);
+// calls fn(object, key, path) for each such part that is present and not an object; doc: a bridge or sweep document
+function eachBadPart(doc, fn) {
+  const look = (o, k, path) => { if (k in o && !isObj(o[k])) fn(o, k, path + '.' + k); };
+  const sel = (o, path) => { look(o, 'swSel', path); if (isObj(o.swSel)) SEL_PARTS.forEach(k => look(o.swSel, k, path + '.swSel')); };
+  if (isObj(doc.bridge)) { BRIDGE_PARTS.forEach(k => look(doc.bridge, k, 'bridge')); sel(doc.bridge, 'bridge'); }
+  if (isObj(doc.settings)) sel(doc.settings, 'settings');
+}
+const badParts = doc => { const out = []; eachBadPart(doc, (o, k, path) => out.push('not-an-object:' + path)); return out; };
+// changes the document itself, like fixBridgeNums
+const dropBadParts = doc => eachBadPart(doc, (o, k) => { delete o[k]; });
 const badBridgeNums = b => { const out = []; eachBridgeNum(b, (o, k, path) => { if (!numVal(o[k])) out.push('bad-number:' + path); }); return out; };
 // changes b itself, so a caller passes a copy when the original must stay as saved
 const fixBridgeNums = b => eachBridgeNum(b, (o, k) => { if (numVal(o[k])) o[k] = +o[k]; else delete o[k]; });
@@ -257,8 +272,7 @@ function check(doc, savedAs) {
       if ('panels' in b && !numVal(b.panels)) errors.push('bad-number:bridge.panels');
       else if (!('panels' in b) && (savedAs || det.version) >= 2) warnings.push('missing:bridge.panels');
       ['height', 'overall'].forEach(k => { if (k in b && !num(b[k])) warnings.push('bad-number:bridge.' + k); });
-      ['mat', 'load', 'opts', 'd3', 'doc'].forEach(k => { if (k in b && !isObj(b[k])) warnings.push('not-an-object:bridge.' + k); });
-      warnings.push(...badBridgeNums(b));
+      warnings.push(...badParts(doc), ...badBridgeNums(b));
     }
   } else if (det.kind === 'sweep') {
     if (!Array.isArray(doc.rows)) errors.push('no-rows');
@@ -266,7 +280,7 @@ function check(doc, savedAs) {
     // #222 sweep (RMA-39): the embedded bridge that 'Also load its bridge and sweep settings' applies. A panels that isn't a finite
     // number would half-load there as it did for a bridge file; the sweep's results stay usable, so it's a warning and open() drops the key.
     else if (badSweepPanels(doc.bridge)) warnings.push('bad-number:bridge.panels');
-    warnings.push(...badBridgeNums(doc.bridge));
+    warnings.push(...badParts(doc), ...badBridgeNums(doc.bridge));
     if ('ctx' in doc && doc.ctx != null && !isObj(doc.ctx)) warnings.push('not-an-object:ctx');
   } else if (det.kind === 'material') {
     const m = isObj(doc.material) ? doc.material : null;
@@ -349,7 +363,7 @@ function open(input, opts) {
   if (isObj(up.doc.bridge) && up.doc.bridge.autoName != null && !okAutoName(up.doc.bridge.autoName)) delete up.doc.bridge.autoName;
   // a sweep's bad bridge.panels is left out, so its setup applies with the panels already on screen (#222 sweep, RMA-39)
   if (det.kind === 'sweep' && c.warnings.includes('bad-number:bridge.panels')) delete up.doc.bridge.panels;
-  if (det.kind === 'bridge' || det.kind === 'sweep') fixBridgeNums(up.doc.bridge);   // SEC-017: check() above has already named each one left out
+  if (det.kind === 'bridge' || det.kind === 'sweep') { dropBadParts(up.doc); fixBridgeNums(up.doc.bridge); }   // SEC-017: check() above has already named each one left out
   // a name or message that isn't text is left out, so nothing that can't be shown reaches the page (SEC-011, RMA-41)
   // a header field that isn't text becomes null, the value it has when a file never recorded it (RMA-47)
   if (TEXT_KEYS[det.kind]) TEXT_KEYS[det.kind].forEach(k => { if (c.warnings.includes('not-text:' + k)) { if (NULL_TEXT_KEYS[det.kind].includes(k)) up.doc[k] = null; else { const p = k.split('.'); delete (p.length === 2 ? up.doc[p[0]] : up.doc)[p[p.length - 1]]; } } });
@@ -590,8 +604,9 @@ async function openBytes(input, opts) {
   // #222 tsweep (RMA-42): the header's bridge never went through check(), so a bad panels half-loaded 'Also load' as it did for a
   // .sweep.json before RMA-39. The same rule: a warning, and the key left out (from a copy, so the header stays as saved).
   if (badSweepPanels(doc.bridge)) { warnings.push('bad-number:bridge.panels'); doc.bridge = Object.assign({}, doc.bridge); delete doc.bridge.panels; }
-  // SEC-017: the same number rule as check() and open(), on a copy (the header stays as saved)
-  warnings.push(...badBridgeNums(doc.bridge)); doc.bridge = JSON.parse(JSON.stringify(doc.bridge)); fixBridgeNums(doc.bridge);
+  // SEC-017: the same rules for parts and numbers as check() and open(), on copies (the header stays as saved)
+  warnings.push(...badParts(doc), ...badBridgeNums(doc.bridge));
+  doc.bridge = JSON.parse(JSON.stringify(doc.bridge)); doc.settings = JSON.parse(JSON.stringify(doc.settings)); dropBadParts(doc); fixBridgeNums(doc.bridge);
   // SEC-011 tsweep (RMA-44): the same text rule as check() and open() for a .sweep.json, from the same TEXT_KEYS list. A name,
   // message or bridge.name that is present and not text warns 'not-text:<key>' and is left out (from a copy, so the header stays
   // as saved); the file's name falls back to 'sweep' as a missing one does. null counts as absent. The header fields (RMA-47) are
@@ -614,7 +629,7 @@ async function openBytes(input, opts) {
   return res;
 }
 
-const api = { utf8Bytes, THEME_TOKENS, THEME_KIND, FONTS, tokenFits, BUILTIN_THEME_IDS, KINDS, detect, upgrade, check, open, cleanData, cleanRows, ROW_NUM, ROW_OPT, BRIDGE_NUM, materialToMat, toTsweep, openBytes, isTsweepBytes, canon, sha256hex, sha256plain, LIMITS, BRIDGE_NAME, PEEK_BYTES, headMayBeBig };
+const api = { utf8Bytes, THEME_TOKENS, THEME_KIND, FONTS, tokenFits, BUILTIN_THEME_IDS, KINDS, detect, upgrade, check, open, cleanData, cleanRows, ROW_NUM, ROW_OPT, BRIDGE_NUM, BRIDGE_PARTS, SEL_PARTS, materialToMat, toTsweep, openBytes, isTsweepBytes, canon, sha256hex, sha256plain, LIMITS, BRIDGE_NAME, PEEK_BYTES, headMayBeBig };
 // what the Open buttons offer: every kind in the app (drafts aside), the old names, and plain JSON (TE-B-256)
 api.ACCEPT = [...new Set(Object.values(KINDS).filter(k => !k.draft).flatMap(k => [k.ext].concat(k.also || [])).concat(['.json', 'application/json']))].join(',');
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrussFormats = api;

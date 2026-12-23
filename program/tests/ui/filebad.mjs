@@ -4,6 +4,7 @@
 //   node tests/ui/filebad.mjs
 import { serve, browser, openPage, checker } from './harness.mjs';
 import fs from 'fs';
+import { createRequire } from 'module';
 import os from 'os';
 import path from 'path';
 
@@ -150,6 +151,78 @@ try {
     await q.evaluate(() => window.__mend()); await set(60); await q.waitForTimeout(300);
     const r2 = await shown(q);
     check(`an error ${where}: the next good update brings the results back`, r2.wood === r0.wood && own(r2) && !/No result/.test(r2.card + r2.pill), JSON.stringify(r2));
+    await q.close();
+  }
+  // SEC-017, second part (TE-B-2045, TE-B-2055): a part of the file's bridge that isn't an object. The app's standard values are used there, so
+  // the file opens as it does on a fresh page whatever was open before, the note says so, and the card and key strip belong to what is loaded.
+  const seen = q => q.evaluate(() => ({ card: document.getElementById('resCard').textContent, key: document.getElementById('keyStrip').textContent, msg: document.getElementById('fileMsg').textContent, toast: document.getElementById('toast').textContent,
+    err: document.getElementById('toast').classList.contains('err'), wood: __dbg.res.stable ? __dbg.res.wood.toFixed(0) : '', kg: __dbg.res.stable ? __dbg.res.capKg.toFixed(1) : '', vals: JSON.stringify([__dbg.S.mat, __dbg.S.load, __dbg.S.opts, __dbg.S.d3]) }));
+  const mine = r => (r.wood ? r.card.includes(r.wood + ' mm') && r.key.includes(r.wood + ' mm') && r.card.includes(r.kg) && r.key.includes(r.kg) : /No result|no capacity/.test(r.card) && /No result|unstable/.test(r.key));
+  // opens a file and waits until its own name is in the open message (a bridge's or a sweep's), not for a fixed time: a slow machine takes longer
+  const opened = async (q, f, name = path.basename(f), msg = 'fileMsg') => { await q.setInputFiles('#filePick', f); await q.waitForFunction(([m, n]) => document.getElementById(m).textContent.includes(`"${n}"`), [msg, name], { timeout: 30000 }); await q.waitForTimeout(300); };
+  const also = async q => { await q.evaluate(() => { document.getElementById('toast').textContent = ''; document.getElementById('useSweepSetup').click(); }); await q.waitForFunction(() => /settings loaded/.test(document.getElementById('toast').textContent), null, { timeout: 30000 }); await q.waitForTimeout(300); };
+  const FULL = { name: 'Part', height: 50, panels: 6, anaMode: '3d', mat: { E: 2500 }, load: { mBook1: 1 }, opts: { width: 55 }, d3: { tilt: 3 }, doc: { kerf: 2 } };
+  const OWN = file('own.bridge.json', { name: 'Own', height: 62, panels: 4, anaMode: '3d', mat: { E: 1800, b: 4 }, load: { mBook1: 3, mBook2: 2 }, opts: { width: 70 }, d3: { tilt: 6 }, doc: { kerf: 3 } });
+  const WORDS = { mat: /material could not be read, so the app's standard values/, load: /load could not be read, so the app's standard values/, opts: /pass rules could not be read, so the app's standard values/,
+    d3: /3D setup could not be read, so the app's standard values/, doc: /build-document settings could not be read, so your own were kept/, swSel: /sweep choices could not be read, so your own were kept/ };
+  const LOST = / could not be read|Not a number in the file/;
+  const settle = async q => { await q.reload({ waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && window.__dbg.res); await q.waitForTimeout(500); };
+  const eachPart = async part => {
+    const fresh = await openPage(b, srv.url, { width: 1366, height: 900 });   // the reference: this file as the first one opened
+    await opened(fresh, file(`first-${part}.bridge.json`, Object.assign({}, FULL, { [part]: null })));
+    const r0 = await seen(fresh); await fresh.close();
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    for (const [kind, v] of Object.entries({ null: null, text: 'abc', 'a number': 7, 'a list': [4] })) {
+      const f = file(`part-${part}-${kind.replace(/ /g, '')}.bridge.json`, Object.assign({}, FULL, { [part]: v })), at = `a bridge file whose ${part} is ${kind}: `;
+      await opened(q, OWN); await opened(q, f);
+      const r = await seen(q);
+      check(at + 'the card and the key strip are this bridge\'s, as on a fresh page', mine(r) && r.wood === r0.wood && r.kg === r0.kg && r.vals === r0.vals, JSON.stringify({ r, r0 }));
+      check(at + 'the note names it, in the plain toast', WORDS[part].test(r.msg) && WORDS[part].test(r.toast) && !r.err, JSON.stringify(r));
+    }
+    await q.evaluate(() => { const e = document.getElementById('height'); e.value = 55; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(300);
+    const r1 = await seen(q); check(`...and after a later edit (${part})`, mine(r1), JSON.stringify(r1));
+    await settle(q); const r2 = await seen(q); check(`...and after a reload (${part})`, mine(r2) && r2.wood === r1.wood, JSON.stringify(r2));
+    const without = Object.assign({}, FULL); delete without[part]; await opened(q, file(`none-${part}.bridge.json`, without));
+    const r3 = await seen(q); check(`a bridge file with no ${part} at all: no such note`, mine(r3) && !LOST.test(r3.msg + r3.toast), JSON.stringify(r3));
+    check(`...with no page error (${part})`, !q.errs.length && !fresh.errs.length, q.errs.concat(fresh.errs).join(' | '));
+    await q.close();
+  };
+  await Promise.all([['mat', 'load', 'opts'], ['d3', 'doc', 'swSel']].map(async lane => { for (const part of lane) await eachPart(part); }));   // two at a time: more pages at once are too slow on a small machine
+  {
+    const F = createRequire(import.meta.url)('../../src/formats.js');
+    const base = fs.readFileSync(new URL('../formats/fixtures/v2-v61-height-panels.sweep.json', import.meta.url), 'utf8');
+    const bad = JSON.parse(base); bad.bridge.mat = 'abc'; bad.bridge.load = null; bad.settings.swSel.panels = 7;
+    const js = path.join(tmp, 'part.sweep.json'), ts = path.join(tmp, 'part.tsweep'), okS = path.join(tmp, 'ok.sweep.json');
+    fs.writeFileSync(js, JSON.stringify(Object.assign({}, bad, { name: 'part json' }))); fs.writeFileSync(ts, (await F.toTsweep(Object.assign({}, bad, { name: 'part tsweep' }))).bytes); fs.writeFileSync(okS, JSON.stringify(Object.assign(JSON.parse(base), { name: 'part ok' })));
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    for (const [door, f, name] of [['.sweep.json', js, 'part json'], ['.tsweep', ts, 'part tsweep']]) {
+      await opened(q, OWN); await opened(q, f, name, 'sweepMsg'); await also(q);
+      const r = await seen(q), std = await q.evaluate(() => __dbg.S.mat.b === 3.18 && __dbg.S.load.mBook1 === 1.5 && __dbg.S.load.mBook2 === 1);
+      check(`${door}, 'Also load its bridge and sweep settings' with parts that can't be read: standard values, its own card, and the note`, mine(r) && std && /material and load could not be read/.test(r.toast) && WORDS.swSel.test(r.toast) && !r.err, JSON.stringify({ std, r }));
+    }
+    await opened(q, okS, 'part ok', 'sweepMsg'); await also(q);
+    const r = await seen(q); check('a normal sweep file, Also load: the plain words only', mine(r) && /Bridge and sweep settings loaded\.$/.test(r.toast), JSON.stringify(r));
+    // numbers that aren't numbers are named too, from the app's own words
+    await opened(q, file('nums.bridge.json', Object.assign({}, FULL, { mat: { E: 'abc' }, d3: { tilt: '<b>x</b>' } })));
+    const n1 = await seen(q); check('values that are not numbers are named in the note', /standard value is used: stiffness \(E\)\./.test(n1.msg) && /your own value was kept: 3D tilt\./.test(n1.msg) && !/abc|<b>/.test(n1.msg), n1.msg);
+    check('...no page error', !q.errs.length, q.errs.join(' | '));
+    // 'No result' reaches the card, the pill and the key strip whatever the values are, each by itself
+    await q.evaluate(() => { const f = TrussCore.analyze; TrussCore.analyze = () => { throw new Error('test stop'); }; window.__mend = () => { TrussCore.analyze = f; }; });
+    for (const [what, brk] of [['the values as they are', () => {}], ['no load', () => { __dbg.S.load = null; }], ['no material', () => { __dbg.S.mat = null; }], ['no pass rules', () => { __dbg.S.opts = null; }]]) {
+      await q.evaluate(() => { const f = v => JSON.parse(v); window.__keep = window.__keep || JSON.stringify([__dbg.S.load, __dbg.S.mat, __dbg.S.opts]); [__dbg.S.load, __dbg.S.mat, __dbg.S.opts] = f(window.__keep); }); await q.evaluate(brk);
+      const got = await q.evaluate(() => { document.getElementById('resCard').textContent = document.getElementById('keyStrip').textContent = document.getElementById('statusPill').textContent = 'old';
+        const e = document.getElementById('height'); e.value = 57; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); return { card: document.getElementById('resCard').textContent, key: document.getElementById('keyStrip').textContent, pill: document.getElementById('statusPill').textContent }; });
+      check(`the solver stopped, ${what}: the card, the pill and the key strip each say No result`, [got.card, got.key, got.pill].every(t => /No result/.test(t)), JSON.stringify(got));
+    }
+    await q.close();
+  }
+  {   // a step of opening that stops before update(): No result, and the error is still reported
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    await opened(q, GOOD); const r0 = await seen(q);
+    await q.setInputFiles('#filePick', file('stop.bridge.json', { name: 'Stop', height: 50, panels: 6, focus: 7 }));
+    for (let i = 0; i < 100 && !q.errs.length; i++) await q.waitForTimeout(100);
+    const r = await seen(q); check('a step that stops before the update: No result everywhere, nothing of the last bridge', /No result/.test(r.card) && /No result/.test(r.key) && !r.card.includes(r0.kg) && q.errs.length > 0, JSON.stringify({ r, errs: q.errs }));
+    await opened(q, GOOD); const r2 = await seen(q); check('...and the next good file brings the results back', mine(r2) && r2.wood === r0.wood, JSON.stringify(r2));
     await q.close();
   }
 } finally { await b.close(); srv.close(); }
