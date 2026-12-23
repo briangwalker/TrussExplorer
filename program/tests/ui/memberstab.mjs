@@ -118,10 +118,10 @@ try {
     await p.close();
   }
   // RMA-76 (TE-B-1854; QA TE-B-1847, #736 follow-up, WCAG 2.4.3, UI-K3): a re-draw also keeps keyboard focus on the Design facts
-  // summary, the table's sort button and the help line's ⓘ (#memHelpBtn, shown in 3D at 1024x600 when the help line folds):
+  // summary, the table's sort button and the help line's ⓘ (#memHelpBtn, shown in 3D at 1024x560 when the help line folds; at 1024x600 the one-row sweep bar, #766, may leave it room):
   // same control, :focus-visible, the page not scrolled. An ⓘ that the re-draw's fit hides (the line unfolds) falls back to the
   // All columns switch, never <body>. It re-draws on purpose, with no wait-out of re-draws, as the RMA-73 block does.
-  for (const theme of ['wireframe', 'notebook-calc']) for (const mode of ['2d', '3d']) for (const vp of [{ width: 1280, height: 720 }, { width: 1024, height: 600 }]) {
+  for (const theme of ['wireframe', 'notebook-calc']) for (const mode of ['2d', '3d']) for (const vp of [{ width: 1280, height: 720 }, { width: 1024, height: 600 }, { width: 1024, height: 560 }]) {
     const p = await openPage(b, srv.url, vp), L = `RMA-76 ${theme} ${mode} ${vp.width}x${vp.height}`;
     await p.emulateMedia({ colorScheme: 'light' });
     await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(400);
@@ -133,7 +133,7 @@ try {
         fv: !!a && a.matches(':focus-visible'), page: (document.scrollingElement || document.documentElement).scrollTop }; });
     const ctls = [['Design facts (hand-check)', '#memPanel .mv-facts > summary', n => n.tag === 'SUMMARY' && n.inFacts],
       ['the sort button', '#memTbl .te-sort', (n, w) => n.tag === 'BUTTON' && /\bte-sort\b/.test(n.cls) && n.sort === w.sort]];
-    const help = mode === '3d' && vp.width === 1024;
+    const help = mode === '3d' && vp.height === 560;
     if (help) ctls.push(['More help on sticks (ⓘ)', '#memHelpBtn', n => n.id === 'memHelpBtn']);
     if (help) check(`${L}: the help line is folded, so ⓘ shows (the case under test)`, await p.evaluate(() => { const x = document.getElementById('memHelpBtn'); return !!x && x.getClientRects().length > 0; }));
     for (const [name, sel, same] of ctls) {

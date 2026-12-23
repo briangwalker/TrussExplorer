@@ -1,6 +1,6 @@
 # Truss Explorer Art Standard (themes and art assets)
 
-**Version 1.0.22 · 2026-12-22 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
+**Version 1.0.23 · 2026-12-22 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel **looks and moves**: themes, tokens, materials, pictures, icons, textures and motion. Every rule has a number (`ART-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -166,14 +166,54 @@ UI owns **when** something moves (UI-M); this section owns **how**. Every motion
 
 | # | Rule | Values (defaults) | Reduced motion | Source | Status |
 |---|---|---|---|---|---|
-| ART-M1 | **Scene transition** (Truss ↔ Analysis, Notebook + Calculator): the sweep line grows into the calculator and the paper slip zooms back, as **one damped spring** (no stop-then-bounce), with no flashes or black frames; the screen never shows what's behind it. | length **1000 ms, both directions**; anticipation 16 %; overshoot 8 %; stiffness 7; smear 1; ghosts 3; gap 0.06; dot delay 150 ms; dot time 1800 ms | 150 ms cross-fade | Brian, Motion Lab 2026-10-26; length both ways confirmed by Brian 2026-10-28 (TE-B-102) | planned #143 |
+| ART-M1 | **Scene transition** (Truss ↔ Analysis, Notebook + Calculator): the sweep line grows into the calculator and the paper slip zooms back, as **one damped spring** (no stop-then-bounce), with no flashes or black frames; the screen never shows what's behind it. Every part's timing and formula is under this table (**ART-M1 in detail**). | length **1000 ms, both directions**; anticipation 16 %; overshoot 8 %; stiffness 7; smear 1; ghosts 3; gap 0.06; dot delay 150 ms; dot time 1800 ms | 150 ms cross-fade | Brian, Motion Lab 2026-10-26; length both ways confirmed by Brian 2026-10-28 (TE-B-102) | planned #143 |
 | ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(os) / √(π² + ln² os)`, ω = stiffness, with a smoothstep tail over the last 8 % so it lands exactly. After landing the screen is clamped so it never pulls back past the edge. | | | Motion Lab `springX` | planned #143 |
 | ART-M3 | **Restless bridge** (how it moves; this rule holds the numbers, UI-M2 says when it runs and points here): the whole bridge wiggles a little; the part about to change shakes much more, and so does its ✎ tag; then that part changes on a spring (ART-M2), the tag pops and stains brown, and a handwritten note appears. Only the bridge, its two books, the tag, the height arrow and the note move, never the drawing as a whole. The **joints** move, and each member is drawn between its two moved joints. Truss 2D and the PIP only; no moment starts while Truss 3D shows. The values are spelled out under this table (**ART-M3 in detail**). | mode **warn**; wiggle 50 %; changing part 120 %; shake 1.6 s (100 % = 7 px) | no shake, squash, spring, bob or tag pop: the change happens in one step, the tag turns brown, the note shows | Brian, 2026-10-27; Motion Lab; D74.0 a (TE-B-2001), creative A2 TE-B-2014 | planned #144 |
 | ART-M4 | **Value tags put away** (when the view changes): tags fly to the Drawing window along an arc and shrink. | 650 ms each, 70 ms stagger, arc 70 px, lift 6 px, overshoot 6 %, stiffness 8, size 30 %, spin 14°, fade 70 %, nearest first, reverse on return | instant | Motion Lab | planned #143 |
-| ART-M5 | **Press:** 120 ms ease-out. **Panel open/fold:** 280 ms. | `--t-press`, `--t-panel` | instant | | live |
+| ART-M5 | **Press:** 120 ms ease-out. **Panel open/fold:** 280 ms. **The PIP's first-time slide** to its corner (UI-H9): 600 ms, CSS `ease-out`, in a straight line, size unchanged. | `--t-press`, `--t-panel`; slide 600 ms | instant; the PIP opens in its corner | the slide: UI-H9, #799 | press and panel live; slide in #799 |
 | ART-M6 | **Chart dots** plot right to left like a TI-84, in LCD cells; the dot size and the LCD pixel size are separate settings. | dot 6 px; LCD pixel 3 px (choices 2, 3, 4, 6, 8) | dots appear at once | Brian, 2026-10-26 | planned #211 |
 | ART-M7 | **Undo mark:** a hand-drawn red circle, redrawn with a new random wobble on every hover. | | static circle | Brian, 2026-10-27 | live in kit |
 | ART-M8 | **Settled:** the scene transition lasts 1000 ms in both directions (ART-M1). UI-M5 points to ART-M1 for the length. The 100–6000 ms tuning is hidden behind a special link (ART-O5, Brian 12-20, TE-B-1937). | | | Brian 2026-10-28 (TE-B-102) | settled |
+
+**ART-M1 in detail** (read from the Motion Lab's own code, `index.html`, at its default settings; TE-B-2035). *W* × *H* is the stage in px. *k* = time ÷ length, 0 to 1. The times below are for 1000 ms and stretch with the length; the dots' two times don't. *a* = 0.16 (anticipation).
+
+**The clock both directions share**
+
+- **The spring:** *p* = (k − a) / (1 − a), so it starts at 160 ms and has 840 ms. *X(p)* is ART-M2's step response (overshoot 8 %, stiffness 7), tail included. Every move is start + (end − start) · *X*.
+- **Landing** is the first moment *X* reaches 0.985: *p* = 0.40, **496 ms**. *X* peaks at 1.08 at about 644 ms and is exactly 1 at 1000 ms. From landing on, sizes and places use max(1, *X*), so nothing pulls back inside the edge.
+- **Speed** *v* = *X*'s slope ÷ its steepest slope (3.41), clamped to 0 to 1: 1 at about 298 ms, 0.38 at landing. It drives the smear and the ghosts, which both stop at landing.
+
+**Truss → Analysis**
+
+| Time | What moves |
+|---|---|
+| 0–160 ms, anticipation | The sweep bar squashes on its bottom edge, with *q* = sin(πk / a): 15 % lower, 5 % wider, 3 px to the left at the middle, then back. |
+| 160–496 ms, grow | One calculator screen goes from the sweep bar's box to the full stage on *X*, with smear and ghosts. The Truss paper stays behind it. While the screen is under 60 % of the stage's width it shows the sweep line's words; from then on (about 257 ms) the empty chart. |
+| 456–1000 ms, slip | The bridge's paper slip comes in from beyond the right edge to the PIP's box, with *s* = (k − 0.456) / 0.544 and *e* = 1 − (1 − s)³. Its centre starts one slip width past the right edge and a fifth of its height past the bottom edge. Added to its resting tilt (−0.035 rad): 0.25·(1 − e) + 0.12·(1 − s)·sin(10s) rad. Its shadow lift is 0.2·(1 − e). |
+| 496–1000 ms, settle | The screen swings past the edges and back (8 %). Behind it the stage is filled with the bezel's dark colour (`--bezel-lo`), so nothing pale shows. No flicker on landing. |
+| from 646 ms, dots | 150 ms after landing the dots start to plot, right to left at an even speed, for 1800 ms (to 2446 ms); see Dots. |
+
+**Analysis → Truss**
+
+| Time | What moves |
+|---|---|
+| 0–160 ms, lift | The slip lifts, with *q* = sin(πk / 2a): 6 % bigger, tilt −0.035 to −0.085 rad, shadow lift 0 to 1. |
+| 160–496 ms, fly | The slip goes from the PIP's box to the full stage on *X* while its tilt goes to 0, with smear and ghosts. The extra size (6 %) and the shadow lift both fade as 1 − *X*. The calculator behind recoils: every edge moves in by 1.5 % · sin(π(k − a) / (0.496 − a)) of the stage's width or height. |
+| 397–1000 ms, ink | The pen lines draw again from nothing, all at once, each from its start to its end, at an even speed. |
+| 496–1000 ms, settle | The sheet swings past the edges and rocks by 0.4·(X − 1) rad, 1.8° at most. The sweep bar pops back from its bottom-left corner: width and height both × *X(j)*, *j* running 0 to 1 over these 504 ms on its own fresh spring. |
+
+- **Smear** (a factor; 1 = as below, 0 = off): how far the leading edges run ahead. To Analysis: the top edge by 0.07·v·H and the right edge by 0.07·v·W. To Truss: the sheet is wider by 0.05·v·W and taller by 0.02·v·H, about its centre.
+- **Ghosts** (a count, 3) are plain rectangles behind the moving piece, with no content: `--lcd` to Analysis, `--paper` to Truss. Ghost *i* (1 to 3) is where the piece was at *p* − i·gap. To Analysis: opacity 0.22·v / i, blur 2·i·v px. To Truss: opacity 0.25·v / i, blur 2.5·i·v px, with the piece's tilt.
+- **Gap** (a share of the spring's time, not px): 0.06 = 50 ms between one ghost and the next.
+- **Top bar, both directions:** it flips at exactly half-way (500 ms), like a card. Between 375 and 625 ms its height is scaled by |k − 0.5| · 8 (never under 0.05) about its middle; the material changes, balsa ↔ pixel wood, at the thinnest point.
+- **Dots** (ART-M6) are **not part of the transition**; they have their own clock from landing. With *d* = (ms since landing − 150) / 1800, clamped to 0 to 1, a dot shows once its place across the plot (0 left, 1 right) is at least 1 − d. The axes and the needed line show from the start. A click or key that jumps to the end (UI-M5) ends the 1000 ms scene; the dots go on plotting, as in the Lab, and block nothing.
+- **Reduced motion:** the 150 ms cross-fade only, with every dot and line there at once.
+
+**Where this page differs from the Motion Lab, this page wins:**
+
+1. **Behind the rocking sheet.** In the Lab the calculator peeks out at the stage's corners while the sheet rocks (up to 19 px at 1440 × 900). In the build, from landing on, the stage behind the sheet is filled with the same paper, so nothing shows (ART-M1's own rule).
+2. **The boxes are the app's.** The Lab uses a fixed bar and slip (40 % × 8.5 % and 36 % × 30 % of the stage). The build starts or ends on the sweep bar and the PIP as they are on screen, in whatever state they're in. If the PIP is closed or folded to its tab, no slip comes in, and on the way back the sheet starts from the PIP's home box. If the sweep bar is folded to its tab, the tab's box is used.
+3. **#143's text is older:** its 700 ms is 1000 ms (ART-M8).
 
 **ART-M3 in detail** (from the Motion Lab's own code at its default settings; px are screen px at any zoom).
 
@@ -181,12 +221,13 @@ UI owns **when** something moves (UI-M); this section owns **how**. Every motion
 |---|---|
 | 0–1600 ms, shake | Whole bridge up to 3.5 px: full after 400 ms, easing to 65 % by the end. Changing part a further 8.4 px at most, growing on a square curve to full at 1000 ms; its ✎ tag pulses ±7 % in size with it. Both books lift by 0.4 × the whole-bridge amount (1.4 px at most); the top book also bobs 0.6 mm at most, dying out. |
 | 1600–1760 ms, squash | The bridge squashes down on the table by 7 % and spreads about 2.5 %, then comes back. Whole bridge 1.4 px, changing part 4.2 px. |
-| 1760–2660 ms, change | The input is set once, at 1760 ms; the picture springs from the old shape to the new (ART-M2: overshoot 8 %, stiffness 7). Height, top and bottom morph; for panels the new web appears at once with a 6 % stretch that rings out. The changed part shivers from 4.2 px down to 0. The tag pops 25 % bigger, turns brown and settles in 900 ms. The top book bobs up to 3.6 mm and dies out. The note fades in over 300 ms. |
+| 1760–2660 ms, change | The input is set once, at 1760 ms; the picture springs from the old shape to the new (ART-M2: overshoot 8 %, stiffness 7). Height, top and bottom morph; for panels the new web appears at once with a 6 % stretch that rings out. The changed part shivers from 4.2 px down to 0. The tag pops, 71 % bigger at its peak about 65 ms after the change, turns brown and settles in 900 ms. The top book bobs up to 3.6 mm and dies out. The note fades in over 300 ms. |
 | after 2660 ms | Exact rest shape, no offset left (UI-M8). |
 
 - **Which joints are "about to change", and their sideways share *f*:** height, every joint above the table line (y > 0), 12 %; top chord, the same joints, 35 %; bottom chord, every joint on or below it (y ≤ 0), 25 %; panels, every joint, 85 %.
 - **Whole bridge**, amplitude *A*, with *t* in seconds, *x* and *y* the joint in mm (*x* = 0 to 200 over the clear span) and *e* = sin(πx / 200): up/down `A·e·sin(18t + 0.05x)`, sideways `0.35·A·e·cos(15t + 0.06y)`. Joints outside the clear span don't move.
 - **Changing part**, amplitude *F*, added on top, with *k* = 0.35 + 0.65e: up/down `F·k·(1 − f)·sin(27t + 0.09x)`, sideways `F·k·f·sin(23t + 0.07x + 1.3)`. Tag size `1 + 0.072·r·sin(26.3t)`, *r* being the changing part's growth, 0 to 1.
+- **What the settings scale** (ART-O5): the top book's bob in the shake scales with *wiggle*, and the tag's pulse with *changing part*. The bob after the change (3.6 mm) and the tag's pop are fixed.
 - **In the PIP:** every px amount × (the PIP's px per mm ÷ 2.7), never by more than 1. Times, percentages and mm stay.
 - **A moment that changes nothing** (UI's choice while Analysis is open): no squash, spring or note; after the shake every offset eases to exactly 0 in 150 ms.
 - **Not in the build:** the Motion Lab's "Changed h 70 > 80, undo" toast (UI-W10). Every theme moves the same way; only the note's font and the tag's look come from the theme.
@@ -261,6 +302,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 
 ## Change log
 
+- **1.0.23 · 2026-12-22** ART-M1 in detail: the scene transition's timeline and formulas, both directions, read from the Motion Lab's code so it can be built from this page (TE-B-2035, #143). Brian's picks don't change. Three places where this page and the Lab differ are listed there; the one you could see is that paper, not the calculator, fills the stage behind the rocking sheet. ART-M3: the tag's pop is 71 % at its peak (this page said 25 %; the Lab and `restlessmotion.js` were right), and it says which amounts the settings scale (#797). ART-M5: the PIP's first-time slide, 600 ms ease-out (UI-H9, #799). art-coverage 1.8. Spec rules met: ART-M1, ART-M2, ART-M3, ART-M5, ART-M6. Graphics Designer I.
 - **1.0.22 · 2026-12-22** The real-looking books (Brian D53.0 a, 12-17, TE-B-1876 part 1): `books.svg` for the three Notebook + Calculator themes is redrawn as two cloth hardcovers seen from the side, and fills its viewBox edge to edge, so the drawn books are the full book length (they were 88 % of it: 571 px against the slot's 649 at 1440 × 900). ART-D3 and ART-H5 say so; ART-H5 also catches up with the stretch that TE-B-1846 built. ART-P8: the category pictures are what's left. ART-M3 now holds the restless bridge's full numbers, from the one-page spec with the Future Vision Lead's creative A2 (TE-B-2014). No other look changes. art-coverage 1.7. Spec rules met: ART-P2, ART-P6, ART-P8, ART-D3, ART-D4, ART-H5, ART-H6, ART-X4. Graphics Designer I.
 - **1.0.21 · 2026-12-20** ART-O5: motion tuning is **hidden** behind a special link like `?gallery=1`, no longer in ☰ › Look and controls › Theme; the plain on/off switches stay in the menu (Brian 12-20 20:52 CT, TE-B-1937). ART-M8 and the ART-O intro say the same. ART-H3: the picture's accessible name follows the book count (TE-B-1915, built in #757). art-coverage 1.6 (TE-B-1940 targets). Spec rules met: ART-O5, ART-M8, ART-H3. Graphics Designer I.
 - **1.0.20 · 2026-12-19** New ART-P7, pixel art sits only on calculator ground (Brian 12-16, D53.1 b, TE-B-1868). Where pixel art sits on paper or wood today, on balsaPixel-1.0 at 9b62740: (1) slider B, when the person picks it, in the Inputs window and on the full-screen Inputs page's cards in Notebook (photo wood) and Notebook (generated wood): straight on the wood and the paper card. That is the only case: the pixel keys and icon strips (ART-W3) draw only on the Calculator screen, and the LCD badges, tags and readouts already sit on the LCD. The fix comes with the Inputs page rebuild (ui-spec 1.5.38, UI-S3 and UI-I1: the slider leaves the cards for the range pop-up) plus a bezel and LCD strip under slider B in the Inputs window. ART-W12: the range pop-up is the second calculator pop-up when the slider look is B; paper with A. ART-W6 points to ART-P7. New ART-P8, everything looks real, not like something on a screen (Brian 12-17, TE-B-1876); the real-looking books follow in their own PR. Step 8 now cites ART-P7 and ART-W12; step 14 ART-P1–P8. art-coverage 1.5. Spec rules met: ART-P2, ART-W3. (Graphics Designer I)
