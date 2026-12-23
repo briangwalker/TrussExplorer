@@ -316,12 +316,6 @@ try {
         check(`${L}: Design facts opened by the person stays open, and the note stays folded until the ⓘ opens it`, f.every(x => x.facts) && !f[0].note && f[1].note && !f[2].note, JSON.stringify(f));
         await p.focus('#memPanel .mv-facts > summary'); await p.keyboard.press('Enter'); await settled(p);
       }
-      if (mode === '3d') {   // the read-only Whole bridge table has no help line, so no ⓘ: its note is never folded away
-        await p.click('#memPanel [data-act="mem-whole"]'); await p.waitForTimeout(400);
-        const n = await p.evaluate(() => { const x = [...document.querySelectorAll('#memPanel p.note')].find(e => /^Forces are under/.test(e.textContent)); return { note: !!x && x.getClientRects().length > 0, btn: !!document.getElementById('memHelpBtn') }; });
-        check('BPD-63 1024x600 3d Whole bridge: no ⓘ there, so the note shows', n.note && !n.btn, JSON.stringify(n));
-        await p.click('#memPanel [data-act="mem-side"]'); await p.waitForTimeout(400); await settled(p);
-      }
       await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(500); await settled(p); const r = await see(p);
       check(`BPD-63 ${mode}: a taller window unfolds both and the ⓘ goes`, r.note && r.more && !r.btn, JSON.stringify(r));
       check(`BPD-63 1024x600 ${mode}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
@@ -332,6 +326,71 @@ try {
       }
       await big.close();
     }
+  }
+  // BPD-65 (TE-B-2082, #752, UI-A24 1.5.44): the 3D Whole bridge table has an ⓘ of its own, beside Side truss / Whole bridge. On a short window
+  // the note above the table and the table's own help line (member and joint names) fold behind it, before Design facts closes; then 3 whole
+  // rows show, or the tab scrolls inside itself. It works by keyboard and keeps focus; no switch of table leaves text hidden with no ⓘ.
+  {
+    const see = p => p.evaluate(() => {
+      const box = document.getElementById('memPanel'), w3 = document.getElementById('tbl3Wrap'), three = w3.getClientRects().length > 0, w = three ? w3 : document.getElementById('memWrap');
+      const on = x => !!x && x.getClientRects().length > 0, btn = document.getElementById('memHelpBtn'), names = document.getElementById('tbl3Note'), more = document.getElementById('memHelpMore');
+      const note = [...box.querySelectorAll('p.note')].find(x => /^Forces are under the factored design load/.test(x.textContent));
+      const B = box.getBoundingClientRect(), q = w.getBoundingClientRect(), hd = w.querySelector('thead'), head = hd.getBoundingClientRect().bottom, bottom = Math.min(q.bottom, B.top + box.clientHeight);
+      const a = document.activeElement, r = a ? a.getBoundingClientRect() : null, c = on(btn) ? btn.getBoundingClientRect() : null;
+      return { three, note: on(note), names: three ? on(names) && /Names: 12f/.test(names.textContent) : null, more: three ? null : on(more), btn: on(btn), exp: btn ? btn.getAttribute('aria-expanded') : null, name: btn ? btn.getAttribute('aria-label') : '',
+        ctl: btn ? btn.getAttribute('aria-controls').split(' ').map(i => document.getElementById(i)).map(x => x === names ? 'names' : x === more ? 'more' : x === note ? 'note' : '?').join() : '',
+        size: c ? [Math.round(c.width), Math.round(c.height)] : null, clear: !c || btn.contains(document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)),
+        whole: [...w.querySelectorAll('tbody tr')].filter(x => { const t = x.getBoundingClientRect(); return t.top >= head - 1 && t.bottom <= bottom + 1; }).length,
+        scrolls: !!box.dataset.short && getComputedStyle(box).overflowY === 'auto' && box.scrollHeight > box.clientHeight, facts: box.querySelector('.mv-facts').open,
+        focus: a ? a.id : '', seen: !!r && r.top >= B.top && r.bottom <= B.top + box.clientHeight, page: document.scrollingElement.scrollHeight - innerHeight + document.scrollingElement.scrollTop };
+    });
+    const go = async vp => {
+      const p = await openPage(b, srv.url, vp);
+      await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(300);
+      await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="3d"]').click()); await p.waitForTimeout(300);
+      await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(300);
+      await table(p, 'whole'); return p;
+    };
+    const table = async (p, t) => { await p.evaluate(a => document.querySelector(`#memPanel [data-act="mem-${a}"]`).click(), t); await p.waitForTimeout(300); return settled(p); };
+    const put = async (p, inputs, pip) => { await p.evaluate(([i, q]) => { __shell.setState('inputs', i); __shell.setState('pip', q); }, [inputs, pip]); await p.waitForTimeout(400); return settled(p); };
+    // the ⓘ on the keyboard: a real key first, so :focus-visible and the app's own key handling are as for a person
+    const press = async (p, key) => { await p.evaluate(() => { const x = document.getElementById('memHelpBtn'); if (x) x.focus(); }); await p.keyboard.press(key); await settled(p); return see(p); };
+    const rows = a => a.whole >= 3 || a.scrolls;
+    const p = await go({ width: 1024, height: 600 });
+    for (const pip of ['T', 'W']) {
+      const L = `BPD-65 1024x600 3d Whole bridge, Inputs open, PIP ${pip === 'W' ? 'open' : 'folded'}`, fit = await put(p, 'W', pip), a = await see(p);
+      check(`${L}: the note and the table's help line are folded, and the ⓘ shows`, fit.ok && a.three && !a.note && !a.names && a.btn && a.clear && a.exp === 'false', JSON.stringify({ fit, a }));
+      check(`${L}: at least 3 whole rows show, or the tab scrolls inside itself; the page doesn't`, rows(a) && a.page === 0, JSON.stringify(a));
+      check(`${L}: the ⓘ's name says what it opens, it points at both, and it is 24 px or more each way`, a.name === 'More help on forces and member names' && a.ctl === 'note,names' && !!a.size && a.size.every(x => x >= 24), JSON.stringify([a.name, a.ctl, a.size]));
+      for (const key of ['Enter', 'Space']) {
+        const o = await press(p, key), c = await press(p, key);
+        check(`${L}: ${key} on the ⓘ opens both, and focus stays on it, in view`, o.note && o.names && o.exp === 'true' && o.focus === 'memHelpBtn' && o.seen && o.page === 0, JSON.stringify(o));
+        check(`${L}: ${key} closes both again, focus still on it, the rows back`, c.btn && !c.note && !c.names && c.exp === 'false' && c.focus === 'memHelpBtn' && c.seen && c.whole === a.whole, JSON.stringify(c));
+      }
+      await press(p, 'Enter'); await p.evaluate(() => __dbg.drawTrackers()); await settled(p); const d = await see(p);
+      check(`${L}: a re-draw keeps both open and focus on the ⓘ`, d.note && d.names && d.exp === 'true' && d.focus === 'memHelpBtn' && d.seen, JSON.stringify(d));
+      await table(p, 'side'); const so = await see(p); await table(p, 'whole'); const wo = await see(p);
+      check(`${L}: opened, then Side truss and back: every text shows in both`, !so.three && so.note && so.more && wo.three && wo.note && wo.names, JSON.stringify([so, wo]));
+      await press(p, 'Enter');
+      await table(p, 'side'); const sc = await see(p); await table(p, 'whole'); const wc = await see(p);
+      check(`${L}: folded, then Side truss and back: an ⓘ shows wherever text is hidden`, [sc, wc].every(x => x.btn && x.clear && x.exp === 'false' && !x.note && rows(x)) && !sc.three && wc.three && sc.ctl === 'more,note' && wc.ctl === 'note,names', JSON.stringify([sc, wc]));
+      await p.focus('#memPanel .mv-facts > summary'); await p.keyboard.press('Enter'); await settled(p);
+      const f = [await see(p), await press(p, 'Enter'), await press(p, 'Enter')];
+      check(`${L}: Design facts opened by the person stays open while the ⓘ opens and closes`, f.every(x => x.facts) && !f[0].note && !f[0].names && f[1].note && f[1].names && !f[2].note && !f[2].names, JSON.stringify(f));
+      await p.focus('#memPanel .mv-facts > summary'); await p.keyboard.press('Enter'); await settled(p);
+    }
+    await p.evaluate(() => document.getElementById('toggleCompact').click()); await p.waitForTimeout(400); await settled(p); const cv = await see(p);
+    check('BPD-65 1024x600 3d Whole bridge, Compact view (hints and the ⓘ hidden): the note shows', cv.note && !cv.btn, JSON.stringify(cv));
+    await p.evaluate(() => document.getElementById('toggleCompact').click()); await p.waitForTimeout(300);
+    await p.setViewportSize({ width: 1440, height: 900 }); await p.waitForTimeout(500); await settled(p); const r = await see(p);
+    check('BPD-65 3d Whole bridge: a taller window unfolds both and the ⓘ goes', r.three && r.note && r.names && !r.btn, JSON.stringify(r));
+    check('BPD-65 1024x600 3d Whole bridge: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+    const big = await go({ width: 1440, height: 900 });
+    for (const inputs of ['W', 'T']) {
+      const fit = await put(big, inputs, 'T'), a = await see(big);
+      check(`BPD-65 1440x900 3d Whole bridge, Inputs ${inputs === 'W' ? 'open' : 'as its tab'}: nothing folds: the note and the help line show whole, no ⓘ`, fit.ok && a.three && a.note && a.names && !a.btn && a.whole >= 3 && !a.scrolls, JSON.stringify({ fit, a }));
+    }
+    await big.close();
   }
   // RMA-81 (TE-B-1911; #735, Chaos Tester, WCAG 2.4.3, UI-K3): a window resize (1 px; 1366x768 -> 1024x600 -> back; a browser
   // zoom, emulated as device metrics at 110, 125, 150 and 90 %) and a sweep Run re-draw the Members panel; keyboard focus stays on the same control

@@ -67,16 +67,20 @@ function renderMembers() {
   // memFactsOpen is false, so an open state that differs from memFactsOpen is the person's
   const oldFacts = box.querySelector('.mv-facts'); if (oldFacts && oldFacts.open !== memFactsOpen) memFactsOpen = oldFacts.open;
   const is3 = S.anaMode === '3d', whole = is3 && memWhole; tbl3Show = whole;
-  const pick = is3 ? `<div class="mv-tools" data-pc role="group" aria-label="Which table">${P.buttonHTML({ kind: 'chip', label: 'Side truss (2D)', act: 'mem-side', pressed: !whole })}${P.buttonHTML({ kind: 'chip', label: 'Whole bridge (3D)', act: 'mem-whole', pressed: whole })}</div>` : '';
+  // BPD-65 (#752, UI-A24): the read-only Whole bridge table has no sticks help line, so its ⓘ sits beside the two table buttons, where it takes
+  // no height of its own. Same ids and data-fold as the Side truss line, so the same css and fold steps serve both; .hint: Compact view hides it
+  const info3 = `<span class="hint mv-help" id="memHelp"${memHelpFold ? ' data-fold' : ''}><button type="button" class="mv-info" id="memHelpBtn" style="margin:0;min-width:24px;min-height:24px" aria-expanded="${memHelpOpen}" aria-controls="memNote tbl3Note" aria-label="More help on forces and member names">ⓘ</button></span>`;
+  const which = `<div class="mv-tools" data-pc role="group" aria-label="Which table"${whole ? ' style="margin:0"' : ''}>${P.buttonHTML({ kind: 'chip', label: 'Side truss (2D)', act: 'mem-side', pressed: !whole })}${P.buttonHTML({ kind: 'chip', label: 'Whole bridge (3D)', act: 'mem-whole', pressed: whole })}</div>`;
+  const pick = !is3 ? '' : whole ? `<div class="mv-tools">${which}${info3}</div>` : which;
   box.innerHTML = V.toolbarHTML(P, { all: memView.all, switchId: 'memAll' }) + pick
     // BPD-50 (UI-A24, UI-A19): the help line's first sentence stays; the rest sits in its own span that a short height folds behind ⓘ (memFit)
     + (whole ? '' : `<p class="hint mv-help" id="memHelp" style="margin:0 0 8px"${memHelpFold ? ' data-fold' : ''}>Sticks: use − and + to double up a member (its mirror twin changes with it).<span class="mv-more" id="memHelpMore"> Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep's focus list. Tap a member in the drawing to find its row.</span> <button type="button" class="mv-info" id="memHelpBtn" aria-expanded="${memHelpOpen}" aria-controls="memHelpMore memNote" aria-label="More help on sticks and forces">ⓘ</button></p>`)
     // BPD-50 (UI-A24): every fixed part (Design facts, the note) sits ABOVE the list, so the list is last and takes all the height left
     // down to the bottom-edge windows; the DOM order is the reading and Tab order, so nothing is moved by CSS alone
     + `<details class="mv-facts" style="margin:0 0 8px"${memFactsOpen ? ' open' : ''}><summary>Design facts (hand-check)</summary><dl class="kv" id="facts" style="margin:8px 0 0"></dl></details>`
-    // BPD-63 (#752, UI-A24 1.5.44): the note is a hint too: on a short height it folds with the help line, behind the same ⓘ (memNoteFold)
-    + `<p class="note" id="memNote" style="margin:0 0 8px"${!whole && memHelpFold && !memHelpOpen ? ' hidden' : ''}>Forces are under the factored design load (FS already applied), so a member is fine while its use stays under 100%. Use = |F| ÷ the smaller of Euler P<sub>cr</sub> and crushing capacity σ<sub>c</sub>A in compression, or F ÷ σ<sub>t</sub>A in tension. The course script only reports buckling; the crushing and tension checks are extra. The project rules ask you to hand-check member forces, so try a joint or two by hand before you trust this.</p>`
-    + `<div id="tbl3Box" hidden><p class="hint" id="tbl3Note" style="margin:0 0 8px"></p><div class="tablewrap" id="tbl3Wrap" style="max-height:420px;overflow:auto"><table id="tbl3"></table></div></div>`
+    // BPD-63 (#752, UI-A24 1.5.44): the note is a hint too: on a short height it folds with the help line, behind the same ⓘ (memNoteFold). BPD-65: the Whole bridge table's own note (tbl3Note) too
+    + `<p class="note" id="memNote" style="margin:0 0 8px"${memHelpFold && !memHelpOpen ? ' hidden' : ''}>Forces are under the factored design load (FS already applied), so a member is fine while its use stays under 100%. Use = |F| ÷ the smaller of Euler P<sub>cr</sub> and crushing capacity σ<sub>c</sub>A in compression, or F ÷ σ<sub>t</sub>A in tension. The course script only reports buckling; the crushing and tension checks are extra. The project rules ask you to hand-check member forces, so try a joint or two by hand before you trust this.</p>`
+    + `<div id="tbl3Box" hidden><p class="hint" id="tbl3Note" style="margin:0 0 8px"${memHelpFold && !memHelpOpen ? ' hidden' : ''}></p><div class="tablewrap" id="tbl3Wrap" style="max-height:420px;overflow:auto"><table id="tbl3"></table></div></div>`
     + `<div class="tablewrap" id="memWrap"${whole ? ' hidden' : ''}>${V.tableHTML(P, rows, { typeLabel: X.TYPE_LABEL, id: 'memTbl', lit: memPicked, all: memView.all, dir: memView.dir, edit: true, isFocus })}</div>`;
   renderTable(); renderTable3();
   const sw = $('memAll'); if (sw) P.mountToggle(sw, { onChange: on => { memView.all = !!on; memViewSave(); renderMembers(); const s2 = $('memAll'); if (s2) s2.focus(); } });
@@ -181,11 +185,12 @@ function memRowsFit(w) {
   return Math.floor((w.clientHeight - fixed + 1) / rh);
 }
 // BPD-63 (#752, UI-A24 1.5.44): the note above the table shows and folds with the help line. It is hidden only while that line is folded,
-// its ⓘ is closed and the ⓘ is on screen to open it: the 3D Whole bridge table has no help line, and Compact view hides it
+// its ⓘ is closed and the ⓘ is on screen to open it: Compact view hides the ⓘ, so there the note stays.
+// BPD-65: in the 3D Whole bridge table the ⓘ folds and opens the note and that table's own help line (tbl3Note)
 function memNoteFold() {
-  const note = $('memNote'), help = $('memHelp'), btn = $('memHelpBtn'); if (!note) return;
+  const help = $('memHelp'), btn = $('memHelpBtn');
   const off = !!help && help.hasAttribute('data-fold') && !memHelpOpen && !!btn && btn.getClientRects().length > 0;
-  if (note.hidden !== off) note.hidden = off;
+  for (const x of [$('memNote'), $('tbl3Note')]) if (x && x.hidden !== off) x.hidden = off;
 }
 function memFit() {
   const box = $('memPanel'); if (!box || box.hidden) return;
