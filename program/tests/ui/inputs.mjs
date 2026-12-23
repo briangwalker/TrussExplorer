@@ -1058,6 +1058,47 @@ try {
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }
+
+  // ---------- BPD-59 (#792, #793, UI-S3; TE-B-2031): a card opened full size keeps every row on the page: its picture gives way first,
+  // never under 72 px, and nothing scrolls. By mouse and by keyboard; closing gives back the eight cards as they were, focus on the
+  // card's title. 'Book length (mm)' says its unit, as Book width and Book thickness do ----------
+  for (const [w, h] of [[1440, 900], [1366, 768]]) for (const theme of ['notebook-calc', 'notebook-calc-calc', 'wireframe']) {
+    const L = `BPD-59 ${w}x${h} ${theme}: `, q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(300);
+    await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(250);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    const cardsNow = () => q.evaluate(() => JSON.stringify([...document.querySelectorAll('#inputsPane > details.grp')].map(d => [d.id, d.open, ...['', 'svg.te-catpic'].map(s => { const e = s ? d.querySelector(s) : d, r = e && e.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); })])));
+    const alone = id => q.evaluate(id => {
+      const bd = document.querySelector('#win-inputs .s-bd'), v = bd.getBoundingClientRect(), c = document.getElementById(id), s = c.querySelector('svg.te-catpic'), rows = [...c.querySelectorAll('.pgrow')].filter(r => !r.hidden);
+      const b = rows.map(r => r.getBoundingClientRect()), shown = [...document.querySelectorAll('#inputsPane > details.grp')].filter(d => d.getClientRects().length).map(d => d.id).join();
+      return { shown, n: rows.length, last: Math.round(b[b.length - 1].bottom), page: Math.round(Math.min(v.bottom, innerHeight)), top: Math.round(b[0].top) >= Math.round(v.top), over: bd.scrollHeight - bd.clientHeight, at: bd.scrollTop, doc: document.scrollingElement.scrollHeight - innerHeight,
+        pic: s ? Math.round(s.getBoundingClientRect().height) : null, focus: document.activeElement === c.querySelector('summary') };
+    }, id);
+    const good = (o, id) => o.shown === id && o.n >= 2 && o.top && o.last <= o.page && o.over <= 0 && o.at === 0 && o.doc === 0 && (theme === 'wireframe' ? o.pic === null : o.pic >= 72) && o.focus;
+    const before = await cardsNow();
+    for (const how of ['mouse', 'keyboard']) {
+      const bad = [], back = [];
+      for (const id of ORDER) {
+        const act = async () => { if (how === 'mouse') await q.click(`#${id} > summary h3`); else { await q.focus(`#${id} > summary`); await q.keyboard.press('Enter'); } await q.waitForTimeout(120); };
+        await act(); const o = await alone(id); if (!good(o, id)) bad.push([id, o]);
+        if (how === 'mouse') await act(); else { await q.keyboard.press('Escape'); await q.waitForTimeout(120); }
+        const f = await q.evaluate(id => document.activeElement === document.querySelector(`#${id} > summary`) && __shell.inputsPage, id), now = await cardsNow();
+        if (!f || now !== before) back.push([id, f, now === before ? 'same' : now]);
+      }
+      check(L + `each of the eight cards opened by ${how} has every row on the page, nothing scrolls, its picture 72 px or more (UI-S3, #792)`, !bad.length, JSON.stringify(bad));
+      check(L + `closed again by ${how === 'mouse' ? 'its title' : 'Esc'}: the eight cards as they were, focus on the card's title`, !back.length, JSON.stringify(back));
+    }
+    // a row that appears while the card is open (an arch adds Δh) still fits
+    await q.click('#g-geo > summary h3'); await q.waitForTimeout(120);
+    const n0 = (await alone('g-geo')).n; await q.evaluate(() => document.querySelector('#topShape button[data-v="arc"]').click()); await q.waitForTimeout(250);
+    const arc = await alone('g-geo');
+    check(L + 'a row added while Geometry is open (Δh, with an arch) is on the page too', arc.n === n0 + 1 && good(arc, 'g-geo'), JSON.stringify({ n0, arc }));
+    await q.keyboard.press('Escape'); await q.waitForTimeout(120);
+    const bk = await q.evaluate(() => { const l = document.querySelector('.pgrow[data-for="bookLen"] .lbl'); return { t: l.textContent, cut: l.scrollWidth > l.clientWidth + 1 }; });
+    const nm = await q.getByRole('spinbutton', { name: 'Book length (mm)', exact: true }).evaluateAll(es => es.map(e => e.id).join());
+    check(L + '\'Book length (mm)\' on its row, not cut off, and as the box\'s accessible name (#793)', bk.t === 'Book length (mm)' && !bk.cut && nm === 'bookLen', JSON.stringify({ bk, nm }));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);

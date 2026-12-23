@@ -859,6 +859,7 @@ const InputsPage = (function () {
     pane.classList.toggle('pg-solo', !!card);
     pane.querySelectorAll(':scope > details.grp').forEach(d => { d.classList.toggle('pg-alone', d === card); const x = d.querySelector(':scope > summary .pgx'); if (x) { x.textContent = d === card ? '⤡' : '⤢'; x.setAttribute('aria-label', (d === card ? 'Back to every category' : 'Open ' + d.querySelector('summary h3').textContent.trim() + ' full screen')); x.setAttribute('aria-expanded', String(d === card)); } });
     const f = (card || prev) && (card || prev).querySelector(':scope > summary'); if (f) f.focus({ preventScroll: true });
+    if (fitObs) fitPics();   // at once, so the card never shows a frame with its rows off the page (not while the page is closing)
   }
   function onSummary(ev) {
     if (!on) return;
@@ -915,7 +916,7 @@ const InputsPage = (function () {
   // rows of cards; the picture keeps its shape, centred in the band, every band in a row the same height. On 2 and 1 columns the
   // cards' area scrolls instead (UI-S3) and the pictures stay full size. Measured again whenever the stage or the cards change size
   // (a theme puts its pictures in again, a card opens alone).
-  let fitObs = null, fitting = false;
+  let fitObs = null, fitting = false, late = false;
   const PIC_FLOOR = 72;   // the band's floor in px (the FVL's MUST on #748 at cef86fd)
   function levelHeads() {   // the FVL's SHOULD on #748 at cef86fd: the title rows of a row of cards are one height, so the bands are level
     const heads = [...pane.querySelectorAll(':scope > details.grp > summary')];
@@ -930,7 +931,8 @@ const InputsPage = (function () {
     const bd = pane.parentElement;
     pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband');
     levelHeads();
-    if (!bd || solo || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
+    if (bd && solo) { fitSolo(bd); return; }
+    if (!bd || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
     let over = bd.scrollHeight - bd.clientHeight; if (over <= 0) return;
     // the rows give way first (the FVL's (b), TE-B-1909): an 18 px row pitch and a tighter card, then the band, never under 72 px
     pane.classList.add('pg-tight'); levelHeads();
@@ -953,6 +955,18 @@ const InputsPage = (function () {
     const own = fitted();
     if (clear >= PIC_FLOOR && clear >= own) { pane.classList.add('pg-chipband'); levelHeads(); setPic(clear); } else setPic(own);
   }
+  // a card open alone (BPD-59, #792, UI-S3): its picture takes the height its rows leave. When the card is taller than the stage the
+  // picture gives way first, never under the floor; then the rows tighten; only then does the cards' area scroll (a very short stage)
+  function fitSolo(bd) {
+    const s = solo.querySelector(':scope > .catpics > svg.te-catpic');
+    const over = () => bd.scrollHeight - bd.clientHeight;
+    const shrink = () => {
+      pane.style.removeProperty('--pg-pic'); const o = over(); if (o <= 0 || !s) return;
+      const full = s.getBoundingClientRect().height; if (full > PIC_FLOOR) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, Math.floor(full - o)) + 'px');
+    };
+    shrink();
+    if (over() > 0) { pane.classList.add('pg-tight'); shrink(); }
+  }
   function chipClear() {   // the chip is clear of the picture drawn in its band (300 x 120, centred: preserveAspectRatio's default)
     const g = pane.querySelector(':scope > #g-rules'), c = g && g.querySelector(':scope > summary .rulechip'), s = g && g.querySelector(':scope > .catpics > svg.te-catpic');
     if (!c || !s) return true;
@@ -962,10 +976,12 @@ const InputsPage = (function () {
   function watchFit() {
     fitPics();
     if (fitObs || typeof ResizeObserver !== 'function') return;
-    fitObs = new ResizeObserver(() => { if (fitting) return; fitting = true; requestAnimationFrame(() => { fitPics(); requestAnimationFrame(() => { fitting = false; }); }); });
+    // a size change that comes while a fit is settling (a row added just after a card opens) is fitted once more, not lost (BPD-59)
+    const refit = () => requestAnimationFrame(() => { late = false; fitPics(); requestAnimationFrame(() => { if (late && fitObs) refit(); else fitting = false; }); });
+    fitObs = new ResizeObserver(() => { if (fitting) { late = true; return; } fitting = true; refit(); });
     fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
   }
-  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
+  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = late = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
   return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
 })();
 window.TrussInputsPage = InputsPage;
