@@ -93,6 +93,8 @@ const TEXT = Object.freeze({
   'pip.name.truss3': 'Your bridge 3D',
   'pip.name.trade': 'Trade-off chart',
   'pip.name.curve': 'Required wood',
+  'pip.name.inputs': 'Inputs',
+  'pip.said.inputs': 'The Inputs page, drawn small',
   'pip.tab.show': 'Show {what}',
   'pip.tab.peek': 'Show {what} (hover to peek)',
   'pip.tab.fold': 'Fold {what} to its tab',
