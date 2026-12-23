@@ -767,9 +767,12 @@ function refineAround(r) {
   const step = S.refStep, k = 2;   // two steps each way: 5 values per variable
   const vars = [];
   if (swOn('H') || !['D', 'O', 'S'].some(swOn)) vars.push(['height', 0, 100]);
-  if (swOn('D') || (!swOn('H') && !['O', 'S'].some(swOn) && r.curve)) vars.push(['curve', -50, 100]);
+  // with the bottom shape swept, a flat bottom has no p: varying it only builds the same bridge again (#783's row p, makeRow)
+  const shaped = r.c_bottom != null, flat = r.c_bottom === 'flat';
+  if (!flat && (swOn('D') || (!swOn('H') && !['O', 'S'].some(swOn) && r.curve))) vars.push(['curve', -50, 100]);
   if (r.swOv) vars.push(['overlap', 0, 50]);
   if (swOn('S')) vars.push(['supportOffset', 0, 50]);
+  if (!vars.length) { $('refMsg').textContent = 'Nothing to add around this design: its bottom is flat, so it has no curve depth to change.'; return; }
   let per = 2 * k + 1;
   while (Math.pow(per, vars.length) > 3000 && per > 3) per -= 2;
   const half = (per - 1) / 2;
@@ -781,7 +784,10 @@ function refineAround(r) {
     list = nx;
   });
   list = list.filter(c => vars.some(([f]) => Math.abs(c[f] - base[f]) > 1e-9));
-  const keyOf = c => vars.map(([f]) => c[f]).join('|') + '|' + [c.panels, c.pattern, c.vert, c.claw, c.brace, c.loadShape, c.loadX, c.bookKg].join('|');
+  if (shaped && vars.some(([f]) => f === 'curve')) list = list.filter(c => c.curve);   // a curved shape asked with p = 0 takes the p in Inputs (choiceOver): not a design near this one
+  // what else tells two designs apart: every swept choice and stick count too, so refining a Flat dot doesn't hide the Arc one at the same sizes
+  const more = c => Object.keys(c).filter(f => /^(c|st|fc)_/.test(f)).sort().map(f => f + '=' + c[f]).join('|');
+  const keyOf = c => vars.map(([f]) => c[f]).join('|') + '|' + [c.panels, c.pattern, c.vert, c.claw, c.brace, c.loadShape, c.loadX, c.bookKg, c.ratio, c.sideAngle].join('|') + '|' + more(c);
   const have = new Set(SweepState.rows().filter(q => q.refined).map(keyOf));
   const fresh = list.filter(c => !have.has(keyOf(c)));
   const batch = [];
