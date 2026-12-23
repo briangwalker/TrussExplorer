@@ -473,7 +473,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     check(`${tag} Truss: no ⛶ (UI-H8)`, t0.place === 'truss' && !t0.fullVis, JSON.stringify(t0));
     check(`${tag} Truss: the picture is one Tab stop named '<what it shows>: swap with the main view'`, t0.role === 'button' && t0.tabi === '0' && /^[^:]+: swap with the main view/.test(t0.name), t0.name);
     check(`${tag} Truss: the PIP shows the other screen by default (the chart), drawn as the chart (a <canvas>)`, t0.val === 'trade' && t0.pic === 'pipChart' && t0.title === 'Trade-off chart', JSON.stringify({ val: t0.val, pic: t0.pic, title: t0.title }));
-    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'trade,curve', JSON.stringify(t0.opts));
+    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'inputs,trade,curve', JSON.stringify(t0.opts));
     check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && o.t === 'Not in the small view'), JSON.stringify(t0.opts));
     check(`${tag} picking saves nothing (in memory only)`, (await st()).ls === t0.ls);
     // swap from Truss: Enter on the picture (the chart)
@@ -488,7 +488,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     // Analysis on Design history: the ▾ offers Truss and the chart
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await settle(p);
     const ah = await st();
-    check(`${tag} Analysis (Design history): ▾ offers Truss, the chart and the curve`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,trade,curve', JSON.stringify(ah.opts));
+    check(`${tag} Analysis (Design history): ▾ offers Truss, Inputs, the chart and the curve`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,inputs,trade,curve', JSON.stringify(ah.opts));
     const hs = [];
     for (const k of ['trade', 'curve', 'truss']) {
       await p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await settle(p);
@@ -682,7 +682,7 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(p); n = await now25(p);
   check(`${tag} UI-H9: remembered after a reload`, n.first === 2 && cornered(n), JSON.stringify(n));
   // UI-W7: names, and no 'PIP' in any word, in each place, for each ▾ choice, folded and as icons
-  const NAMES = { truss: 'Your bridge 2D', trade: 'Trade-off chart', curve: 'Required wood' }, bad = [], wrong = [];
+  const NAMES = { truss: 'Your bridge 2D', inputs: 'Inputs', trade: 'Trade-off chart', curve: 'Required wood' }, bad = [], wrong = [];
   for (const go of ['truss', 'trade', 'hist', 'curve', 'mem']) {
     await p.evaluate(g => { __shell.go(g === 'truss' ? 'truss' : 'analysis'); if (g !== 'truss') document.querySelector(`#trackTabs [data-t="${g}"]`).click(); __shell.setState('pip', 'W'); }, go); await settle(p);
     for (const k of await p.evaluate(() => [...document.querySelector('.te-pip-pick').options].filter(o => !o.disabled).map(o => o.value))) {
@@ -908,14 +908,12 @@ await Promise.all([[1024, 600], [1440, 900]].map(async ([w, h]) => {
 }
 
 // ---------- UIE-26 (TE-B-2028; UI-H8, UI-H10, UI-S3): Inputs in the ▾ picker, the full-screen page drawn small ----------
-// The picture comes from TrussInputsPage.picture() (20-inputs.js). Without that door the picker must not offer Inputs (UI-A19).
+// The picture comes from TrussInputsPage.picture() (20-inputs.js).
 await Promise.all([[1440, 900, 'light'], [1024, 600, 'dark']].map(async ([w, h, scheme]) => {
   const p = await openPage(b, srv.url, { width: w, height: h }), tag = `${w}x${h} ${scheme} small Inputs`;
   await p.emulateMedia({ colorScheme: scheme });
   await p.evaluate(() => { __shell.setState('pip', 'W'); __shell.setState('inputs', 'W'); }); await settle(p);
   const list = () => p.evaluate(() => [...document.querySelectorAll('.te-pip-pick option:not([disabled])')].map(o => o.value).join());
-  const door = await p.evaluate(() => typeof TrussInputsPage.picture === 'function');
-  if (!door) { check(`${tag}: no picture yet, so the picker doesn't offer Inputs (UI-A19)`, await list() === 'trade,curve', await list()); await p.close(); return; }
   check(`${tag}: the picker on Truss`, await list() === 'inputs,trade,curve', await list());
   const store = () => p.evaluate(() => localStorage.getItem('se310-truss-v5')), s0 = await store();
   await p.selectOption('.te-pip-pick', 'inputs'); await settle(p);
@@ -964,6 +962,41 @@ await Promise.all([[1440, 900, 'light'], [1024, 600, 'dark']].map(async ([w, h, 
   const e1 = await p.evaluate(() => __shell.inputsPage); await p.keyboard.press('Escape'); await settle(p);
   const e2 = await p.evaluate(() => ({ page: __shell.inputsPage, on: document.activeElement.classList.contains('te-pip-full'), place: __shell.state.place }));
   check(`${tag}: ⛶ opens the page, Esc gives Analysis back with focus on ⛶`, e1 && !e2.page && e2.on && e2.place === 'analysis', JSON.stringify([e1, e2]));
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}));
+
+// The Architecture Lead's check (#819, TE-B-2075): picture() builds its rows beside the page's makeRow() and paintRows(), not through them,
+// so a new kind of row added to one could be missed in the other. The copy and the open page, compared row by row, in two states.
+await Promise.all(['as it starts', '3D, every sweep switch on'].map(async state => {
+  const p = await openPage(b, srv.url, { width: 1440, height: 900 }), tag = `the Inputs picture is the page, ${state}`;
+  const on = await p.evaluate(all => {
+    if (all) document.querySelector('[data-sw="t:3"]').click();
+    const cbs = () => [...document.querySelectorAll('#inputsPane input[type="checkbox"][id^="swOn"]')];
+    if (all) cbs().forEach(c => { if (!c.checked) c.click(); });
+    return { on: cbs().filter(c => c.checked).length, of: cbs().length, d3: __dbg.S.anaMode === '3d' };
+  }, state !== 'as it starts'); await settle(p);
+  if (state !== 'as it starts') check(`${tag}: the state is set`, on.d3 && on.of > 15 && on.on === on.of, JSON.stringify(on));
+  // a line per heading, row, note and help line; a row hidden on the page isn't in the copy
+  const lines = open => p.evaluate(open => {
+    const root = open ? document.getElementById('inputsPane') : TrussInputsPage.picture(), out = [], t = e => e ? e.textContent.trim() : '-';
+    for (const c of root.querySelectorAll(':scope > details.grp')) {
+      out.push('# ' + t(c.querySelector('summary h3')) + ' · ' + t(c.querySelector('summary .pgsub')));
+      for (const r of c.querySelectorAll('.pgrow')) {
+        if (r.hidden) continue;
+        out.push([t(r.querySelector('.lbl')), ...[...r.querySelectorAll('.pgval input')].map(i => i.type === 'checkbox' ? 'tick ' + i.checked : i.value),
+          'pick ' + t(r.querySelector('.pgpick')), 'chip ' + t(r.querySelector('.pgchip:not([hidden])')), 'result ' + t(r.querySelector('.pgres')),
+          'switch ' + (r.querySelector('.pg-sw') ? r.querySelector('.pg-sw').matches('input') ? r.querySelector('.pg-sw').checked : r.querySelector('.pg-sw input').checked : '-'), r.classList.contains('swept') ? 'swept' : ''].join(' · '));
+      }
+    }
+    return out;
+  }, open);
+  const copy = await lines(false);
+  await p.click('#inputsPageBtn'); await settle(p);
+  const page = await lines(true), diff = [];
+  for (let i = 0; i < Math.max(copy.length, page.length); i++) if (copy[i] !== page[i]) diff.push([copy[i], page[i]]);
+  check(`${tag}: the same headings, labels, values, choices, chips, results and switches`, page.length > 50 && diff.length === 0, `${copy.length} and ${page.length} lines; ` + JSON.stringify(diff.slice(0, 4)));
+  check(`${tag}: no copy while the page is open`, await p.evaluate(() => TrussInputsPage.picture() === null));
   check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }));
