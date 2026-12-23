@@ -128,6 +128,27 @@ try {
     const q = await open(scheme, null, { width: 1024, height: 600 }); await rowsIn(q);
     await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(300); return q;
   };
+  // the 3 px ring (UI-K4), on the pixels: the swatch focused against not focused. Per side: how many whole px of it show just outside the
+  // swatch (a px counts when focus changed 30 % of the side's straight middle, as Notebook's ring is dashed), and if it reaches another swatch or leaves the key
+  const ring = async (q, n) => {
+    await q.focus('#win-drawing [data-step="grow"]'); await q.keyboard.press('Tab');   // real keys, so the ring is the keyboard's
+    for (let i = 1; i < n; i++) await q.keyboard.press('Tab');
+    await q.waitForTimeout(150);
+    const g = await q.evaluate(n => { const all = [...document.querySelectorAll('#win-drawing .te-keysw')], e = all[n - 1], c = getComputedStyle(e), r = e.getBoundingClientRect(), o = parseFloat(c.outlineOffset) + parseFloat(c.outlineWidth), k = document.querySelector('#win-drawing .s-icons').getBoundingClientRect();
+      return { on: document.activeElement === e && e.matches(':focus-visible'), w: parseFloat(c.outlineWidth), x: r.left, y: r.top, s: r.width,
+        over: all.filter(t => t !== e).map(t => t.getBoundingClientRect()).filter(t => t.left < r.right + o - .1 && t.right > r.left - o + .1 && t.top < r.bottom + o - .1 && t.bottom > r.top - o + .1).length,
+        inside: r.left - o >= k.left - .1 && r.right + o <= k.right + .1 && r.top - o >= k.top - .1 && r.bottom + o <= k.bottom + .1 }; }, n);
+    const m = 8, X = Math.round(g.x), Y = Math.round(g.y), clip = { x: X - m, y: Y - m, width: 24 + 2 * m, height: 24 + 2 * m };
+    const A = await q.screenshot({ clip }); await q.evaluate(() => document.activeElement.blur()); await q.waitForTimeout(150); const B = await q.screenshot({ clip });
+    g.px = await q.evaluate(async ([a, b, m]) => {
+      const read = async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height); };
+      const P = await read(a), Q = await read(b), W = P.width, E = W - m, diff = (x, y) => { const k = (y * W + x) * 4; return Math.abs(P.data[k] - Q.data[k]) + Math.abs(P.data[k + 1] - Q.data[k + 1]) + Math.abs(P.data[k + 2] - Q.data[k + 2]) > 60; };
+      const side = at => { let n = 0; for (let d = 0; d < m; d++) { let c = 0; for (let t = m + 6; t < E - 6; t++) if (diff(...at(d, t))) c++; if (c >= .3 * (E - m - 12)) n++; } return n; };
+      return { top: side((d, t) => [t, m - 1 - d]), left: side((d, t) => [m - 1 - d, t]), right: side((d, t) => [E + d, t]), bottom: side((d, t) => [t, E + d]) };
+    }, [A.toString('base64'), B.toString('base64'), m]);
+    return g;
+  };
+  const ringOk = g => g.on && g.w === 3 && g.over === 0 && g.inside && Object.values(g.px).every(n => n === 3);
   const foldKey = q => q.evaluate(() => __shell.setState('drawing', 'I'));
   for (const scheme of ['light', 'dark']) for (const theme of ['wireframe', 'blueprint', 'notebook-calc']) {
     const q = await small(scheme, theme);
@@ -143,6 +164,8 @@ try {
       F = await fold(q); const f = await q.evaluate(() => !!document.activeElement.closest('#win-drawing'));
       check(`${tag}: grow and fold work by keyboard, and folding keeps focus in the key`, W.st === 'W' && W.lg && same(F) && whole(F) && f, JSON.stringify({ W, F, f }));
     }
+    { const R = [await ring(q, 1), await ring(q, 2)];
+      check(`BPD-60: ${scheme}, ${theme}: the first and second swatch show the whole 3 px focus ring, clear of the other swatches`, R.every(ringOk), JSON.stringify(R)); }
     check(`BPD-60: ${scheme}, ${theme}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
     await q.context().close();
   }
@@ -166,6 +189,10 @@ try {
     await q.focus('#groupBy'); await q.keyboard.type('height'); await q.keyboard.press('Enter'); await q.waitForTimeout(300);   // real keys, so it counts as picked
     await setVal(q, { swH0: 20, swH1: 100, swHs: 5 }); await sweep(q); F = await fold(q);
     check('BPD-60: a new sweep with 17 heights: 17 swatches at once, wrapped and all whole', same(F) && F.sw.length === 17 && whole(F), JSON.stringify(F));
+    for (const t of ['notebook-calc', 'wireframe']) { await q.evaluate(t => __shell.applyTheme(t), t); await q.waitForTimeout(300);
+      const R = [await ring(q, 2), await ring(q, 9), await ring(q, 17)];
+      check(`BPD-60: 17 swatches in ${t}: the ring is whole beside a swatch, above a row and on the last one`, R.every(ringOk), JSON.stringify(R)); }
+    await q.evaluate(() => __shell.applyTheme('notebook-calc')); await q.waitForTimeout(300);
     for (const [w, h] of [[800, 600], [1366, 768], [1440, 900]]) { await q.setViewportSize({ width: w, height: h }); await q.waitForTimeout(500); F = await fold(q);
       check(`BPD-60: 17 swatches at ${w}x${h}: the same groups, and the key covers no other window or tab`, same(F) && F.on && F.over.length === 0, JSON.stringify(F)); }
     check('BPD-60: changes: no script errors', q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
