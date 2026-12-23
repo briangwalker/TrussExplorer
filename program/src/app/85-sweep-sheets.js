@@ -133,7 +133,18 @@ function abPlan() {
   const total = rows.filter(r => !r.same).reduce((t, r) => t * r.count, 1);
   return { A, B, n, rows, swOnNew, vals, sel, fixedDiff, total };
 }
+// RMA-94 (UI-W13, UI-K2, WCAG 2.4.3): the window takes keyboard focus when it opens, keeps it, and every way out gives it back
+let abOpener = null;
+function closeAb() { $('abModal').hidden = true; const o = abOpener; abOpener = null; saveFocusBack(o); }
+const abFocus = e => { e.focus(); if (e.type === 'number') e.select(); };   // as the browser's own Tab does: typing replaces the number
 function abPaint() {
+  // drawing the table again drops the box or tick box that has focus: its new copy takes the focus back
+  const a = document.activeElement, d = $('abTbl').contains(a) ? a.dataset : {};
+  const twin = d.abon ? `[data-abon="${d.abon}"]` : d.abk ? `[data-abk="${d.abk}"][data-abq="${d.abq}"]` : '';
+  abDraw();
+  if (twin) { const e = $('abTbl').querySelector(twin); if (e) abFocus(e); else $('abH').focus(); }
+}
+function abDraw() {
   ['A', 'B'].forEach(s => { const b = abGet(s); $('abSum' + s).textContent = b ? `${b.name || 'Design'} · ${b.family === 'warren' ? 'Warren' : b.pattern} · ${b.panels} panels · h ${b.height}` : ($('abSrc' + s).value === 'file' ? 'Choose a file…' : ''); });
   const P = abPlan();
   if (!P) { $('abTbl').innerHTML = ''; $('abTotal').textContent = 'Pick both bridges.'; $('abGo').disabled = $('abRun').disabled = true; return; }
@@ -149,11 +160,14 @@ function abPaint() {
   $('abGo').disabled = $('abRun').disabled = !nd; $('abRun').disabled = !nd || P.total > 60000;
 }
 function abOpen() {
+  abOpener = document.activeElement;
   const opts = abSources().map(([v, l]) => `<option value="${v}">${escH(l)}</option>`).join('');
   $('abSrcA').innerHTML = opts; $('abSrcB').innerHTML = opts;
   $('abSrcA').value = 'cur'; $('abSrcB').value = readBackups().length > 1 ? 'bk1' : 'file';
   $('abSteps').value = S.abSteps || 10; $('abExt').value = S.abExt || 0;
   $('abModal').hidden = false; abPaint();
+  // the window itself can hold focus too, so after a click on its text Esc and Tab still work
+  $('abModal').tabIndex = -1; $('abH').tabIndex = -1; $('abH').focus();
 }
 let abPickSide = null;
 ['A', 'B'].forEach(s => $('abSrc' + s).addEventListener('change', () => { abOver = {}; if ($('abSrc' + s).value === 'file') { abPickSide = s; $('abFile').value = ''; $('abFile').click(); } abPaint(); }));
@@ -169,10 +183,17 @@ $('abOpen').addEventListener('click', abOpen);
 $('abTbl').addEventListener('change', ev => {
   const t = ev.target;
   if (t.dataset.abon) { abOver[t.dataset.abon] = Object.assign({}, abOver[t.dataset.abon], { off: !t.checked }); abPaint(); return; }
-  if (t.dataset.abk) { const v = +t.value; if (!isFinite(v)) return; abOver[t.dataset.abk] = Object.assign({}, abOver[t.dataset.abk], { [t.dataset.abq]: v }); abPaint(); }
+  if (t.dataset.abk) { const v = +t.value; if (!isFinite(v)) return; abOver[t.dataset.abk] = Object.assign({}, abOver[t.dataset.abk], { [t.dataset.abq]: v }); setTimeout(abPaint, 0); }   // a number box says 'change' while focus is on its way to the next control: draw once it's there
 });
-$('abNo').addEventListener('click', () => { $('abModal').hidden = true; });
-$('abModal').addEventListener('keydown', ev => { if (ev.key === 'Escape') $('abModal').hidden = true; });
+$('abNo').addEventListener('click', closeAb);
+$('abModal').addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeAb(); return; }
+  if (ev.key === 'Tab') {   // focus stays inside; the list is read at each press, because the table changes
+    const f = [...$('abModal').querySelectorAll('button, select, input')].filter(e => e.offsetParent && !e.disabled); if (!f.length) return;
+    const i = f.indexOf(document.activeElement), n = ev.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i === f.length - 1 ? 0 : i + 1);
+    ev.preventDefault(); abFocus(f[n]);
+  }
+});
 function abApply(run) {
   const P = abPlan(); if (!P) return;
   const base = JSON.parse(JSON.stringify($('abBase').value === 'B' ? P.B : P.A));
@@ -183,7 +204,7 @@ function abApply(run) {
   if (P.swOnNew.O) base.deskMode = 'length';
   Object.assign(base, { swOn: on, swVals, swSel });
   applyBridge(base, 'before a sweep between two bridges');
-  $('abModal').hidden = true;
+  closeAb();
   $('s-sweep') && ($('s-sweep').open = true);
   const what = P.rows.filter(r => !r.same).map(r => `${r.lab.split(' (')[0]} ${r.from === 'both' ? `${r.a} / ${r.b}` : `${+(+r.from).toFixed(3)} → ${+(+r.to).toFixed(3)}`}`).join(' · ');
   const box = $('abDone'); box.hidden = false;
