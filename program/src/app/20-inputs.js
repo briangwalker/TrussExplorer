@@ -628,15 +628,18 @@ const InputsPage = (function () {
     const all = [...c.querySelectorAll('button')], n = all.filter(b => b.classList.contains('on')).length;
     return all.length ? `${n} of ${all.length} set` : 'none';
   }
-  // the range chip's words: from→to · N for a number range; 'all N' or 'K of N' for chips (choices, panels, patterns)
+  // the range chip's words: from→to · N for a number range, N being how many of its values run, or 'N of M' when fewer run than were
+  // asked (UI-I1 1.5.44; BPD-64, #131), both from sweepAsked(), as the pop-up's line has them; 'all N' or 'K of N' for chips (choices,
+  // panels, patterns). A range sweepAsked() can't count (a step of 0, so the sweep can't start) keeps its ends and 1.
   function chipText(sw) {
     const body = sw.body; if (!body) return '';
     const trio = body.matches('.trio') ? body : body.querySelector('.trio');
     const chips = [...body.querySelectorAll('.chips > button, :scope > button.chip, :scope.chips > button')];
     if (trio && !chips.length) {
-      const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
-      const n = s > 0 && isFinite(f) && isFinite(t) ? Math.floor(Math.abs(t - f) / s + 1e-9) + 1 : 1;
-      return `${f}→${t} · ${n}`;
+      const q = sw.k ? sweepAsked(sw.k) : null;
+      if (q) return `${rnd(q.from)}→${rnd(q.to)} · ${ranOf(q)}`;
+      const [f, t] = [...trio.querySelectorAll('input')].map(i => +i.value);
+      return `${f}→${t} · 1`;
     }
     const cs = chips.length ? chips : [...body.querySelectorAll('button')];
     const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
@@ -646,6 +649,7 @@ const InputsPage = (function () {
   // sweep planner (sweepAsked() in 60-sweep.js). The line says 'asked 10→65 · runs 10→60 · 6 values', or '· 6 of 11 values' when some
   // don't run, and is hidden when asked and run are the same. why: the ⓘ's reasons, each with its count (words: strings.js inputs.run.*).
   const rnd = x => +(+x).toFixed(6);
+  const ranOf = q => q.run === q.asked ? String(q.run) : `${q.run} of ${q.asked}`;   // the chip's and the line's one count
   const UNIT_OF = { H: 'height', D: 'curve', T: 'topEnd', Q: 'botEnd', R: 'ratio', A: 'sideAngle', O: 'overlap', S: 'supportOffset', X: 'overlap', M: 'mBook1', Y: 'tilt3d', W: 'width3d' };   // X, the load position, is in mm and has no row in limits.js
   function askedRun(sw) {
     const none = { line: '', why: [] }, q = sw && sw.k ? sweepAsked(sw.k) : null; if (!q) return none;
@@ -658,7 +662,7 @@ const InputsPage = (function () {
       .concat(q.moved.map(r => say('moved' + r.why[0].toUpperCase() + r.why.slice(1), { n: r.n, at: unit(r.at) })));
     if (q.repeats) why.push(say('repeats', { n: q.repeats }));
     if (q.short !== null) why.push(say('short', { at: unit(q.short), to: unit(Math.max(from, to)) }));
-    return { line: `asked ${rnd(from)}→${rnd(to)} · runs ${run ? rnd(lo) + '→' + rnd(hi) : 'none'} · ${run === asked ? run : run + ' of ' + asked} value${asked === 1 ? '' : 's'}`, why };
+    return { line: `asked ${rnd(from)}→${rnd(to)} · runs ${run ? rnd(lo) + '→' + rnd(hi) : 'none'} · ${ranOf(q)} value${asked === 1 ? '' : 's'}`, why };
   }
   // UI-I1 (1.5.38): a choice input's sweep pop-up lists its choices as CHECKBOXES (ticked = in the sweep), not as the window's toggle
   // chips. The checkboxes are the page's own; each one presses its chip in the window's sweep block, so the app's handler (SW, save,
