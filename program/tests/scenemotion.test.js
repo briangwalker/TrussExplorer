@@ -42,7 +42,7 @@ test('both directions start and end on the exact boxes', () => {
     assert.deepStrictEqual([e.bar, e.recoil, e.ghosts, e.done, e.landed], [null, null, [], true, true]); assert.deepStrictEqual(e.top, { scale: 1, material: 'pixel' });
     const t = M.frame(0, 'toTruss', B), u = M.frame(1000, 'toTruss', B);
     assert.deepStrictEqual(t.sheet, { ...B.slip, tilt: -.035, lift: 0 }); assert.deepStrictEqual(t.recoil, full(B));
-    assert.deepStrictEqual([t.bar, t.screen, t.ghosts, t.ink], [null, null, [], 0]); assert.deepStrictEqual(t.top, { scale: 1, material: 'pixel' });
+    assert.deepStrictEqual([t.bar, t.screen, t.ghosts, t.ink], [null, null, [], 1]); assert.deepStrictEqual(t.top, { scale: 1, material: 'pixel' });
     assert.deepStrictEqual(u.sheet, { ...full(B), tilt: 0, lift: 0 }); assert.deepStrictEqual(u.bar, B.bar);
     assert.deepStrictEqual([u.recoil, u.screen, u.ink, u.done], [null, null, 1, true]); assert.deepStrictEqual(u.top, { scale: 1, material: 'balsa' });
     for (const d of DIRS) { assert.deepStrictEqual(M.frame(-40, d, B), M.frame(0, d, B)); assert.deepStrictEqual(M.frame(1e9, d, B), M.frame(1000, d, B)); }
@@ -80,6 +80,7 @@ test("to Truss: the page's numbers, part by part", () => {
   const g = at(298).sheet; near(g.w - flat.w, .05 * v * 1440, 'wider'); near(g.h - flat.h, .02 * v * 900, 'taller'); near(g.x + g.w / 2, flat.x + flat.w / 2, 'about its centre'); near(g.y + g.h / 2, flat.y + flat.h / 2, 'about its centre');
   const mid = at((160 + land) / 2).recoil; nearBox(mid, { x: 21.6, y: 13.5, w: 1440 - 43.2, h: 900 - 27 }, 'recoil at its most'); nearBox(at(land - 1e-6).recoil, full(BIG), 'recoil back', 1e-3);
   assert.strictEqual(at(496).recoil, null);
+  for (let ms = 0; ms < 397; ms++) assert.strictEqual(at(ms).ink, 1, `the slip keeps its pen lines at ${ms}`);   // it is the PIP's bridge until the ink starts
   assert.strictEqual(at(397).ink, 0); near(at(698.5).ink, .5, 'ink'); assert.ok(at(398).ink > 0);
   let rock = 0; for (let ms = 496; ms <= 1000; ms++) { const r = at(ms).sheet.tilt; assert.ok(r >= 0); rock = Math.max(rock, r); } near(rock * 180 / Math.PI, 1.83, 'the rock', .01);
   assert.strictEqual(at(495).bar, null);
@@ -105,7 +106,9 @@ test('nothing jumps: not at 160, 456 or 496 ms, nor anywhere else, by more than 
         assert.ok(Math.abs(b[part][k] - a[part][k]) <= own * FRAME + 1e-3, `${d} ${ms} ${part}.${k}`);
       }
     }
-    near(a.ink, b.ink, 'ink', 1e-6); near(a.top.scale, b.top.scale, 'top bar', 1e-6);
+    if (d === 'toTruss' && ms === 397) assert.deepStrictEqual([a.ink, b.ink < 1e-6], [1, true], 'the ink starts again from nothing, by design');
+    else near(a.ink, b.ink, 'ink', 1e-6);
+    near(a.top.scale, b.top.scale, 'top bar', 1e-6);
   }
   for (const B of [BIG, SMALL]) {
     nearBox(M.frame(160 - e, 'toAnalysis', B).bar, M.frame(160, 'toAnalysis', B).screen, 'the bar hands over to the screen', 1e-4);

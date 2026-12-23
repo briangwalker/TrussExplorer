@@ -13,7 +13,7 @@
 //     sheet   toAnalysis: the paper slip coming in; toTruss: the slip that becomes the sheet. With tilt, and lift (its shadow: 0 = lying, 1 = fully lifted)
 //     recoil  toTruss: the calculator behind the sheet, pushed in and back
 //     ghosts  [{ x, y, w, h, tilt, opacity, blur (px) }], nearest first, painted behind the moving piece
-//     ink     how much of each pen line is drawn, 0 to 1
+//     ink     how much of each pen line is drawn, 0 to 1. toTruss: 1 until 397 of 1000 ms (the slip keeps the PIP's bridge), then again from 0
 //     top     the top bar: { scale (of its height, about its middle), material: 'balsa' | 'pixel' }
 //     speed   0 to 1, 0 from landing on
 //     fade    reduced motion only: how far the cross-fade is, 0 to 1 (1 in every other phase)
@@ -124,7 +124,7 @@ function frame(ms, dir, boxes, opts) {
     return f;
   }
 
-  f.bar = null; f.recoil = landed ? null : stage; f.ink = unit((k - INK) / (1 - INK));
+  f.bar = null; f.recoil = landed ? null : stage; f.ink = k < INK ? 1 : unit((k - INK) / (1 - INK));
   if (k < A) {
     const q = Math.sin(Math.PI * k / (2 * A));
     f.sheet = Object.assign(k === 0 ? from : about(from, from.w * (1 + .06 * q), from.h * (1 + .06 * q)), { tilt: REST + (LIFTED - REST) * q, lift: q });
