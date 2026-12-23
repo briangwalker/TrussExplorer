@@ -935,7 +935,7 @@ try {
       for (const [theme, scheme, w, h, only] of runs) {
         const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
         await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
-        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); }); await p.waitForTimeout(500);
         // at least one row in Design history, so its newest Load is on the page
         await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(300);
         for (const iSt of ['W', 'T']) {
