@@ -359,12 +359,14 @@ if (!SH_CLASSIC) {
     pipNow.title = t; namePip(); if (S.shell.w[place()].pip === 'I') paintIcons('pip');
     layoutSoon();   // the tab's length follows its words
   }
+  // its tab says open while it shows near the centre or slides home too, where its own state is the tab (UI-H9, WCAG 4.1.2; QA on #799)
+  function pipTabOpen() { pipTab.setAttribute('aria-expanded', String(S.shell.w[place()].pip !== 'T' || pipAway())); }
   function namePip() {
     const t = pipNow.title, st = S.shell.w[place()].pip, sh = PIP.querySelector('[data-step="shrink"]'), gr = PIP.querySelector('[data-step="grow"]');
     PIP.setAttribute('aria-label', t); PIP.querySelector('.s-ph .wt').textContent = t;
     sh.title = st === 'I' ? `Hide ${t}` : `Shrink ${t} to icons`; sh.setAttribute('aria-label', sh.title);
     gr.title = `Grow ${t} to words and icons`; gr.setAttribute('aria-label', gr.title);
-    pipTab.textContent = '◂ ⧉ ' + t; pipTab.setAttribute('aria-expanded', String(st !== 'T'));
+    pipTab.textContent = '◂ ⧉ ' + t; pipTabOpen();
     pipTab.setAttribute('aria-label', pipSay(st === 'T' ? 'pip.tab.show' : 'pip.tab.fold', t)); pipTab.title = pipSay(st === 'T' ? 'pip.tab.peek' : 'pip.tab.fold', t);
   }
   pipPick.addEventListener('change', () => { if (pipPick.value) { pipShow = pipPick.value; pipSoon(); } });
@@ -980,6 +982,7 @@ if (!SH_CLASSIC) {
         else if (e.dataset.vfit) { delete e.dataset.vfit; ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); }
       }
     }
+    pipTabOpen();
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
     if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
       const w = PIP.offsetWidth, h = PIP.offsetHeight;

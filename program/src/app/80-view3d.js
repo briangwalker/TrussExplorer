@@ -424,7 +424,7 @@ function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
   // deformed shape: every joint moved by its 3D displacement × the drawing's scale
   if (U && S.showDef) {
     const sc = +S.defScale || 20, dp = i => { const p = m3.nodes[i]; return proj(p[0] + sc * U[3 * i], p[1] + sc * U[3 * i + 1], p[2] + sc * U[3 * i + 2]); };
-    ctx.save(); ctx.strokeStyle = cssv('--muted'); ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.globalAlpha = 0.9;
+    ctx.save(); ctx.strokeStyle = cssv('--muted'); ctx.lineWidth = small ? 0.5 : 1; ctx.setLineDash(small ? [2, 2] : [4, 3]); ctx.globalAlpha = small ? 0.5 : 0.9;   // small: finer and paler than the thin members it lies on, so they don't look dashed (UI-H1)
     m3.elems.forEach(e => { const a = dp(e.i), b = dp(e.j); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
     ctx.restore();
   }

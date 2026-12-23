@@ -770,10 +770,13 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   p = await openPage(b, srv.url, { width: 1024, height: 600 }); await settle(p);
   const foc = () => p.evaluate(() => { const a = document.activeElement; return a === document.body ? 'body' : a.id || a.dataset.tab || a.className; });
   await p.click('#shellNav .lab[data-go="analysis"]'); await settle(p);
+  const exp25 = () => p.evaluate(() => document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-expanded'));
   await p.click('#win-pip .te-pip-pick'); await p.keyboard.press('Escape'); await p.waitForTimeout(5200); n = await now25(p); let fa = await foc();
+  check('UI-H9 1024x600: its tab says open while it is open near the centre', n.mid && await exp25() === 'true', await exp25());
   check('UI-H9 1024x600: it stays open past its time while focus is on its picker', centred(n) && fa.includes('te-pip-pick'), JSON.stringify([fa, n]));
   await p.evaluate(() => document.querySelector('#shellNav .lab[data-go="analysis"]').focus()); await p.waitForTimeout(5400); n = await now25(p);
   check('UI-H9 1024x600: ...and goes home once focus has left it', cornered(n), JSON.stringify(n));
+  check('UI-H9 1024x600: ...and its tab says closed again', await exp25() === 'false', await exp25());
   await p.click('#shellNav .lab[data-go="truss"]'); await settle(p);   // the first return to Truss: focus comes in while it slides
   await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('pip-slide'), null, { timeout: 8000 }).catch(() => {});
   await p.evaluate(() => document.querySelector('#win-pip .te-pip-pick').focus()); await p.waitForTimeout(1000); n = await now25(p); fa = await foc();
