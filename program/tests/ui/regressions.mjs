@@ -779,7 +779,7 @@ try {
   await section('RMA-59 37 Inputs boxes named by their captions', async () => {
     const pairs = [['height', 'h · height at mid-span'], ['botEnd', 'Δp · bottom chord at the desk edges'], ['panels', 'Panels across the span'],
       ['ratio', 'Panel width taper'], ['sideAngle', 'Angle of the sides'], ['deskPanels', 'Panels on each desk'], ['overlap', 'Overlap onto each desk'],
-      ['supportOffset', 'Support distance from the desk edge'], ['bookLen', 'Book length']];
+      ['supportOffset', 'Support distance from the desk edge'], ['bookLen', 'Book length (mm)']];
     const singles = [['bookWidth', 'Book width (mm)'], ['bookThick', 'Book thickness (mm)'], ['tableThick', 'Table top thickness (mm)'],
       ['braceDepth', 'Brace depth below the top (mm)'], ['mBook1', 'Book 1 (kg)'], ['mBook2', 'Book 2 (kg)'], ['FS', 'Factor of safety'],
       ['nTruss', 'Side trusses'], ['width', 'Bridge width (mm)', 2], ['deflLimit', 'Deflection limit (mm)'], ['minOverlap', 'Min. overlap on desk (mm)'],
