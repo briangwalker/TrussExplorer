@@ -483,6 +483,11 @@ table .samecol { color: var(--muted); opacity: .5; }
 body.shell #stage:not([data-theme="og"]) table .samecol { opacity: 1; }
 table th.samecol::after { content: ' ='; font-weight: 700; }
 table td.dit { opacity: .4; }
+/* same places: a value that repeats the row above is muted, not faded, so it stays 4.5 : 1 (#642, RMA-95). A better or worse difference
+   (.pos, .neg) keeps its meaning colour. Muted text is only 3.8 : 1 on Blueprint's grid lines, so there it is mixed with the ink */
+body.shell #stage:not([data-theme="og"]) table td.dit { opacity: 1; }
+body.shell #stage:not([data-theme="og"]) table td.dit:not(.pos, .neg) { color: var(--muted); }
+body.shell #stage[data-theme="blueprint"] table td.dit:not(.pos, .neg) { color: color-mix(in srgb, var(--ink) 60%, var(--muted)); }
 body.hidesame table .samecol { display: none; }
 </style>
 <style id="shellCss">/*SHELLCSS*/</style>
