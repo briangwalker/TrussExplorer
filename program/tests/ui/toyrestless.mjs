@@ -302,6 +302,19 @@ try {
     await p.close();
   }
 
+  // ---- (9) UIE-25: the panel's text grows while it sits at the bottom of the page: it is back inside the window within a second
+  {
+    const p = await open('?toy=restless&toyms=60000', { vp: { width: 1440, height: 900 } });
+    const r = await p.evaluate(async () => {
+      const b = document.getElementById('toyRestless'), end = () => Math.round(b.getBoundingClientRect().bottom);
+      b.style.top = (innerHeight - b.offsetHeight - 8) + 'px'; b.style.bottom = 'auto'; const before = end();
+      document.getElementById('toyRestlessNote').textContent = 'A longer note than usual. '.repeat(8); const grown = end();
+      await new Promise(f => setTimeout(f, 1000)); return { before, grown, after: end(), vh: innerHeight };
+    });
+    check('the panel, grown past the bottom of the page, is back inside the window within a second', r.before <= r.vh && r.grown > r.vh && r.after <= r.vh, JSON.stringify(r));
+    check('grown panel: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
+  }
+
   // ---- (7) reduced motion
   const rm = await open(`?toy=restless&toyms=${MS}`, { reduce: true });
   await rm.evaluate(() => { window.__tf = 0; new MutationObserver(() => { if (document.getElementById('draw').style.transform) window.__tf++; }).observe(document.getElementById('draw'), { attributes: true, attributeFilter: ['style'] }); });

@@ -86,6 +86,20 @@ const TEXT = Object.freeze({
   'inputs.page.panels': 'Panels',
   'inputs.page.overlap': 'Overlap',
   'inputs.page.minOverlap': 'Min. overlap',
+  // the small view of another screen (src/shell.js; UI-W7's title rule, UI-H7, UI-H8; UIE-25): it is named by what it shows, never 'PIP'.
+  // {what} is one of the names, filled in by the shell. Plain text only.
+  'pip.name.any': 'The small view',
+  'pip.name.truss': 'Your bridge 2D',
+  'pip.name.truss3': 'Your bridge 3D',
+  'pip.name.trade': 'Trade-off chart',
+  'pip.name.curve': 'Required wood',
+  'pip.tab.show': 'Show {what}',
+  'pip.tab.peek': 'Show {what} (hover to peek)',
+  'pip.tab.fold': 'Fold {what} to its tab',
+  'pip.picker.label': 'What the small view shows',
+  'pip.swap.label': '{what}: swap with the main view',
+  'pip.grip.title': 'Drag to move the small view · double-click: back to its corner',
+  'pip.picker.inside': 'Not in the small view',
   // why a swept range runs other values than it asks for (app/20-inputs.js, the ⓘ beside the range pop-up's asked → run line; UI-I5,
   // #131). {n} = how many values, {at} = the limit with its unit, {to} = the far end asked for. Plain text only.
   'inputs.run.info': 'Why the sweep runs other values than asked',
