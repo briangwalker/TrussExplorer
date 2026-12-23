@@ -383,8 +383,11 @@ $('autoRerun').checked = S.autoRerun; $('autoLimit').value = S.autoLimit;
 $('autoRerun').addEventListener('change', () => { S.autoRerun = $('autoRerun').checked; save(); checkStale(); });
 $('autoLimit').addEventListener('change', () => { const v = Math.round(+$('autoLimit').value); if (v > 0) { S.autoLimit = v; save(); checkStale(); } });
 document.querySelectorAll('.staleRun').forEach(b => b.addEventListener('click', () => $('runSweep').click()));
+// curve is the p the design was built with, not the one it was asked with (#783, UI-H2): with the bottom shape swept, a flat bottom has
+// none and a curved shape asked with p = 0 takes the p in Inputs (choiceOver)
 function makeRow(c, t2, r2) {
-  return Object.assign({}, c, { swOv: c.overlap != null, overlap: t2.overlap, supportOffset: t2.info.supportOffset, edgeOK: r2.edgeOK, overall: t2.overall, bottom: t2.info.shape, members: t2.elems.length, wood: r2.wood, mass: r2.massTotal, D: r2.midDefl, util: r2.maxUtil,
+  const built = choiceOver(c).curve;
+  return Object.assign({}, c, built != null ? { curve: built } : {}, { swOv: c.overlap != null, overlap: t2.overlap, supportOffset: t2.info.supportOffset, edgeOK: r2.edgeOK, overall: t2.overall, bottom: t2.info.shape, members: t2.elems.length, wood: r2.wood, mass: r2.massTotal, D: r2.midDefl, util: r2.maxUtil,
     capKg: r2.capKg, side: t2.info.sideAngleActual, passes: r2.passes, slipOK: !(r2.slips && r2.slips.length), envOK: r2.envelope.length === 0, topShape: t2.info.topShape, topEnd: t2.info.topEnd, botEnd: t2.info.botEnd });
 }
 // noRes (?limits=1 only): the design has no result, so it is counted per rule in why.noResBy and never as a fail (UI-I10, TE-B-717)
@@ -872,17 +875,22 @@ $('bigRestore').addEventListener('click', async () => {
 });
 // BPD-36 part 1b (TE-B-1284, the Dev Lead's answer): a sweep row's settings, worked out on a deep copy of base; S is never written.
 // loadParams puts the result on screen; designFor draws it for a preview (a chart dot's hover or keyboard focus, UI-H1, UI-K3).
+const BOTTOM_SHAPES = Object.keys(CHOICES.find(ch => ch.key === 'bottom').opts);
 function rowSettings(r, base = S) {
   const s = JSON.parse(JSON.stringify(base));   // S is plain JSON (save() stores it as such), so this is a full copy
   if (r.loadShape && r.loadShape !== 'current') s.loads = loadsFor(r.loadShape, r.loadX, s);
   if (r.bookKg != null) { const old = s.load.mBook1 + s.load.mBook2, f1 = old > 0 ? s.load.mBook1 / old : 0.6; s.load.mBook1 = +(r.bookKg * f1).toFixed(3); s.load.mBook2 = +(r.bookKg - s.load.mBook1).toFixed(3); }
   const stickRow = Object.keys(r).some(k => /^st_|^fc_/.test(k));
   CHOICES.forEach(ch => { const v = r['c_' + ch.key]; if (v != null) s[ch.key] = choiceVal(ch, v); });
-  if (r.c_bottom && r.c_bottom !== 'flat' && !r.curve && !+s.curve) s.curve = -20;
+  // the bottom is the shape the row's own bridge was built with (r.bottom), never guessed from its p (#783, UI-H2). A row saved before #783
+  // keeps the p it was asked with: at 0 a swept curved shape took the p in Inputs, or -20 (choiceOver). A row with no shape goes by its p.
+  const shape = [r.bottom, r.c_bottom].find(v => BOTTOM_SHAPES.includes(v)) || (r.curve ? (s.bottom === 'flat' ? 'parabola' : s.bottom) : 'flat');
+  // a flat bottom has no p; with the shape swept, the p in Inputs stays, because the sweep's curved designs use it
+  const p = shape === 'flat' ? (r.c_bottom ? +s.curve || 0 : 0) : r.curve || (r.c_bottom ? +s.curve || -20 : 0);
   if (r.tilt3 != null) s.d3.tilt = +r.tilt3; if (r.width3 != null) s.opts.width = +r.width3; if (r.ties3 != null) s.d3.botTies = !!r.ties3;
   if (r.brace3 && r.brace3 !== 'current' && BRACE_SETS[r.brace3]) { const b = BRACE_SETS[r.brace3]; s.d3.topPat = b.top.slice(); s.d3.botPat = b.bot.slice(); s.d3.framePat = b.frame.slice(); }
   Object.assign(s, { family: r.family, panels: r.panels, height: r.height, topEnd: r.topEnd != null ? r.topEnd : s.topEnd, botEnd: r.botEnd != null ? r.botEnd : s.botEnd, ratio: r.ratio, sideAngle: r.sideAngle, sideLean: swOn('A') ? 'in' : s.sideLean,
-    curve: r.curve || 0, bottom: r.curve ? (s.bottom === 'flat' ? 'parabola' : s.bottom) : 'flat', supportOffset: r.supportOffset || 0, sticks: {},
+    curve: p, bottom: shape, supportOffset: r.supportOffset || 0, sticks: {},
     ...(r.swOv ? { deskMode: 'length', overlap: r.overlap } : {}), claw: r.claw || s.claw, brace: r.brace || s.brace,
     pattern: r.family === 'grid' && r.pattern !== 'custom' ? r.pattern : s.pattern, vertPreset: r.vert === 'current' ? s.vertPreset : (r.vert === 'none' ? 'none' : 'all'),
     diagMiddle: (!swOn('P') && r.panels === +s.panels) ? s.diagMiddle : 'X' });
