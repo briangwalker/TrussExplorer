@@ -182,8 +182,9 @@ if (!SH_CLASSIC) {
       wins[id] = $('win-' + id); tabs[id] = stage.querySelector(`.tabE[data-tab="${id}"]`); return;
     }
     const s = el('section', 's-pan'); s.dataset.win = id; s.dataset.home = w.home; s.setAttribute('aria-label', w.title()); s.id = 'win-' + id; if (w.movable === true) s.dataset.movable = '';
-    s.innerHTML = `<div class="s-ph">${w.movable === true ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ''}<span class="wt"></span><span class="stp"><button type="button" class="s-ic sm" data-step="shrink"></button><button type="button" class="s-ic sm" data-step="grow"></button></span></div>`
-      + (id === 'sweep' ? '<div class="s-sum"></div>' : '') + '<div class="s-bd"></div><div class="s-icons" role="toolbar"></div>';
+    const ph = `<div class="s-ph">${w.movable === true ? '<span class="grip" aria-hidden="true">⋮⋮</span>' : ''}<span class="wt"></span><span class="stp"><button type="button" class="s-ic sm" data-step="shrink"></button><button type="button" class="s-ic sm" data-step="grow"></button></span></div>`;
+    // UI-W6: the sweep bar is one row, with no title line: its parts, then the state keys at the row's right end (also last in the Tab order)
+    s.innerHTML = (id === 'sweep' ? `<div class="s-line1"><div class="s-sum"></div>${ph}</div>` : ph) + '<div class="s-bd"></div><div class="s-icons" role="toolbar"></div>';
     stage.appendChild(s); wins[id] = s;
     if (w.home !== 'res') { const t = el('button', 'tabE ' + ({ left: 'l', right: 'r', bottom: 'b', top: 't' })[w.home]); t.type = 'button'; t.dataset.tab = id; stage.appendChild(t); tabs[id] = t; }
   });
@@ -375,7 +376,7 @@ if (!SH_CLASSIC) {
     if (S.shell.w[place()].pip !== ps) setState('pip', ps);
     pipShow = was; pipMain = mainShows(); paintPip();
     // focus stays on the swap control that the new place offers (UI-K2: never <body>)
-    const f = place() === 'truss' ? pipPic() : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true });
+    const f = place() === 'truss' ? pipPic() : pipFull; if (f && !PIP.hidden) f.focus({ preventScroll: true }); pipTabFocus(true);
   }
   // ---------- UIE-25 (UI-H9): the first times, once each per browser ----------
   // A first visit on Truss has no PIP and no tab (its corner stays free, so nothing moves when it comes). The first time in Analysis it opens
@@ -397,8 +398,13 @@ if (!SH_CLASSIC) {
     S.shell.pipFirst = p === 'analysis' ? 1 : 2; save();
     pipAt = null; pipMain = mainShows(); pipShow = pipOther(pipMain);
     if (pipStill()) return;
-    pipSpot = null; pipMid = true; if (S.shell.w[p].pip !== 'W') PIP.classList.add('peek'); clearTimeout(pipMidT); pipMidT = setTimeout(() => pipToCorner(true), PIP_STAY);
+    pipSpot = null; pipMid = true; if (S.shell.w[p].pip !== 'W') PIP.classList.add('peek'); pipStay();
   }
+  // Where home is the tab, going home folds it: not while focus is inside it (looked at again after each PIP_STAY; WCAG 2.4.3, QA on #799).
+  // If it folds with focus inside anyway (focus came in during the slide, no clear place is left, a swap), focus goes to its tab, never <body>.
+  const pipIn = () => PIP.contains(document.activeElement);
+  function pipStay() { clearTimeout(pipMidT); pipMidT = setTimeout(() => { if (PIP.classList.contains('peek') && pipIn()) pipStay(); else pipToCorner(true); }, PIP_STAY); }
+  function pipTabFocus(had) { if (had && !PIP.getClientRects().length && !pipTab.hidden) pipTab.focus({ preventScroll: true }); }
   function pipToCorner(slide) {
     if (!pipMid) return;
     const a = PIP.getBoundingClientRect(); pipMid = false; clearTimeout(pipMidT); PIP.classList.toggle('pip-slide', !!slide); if (!slide) PIP.classList.remove('peek'); PIP.style.transition = 'none'; layout();
@@ -407,7 +413,7 @@ if (!SH_CLASSIC) {
     PIP.style.transform = `translate(${a.left - z.left}px, ${a.top - z.top}px)`; void PIP.offsetWidth;   // still at the centre, then let go
     PIP.style.transition = ''; PIP.style.transform = ''; pipMidT = setTimeout(pipSlid, 700);
   }
-  function pipSlid() { if (!PIP.classList.contains('pip-slide')) return; clearTimeout(pipMidT); PIP.classList.remove('pip-slide', 'peek'); layout(); }
+  function pipSlid() { if (!PIP.classList.contains('pip-slide')) return; const had = pipIn(); clearTimeout(pipMidT); PIP.classList.remove('pip-slide', 'peek'); layout(); pipTabFocus(had); }
   // The place nearest the stage's centre, under the top band, that covers no window, edge tab, control or chart note (8 px clear; what a
   // toast keeps clear of, UI-W16, UI-W10), or null when there is none: then it goes straight to its corner. It stays put while it is clear.
   let pipSpot = null;
@@ -565,7 +571,12 @@ if (!SH_CLASSIC) {
     setState(id, order[Math.max(0, Math.min(2, order.indexOf(cur) + dir))]);
   }
   stage.addEventListener('click', ev => {
-    const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win; if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1);
+    const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win;
+      if (!pieceWin[id]) {
+        step(id, b.dataset.step === 'grow' ? 1 : -1);
+        // the pressed key hides when its window can't grow further: focus goes to the key beside it, never <body> (UI-K2)
+        const k = b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });
+      }
       if (id === 'pip' && S.shell.w[place()].pip === 'T') pipTab.focus({ preventScroll: true });   // folded to its tab: focus goes to the tab, never <body> (UI-K2)
       return; }
     // UIE-14 (TE-B-901; UI-K2, WCAG 2.4.3): Enter, Space or a click on any edge tab restores its window (the window piece's own tab
@@ -737,6 +748,7 @@ if (!SH_CLASSIC) {
     const own = e => { const c = getComputedStyle(e); return Math.max(e.getBoundingClientRect().width, e.scrollWidth + px(c.borderLeftWidth) + px(c.borderRightWidth)) + px(c.marginLeft) + px(c.marginRight); };
     const w = k.reduce((a, e) => a + (e.classList.contains('te-sweepprog') ? (px(getComputedStyle(e).minWidth) || 60) : e.classList.contains('note') ? 0 : own(e)), 0);
     let frame = 0; for (let e = sum; e && e !== W.parentElement; e = e.parentElement) frame += side(getComputedStyle(e));
+    const keys = W.querySelector('.s-ph'); frame += own(keys);   // the state keys share the row (UI-W6)
     return Math.ceil(w + gap * Math.max(0, k.length - 1) + frame + 1);   // +1: sub-pixel rounding
   }
   // #540 (UI-W19, UI-W16, UI-D6, WCAG 2.4.11): the 2D pad (arrows, ⌂, Zoom in, Zoom out) has one home: first in the right-edge stack,
@@ -907,7 +919,8 @@ if (!SH_CLASSIC) {
     // the bar may use the room beside the windows past the 40 % cap. Measured in the words state, in this same frame.
     let fit = '', need = 0;
     if (st.sweep === 'W' && (sweepPeek || !W.classList.contains('peek'))) {
-      W.dataset.state = 'W'; need = sweepNeed();
+      W.dataset.state = 'W'; const sh = W.querySelector('.s-ph [data-step="shrink"]'); if (sh) sh.hidden = false;   // measured with its key, as it shows in words (UI-W6)
+      need = sweepNeed();
       const room = sweepAsked ? Math.floor(vw - sl - M - Math.max(rightUsed, pipKeep)) : sCap;
       if (sweepPeek && room >= need) { sweepPeek = 0; W.classList.remove('peek'); need = sweepNeed(); }   // a wider stage: the words, no peek
       // #532 (UI-A2, UI-W15): after the stage narrows, a peek whose words no longer fit between the bar's left edge and the stage's right
@@ -980,7 +993,7 @@ if (!SH_CLASSIC) {
       // UI-H9: its first times start near the stage's centre; the corner stays kept for it, so no other window moves
       const away = pipAway(); PIP.classList.toggle('pip-away', away); pipHold.hidden = !away || pipSt !== 'W';
       if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
-      if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => pipToCorner(false)); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
+      if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => { const had = pipIn(); pipToCorner(false); pipTabFocus(had); }); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
     // the full results under the card
     const RS = wins.results;

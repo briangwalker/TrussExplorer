@@ -981,6 +981,83 @@ try {
       await q.close();
     }
   }
+  // ---------- BPD-58 (#131, UI-I5; TE-B-1969): the asked → run line says how many values run, and its ⓘ lists why, each with its count ----------
+  // One key is swept at a time, so the page's own 'N designs to test' (sweepDims().total) is that key's list length: the line's run
+  // count is checked against it, and asked against a count made here from the boxes alone.
+  {
+    const L = 'BPD-58: ', q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.waitForTimeout(400);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(400);
+    // from outside the pop-up: every sweep off, the boxes set, then this key's ⇄ on (which counts the sweep again and opens the pop-up)
+    const ask = async (k, f, t, s) => {
+      await q.evaluate(([k, f, t, s]) => {
+        const $ = id => document.getElementById(id), fire = (e, n) => e.dispatchEvent(new Event(n, { bubbles: true }));
+        const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click();
+        document.querySelectorAll('.pg-sw input:checked').forEach(c => { c.checked = false; fire(c, 'change'); });
+        if (k === 'X') { $('swOnL').checked = true; fire($('swOnL'), 'change'); }
+        [['0', f], ['1', t], ['s', s]].forEach(([x, v]) => { const e = $('sw' + k + x); e.value = v; fire(e, 'input'); });
+        const cb = $(k === 'O' ? 'swVaryOv' : 'swOn' + k); cb.checked = true; fire(cb, 'change');
+      }, [k, f, t, s]);
+      await q.waitForTimeout(80);
+      return q.evaluate(() => { const P = TrussInputsPage.pop, l = P && P.querySelector('.pgrun'), i = P && P.querySelector('.pginfo'); return P && { line: l.hidden ? '' : l.textContent, info: !i.hidden, why: [...P.querySelectorAll('.pgwhy li')].map(x => x.textContent), n: parseInt(document.getElementById('sweepCount').textContent.replace(/,/g, ''), 10) }; });
+    };
+    // the load position needs a point load, the sticks one member type, the focused sticks one member, tilt and width a 3D sweep
+    await q.evaluate(() => {
+      const chips = (id, want) => { for (let i = 0; i < document.querySelectorAll(`#${id} button`).length; i++) { const c = document.querySelectorAll(`#${id} button`)[i]; if ((c.getAttribute('aria-pressed') === 'true') !== want(c.textContent)) c.click(); } };
+      chips('swLoad', t => t === 'Point'); chips('swStick', t => t === 'Top chord');
+    });
+    const CASES = [
+      // key, from, to, step, the count that runs, the reasons
+      ['H', -15, 25, 10, 3, ['2 below 0 mm: not run']], ['H', 0, 100, 0.1, 400, ['601 not run: one range runs at most 400 values']],
+      ['D', -80, 130, 10, 19, ['2 below -60 mm: not run', '1 past 120 mm: not run']],
+      ['T', -20, 120, 20, 8, ['1 below 0 mm: run as 0 mm', '1 past 100 mm: run as 100 mm', 'Repeats among the values that run: 2']],
+      ['Q', -70, 120, 10, 20, ['2 below -50 mm: run as -50 mm', '2 past 100 mm: run as 100 mm', 'Repeats among the values that run: 4']],
+      ['R', -1, 1, 0.5, 2, ['3 at 0 or below: not run']], ['M', -1, 1, 0.5, 2, ['3 at 0 or below: not run']],
+      ['A', 0, 100, 10, 8, ['2 below 20°: not run', '1 past 90°: not run']], ['O', -10, 60, 10, 6, ['1 below 0 mm: not run', '1 past 50 mm: not run']],
+      ['S', 0, 100, 10, 6, ['5 past 50 mm: not run']], ['S', 45, 65, 10, 2, ['1 past 50 mm: not run', '1 past 50 mm: run as 50 mm']],
+      ['S', 0, 0.0005, 0.00005, 6, ['5 too close together: the same value once rounded']],
+      ['X', -100, 300, 50, 9, ['1 below -50 mm: run as -50 mm', '1 past 250 mm: run as 250 mm', 'Repeats among the values that run: 2']],
+      ['K', 1, 4, 0.5, 4, ['3 not whole: rounds to a number already in the sweep']], ['K', 0, 6, 1, 4, ['1 below 1: not run', '2 past 4: not run']], ['K', 1.5, 3.5, 1, 3, ['3 not whole: run rounded to a whole number']],
+      ['Y', -40, 40, 10, 7, ['1 below -30°: not run', '1 past 30°: not run'], '3d'], ['W', 10, 130, 10, 11, ['1 below 20 mm: not run', '1 past 120 mm: not run'], '3d'],
+      ['F', 0, 6, 1, 4, ['1 below 1: not run', '2 past 4: not run'], 'focus'],
+      ['H', 60, 10, 20, 3, ['The last step stops at 50 mm, before 60 mm']],
+    ];
+    const lost = w => w.filter(x => /not run|already in|too close|not used/.test(x)).reduce((n, x) => n + parseInt(x, 10), 0);
+    for (const [k, f, t, s, run, why, setup] of CASES) {
+      await q.evaluate(u => { const S = __dbg.S; S.anaMode = u === '3d' ? '3d' : '2d'; S.focus = u === 'focus' ? [Object.keys(S.focus)[0] || '0'] : []; }, setup || '');
+      const r = await ask(k, f, t, s), asked = Math.floor(Math.abs(t - f) / s + 1e-6) + 1, m = r && /· (?:(\d+) of )?(\d+) values?$/.exec(r.line);
+      check(L + `${k} ${f} to ${t} by ${s}: ${run} of ${asked} run, as the sweep's own count says; the ⓘ's counts add up to the rest`,
+        !!m && +(m[1] || m[2]) === run && +m[2] === asked && r.n === run && r.info && lost(r.why) === asked - run && JSON.stringify(r.why) === JSON.stringify(why), JSON.stringify(r));
+    }
+    await q.evaluate(() => { __dbg.S.anaMode = '2d'; __dbg.S.focus = []; });
+    // a range no design reads says so instead of a count that isn't run
+    for (const [k, words] of [['Y', '9 not used: only a 3D sweep tilts the trusses'], ['F', '9 not used: no member is focused']]) {
+      const r = await ask(k, 0, 8, 1); check(L + `${k} swept where no design reads it: 'runs none', and why`, !!r && / · runs none · 0 of 9 values$/.test(r.line) && r.why.join() === words, JSON.stringify(r));
+    }
+    // where the limits table has the same limit, the words show the table's number (limits.js, no second copy)
+    const tab = await q.evaluate(() => Object.fromEntries([['A', 'sideAngle'], ['O', 'overlap'], ['S', 'supportOffset'], ['Y', 'tilt3d'], ['W', 'width3d']].map(([k, id]) => { const r = TrussLimits.rowFor(id); return [k, [r.min, r.max]]; })));
+    check(L + 'side angle, overlap, support, tilt and width: the reasons\' limits are the limits table\'s', Object.entries(tab).every(([k, [lo, hi]]) => CASES.filter(c => c[0] === k && c[4] > 3).some(c => c[5].some(w => new RegExp(`past ${hi}\\b`).test(w))) && CASES.filter(c => c[0] === k).every(c => c[5].every(w => !/below/.test(w) || new RegExp(`below ${lo}\\b`).test(w)))), JSON.stringify(tab));
+    let r = await ask('S', 0, 50, 10);
+    check(L + 'asked and run the same: no line, no ⓘ', !!r && r.line === '' && !r.info && !r.why.length && r.n === 6, JSON.stringify(r));
+    // the ⓘ by keyboard: named, Tab from step reaches it, Enter opens the reasons in place, Esc closes them first (focus on the ⓘ), then the pop-up
+    r = await ask('S', 0, 100, 10);
+    const st58 = () => q.evaluate(() => { const P = TrussInputsPage.pop, i = P && P.querySelector('.pginfo'), u = P && P.querySelector('.pgwhy'), a = document.activeElement; if (!P) return { pop: false, chip: a.classList.contains('pgchip') && a.closest('.pgrow').dataset.for }; const x = i.getBoundingClientRect(), v = document.querySelector('#win-inputs .s-bd').getBoundingClientRect(), p = P.getBoundingClientRect();
+      return { pop: true, on: a === i, name: i.getAttribute('aria-label'), exp: i.getAttribute('aria-expanded'), ctl: i.getAttribute('aria-controls') === u.id, list: u.getClientRects().length > 0, w: x.width, h: x.height, inside: p.top >= v.top - 1 && p.bottom <= v.bottom + 1 }; });
+    await q.focus('#swSs'); await q.keyboard.press('Tab'); await q.waitForTimeout(60); const k0 = await st58();
+    check(L + 'Tab from step lands on the ⓘ: a named button of 24 px, closed', k0.on && k0.name === 'Why the sweep runs other values than asked' && k0.exp === 'false' && k0.ctl && !k0.list && k0.w >= 24 && k0.h >= 24, JSON.stringify(k0));
+    await q.keyboard.press('Enter'); await q.waitForTimeout(60); const k1 = await st58();
+    check(L + 'Enter opens the reasons in place, focus stays, the pop-up is still whole in the page', k1.on && k1.exp === 'true' && k1.list && k1.inside, JSON.stringify(k1));
+    await q.focus('#swS1'); await q.keyboard.press('Escape'); await q.waitForTimeout(60); const k2 = await st58();
+    check(L + 'Esc closes the reasons first and puts focus on the ⓘ; the pop-up stays (UI-W8)', k2.pop && k2.on && k2.exp === 'false' && !k2.list, JSON.stringify(k2));
+    await q.keyboard.press('Escape'); await q.waitForTimeout(60); const k3 = await st58();
+    check(L + 'Esc again closes the pop-up, focus on its chip', !k3.pop && k3.chip === 'supportOffset', JSON.stringify(k3));
+    // the reasons follow a live change; when nothing is lost any more, the ⓘ goes and focus stays in the pop-up
+    r = await ask('S', 0, 100, 10); await q.click('.pginfo');
+    const live = await q.evaluate(async () => { const e = document.getElementById('swS1'), P = TrussInputsPage.pop, put = async v => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 80)); return { why: [...P.querySelectorAll('.pgwhy li')].map(x => x.textContent).join(), info: !P.querySelector('.pginfo').hidden, list: !P.querySelector('.pgwhy').hidden }; };
+      const a = await put('70'), b = await put('50'); return { a, b, focus: P.contains(document.activeElement) }; });
+    check(L + 'the open reasons follow a live change (5, then 2 past 50 mm); none left: the ⓘ goes and focus stays in the pop-up', live.a.why === '2 past 50 mm: not run' && live.a.list && !live.b.info && !live.b.list && live.focus, JSON.stringify(live));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);

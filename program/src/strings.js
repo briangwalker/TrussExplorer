@@ -100,6 +100,26 @@ const TEXT = Object.freeze({
   'pip.swap.label': '{what}: swap with the main view',
   'pip.grip.title': 'Drag to move the small view · double-click: back to its corner',
   'pip.picker.inside': 'Not in the small view',
+  // why a swept range runs other values than it asks for (app/20-inputs.js, the ⓘ beside the range pop-up's asked → run line; UI-I5,
+  // #131). {n} = how many values, {at} = the limit with its unit, {to} = the far end asked for. Plain text only.
+  'inputs.run.info': 'Why the sweep runs other values than asked',
+  'inputs.run.below': '{n} below {at}: not run',
+  'inputs.run.above': '{n} past {at}: not run',
+  'inputs.run.zero': '{n} at 0 or below: not run',
+  'inputs.run.whole': '{n} not whole: rounds to a number already in the sweep',
+  'inputs.run.same': '{n} too close together: the same value once rounded',
+  'inputs.run.cap': '{n} not run: one range runs at most {at} values',
+  'inputs.run.movedBelow': '{n} below {at}: run as {at}',
+  'inputs.run.movedAbove': '{n} past {at}: run as {at}',
+  'inputs.run.movedWhole': '{n} not whole: run rounded to a whole number',
+  'inputs.run.repeats': 'Repeats among the values that run: {n}',
+  'inputs.run.short': 'The last step stops at {at}, before {to}',
+  'inputs.run.unusedA': '{n} not used: no pattern in this sweep has a side angle',
+  'inputs.run.unusedX': '{n} not used: no load in this sweep has a position',
+  'inputs.run.unusedK': '{n} not used: no member type is picked',
+  'inputs.run.unusedF': '{n} not used: no member is focused',
+  'inputs.run.unusedY': '{n} not used: only a 3D sweep tilts the trusses',
+  'inputs.run.unusedW': '{n} not used: only a 3D sweep has a width',
 });
 
 function t(key) {

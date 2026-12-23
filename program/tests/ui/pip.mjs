@@ -766,6 +766,23 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   await p.mouse.move(g2.x, g2.y); await p.mouse.down(); await p.mouse.move(g2.x - 50, g2.y + 20, { steps: 3 }); await p.mouse.up(); await settle(p); n = await now25(p);
   check('UI-H9 with UI-W20: dragged from the centre under 1100 px it stays open where it was put', n.win && !n.mid && n.st === 'W', JSON.stringify(n));
   check('UI-H9 1024x600: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
+  // under 1100 px going home folds it to its tab: never while focus is inside it, and focus is never left on <body> (WCAG 2.4.3, QA on #799)
+  p = await openPage(b, srv.url, { width: 1024, height: 600 }); await settle(p);
+  const foc = () => p.evaluate(() => { const a = document.activeElement; return a === document.body ? 'body' : a.id || a.dataset.tab || a.className; });
+  await p.click('#shellNav .lab[data-go="analysis"]'); await settle(p);
+  await p.click('#win-pip .te-pip-pick'); await p.keyboard.press('Escape'); await p.waitForTimeout(5200); n = await now25(p); let fa = await foc();
+  check('UI-H9 1024x600: it stays open past its time while focus is on its picker', centred(n) && fa.includes('te-pip-pick'), JSON.stringify([fa, n]));
+  await p.evaluate(() => document.querySelector('#shellNav .lab[data-go="analysis"]').focus()); await p.waitForTimeout(5400); n = await now25(p);
+  check('UI-H9 1024x600: ...and goes home once focus has left it', cornered(n), JSON.stringify(n));
+  await p.click('#shellNav .lab[data-go="truss"]'); await settle(p);   // the first return to Truss: focus comes in while it slides
+  await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('pip-slide'), null, { timeout: 8000 }).catch(() => {});
+  await p.evaluate(() => document.querySelector('#win-pip .te-pip-pick').focus()); await p.waitForTimeout(1000); n = await now25(p); fa = await foc();
+  check('UI-H9 1024x600: folded with focus inside it, focus goes to its tab', cornered(n) && fa === 'pip', JSON.stringify([fa, n]));
+  // a swap from near the centre to a place where it is a tab
+  await p.evaluate(() => { __shell.state.pipFirst = 1; __shell.go('analysis'); __shell.go('truss'); }); await settle(p); const n0 = await now25(p);
+  await p.evaluate(() => document.querySelector('#win-pip [role="button"][tabindex="0"]').focus()); await p.keyboard.press('Enter'); await settle(p); n = await now25(p); fa = await foc();
+  check('UI-H8, UI-H9 1024x600: a swap that ends with it folded puts focus on its tab', n0.mid && n.place === 'analysis' && cornered(n) && fa === 'pip', JSON.stringify([fa, n0, n]));
+  check('UI-H9 1024x600 focus: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
   // what is under it is laid out for its corner from the start: the Members table doesn't move when it goes home
   p = await open();
   await p.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="mem"]').click(); }); await p.waitForTimeout(700);
