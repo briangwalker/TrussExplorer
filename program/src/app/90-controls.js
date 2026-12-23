@@ -123,7 +123,13 @@ function addNavPad(host, act) {
 }
 
 // ---------- ☰ menu: import and export
-$('dockMenu').addEventListener('click', ev => { const b = ev.target.closest('[data-click]'); if (!b) return; ev.stopPropagation(); const t = $(b.dataset.click); if (t) { closeDock(); t.click(); } });
+// A pick closes the menu, which hides the row that has focus, so focus goes to ☰ before the row's own click (as Esc does, RMA-56;
+// #755, WCAG 2.4.3). Focus outside the menu stays where it is. Not in closeDock(): a click outside keeps its own focus
+$('dockMenu').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-click]'); if (!b) return; ev.stopPropagation();
+  const t = $(b.dataset.click); if (!t) return;
+  const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus(); t.click();
+});
 
 // ---------- settings: mouse and keys
 function paintKeys() { const K = keys(); $('kbClick').value = K.click2d; $('kbRot').value = K.rot; $('kbPan').value = K.pan; $('kbWheel').value = K.wheel; $('kbNav').checked = K.nav !== false; }
