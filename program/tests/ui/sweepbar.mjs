@@ -357,6 +357,34 @@ try {
       await p.close();
     }
   }
+  // #766 (UI-W6, ui-spec 1.5.39): one row, no 'Sweep' title line; the window's accessible name stays 'Sweep'; the state key ends the row
+  for (const [w, h] of [[1440, 900], [1024, 600]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(400);
+    for (const th of ['notebook-calc', 'notebook-calc-calc', 'wireframe', 'blueprint']) {
+      await setTheme(p, th);
+      for (const place of ['truss', 'analysis']) {
+        await p.evaluate(x => __shell.go(x), place); await p.waitForTimeout(400);
+        const tag = `#766 ${w}x${h} ${th} ${place}`;
+        const r = await p.evaluate(() => {
+          const W = document.getElementById('win-sweep'), R = W.getBoundingClientRect(), vis = e => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0;
+          const parts = [...W.querySelectorAll('.s-sum > *, .stp > button')].filter(vis).map(e => { const q = e.getBoundingClientRect(); return { id: e.id || e.dataset.step || e.className, l: q.left, r: q.right, mid: (q.top + q.bottom) / 2 }; });
+          const stops = [...W.querySelectorAll('button')].filter(e => vis(e) && !e.disabled).map(e => e.id || e.dataset.step), mids = parts.map(x => x.mid);
+          const words = []; const tw = document.createTreeWalker(W, NodeFilter.SHOW_TEXT); while (tw.nextNode()) { const t = tw.currentNode; if (t.data.trim() && t.parentElement.getClientRects().length) words.push(t.data.trim()); }
+          return { st: W.dataset.state, tag: W.tagName, name: W.getAttribute('aria-label'), h: Math.round(R.height), spread: Math.max(...mids) - Math.min(...mids), ids: parts.map(x => x.id), stops, over: parts.some((x, i) => i && x.l < parts[i - 1].r - 1), out: parts.some(x => x.l < R.left || x.r > R.right), title: words.includes('Sweep') };
+        });
+        check(`${tag}: in words the bar is one row, inside the window, no part over another`, r.st === 'W' && r.h <= 62 && r.spread <= 4 && !r.over && !r.out, JSON.stringify(r));
+        check(`${tag}: no 'Sweep' title is shown, and the window is still named Sweep`, !r.title && r.tag === 'SECTION' && r.name === 'Sweep', JSON.stringify(r));
+        check(`${tag}: Run sweep first, then Sweep settings, then the state key, on screen and in the Tab order`, r.stops[0] === 'runSweep' && r.stops.slice(-2).join() === 'sweepMore,shrink' && r.ids.slice(-1)[0] === 'shrink', JSON.stringify(r.stops));
+      }
+    }
+    await p.evaluate(() => __shell.go('truss')); await p.waitForTimeout(300);
+    await p.focus('#win-sweep [data-step="shrink"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    const at = () => p.evaluate(() => ({ st: document.getElementById('win-sweep').dataset.state, inBar: !!document.activeElement.closest('#win-sweep') }));
+    const i1 = await at(); await p.click('#win-sweep .stp [data-step="grow"]'); await p.waitForTimeout(400); const w1 = await at();
+    check(`#766 ${w}x${h}: the state key gives the icons by keyboard with focus kept in the bar, and the words come back`, i1.st === 'I' && i1.inBar && w1.st === 'W' && w1.inBar, JSON.stringify({ i1, w1 }));
+    check(`#766 ${w}x${h}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} sweep-bar checks passed`);
