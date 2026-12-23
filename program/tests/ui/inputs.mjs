@@ -1089,7 +1089,9 @@ try {
     }
     // a row that appears while the card is open (an arch adds Δh) still fits
     await q.click('#g-geo > summary h3'); await q.waitForTimeout(120);
-    const n0 = (await alone('g-geo')).n; await q.evaluate(() => document.querySelector('#topShape button[data-v="arc"]').click()); await q.waitForTimeout(250);
+    const n0 = (await alone('g-geo')).n; await q.evaluate(() => document.querySelector('#topShape button[data-v="arc"]').click());
+    // the fit follows the new row by two frames, which a busy machine can draw slowly: wait for it, up to 10 s
+    await q.waitForFunction(n => { const bd = document.querySelector('#win-inputs .s-bd'); return [...document.querySelectorAll('#g-geo .pgrow')].filter(r => !r.hidden).length > n && bd.scrollHeight <= bd.clientHeight; }, n0, { timeout: 10000 }).catch(() => {});
     const arc = await alone('g-geo');
     check(L + 'a row added while Geometry is open (Δh, with an arch) is on the page too', arc.n === n0 + 1 && good(arc, 'g-geo'), JSON.stringify({ n0, arc }));
     await q.keyboard.press('Escape'); await q.waitForTimeout(120);

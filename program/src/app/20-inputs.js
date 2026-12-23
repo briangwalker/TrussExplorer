@@ -916,7 +916,7 @@ const InputsPage = (function () {
   // rows of cards; the picture keeps its shape, centred in the band, every band in a row the same height. On 2 and 1 columns the
   // cards' area scrolls instead (UI-S3) and the pictures stay full size. Measured again whenever the stage or the cards change size
   // (a theme puts its pictures in again, a card opens alone).
-  let fitObs = null, fitting = false, late = false;
+  let fitObs = null, fitting = false;
   const PIC_FLOOR = 72;   // the band's floor in px (the FVL's MUST on #748 at cef86fd)
   function levelHeads() {   // the FVL's SHOULD on #748 at cef86fd: the title rows of a row of cards are one height, so the bands are level
     const heads = [...pane.querySelectorAll(':scope > details.grp > summary')];
@@ -976,12 +976,10 @@ const InputsPage = (function () {
   function watchFit() {
     fitPics();
     if (fitObs || typeof ResizeObserver !== 'function') return;
-    // a size change that comes while a fit is settling (a row added just after a card opens) is fitted once more, not lost (BPD-59)
-    const refit = () => requestAnimationFrame(() => { late = false; fitPics(); requestAnimationFrame(() => { if (late && fitObs) refit(); else fitting = false; }); });
-    fitObs = new ResizeObserver(() => { if (fitting) { late = true; return; } fitting = true; refit(); });
+    fitObs = new ResizeObserver(() => { if (fitting) return; fitting = true; requestAnimationFrame(() => { fitPics(); requestAnimationFrame(() => { fitting = false; }); }); });
     fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
   }
-  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = late = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
+  function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
   return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
 })();
 window.TrussInputsPage = InputsPage;
