@@ -792,12 +792,16 @@ $('clearLog').addEventListener('click', () => {
 // every bridge you have had: copies saved before resets, presets and file loads, after your changes settle, and any logged by hand
 function renderHistory() {
   const tb = $('histTbl'); if (!tb) return;
+  // drawing the table again removes the control that has focus, so note its kind and its row's saved time (the row number
+  // changes when an entry is added) and focus the same one afterwards (#640, WCAG 2.4.3)
+  const at = tb.contains(document.activeElement) ? document.activeElement.closest('input[data-b], button[data-h]') : null;
+  const kind = at && (at.matches('input') ? 'input[data-b]' : 'button[data-h]'), when = at && at.closest('tr').dataset.when;
   // one row per saved bridge; an entry whose row can't be shown is skipped, not thrown on (SEC-011, as #552 did for SEC-009)
   const rowOf = (q, i, bi, b) => {
     const r = q.sum, dW = r.wood - b.wood, dWp = dW / b.wood * 100, dC = b.capKg ? (r.capKg - b.capKg) / b.capKg * 100 : 0;
     const ratio = i === bi || Math.abs(dC) < 1e-6 ? '—' : (dW / dC).toFixed(1) + ' mm';
     const tm = new Date(q.when);
-    return `<tr class="${i === bi ? 'base' : ''}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one"></td>
+    return `<tr class="${i === bi ? 'base' : ''}" data-when="${escH(q.when)}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one"></td>
       <td class="l">${tm.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${tm.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td><td class="l">${escH(q.name)} · ${escH(bridgeLine(q.bridge))}</td><td class="l">${escH(q.why)}</td>
       <td>${r.wood.toFixed(0)}</td><td>${(+r.capKg).toFixed(1)}</td><td>${r.deflection != null ? (+r.deflection).toFixed(3) : '—'}</td><td>${r.passes ? 'yes' : 'no'}</td>
       <td class="${dW < 0 ? 'pos' : dW > 0 ? 'neg' : ''}">${i === bi ? '—' : (dW > 0 ? '+' : '') + dW.toFixed(0) + ' mm (' + (dWp > 0 ? '+' : '') + dWp.toFixed(1) + '%)'}</td>
@@ -812,6 +816,7 @@ function renderHistory() {
   tb.innerHTML = t + '</tbody>';
   tb.querySelectorAll('input[data-b]').forEach(el => el.addEventListener('change', () => { S.histBase = list[+el.dataset.b].when; save(); renderHistory(); }));
   tb.querySelectorAll('button[data-h]').forEach(el => el.addEventListener('click', () => { const q = list[+el.dataset.h]; applyBridge(q.bridge, 'before loading a bridge from the history'); toast(`Loaded the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  if (at) { const row = [...tb.rows].find(x => x.dataset.when === when), el = row && row.querySelector(kind); if (el) el.focus({ preventScroll: true }); }
 }
 function bridgeLine(b) {
   if (!b) return '';
