@@ -612,10 +612,33 @@ if (!SH_CLASSIC) {
     return [{ ic: 'grow', g: WIN[id].glyph, label: 'Show ' + WIN[id].title() }];
   }
   function paintIcons(id) {
+    if (id === 'drawing' && place() === 'analysis' && paintKey()) return;
     const box = wins[id].querySelector('.s-icons'), list = icons(id);
     box.setAttribute('aria-label', WIN[id].title() + ' (icons)');
     box.innerHTML = list.map(x => `<button type="button" class="s-ic${x.on ? ' on' : ''}" data-ic="${escH(x.ic)}" title="${escH(x.label)}" aria-label="${escH(x.label)}"${x.on != null ? ` aria-pressed="${!!x.on}"` : ''}>${escH(x.g)}</button>`).join('');
   }
+  // BPD-60 (#794, UI-W11): folded, the Chart key shows one swatch per group, read off the open key's own legend: its order, colours, names
+  // and hidden groups. A group's swatch is a toggle that presses that group in the key; a swatch the key can't switch (Group by nothing, a
+  // saved sweep's line) is a named picture. Returns how many it shows; 0 (no legend yet) leaves the ▤ icon.
+  const keyItems = () => [...wins.drawing.querySelectorAll('.s-bd .legend .swatch')].map(sw => ({ sw, it: sw.parentElement, name: sw.parentElement.textContent.trim() }));
+  function paintKey() {
+    const box = wins.drawing.querySelector('.s-icons'), list = keyItems();
+    if (!list.length) return 0;
+    const at = [...box.children].indexOf(document.activeElement);
+    box.setAttribute('aria-label', WIN.drawing.title() + ' (icons)');
+    box.replaceChildren(...list.map(({ sw, it, name }, k) => {
+      const tog = it.dataset.g != null, e = el(tog ? 'button' : 'span', 'te-keysw'), c = el('i'), off = it.classList.contains('off');
+      if (tog) { e.type = 'button'; e.dataset.ic = 'k' + k; e.setAttribute('aria-pressed', String(!off)); } else e.setAttribute('role', 'img');
+      e.title = name; e.setAttribute('aria-label', name);
+      c.style.background = sw.style.background; if (sw.style.outlineStyle === 'dashed') e.classList.add('dash');
+      e.appendChild(c); return e;
+    }));
+    if (at >= 0) { const f = box.children[Math.min(at, list.length - 1)]; if (f.focus) f.focus({ preventScroll: true }); }   // a repaint keeps the focus (UI-K2)
+    return list.length;
+  }
+  // the app rewrites the legend for a new Group by, a hidden group, a new sweep or new colours: the folded key follows at once
+  { const mo = new MutationObserver(() => { if (place() === 'analysis' && S.shell.w.analysis.drawing === 'I') { paintIcons('drawing'); layout(); } });
+    ['tradeLegend', 'c3Legend', 'curveLegend'].forEach(id => { if ($(id)) mo.observe($(id), { childList: true }); }); }
   // ⋯ on a bar fitted to icons never does nothing (QA MUST on #538, TE-B-715): the bar takes the room beside the windows; if its words
   // still don't fit there, Inputs goes one state smaller, words to icons (UI-W16); if there is still no room, the words open as a peek
   // over the picture (UI-W15 1.5.14, UI-W17's dashed edge; BPD-20, TE-B-733). Then Sweep settings is on screen, inside the bar, and focused.
@@ -633,6 +656,7 @@ if (!SH_CLASSIC) {
     if (ic === 'grow') { setState(id, 'W'); return; }
     if (id === 'inputs') { const d = R.pane.querySelectorAll(':scope > details.grp')[+ic.slice(1)]; setState('inputs', 'W'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); const s = d.querySelector('summary'); if (s) s.focus({ preventScroll: true }); } return; }
     if (id === 'drawing' && VIEW_ICONS[ic]) { flip(ic, !$(ic).checked); paintIcons(id); return; }
+    if (id === 'drawing' && ic[0] === 'k') { const k = keyItems()[+ic.slice(1)]; if (k) k.it.click(); return; }   // the key's own switch (BPD-60)
     if (id === 'view' && ic.startsWith('t:')) { const b = document.querySelector(`#trackTabs [data-t="${ic.slice(2)}"]`); if (b) b.click(); return; }
     if (id === 'sweep' && ic === 'run') { const b = $('runSweep'); if (b) b.click(); }
   }
@@ -954,6 +978,18 @@ if (!SH_CLASSIC) {
     let sB = M, sMax = Math.round(vh * .55);
     if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
+    // BPD-60 (#794, UI-W11, UI-W15): the folded Chart key is one row, its keys then its swatches, wrapping to more lines at 340 px or 40 % of
+    // the stage, and 8 px clear of Inputs and of the sweep bar where they share a height. Without room for a row it stays a 52 px column.
+    { const n = anal && st.drawing === 'I' && dShown ? D.querySelectorAll('.te-keysw').length : 0; let row = 0;
+      if (n) {
+        const iR = iShown ? I : tabs.inputs, ir = iR && iR.getClientRects().length ? iR.getBoundingClientRect() : null, sr = W.getClientRects().length ? W.getBoundingClientRect() : null;
+        row = Math.floor(Math.min(WIN.drawing.w, vw * 0.4, vw - M - (ir ? ir.right + 8 : M)));
+        D.dataset.row = '1'; Object.assign(D.style, { width: 'auto', maxWidth: row + 'px' });
+        if (sr && D.getBoundingClientRect().bottom > sr.top - 8) { row = Math.min(row, Math.floor(vw - M - sr.right - 8)); D.style.maxWidth = row + 'px'; }
+        if (row < 130) row = 0;
+      }
+      if (!row) { D.dataset.row = ''; D.style.maxWidth = ''; if (n) D.style.width = dW + 'px'; }
+    }
     // BPD-49 update (TE-B-1807, UI-W15, UI-W16): on an Analysis screen View options ends 8 px above the sweep bar's top when the two share
     // a column, at any stage height; it keeps its place and width and its body scrolls (the window piece's .s-bd), never the bar
     if (anal && shown('view') && !V.classList.contains('peek') && W.getClientRects().length) {
