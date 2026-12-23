@@ -304,7 +304,8 @@ function checkPlace() {
   const box = $('toyRestless'); if (!box) return;
   // with no room for the open panel, one opened on request stays put, and a folded one moves only if it covers something
   if ((asked || autoFolded) && bestSpot(box, asked ? undefined : openH)) { placePanel(); return; }
-  if (!asked && covering(box).length) placePanel();
+  // its text can grow after it was placed (the counts, the reason, the note): never leave it running off the page
+  if (box.getBoundingClientRect().bottom > root.innerHeight || (!asked && covering(box).length)) placePanel();
 }
 function mount() {
   const doc = root.document;
@@ -346,6 +347,7 @@ function mount() {
   $('toyRestlessAgain').addEventListener('click', startAgain);
   $('toyRestlessStop').addEventListener('click', stopNow);
   $('toyRestlessFold').addEventListener('click', () => { autoFolded = false; asked = folded; setFold(!folded); placePanel(); });
+  paint();   // the counts and the reason first, so it is placed at its real height
   placePanel();
   root.addEventListener('resize', placePanel);
   doc.addEventListener('focusin', ev => {   // focus on a control the panel covers: move the panel at once (WCAG 2.4.11)

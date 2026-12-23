@@ -641,6 +641,7 @@ try {
       await p.waitForTimeout(150); r = await where();
       check(`RMA-89 ${L}: focus outside the menu stays where it is when a row is picked`, !!tgt && r.hidden && r.active === tgt, JSON.stringify({ tgt, r }));
       // a click outside the menu closes it and keeps its own focus (RMA-54), never pulled to ☰ (in the window layout the open menu covers the text boxes: a list does)
+      if (shell) await p.evaluate(() => __shell.setState('pip', 'W'));   // the small view's ▾ is that list; a first visit starts without it (UI-H9)
       await p.click('#dockBtn'); await p.waitForTimeout(150);
       const out = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=number], input[type=text], select')) { if (e.closest('#dock, #dockMenu')) continue; const q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (q.width && document.elementFromPoint(x, y) === e) { window.__out = e; return { what: e.id || e.getAttribute('aria-label') || e.tagName, x, y }; } } return null; });
       if (out) { await p.mouse.click(out.x, out.y); await p.waitForTimeout(200); }
@@ -1002,7 +1003,7 @@ try {
       for (const [theme, scheme, w, h, only] of runs) {
         const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
         await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
-        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); }); await p.waitForTimeout(500);
         // at least one row in Design history, so its newest Load is on the page
         await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(300);
         for (const iSt of ['W', 'T']) {
