@@ -764,6 +764,8 @@ function renderBest() {
 // designs a little either side of a clicked one, in fractions of a mm
 function refineAround(r) {
   if (sweepBusy) return;
+  // the line under the button is hidden in the window layout, so a toast says it too (UI-W10)
+  const say = t => { $('refMsg').textContent = t; toast(t); };
   const step = S.refStep, k = 2;   // two steps each way: 5 values per variable
   const vars = [];
   if (swOn('H') || !['D', 'O', 'S'].some(swOn)) vars.push(['height', 0, 100]);
@@ -772,7 +774,8 @@ function refineAround(r) {
   if (!flat && (swOn('D') || (!swOn('H') && !['O', 'S'].some(swOn) && r.curve))) vars.push(['curve', -50, 100]);
   if (r.swOv) vars.push(['overlap', 0, 50]);
   if (swOn('S')) vars.push(['supportOffset', 0, 50]);
-  if (!vars.length) { $('refMsg').textContent = 'Nothing to add around this design: its bottom is flat, so it has no curve depth to change.'; return; }
+  // nothing to vary: a flat bottom with p swept, or overlap switched on after the sweep ran (the switches are read as they are now)
+  if (!vars.length) { say(flat && swOn('D') ? "Nothing to add: this design's bottom is flat, so it has no p to change." : 'Nothing to add: the sweep settings changed since this design was made. Run the sweep again first.'); return; }
   let per = 2 * k + 1;
   while (Math.pow(per, vars.length) > 3000 && per > 3) per -= 2;
   const half = (per - 1) / 2;
@@ -787,7 +790,7 @@ function refineAround(r) {
   if (shaped && vars.some(([f]) => f === 'curve')) list = list.filter(c => c.curve);   // a curved shape asked with p = 0 takes the p in Inputs (choiceOver): not a design near this one
   // what else tells two designs apart: every swept choice and stick count too, so refining a Flat dot doesn't hide the Arc one at the same sizes
   const more = c => Object.keys(c).filter(f => /^(c|st|fc)_/.test(f)).sort().map(f => f + '=' + c[f]).join('|');
-  const keyOf = c => vars.map(([f]) => c[f]).join('|') + '|' + [c.panels, c.pattern, c.vert, c.claw, c.brace, c.loadShape, c.loadX, c.bookKg, c.ratio, c.sideAngle].join('|') + '|' + more(c);
+  const keyOf = c => vars.map(([f]) => c[f]).join('|') + '|' + [c.panels, c.pattern, c.vert, c.claw, c.brace, c.loadShape, c.loadX, c.bookKg, c.ratio, c.sideAngle, c.width3, c.tilt3, c.ties3, c.brace3].join('|') + '|' + more(c);
   const have = new Set(SweepState.rows().filter(q => q.refined).map(keyOf));
   const fresh = list.filter(c => !have.has(keyOf(c)));
   const batch = [];
@@ -801,7 +804,8 @@ function refineAround(r) {
     const dx = (maxOf(xs) - minOf(xs)) || 1, dy = (maxOf(ys) - minOf(ys)) || 1;
     tradeView = { x: [minOf(xs) - 0.3 * dx, maxOf(xs) + 0.3 * dx], y: [minOf(ys) - 0.3 * dy, maxOf(ys) + 0.3 * dy] };
   }
-  $('refMsg').textContent = `Added ${added} designs within ±${(half * step).toFixed(2)} mm (${vars.map(v => v[0]).join(', ')}) in ${step} mm steps. Blue diamonds pass. Click one to load it.`;
+  say(added ? `Added ${added} designs within ±${(half * step).toFixed(2)} mm (${vars.map(v => v[0]).join(', ')}) in ${step} mm steps. Blue diamonds pass. Click one to load it.`
+    : fresh.length ? 'Nothing to add around this design: the ones near it are unstable.' : 'Nothing new to add around this design.');
   drawTrackers();
 }
 S.tradeDrag = S.tradeDrag || 'box'; S.c3Drag = S.c3Drag || 'rot';
