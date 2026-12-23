@@ -45,6 +45,12 @@ test('the spring (ART-M2): 0 to 1, 8 % overshoot, exactly 1 at the end, no jump 
   near(M.frame(1900, 'height').spring, .3609455510, 'at 1900 ms, the Motion Lab\'s own springX(140 / 900)', 1e-9);
 });
 
+test("spring(p): the change's own spring by itself, 0 before the start, exactly 1 from the end on, and 1 for a bad p", () => {
+  for (let ms = 1760; ms < 2660; ms += 20) assert.strictEqual(M.spring((ms - 1760) / 900), M.frame(ms, 'height').spring, String(ms));
+  for (const p of [-1, -1e-9, 0]) assert.strictEqual(M.spring(p), 0);
+  for (const p of [1, 1 + 1e-9, 7, NaN, Infinity, undefined, null, '.5', {}]) assert.strictEqual(M.spring(p), 1, String(p));
+});
+
 test('limits over the whole moment: nothing passes the most the spec allows', () => {
   for (const key of KEYS) for (let ms = 0; ms < 2700; ms += 3) {
     const f = M.frame(ms, key);
@@ -170,7 +176,7 @@ test('same input, same output, and the inputs stay as they were', () => {
 test('pure and standalone: no DOM, timer or storage (CODE-F5), one frozen global (CODE-F1)', () => {
   const src = fs.readFileSync(FILE, 'utf8'), code = src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n');
   for (const w of ['document', 'innerHTML', 'querySelector', 'localStorage', 'setTimeout', 'setInterval', 'requestAnimationFrame', 'performance', 'Date', 'Math.random', 'require(']) assert.ok(!code.includes(w), w);
-  assert.ok(Object.isFrozen(M)); assert.deepStrictEqual(Object.keys(M), ['frame', 'move', 'blend', 'settle']);
+  assert.ok(Object.isFrozen(M)); assert.deepStrictEqual(Object.keys(M), ['frame', 'move', 'blend', 'settle', 'spring']);
   const vm = require('vm'), ctx = vm.createContext({}); vm.runInContext(src, ctx);
   assert.deepStrictEqual(Object.keys(ctx), ['TrussRestlessMotion']); assert.strictEqual(ctx.TrussRestlessMotion.frame(1000, 'height').focus, M.frame(1000, 'height').focus);
 });
