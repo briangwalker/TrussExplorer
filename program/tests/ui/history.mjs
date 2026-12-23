@@ -2,7 +2,7 @@
 // balsaPixel layout at 1366 x 768 and 1024 x 600. renderHistory() replaces the whole table, so without help the control that
 // has focus is gone and focus drops to <body>. Every step below waits until the table really was drawn again.
 //  (1) ArrowDown twice, ArrowUp and Space on the 'Compare the others with this one' radios
-//  (2) Load by Enter, (3) an entry logged while a radio or a Load button has focus, (4) a 1 px window resize
+//  (2) Load by Enter, and the same-in-every-row and ditto marks after it, (3) an entry logged while a radio or a Load button has focus, (4) a 1 px window resize
 //  (5) focus outside the table stays there, and an entry that is gone leaves focus alone
 //  (6) an entry whose saved time holds quotes, < and & is only text
 //  (7) giving focus back doesn't scroll to a row that was out of view
@@ -97,6 +97,16 @@ try {
     await focusOn(p, 'Entry B', 'button'); n = (await at(p)).rows;
     got = await redraw(p, () => p.keyboard.press('Enter'));
     check(t + 'Load by Enter: the bridge before it is added as a row, focus stays on the same Load button', got.on === 'load Entry B' && got.rows > n, JSON.stringify({ before: n, ...got }));
+    // a load draws the table twice in one go: the second one has its marks too (the Architecture Lead's MUST on #817)
+    const marks = await p.evaluate(() => {
+      const tb = document.getElementById('histTbl'), rows = [...tb.tBodies[0].rows], cell = (r, c) => r.cells[c].textContent.trim(), want = { same: 0, dit: 0 };
+      for (let c = 0; c < rows[0].cells.length; c++) {
+        if (rows.some(r => r.cells[c].querySelector('button, input, select'))) continue;
+        if (rows.every(r => cell(r, c) === cell(rows[0], c))) want.same++; else want.dit += rows.filter((r, k) => k && cell(r, c) !== '' && cell(r, c) === cell(rows[k - 1], c)).length;
+      }
+      return { want, got: { same: tb.tHead.querySelectorAll('.samecol').length, dit: tb.querySelectorAll('tbody .dit').length } };
+    });
+    check(t + 'and the columns that are the same in every row, and the ditto cells, are still marked', marks.want.same > 0 && marks.want.dit > 0 && JSON.stringify(marks.got) === JSON.stringify(marks.want), JSON.stringify(marks));
     check(t + 'and that entry is the bridge now', await p.evaluate(() => __dbg.S.height) === 41, String(await p.evaluate(() => __dbg.S.height)));
 
     // ---------- (5) focus elsewhere, and an entry that is gone ----------

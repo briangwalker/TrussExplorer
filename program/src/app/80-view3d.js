@@ -850,6 +850,7 @@ function renderHistory() {
   tb.innerHTML = t + '</tbody>';
   tb.querySelectorAll('input[data-b]').forEach(el => el.addEventListener('change', () => { S.histBase = list[+el.dataset.b].when; save(); renderHistory(); }));
   tb.querySelectorAll('button[data-h]').forEach(el => el.addEventListener('click', () => { const q = list[+el.dataset.h]; applyBridge(q.bridge, 'before loading a bridge from the history'); toast(`Loaded the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  tb._marking = false;   // this table is new: a load draws it twice in one go, and the flag left up by the first would leave the second unmarked
   if (at) markSame(tb);   // now, not a moment later by its observer: its ' =' headers can make the rows taller, after the list has scrolled
   if (at) { const row = [...tb.rows].find(x => x.dataset.when === when), el = row && row.querySelector(kind); if (el) el.focus({ preventScroll: true });
     if (el && follow) boxes.forEach(x => { x.scrollTop += midY(el) - y0; }); }   // each box takes what the one inside it couldn't
