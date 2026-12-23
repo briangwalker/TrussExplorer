@@ -110,7 +110,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-H3 | P | not built | #213 | beta.3 | with Compare (TE-B-1877) |
 | UI-H4 | In Members, hovering a row lights the member on the bridge in the PIP | partly | #620 | to set (PM) | Members row and member lighting exist in the main view; in the PIP: not re-checked in this pass |
 | UI-H5 | The PIP and the main view use the same drawing code | built | — | — | drawInto (#644, #651) |
-| UI-H6 | A dot in a PIP chart opens as a preview in the main view | partly | #620 | beta.2 | the preview is in (#751); not built: drawing it at the main drawing's own scale and position (1.5.45) |
+| UI-H6 | Pointing at a dot in a PIP chart previews it in the main view; a click loads it | partly | #620 | beta.2 | the preview is in (#751); not built: drawing it at the main drawing's own scale and position (1.5.45) |
 | UI-H7 | No PIP inside a PIP. | built | — | — | with the ▾ picker (#751); its words in #799 |
 | UI-H8 | The PIP ▾ picks what it shows | partly | #619 | beta.2 | constant height (#644), the ▾ picker and swap for the bridge and the two charts (#751), the swap by every route (#799) are built. Not built: Inputs in the list (UIE-26, draft #819), History, Winners and Members. The middle view waits on Brian's walk (TE-B-1730) |
 | UI-H9 | First times, once each per browser | built | — | — | #799; the slide's numbers are Graphics' (ART-M5) |
