@@ -70,11 +70,12 @@ function renderMembers() {
   const pick = is3 ? `<div class="mv-tools" data-pc role="group" aria-label="Which table">${P.buttonHTML({ kind: 'chip', label: 'Side truss (2D)', act: 'mem-side', pressed: !whole })}${P.buttonHTML({ kind: 'chip', label: 'Whole bridge (3D)', act: 'mem-whole', pressed: whole })}</div>` : '';
   box.innerHTML = V.toolbarHTML(P, { all: memView.all, switchId: 'memAll' }) + pick
     // BPD-50 (UI-A24, UI-A19): the help line's first sentence stays; the rest sits in its own span that a short height folds behind ⓘ (memFit)
-    + (whole ? '' : `<p class="hint mv-help" id="memHelp" style="margin:0 0 8px"${memHelpFold ? ' data-fold' : ''}>Sticks: use − and + to double up a member (its mirror twin changes with it).<span class="mv-more" id="memHelpMore"> Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep's focus list. Tap a member in the drawing to find its row.</span> <button type="button" class="mv-info" id="memHelpBtn" aria-expanded="${memHelpOpen}" aria-controls="memHelpMore" aria-label="More help on sticks">ⓘ</button></p>`)
+    + (whole ? '' : `<p class="hint mv-help" id="memHelp" style="margin:0 0 8px"${memHelpFold ? ' data-fold' : ''}>Sticks: use − and + to double up a member (its mirror twin changes with it).<span class="mv-more" id="memHelpMore"> Area, stiffness, tension and crushing capacity grow with the stick count. Buckling grows n× for sticks glued in a row; at 4 sticks you can pick a 2×2 bundle instead (16× one stick). ◎ marks a member for the sweep's focus list. Tap a member in the drawing to find its row.</span> <button type="button" class="mv-info" id="memHelpBtn" aria-expanded="${memHelpOpen}" aria-controls="memHelpMore memNote" aria-label="More help on sticks and forces">ⓘ</button></p>`)
     // BPD-50 (UI-A24): every fixed part (Design facts, the note) sits ABOVE the list, so the list is last and takes all the height left
     // down to the bottom-edge windows; the DOM order is the reading and Tab order, so nothing is moved by CSS alone
     + `<details class="mv-facts" style="margin:0 0 8px"${memFactsOpen ? ' open' : ''}><summary>Design facts (hand-check)</summary><dl class="kv" id="facts" style="margin:8px 0 0"></dl></details>`
-    + `<p class="note" style="margin:0 0 8px">Forces are under the factored design load (FS already applied), so a member is fine while its use stays under 100%. Use = |F| ÷ the smaller of Euler P<sub>cr</sub> and crushing capacity σ<sub>c</sub>A in compression, or F ÷ σ<sub>t</sub>A in tension. The course script only reports buckling; the crushing and tension checks are extra. The project rules ask you to hand-check member forces, so try a joint or two by hand before you trust this.</p>`
+    // BPD-63 (#752, UI-A24 1.5.44): the note is a hint too: on a short height it folds with the help line, behind the same ⓘ (memNoteFold)
+    + `<p class="note" id="memNote" style="margin:0 0 8px"${!whole && memHelpFold && !memHelpOpen ? ' hidden' : ''}>Forces are under the factored design load (FS already applied), so a member is fine while its use stays under 100%. Use = |F| ÷ the smaller of Euler P<sub>cr</sub> and crushing capacity σ<sub>c</sub>A in compression, or F ÷ σ<sub>t</sub>A in tension. The course script only reports buckling; the crushing and tension checks are extra. The project rules ask you to hand-check member forces, so try a joint or two by hand before you trust this.</p>`
     + `<div id="tbl3Box" hidden><p class="hint" id="tbl3Note" style="margin:0 0 8px"></p><div class="tablewrap" id="tbl3Wrap" style="max-height:420px;overflow:auto"><table id="tbl3"></table></div></div>`
     + `<div class="tablewrap" id="memWrap"${whole ? ' hidden' : ''}>${V.tableHTML(P, rows, { typeLabel: X.TYPE_LABEL, id: 'memTbl', lit: memPicked, all: memView.all, dir: memView.dir, edit: true, isFocus })}</div>`;
   renderTable(); renderTable3();
@@ -112,7 +113,7 @@ function renderMembers() {
 // 8 px left of the right-edge stack (View options, the PIP and their tabs), from under the top band down to 8 px above the Sweep bar.
 // With Inputs open beside a wide View options it is the box between them that still reads (e.g. under View options, left of the PIP).
 // Only #memWrap (or the 3D Whole bridge table) scrolls; the page never does. A short height (fewer than 3 rows) first folds the help
-// line to its first sentence + ⓘ, then closes Design facts (only if the person did not open it: TE-B-1826); if 3 rows still don't
+// line to its first sentence + ⓘ and the note with it, then closes Design facts (only if the person did not open it: TE-B-1826); if 3 rows still don't
 // fit, the whole tab scrolls inside #memPanel.
 const MEM_MIN_W = 480, MEM_FULL_W = 1000, MEM_EDGE_H = 0.8, MEM_EDGE_MIN = 400;
 // every window, edge tab, the top bar and the results strip on the stage, each grown by 8 px (the clearance); tab: a right-edge tab; inp: the Inputs window or its tab
@@ -179,6 +180,13 @@ function memRowsFit(w) {
   const fixed = (head ? head.getBoundingClientRect().height : 0) + (cap ? cap.getBoundingClientRect().height : 0);
   return Math.floor((w.clientHeight - fixed + 1) / rh);
 }
+// BPD-63 (#752, UI-A24 1.5.44): the note above the table shows and folds with the help line. It is hidden only while that line is folded,
+// its ⓘ is closed and the ⓘ is on screen to open it: the 3D Whole bridge table has no help line, and Compact view hides it
+function memNoteFold() {
+  const note = $('memNote'), help = $('memHelp'), btn = $('memHelpBtn'); if (!note) return;
+  const off = !!help && help.hasAttribute('data-fold') && !memHelpOpen && !!btn && btn.getClientRects().length > 0;
+  if (note.hidden !== off) note.hidden = off;
+}
 function memFit() {
   const box = $('memPanel'); if (!box || box.hidden) return;
   const t3 = $('tbl3Box'), whole = !!t3 && !t3.hidden, w = whole ? $('tbl3Wrap') : $('memWrap'); if (!w) return;
@@ -206,7 +214,7 @@ function memFit() {
   memUnwiden(box);   // BPD-54: what an earlier wide fit left comes off before anything is measured
   set(box, bs); set(w, ws);
   if (t3) set(t3, whole ? 'display:flex;flex-direction:column;flex:1 1 auto;min-height:0' : '');
-  // UI-A24 short height: the help line folds first, then Design facts closes, then the tab scrolls inside #memPanel.
+  // UI-A24 short height: the help line and the note fold first (one ⓘ opens both), then Design facts closes, then the tab scrolls inside #memPanel.
   // TE-B-1826: Design facts closes only for the layout's own sake, never against the person's toggle (memFactsOpen): opened by
   // the person, it stays open and a short height goes straight to step 3
   const help = $('memHelp'), facts = box.querySelector('.mv-facts');
@@ -214,7 +222,8 @@ function memFit() {
   // memFit in the next frame, before the details' own 'toggle' event; take the person's toggle here too (memFit never opens it)
   if (facts && facts.open !== memFactsOpen) memFactsOpen = facts.open;
   if (help && help.hasAttribute('data-fold')) { help.removeAttribute('data-fold'); memHelpFold = false; }
-  if (memRowsFit(w) < 3 && help) { help.setAttribute('data-fold', ''); memHelpFold = true; }
+  memNoteFold();   // unfolded, to measure
+  if (memRowsFit(w) < 3 && help) { help.setAttribute('data-fold', ''); memHelpFold = true; memNoteFold(); }
   if (memRowsFit(w) < 3 && facts && facts.open && !memFactsOpen) facts.open = false;
   if (memRowsFit(w) < 3) {
     const tb = w.querySelector('tbody tr'), head = w.querySelector('thead'), cap = w.querySelector('caption');
