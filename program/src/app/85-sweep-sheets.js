@@ -91,9 +91,11 @@ const AB_CAT = [   // [sweep key, label, value]
 ];
 const AB_FIXED = { bottom: 'bottom-chord shape', topShape: 'top-chord shape', deskEnds: 'foot style', deskMode: 'desk panels mode', deskPanels: 'panels on each desk', supportMode: 'supports', edgeBear: 'ends bear on the edge', sticks: 'stick counts', loads: 'custom loads', bookLen: 'book length', tableThick: 'table thickness' };
 let abFiles = { A: null, B: null }, abOver = {};
+let abKept = [];   // the 'Earlier' bridges as they were when the window opened: a pick is a place in this list, and the page keeps new copies by itself meanwhile (RMA-96)
 function abSources() {
   const o = [['cur', 'The bridge on screen now']];
-  readBackups().forEach((q, i) => o.push(['bk' + i, `Earlier: ${new Date(q.when).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${q.name}${q.sum && q.sum.wood ? ' · ' + Math.round(q.sum.wood) + ' mm' : ''}`]));
+  abKept = readBackups();
+  abKept.forEach((q, i) => o.push(['bk' + i, `Earlier: ${new Date(q.when).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} · ${q.name}${q.sum && q.sum.wood ? ' · ' + Math.round(q.sum.wood) + ' mm' : ''}`]));
   (typeof saved !== 'undefined' ? saved : []).forEach((sv, i) => { if (sv.bridge) o.push(['sv' + i, 'Saved: ' + sv.name]); });
   o.push(['file', 'Open a bridge file…']);
   return o;
@@ -101,7 +103,7 @@ function abSources() {
 function abGet(side) {
   const v = $('abSrc' + side).value;
   if (v === 'cur') return snapBridge();
-  if (v.startsWith('bk')) { const q = readBackups()[+v.slice(2)]; return q ? q.bridge : null; }
+  if (v.startsWith('bk')) { const q = abKept[+v.slice(2)]; return q ? q.bridge : null; }
   if (v.startsWith('sv')) { const sv = saved[+v.slice(2)]; return sv && sv.bridge; }
   if (v === 'file') return abFiles[side];
   return null;

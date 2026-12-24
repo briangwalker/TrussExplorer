@@ -7,6 +7,8 @@
 //  (3) with two bridges that differ, the table is drawn again on every change: focus stays on the box or tick box in use,
 //      Tab still reaches the next one, and typing there replaces its number
 //  (4) after a click on the window's text, Esc still closes it
+//  (5) an 'Earlier' bridge picked as A or B stays the bridge you picked when the page keeps a new copy while the window is open,
+//      also when that copy pushes the picked one out of the list of 40; opened again, the window lists the new copy (RMA-96, TE-B-2080)
 //   node tests/ui/abdialog.mjs
 import { serve, browser, openPage, checker } from './harness.mjs';
 
@@ -30,8 +32,7 @@ const open = async p => {
   await p.focus('#abOpen'); await p.keyboard.press('Enter');
   await p.waitForFunction(() => !document.getElementById('abModal').hidden, null, { timeout: 5000 });
 };
-// Bridge B is a file, not an 'Earlier' one: those are found by their place in the list, which moves when the page keeps a new
-// copy by itself (0.6 s after it opens, 15 s after a change), and B would then be another bridge in the middle of a step
+// Bridge B is a file, not an 'Earlier' one, so (1) to (4) don't depend on the copies the page keeps by itself; (5) is about those
 const fileB = async p => {
   const text = await p.evaluate(() => { document.getElementById('logDesign').click();
     const k = Object.keys(localStorage).find(q => { try { const l = JSON.parse(localStorage.getItem(q)); return Array.isArray(l) && l[0] && l[0].bridge; } catch (e) { return false; } });
@@ -47,6 +48,17 @@ const fileB = async p => {
 const pickB = p => p.evaluate(() => {
   document.getElementById('abSrcB').value = 'file'; document.getElementById('abBase').dispatchEvent(new Event('input', { bubbles: true }));
   return document.querySelectorAll('#abTbl [data-abon]').length;
+});
+// (5) the page keeps a copy of the bridge on screen, at height h: what its timers do, without waiting for them
+const keepCopy = (p, h) => p.evaluate(v => {
+  const e = document.getElementById('height'); e.value = v; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true })));
+  document.getElementById('logDesign').click();
+  return JSON.parse(localStorage.getItem('se310-truss-backups')).map(q => q.bridge.height);
+}, h);
+// what the window says A and B are: the line under each list, and the table's height row
+const says = p => p.evaluate(() => {
+  const sum = s => +(document.getElementById('abSum' + s).textContent.match(/ h ([\d.]+)$/) || [])[1], t = document.querySelector('#abTbl [data-abon="H"]');
+  return [sum('A'), sum('B'), ...(t ? [...t.closest('tr').cells].slice(2, 4).map(c => +c.textContent) : ['no height row'])].join();
 });
 const forceShut = p => p.evaluate(() => { document.getElementById('abModal').hidden = true; });
 const press = id => async p => { await p.focus(id); await p.keyboard.press('Enter'); };
@@ -110,6 +122,41 @@ await Promise.all([['v61 page', false], ['window layout', true]].map(async ([lay
       if (how === 'Esc' && shell) check(`Esc leaves 'Sweep settings' behind it open${tag}`, more === '1' && await p.evaluate(() => document.getElementById('win-sweep').dataset.more) === '1');
       if (r[0]) await forceShut(p);
     }
+
+    // (5) heights 70, 65 and 60 are kept, newest first: 60, 65, 70
+    for (const h of [70, 65, 60]) await keepCopy(p, h);
+    for (const [side, a, bb] of [['B', 60, 70], ['A', 70, 65]]) {
+      const had = await keepCopy(p, 60); await open(p);
+      const n0 = await p.locator('#abSrcA option[value^="bk"]').count();
+      await p.selectOption('#abSrcA', 'bk' + had.indexOf(a)); await p.selectOption('#abSrcB', 'bk' + had.indexOf(bb));
+      const before = await says(p), want = [a, bb, a, bb].join();
+      const now = await keepCopy(p, side === 'B' ? 55 : 54);
+      await p.focus('#abSteps'); await p.keyboard.press('ArrowUp'); await settle(p);
+      const after = await says(p);
+      check(`a copy kept while the window is open leaves both picked bridges as they were, Bridge ${side} being the older${tag}`, now.length === had.length + 1 && before === want && after === want, `A, B, then the table's A, B: ${before} > ${after}, want ${want}`);
+      await p.selectOption('#abBase', side); await OUT['Set up this sweep'](p);
+      const set = await p.evaluate(() => ['height', 'swH0', 'swH1'].map(i => +document.getElementById(i).value).join()), wantSet = [side === 'A' ? a : bb, Math.min(a, bb), Math.max(a, bb)].join();
+      check(`'Set up this sweep' then sets the picked bridges, from Bridge ${side}${tag}`, !(await shown(p)) && set === wantSet, `height, from, to: ${set}, want ${wantSet}`);
+      if (await shown(p)) await forceShut(p);
+      await open(p);
+      const n1 = await p.locator('#abSrcA option[value^="bk"]').count(), list = await p.evaluate(() => JSON.parse(localStorage.getItem('se310-truss-backups')).map(q => q.bridge.height));
+      await p.selectOption('#abSrcA', 'bk' + list.indexOf(now[0]));
+      const top = (await says(p)).split(',')[0];
+      check(`opened again, the window lists the new copy${tag}`, n1 > n0 && n1 === list.length && +top === now[0], `${n0} > ${n1} of ${list.length} copies, h ${top}, want ${now[0]}`);
+      await OUT.Cancel(p); if (await shown(p)) await forceShut(p);
+    }
+    // the list is full, and the picked bridge is the one the next copy pushes out
+    await p.evaluate(() => {
+      const k = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(k)), old = l.find(q => q.bridge.height === 70);
+      while (l.length < 40) l.push(Object.assign({}, old, { when: new Date(Date.parse(old.when) - l.length * 1000).toISOString(), bridge: Object.assign({}, old.bridge, { height: l.length === 39 ? 50 : 52 }) }));   // the last one is h 50, the rest h 52
+      localStorage.setItem(k, JSON.stringify(l));
+    });
+    await open(p); await p.selectOption('#abSrcA', 'cur'); await p.selectOption('#abSrcB', 'bk39');
+    const b0 = (await says(p)).split(',')[1], full = await keepCopy(p, 57);
+    await p.focus('#abSteps'); await p.keyboard.press('ArrowUp'); await settle(p);
+    const b1 = (await says(p)).split(',')[1];
+    check(`so does a picked bridge the page has since dropped from its list of 40${tag}`, full.length === 40 && b0 === '50' && b1 === '50', `h ${b0} > ${b1}, ${full.length} copies`);
+    await OUT.Cancel(p); if (await shown(p)) await forceShut(p);
     check(`no page errors${tag}`, p.errs.length === 0, p.errs.join(' | '));
   } catch (e) { check(`finished${tag}`, false, e.message.split('\n')[0]); }
   await p.close(); srv.close();
