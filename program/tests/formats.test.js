@@ -735,3 +735,85 @@ test('RMA-47 tsweep: solver gets the type rule; a good .tsweep keeps its fingerp
     assert.ok(!o.warnings.some(w => w.startsWith('not-text:') || w === 'bad-value:solver' || w === 'changed-settings'), f + ': ' + o.warnings);
   }
 });
+
+// ---------- SEC-017, SEC-019 (TE-B-2029): the number fields inside a bridge are numbers once the file is open, at every door,
+// and a sweep row holds plain values only. A normal file opens exactly as before.
+const NUM_PATHS = Object.entries(F.BRIDGE_NUM).flatMap(([g, ks]) => ks.map(k => [g].concat(k.split('.'))));
+const setIn = (b, p, v) => { let o = b; p.slice(0, -1).forEach(k => { o = o[k] = Object.assign({}, o[k]); }); o[p[p.length - 1]] = v; };
+const getIn = (b, p) => p.reduce((o, k) => (o == null ? undefined : o[k]), b);
+const numDoors = [
+  ['bridge file', 'v2-v61-course-sample-3d.bridge.json', async d => F.open(JSON.stringify(d))],
+  ['.sweep.json', 'v2-v61-height-panels.sweep.json', async d => F.open(JSON.stringify(d))],
+  ['.tsweep', 'v2-v61-height-panels.sweep.json', async d => F.openBytes((await F.toTsweep(d)).bytes)],
+];
+test('SEC-017: each number field of mat, load, opts and d3 is a finite number or left out, at every door', async () => {
+  for (const [door, fx, open] of numDoors) for (const p of NUM_PATHS) {
+    const make = v => { const d = JSON.parse(fix(fx)); setIn(d.bridge, p, v); return d; };
+    const code = 'bad-number:bridge.' + p.join('.');
+    for (const [v, want] of [[1.5, 1.5], [0, 0], [-2, -2], ['1.5', 1.5], [' 3 ', 3]]) {
+      const o = await open(make(v)), at = `${door} ${p.join('.')} ${JSON.stringify(v)}`;
+      assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.includes(code), at); assert.strictEqual(getIn(o.doc.bridge, p), want, at);
+    }
+    for (const v of ['abc', '1.5 kg', '', ' ', 'Infinity', null, true, [], [4], {}, { n: 4 }]) {
+      const o = await open(make(v)), at = `${door} ${p.join('.')} ${JSON.stringify(v)}`;
+      assert.strictEqual(o.ok, true, at); assert.strictEqual(o.warnings.filter(w => w === code).length, 1, at);
+      const want = JSON.parse(JSON.stringify((await open(make(1))).doc.bridge)); let q = want; p.slice(0, -1).forEach(k => { q = q[k]; }); delete q[p[p.length - 1]];
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(o.doc.bridge)), want, at + ': only that key goes');
+    }
+  }
+});
+test('SEC-017: a .tsweep header stays as saved, and every saved fixture opens with the same bridge and no new warning', async () => {
+  const d = JSON.parse(fix('v2-v61-height-panels.sweep.json')); d.bridge.mat.E = 'abc';
+  assert.strictEqual((await F.openBytes((await F.toTsweep(d)).bytes)).header.explorer.bridge.mat.E, 'abc');
+  for (const f of fs.readdirSync(FIX).filter(f => /\.(bridge|sweep)\.json$/.test(f))) {
+    const o = F.open(fix(f)), was = JSON.parse(fix(f)).bridge;
+    assert.ok(!o.warnings.some(w => w.startsWith('bad-number:')), f + ': ' + o.warnings);
+    ['mat', 'load', 'opts', 'd3'].forEach(g => assert.deepStrictEqual(o.doc.bridge[g], was[g], `${f} ${g}`));
+  }
+});
+test('SEC-019: a list or an object in a sweep row is dropped; one in a field the tables need drops the row', async () => {
+  const src = F.open(fix('v2-v61-height-panels.sweep.json')).doc;
+  for (const v of [[], [4], ['x'], {}, { a: 1 }]) {
+    for (const k of Object.keys(src.rows[0])) {
+      const rows = JSON.parse(JSON.stringify(src.rows)); rows[0][k] = v;
+      const out = F.cleanRows(rows), at = `${k} ${JSON.stringify(v)}`;
+      if (F.ROW_NUM.includes(k)) assert.strictEqual(out.length, src.rows.length - 1, at);
+      else { assert.strictEqual(out.length, src.rows.length, at); assert.ok(!(k in out[0]), at); }
+    }
+    const d = JSON.parse(JSON.stringify(src)); d.rows.forEach(r => { r.extra = v; });
+    for (const o of [F.open(JSON.stringify(d)), await F.openBytes((await F.toTsweep(d)).bytes)]) {
+      assert.strictEqual(o.ok, true); assert.strictEqual(o.rowsDropped, 0); assert.ok(o.doc.rows.every(r => !('extra' in r)));
+    }
+  }
+  const plain = JSON.parse(JSON.stringify(src.rows)).map(r => Object.assign(r, { t: 'x', b: false, n: null }));
+  assert.deepStrictEqual(F.cleanRows(JSON.parse(JSON.stringify(plain))), plain, 'plain values are untouched');
+});
+
+// SEC-017, second part (TE-B-2045): the parts of a bridge, and the sweep choices of a bridge or of a sweep's settings, are objects or left out
+test('SEC-017: a part that is null, text, a number or a list is left out with its own warning, at every door', async () => {
+  const sel = { panels: { 4: true }, patterns: { pratt: true }, verts: { all: true }, claw: { off: true }, brace: { off: true }, loadShape: { current: true }, stickGroups: { top: true }, brace3: { full: true }, choice: { 'a:b': true } };
+  assert.deepStrictEqual(Object.keys(sel), [...F.SEL_PARTS]);
+  const has = { doc: { kerf: 1 }, swSel: sel };
+  for (const [door, fx, open] of numDoors) {
+    const paths = F.BRIDGE_PARTS.map(k => ['bridge', k]).concat([['bridge', 'swSel']], F.SEL_PARTS.map(k => ['bridge', 'swSel', k]));
+    if (door !== 'bridge file') paths.push(['settings', 'swSel'], ...F.SEL_PARTS.map(k => ['settings', 'swSel', k]));
+    for (const p of paths) for (const v of [null, 'abc', 7, true, [], [1]]) {
+      const make = put => { const d = JSON.parse(fix(fx)); Object.assign(d.bridge, JSON.parse(JSON.stringify(has))); if (d.settings) d.settings.swSel = JSON.parse(JSON.stringify(sel));
+        const o = p.slice(0, -1).reduce((q, k) => q[k], d), k = p[p.length - 1]; if (put) o[k] = v; else delete o[k]; return d; };
+      const at = `${door} ${p.join('.')} ${JSON.stringify(v)}`, o = await open(make(true)), want = await open(make(false));
+      assert.strictEqual(o.ok, true, at);
+      assert.deepStrictEqual(o.warnings.filter(w => !want.warnings.includes(w)), ['not-an-object:' + p.join('.')], at);
+      assert.deepStrictEqual([o.doc.bridge, o.doc.settings], [want.doc.bridge, want.doc.settings], at + ': only that part goes');
+    }
+  }
+});
+test('SEC-017: a file that never had a part, and every saved fixture, gets no such warning; a .tsweep header stays as saved', async () => {
+  for (const f of fs.readdirSync(FIX).filter(f => /\.(bridge|sweep)\.json$/.test(f))) {
+    const o = F.open(fix(f)), was = JSON.parse(fix(f));
+    assert.ok(!o.warnings.some(w => /^not-an-object:(bridge|settings)\./.test(w)), f + ': ' + o.warnings);
+    if (was.settings) assert.deepStrictEqual(o.doc.settings.swSel, was.settings.swSel, f);
+  }
+  const d = JSON.parse(fix('v2-v61-height-panels.sweep.json')); d.bridge.mat = 'abc'; d.settings.swSel.panels = null;
+  const h = (await F.openBytes((await F.toTsweep(d)).bytes)).header.explorer;
+  assert.strictEqual(h.bridge.mat, 'abc'); assert.strictEqual(h.settings.swSel.panels, null);
+});
