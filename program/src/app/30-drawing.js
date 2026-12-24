@@ -436,10 +436,10 @@ function paintResOverlay() {
   let ov = $('resOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'resOv'; ov.className = 'resov'; $('drawWrap').appendChild(ov); }
   ov.hidden = !(S.resOnDraw && res && res.stable); if (ov.hidden) return;
   ov.style.setProperty('--ovtop', fsTopPad() + 'px');
-  const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS, c = ok => ok ? 'var(--ok)' : 'var(--bad)';
+  const nr = noResultNow(), need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS, c = ok => nr ? 'var(--ink)' : ok ? 'var(--ok)' : 'var(--bad)';   // UI-I10: no pass or fail colour without a result
   const box = (cls, big, small, col) => `<div class="${cls}"><b style="color:${col}">${big}</b><span>${small}</span></div>`;
   ov.innerHTML = box('tl', `${res.m + res.r} vs ${2 * res.j}`, `m + r vs 2j · ${res.det}`, 'var(--ink)')
-    + (noResultNow() ? box('tc', '—', 'capacity · no result (fix the marked values)', 'var(--ink)')   // UI-I10: never a kg while there is no result
+    + (nr ? box('tc', '—', 'capacity · ' + noResultWords(nr), 'var(--ink)')   // UI-I10: never a kg while there is no result
       : box('tc', `${res.capKg.toFixed(1)} kg`, `capacity · needs ${need.toFixed(1)}`, c(res.capKg >= need - 1e-9)))
     + box('bc', `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, c(res.deflOK))
     + box('bl', `${res.wood.toFixed(0)} mm`, 'wood used ΣL', 'var(--accent)');
@@ -763,10 +763,10 @@ function drawingSVG(design, opts) {
     const lowY = Math.min(...tr.nodes.map(n => n[1])), cx = (Math.min(...xs) + Math.max(...xs)) / 2, mn = tr.nodes[res.midNode] || [100, 0];
     const fitsOK = !!res.edgeOK && !(res.envelope && res.envelope.length);
     const nFit = (res.envelope ? res.envelope.length : 0) + (res.edgeOK ? 0 : 1);
-    const lim = (+S.opts.deflLimit).toFixed(1);
+    const lim = (+S.opts.deflLimit).toFixed(1), nr = noResultNow();   // UI-I10: without a result the deflection has no ✓, ✕ or colour
     const chips = [
       { k: 'det', x: -64, lab: 'determinacy', val: `${res.m + res.r} vs ${2 * res.j} · ${res.det}`, col: ink, ax: cx, ay: lowY, alt: `Determinacy: m + r = ${res.m + res.r} against 2j = ${2 * res.j}, ${res.det}` },
-      { k: 'defl', x: 24, lab: `mid-span deflection · joint ${res.midNode}`, val: `${res.midDefl.toFixed(3)} mm ${res.deflOK ? '✓' : '✕'} limit ${lim}`, col: okc(res.deflOK), ax: mn[0], ay: mn[1], alt: `Mid-span deflection ${res.midDefl.toFixed(3)} mm, limit ${lim} mm, ${res.deflOK ? 'passes' : 'fails'}` },
+      { k: 'defl', x: 24, lab: `mid-span deflection · joint ${res.midNode}`, val: `${res.midDefl.toFixed(3)} mm ${nr ? '·' : res.deflOK ? '✓' : '✕'} limit ${lim}`, col: nr ? ink : okc(res.deflOK), ax: mn[0], ay: mn[1], alt: `Mid-span deflection ${res.midDefl.toFixed(3)} mm, limit ${lim} mm, ${nr ? 'no result' : res.deflOK ? 'passes' : 'fails'}` },
       { k: 'fits', x: 112, lab: 'fits the envelope and the desks', val: fitsOK ? 'fits ✓' : `✕ ${nFit} problem${nFit > 1 ? 's' : ''}, see the list`, col: okc(fitsOK), ax: Math.max(...xs), ay: Math.max(...tr.nodes.map(n => n[1])) * 0.5, alt: fitsOK ? 'Fits the allowable envelope and reaches the desks' : `Does not fit: ${nFit} problem${nFit > 1 ? 's' : ''}, listed under the results` },
     ];
     // UI-D7 text floor: both lines keep 10 px on screen at Home; the boxes grow with them (wider if the words need it, deeper by kC)
