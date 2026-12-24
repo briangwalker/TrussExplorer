@@ -488,6 +488,10 @@ table td.dit { opacity: .4; }
 body.shell #stage:not([data-theme="og"]) table td.dit { opacity: 1; }
 body.shell #stage:not([data-theme="og"]) table td.dit:not(.pos, .neg) { color: var(--muted); }
 body.shell #stage[data-theme="blueprint"] table td.dit:not(.pos, .neg) { color: color-mix(in srgb, var(--ink) 60%, var(--muted)); }
+/* Design history's rows have their own grounds, surface and surface-2 in turn and a surface-2 header (ART-W14), so the page grid no
+   longer shows through behind the text (#642, RMA-98). On the row, not its cells, so the Base row keeps its own ('tr.base td') */
+body.shell #stage:not([data-theme="og"]) #histTbl tr { background: var(--sheet); }
+body.shell #stage:not([data-theme="og"]) #histTbl :is(thead tr, tbody tr:nth-child(even)) { background: var(--soft); }
 body.hidesame table .samecol { display: none; }
 </style>
 <style id="shellCss">/*SHELLCSS*/</style>

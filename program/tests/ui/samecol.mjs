@@ -7,6 +7,8 @@
 //  (3) OG (frozen, ART-K15) and the v61 layout keep opacity .5
 //  (4) a value that repeats the row above (td.dit; RMA-95, TE-B-2077): 4.5 : 1 or more by the same measure, in another colour than a
 //      plain cell's; a repeated better or worse difference (.pos, .neg) keeps its meaning colour, and is measured by itself; OG and the v61 layout keep opacity .4
+//  (5) Design history's rows have their own grounds, so the page grid doesn't show behind the text (ART-W14; RMA-98, TE-B-2084): surface
+//      and surface-2 in turn under a surface-2 header, and the Base row keeps its own; none in OG or the v61 layout
 //   node tests/ui/samecol.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -88,6 +90,14 @@ const colours = (p, id) => p.evaluate(id => {
   const of = sel => [...new Set([...document.querySelectorAll(`#${id} tbody ${sel}`)].map(c => getComputedStyle(c).color))].join(' ');
   return { dit: of('td.dit:not(.pos, .neg)'), plain: of('td:not(.dit, .samecol, .pos, .neg)'), pos: [of('td.pos.dit'), of('td.pos:not(.dit)')], neg: [of('td.neg.dit'), of('td.neg:not(.dit)')] };
 }, id);
+// Design history's grounds: the header row's, each body row's, the Base row's cells' and the other cells', and the theme's own three
+const CLEAR = 'rgba(0, 0, 0, 0)';
+const grounds = p => p.evaluate(() => {
+  const tb = document.getElementById('histTbl'), bg = e => getComputedStyle(e).backgroundColor, uniq = l => [...new Set([...l].map(bg))];
+  const own = v => { const d = document.createElement('div'); d.style.background = `var(${v})`; tb.parentElement.appendChild(d); const c = bg(d); d.remove(); return c; };
+  return { head: bg(tb.tHead.rows[0]), body: [...tb.tBodies[0].rows].map(bg), base: uniq(tb.querySelectorAll('tr.base td')), cells: uniq(tb.querySelectorAll('tbody tr:not(.base) td')),
+    sheet: own('--sheet'), soft: own('--soft'), accentSoft: own('--accent-soft') };
+});
 
 try {
   const srv = await serve(undefined, { shell: true });
@@ -112,9 +122,13 @@ try {
         check(`${scheme}, ${t}, #${id}: a repeat has one colour, and a plain cell another`, c.dit && c.plain && !c.dit.includes(') ') && !c.plain.includes(c.dit), `${c.dit} / ${c.plain}`);
         if (id !== 'histTbl') continue;
         check(`${scheme}, ${t}: a repeated better or worse difference keeps its colour`, [c.pos, c.neg].every(([d, o]) => d && d === o), `better ${c.pos.join(' / ')}, worse ${c.neg.join(' / ')}`);
-        // its colour is the theme's own, so where that is under 4.5 : 1 a difference that doesn't repeat is too: Wireframe's green, open in #642
         const d = await contrast(p, '#histTbl td.dit:is(.pos, .neg)'), dl = d.filter(c => c.r < 4.5);
-        check(`${scheme}, ${t}: a repeated better or worse difference is 4.5 : 1 or more`, d.length > 1 && !dl.length, d.map(c => `${c.t} ${c.r}`).join(' | '), t === 'wireframe' && d.length > 1 && dl.every(c => c.r >= 4) ? '#642' : '');
+        check(`${scheme}, ${t}: a repeated better or worse difference is 4.5 : 1 or more`, d.length > 1 && !dl.length, d.map(c => `${c.t} ${c.r}`).join(' | '));
+        const g = await grounds(p);
+        check(`${scheme}, ${t}: neighbouring rows of Design history have different grounds, surface and surface-2 in turn, under a surface-2 header`, g.body.length > 3
+          && g.sheet !== g.soft && g.head === g.soft && g.body.every((c, i) => c === (i % 2 ? g.soft : g.sheet)), `header ${g.head}, rows ${g.body.join(' ')}`);
+        // Blueprint's own file clears every table cell's ground (themes/blueprint.css), so there the Base row has only its row's, as before
+        check(`${scheme}, ${t}: the Base row keeps its own ground, the other cells have none over their row's`, g.base.length === 1 && g.base[0] === (t === 'blueprint' ? CLEAR : g.accentSoft) && g.cells.join() === CLEAR, `Base ${g.base.join(' ')}, others ${g.cells.join(' ')}`);
       }
       const marks = await p.$$eval(`#${id} th.samecol`, l => l.map(c => getComputedStyle(c, '::after').content));
       check(`${scheme}, #${id}: every same-value header ends in ' ='`, marks.length > 0 && marks.every(m => m === '" ="'), marks.join());
@@ -130,6 +144,8 @@ try {
     check(`${scheme}, OG: the same-value cells keep opacity .5 (ART-K15)`, on === 'og' && op.every(o => o === '0.5'), `${on}: ${op.join(' / ')}`);
     const od = [await opacities(p, 'histTbl', 'td.dit'), await opacities(p, 'sweepTbl', 'td.dit')];
     check(`${scheme}, OG: the repeats keep opacity .4 (ART-K15)`, on === 'og' && od.every(o => o === '0.4'), od.join(' / '));
+    const og = await grounds(p);
+    check(`${scheme}, OG: Design history's rows have no ground of their own (ART-K15)`, on === 'og' && og.body.length > 3 && [og.head, ...og.body].every(c => c === CLEAR), [og.head, ...og.body].join(' '));
     check(`${scheme}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }));
@@ -141,6 +157,8 @@ try {
   check('v61 layout: the same-value cells keep opacity .5', op.every(o => o === '0.5'), op.join(' / '));
   const od = [await opacities(p, 'histTbl', 'td.dit'), await opacities(p, 'sweepTbl', 'td.dit')];
   check('v61 layout: the repeats keep opacity .4', od.every(o => o === '0.4'), od.join(' / '));
+  const g = await grounds(p);
+  check("v61 layout: Design history's rows have no ground of their own", g.body.length > 3 && [g.head, ...g.body].every(c => c === CLEAR), [g.head, ...g.body].join(' '));
   check('v61 layout: no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   old.close();
 } finally { await b.close(); }

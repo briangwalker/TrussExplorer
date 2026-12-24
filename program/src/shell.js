@@ -183,12 +183,12 @@ if (!SH_CLASSIC) {
   // ---------- results card (top centre) ----------
   function paintCard() {
     const res = A.res; if (!res) return;
-    const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS, s = res.stable;
     const tag = S.anaMode === '3d' ? ' <span class="badge">3D</span>' : '';
     const nr = A.noResult;   // UI-I10: a value or the shape breaks the limits table: No result with the note's first line, no kg, no PASS
     // pill first, the summary cut to the normal card's width with an ellipsis (UI-I10, UI-W2, UI-W19: the card never grows past the
     // stage); the full line is the card's accessible name and is in the ▾ Results window (#522, UI Designer and QA MUST, TE-B-625/628)
     if (nr) { card.innerHTML = `<span class="pill"><span aria-hidden="true">⟂</span> No result</span><span class="nrsum">${A.escH(nr.summary)}</span>${tag} <span aria-hidden="true">▾</span>`; card.setAttribute('aria-label', 'No result. ' + nr.summary); tagAll(); layoutSoon(); return; }
+    const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS, s = res.stable;   // after 'No result', which reads no value of the design (SEC-017)
     card.removeAttribute('aria-label');
     card.innerHTML = s
       ? `<span>Σ ${res.wood.toFixed(0)} mm · <span class="${res.capKg >= need - 1e-9 ? '' : 'bad'}">${res.capKg.toFixed(1)} ${res.capKg >= need - 1e-9 ? '≥' : '<'} ${need.toFixed(1)} kg</span> · <span class="${res.deflOK ? '' : 'bad'}">${res.midDefl.toFixed(3)} ${res.deflOK ? '≤' : '>'} ${S.opts.deflLimit} mm</span></span><span class="pill ${res.passes ? 'ok' : 'bad'}">${res.passes ? '✓ PASSES' : '✕ FAILS'}</span>${tag} <span aria-hidden="true">▾</span>`
@@ -198,7 +198,7 @@ if (!SH_CLASSIC) {
   card.addEventListener('click', () => { setState('results', S.shell.w[place()].results === 'W' ? 'T' : 'W'); });
   const H = A.hooks, keyCore = H.renderKey, sweepCore = H.renderSweep, fsCore = H.setFs;
   let togReady = false;   // the drawing toggles (below) follow every render once they exist
-  H.renderKey = () => { keyCore(); paintCard(); if (togReady) paintToggles(); if (typeof pipSoon === 'function') pipSoon(); };
+  H.renderKey = () => { try { keyCore(); } finally { paintCard(); } if (togReady) paintToggles(); if (typeof pipSoon === 'function') pipSoon(); };
   H.renderSweep = () => { const r = sweepCore(); paintNav(); return r; };
 
   // ---------- windows: W (words and icons) → I (icons) → T (an edge tab) ----------

@@ -53,7 +53,12 @@ let pickFor = null, pendingSweep = null;
 $('filePick').accept = TrussFormats.ACCEPT;   // .truss, .bridge.json, .sweep.json, .tsweep (TE-B-256)
 $('loadBridge').addEventListener('click', () => { pickFor = 'bridge'; $('filePick').value = ''; $('filePick').click(); });
 $('loadSweepFile').addEventListener('click', () => { pickFor = 'sweep'; $('filePick').value = ''; $('filePick').click(); });
+// SEC-017: if a step stops on an error, before or in update(), the results say 'No result'; the error is thrown on, as update() does
 function applyBridge(b) {
+  try { setBridge(b); } catch (e) { update.failed = true; showNoResult(); throw e; }
+  update(); if (typeof render3D === 'function') try { render3D(); } catch (e) {}
+}
+function setBridge(b) {
   if (b.swOn) S.swOn = Object.assign({}, S.swOn, b.swOn);
   if (b.swVals) S.swVals = Object.assign({}, b.swVals);
   if (b.focus) S.focus = b.focus.slice();
@@ -70,7 +75,29 @@ function applyBridge(b) {
   if (b.d3 && typeof b.d3 === 'object') { S.d3 = Object.assign({}, S.d3, b.d3); S.d3.imperf = Object.assign({ on: false, alpha: 0.02, beta: 0.005, dir: 1 }, b.d3.imperf || {}); }
   if (b.doc && typeof b.doc === 'object') { S.doc = Object.assign({}, S.doc, b.doc); S.doc.over = Object.assign({}, b.doc.over || {}); if (!b.doc.stock240 && +b.doc.stock === 914) S.doc.stock = 240; S.doc.stock240 = true; }
   if (b.anaMode === '3d' || b.anaMode === '2d') { S.anaMode = b.anaMode; paintAna(); }
-  paintSwBlocks(); update(); if (typeof render3D === 'function') try { render3D(); } catch (e) {}
+  paintSwBlocks();
+}
+// SEC-017, UI-I10: what formats.js left out of a file's bridge because it was of the wrong kind, in plain words from these fixed lists,
+// never the file's own words. mat, load, opts and d3 then take the app's standard values, so the same file opens the same way whatever
+// bridge was open before (Architecture Lead, TE-B-2055); the build-document settings and the sweep choices on screen stay.
+const PART_WORDS = { mat: 'material', load: 'load', opts: 'pass rules', d3: '3D setup' };
+const NUM_WORDS = { 'mat.b': 'stick width', 'mat.h': 'stick depth', 'mat.E': 'stiffness (E)', 'mat.sigT': 'tension strength', 'mat.sigC': 'compression strength', 'mat.rho': 'density',
+  'mat.FS': 'safety factor (FS)', 'mat.K': 'column factor (K)', 'load.mBook1': 'book mass 1', 'load.mBook2': 'book mass 2', 'load.g': 'gravity', 'load.nTruss': 'number of trusses',
+  'opts.deflLimit': 'deflection limit', 'opts.width': 'bridge width', 'opts.minOverlap': 'minimum overlap', 'opts.tilt': 'tilt',
+  'd3.tilt': '3D tilt', 'd3.sec': '3D station shown', 'd3.imperf.alpha': '3D bow', 'd3.imperf.beta': '3D sway', 'd3.imperf.dir': '3D bow direction' };
+// changes b (a bridge just opened): each part named in the warnings gets a fresh copy of its standard values. Returns the note, '' when nothing was left out.
+// sel: where the sweep choices came from, 'bridge' or 'settings'
+function leftOutNote(warnings, b, sel) {
+  const has = c => (warnings || []).includes(c), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+  const parts = Object.keys(PART_WORDS).filter(k => has('not-an-object:bridge.' + k)), nums = Object.keys(NUM_WORDS).filter(k => has('bad-number:bridge.' + k));
+  parts.forEach(k => { b[k] = k === 'd3' ? d3Defaults() : JSON.parse(JSON.stringify(DEFAULT[k])); });
+  const own = nums.filter(k => k.startsWith('d3.')), std = nums.filter(k => !own.includes(k)), out = [];
+  if (parts.length) out.push(`Its ${and(parts.map(k => PART_WORDS[k]))} could not be read, so the app's standard values are used there.`);
+  if (std.length) out.push(`Not a number in the file, so the app's standard value is used: ${std.map(k => NUM_WORDS[k]).join(', ')}.`);
+  if (own.length) out.push(`Not a number in the file, so your own value was kept: ${own.map(k => NUM_WORDS[k]).join(', ')}.`);
+  if (has('not-an-object:bridge.doc')) out.push('Its build-document settings could not be read, so your own were kept.');
+  if ((warnings || []).some(w => w.startsWith(`not-an-object:${sel}.swSel`))) out.push('Some of its sweep choices could not be read, so your own were kept.');
+  return out.map(t => ' ' + t).join('');
 }
 // #450 (UI-I10, WH-I9): the Name box holds 40 characters (ui.html maxlength), but a file's name came in as the file had it
 // (up to the 2,000 formats.js keeps). A bridge file's name longer than 40 as the file has it (spaces count, so a padded
@@ -182,6 +209,7 @@ $('filePick').addEventListener('change', async () => {
   const other = pickFor === 'bridge' && kind === 'sweep' ? 'That was a sweep file, so it opened as a sweep. ' : pickFor === 'sweep' && kind === 'bridge' ? 'That was a bridge file, so it opened as a bridge. ' : '';
   if (kind === 'bridge') {
     const nameCut = cutLongNames(doc);   // #450: before applyBridge, so the box, S.name, the view title and the save name all get the cut name
+    const leftOut = leftOutNote(o.warnings, doc.bridge, 'bridge');   // SEC-017: before applyBridge, which it gives the standard values to
     applyBridge(doc.bridge);
     let note = '';
     if (!doc.bridge.anaMode) {
@@ -197,6 +225,7 @@ $('filePick').addEventListener('change', async () => {
     note += tooLongNote(doc.release);
     const warn = !!note;   // a newer-release or too-long note keeps the err toast; a file's bad values alone get the plain one (UI-A18: magenta means fail, and nothing has failed yet; UI Designer SHOULD, TE-B-611)
     if (nameCut) note += ` Its name was longer than ${NAME_MAX} characters, so it was shortened to ${NAME_MAX} characters or fewer.`;   // a problem marked, not a failure: the plain toast (UI-I10)
+    note += leftOut;   // a problem marked, not a failure: the plain toast (UI-I10)
     const bad = fileBadNote();
     if (bad) note += ' ' + bad;
     $('fileMsg').textContent = `Opened ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'the file'}${savedWhen(doc.savedAt) ? ` (saved ${savedWhen(doc.savedAt)}${doc.release ? ` with ${doc.release}` : ''})` : doc.release ? ` (with ${doc.release})` : ''}.${note}`; toast(other + 'Bridge loaded.' + note, warn);
@@ -211,12 +240,12 @@ $('filePick').addEventListener('change', async () => {
   if (o.warnings && (o.warnings.includes('changed-data') || o.warnings.includes('changed-settings'))) toast(errNote = 'That .tsweep file was changed or damaged after it was saved' + (o.warnings.includes('changed-data') ? ' (its results)' : ' (its settings)') + ', so treat its numbers with care.', true);
   // BPD-35 (TE-B-1192, #629): formats.js left out a saved bridge's panels that isn't a number; say so, as a problem marked, not a failure (UI-I10: the plain toast)
   const panelsNote = o.warnings && o.warnings.includes('bad-number:bridge.panels') ? 'Its saved bridge\'s number of panels wasn\'t a number, so that one setting was left out.' : '';
-  SweepState.set(doc.rows, { ctx: doc.ctx || SweepState.ctx(), mode: 'file', top: doc.rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) }); pendingSweep = doc;
+  SweepState.set(doc.rows, { ctx: doc.ctx || SweepState.ctx(), mode: 'file', top: doc.rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) }); pendingSweep = doc; const sweepWarnings = o.warnings;
   lastSig = null;
   $('sweepMsg').textContent = `Opened the sweep ${typeof doc.name === 'string' && doc.name ? `"${doc.name}"` : f.name ? `"${f.name}"` : 'from the file'}${savedWhen(doc.savedAt) ? ` (saved ${savedWhen(doc.savedAt)})` : ''}: ${doc.rows.length.toLocaleString()} designs. ${plainText(doc.message)}${panelsNote ? ' ' + panelsNote : ''}`;
   $('sweepFileBox').hidden = false;
   $('sweepFileBox').innerHTML = `These results come from a sweep file. The inputs on the left are still your own. <button type="button" class="btn ghost sm" id="useSweepSetup">Also load its bridge and sweep settings</button>`;
-  $('useSweepSetup').addEventListener('click', () => { const d = pendingSweep; if (!d) return; applyBridge(Object.assign({}, d.bridge, d.settings ? { swOn: d.settings.swOn, swVals: d.settings.swVals, swSel: d.settings.swSel, focus: d.settings.focus } : {})); lastSig = sweepSig(); checkStale(); $('sweepFileBox').hidden = true; toast('Bridge and sweep settings loaded.'); });
+  $('useSweepSetup').addEventListener('click', () => { const d = pendingSweep; if (!d) return; const br = Object.assign({}, d.bridge), leftOut = leftOutNote(sweepWarnings, br, d.settings ? 'settings' : 'bridge'); applyBridge(Object.assign(br, d.settings ? { swOn: d.settings.swOn, swVals: d.settings.swVals, swSel: d.settings.swSel, focus: d.settings.focus } : {})); lastSig = sweepSig(); checkStale(); $('sweepFileBox').hidden = true; toast('Bridge and sweep settings loaded.' + leftOut); });
   renderSweep(); drawTrackers(); paintBigMode(); checkStale();
   if (other) toast(other + `${doc.rows.length.toLocaleString()} designs loaded.` + (panelsNote ? ' ' + panelsNote : ''));
   else if (panelsNote) toast(errNote ? errNote + ' ' + panelsNote : panelsNote, !!errNote);
