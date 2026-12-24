@@ -63,9 +63,23 @@ const toastClear = p => p.evaluate(() => {
 // loading one of the sweep's own dots no longer makes the chart out of date (UI-S5), so the two toast checks below first change a real
 // input (the book length, not swept) without repainting: the load's own repaint then draws the note after the toast, as it did before
 const quietChange = p => p.evaluate(() => { __dbg.S.bookLen = +__dbg.S.bookLen + 10; });
+// RMA-103 (TE-B-2105): 15 s after the last change the page keeps its own copy of the bridge ('after your changes', updateAll() in
+// 20-inputs.js). On a slow start that copy could land between a storage check's two looks and read as a write by the preview. So the
+// pages that compare storage make it after 200 ms instead, long before the first look. The timer is found by its text, any other
+// 15000 ms timer stays as it is, and copyMade() goes red if the app's text changes. The checks still compare the whole storage.
+const copySoon = () => {
+  const real = window.setTimeout; window.__copy = { set: 0, ran: 0 };
+  window.setTimeout = function (f, ms, ...a) {
+    if (ms !== 15000 || typeof f !== 'function' || !/after your changes/.test(String(f))) return real.call(window, f, ms, ...a);
+    const n = ++window.__copy.set; return real.call(window, () => { try { f(...a); } finally { window.__copy.ran = n; } }, 200);
+  };
+};
+const bCopySoon = { newPage: async o => { const p = await b.newPage(o); await p.addInitScript(copySoon); return p; } };
+// the timer was found, and the copy for the newest change is already made
+const copyMade = p => p.evaluate(() => [window.__copy.set > 0 && window.__copy.ran === window.__copy.set, JSON.stringify(window.__copy)]);
 const key = p => p.evaluate(() => JSON.stringify({ family: __dbg.S.family, panels: +__dbg.S.panels, height: +__dbg.S.height, ratio: +__dbg.S.ratio, curve: +__dbg.S.curve }));
 try {
-  const p = await openPage(b, srv.url, { width: 1366, height: 900 });
+  const p = await openPage(bCopySoon, srv.url, { width: 1366, height: 900 });
   const errs = []; p.on('pageerror', e => errs.push(String(e)));
   await waitRows(p);
   await p.click('#shellNav [data-go="analysis"]'); await p.waitForTimeout(900);
@@ -88,6 +102,7 @@ try {
   check('the Trade-off chart has a dot whose design is not the one on screen', !!dot, JSON.stringify(dot));
   if (dot) {
     const before = await key(p);
+    check('the page\'s own timed copy of the bridge was found and is made before the first look at the storage (RMA-103)', ...(await copyMade(p)));
     const ls0 = await p.evaluate(() => JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])));
 
     // UI-A10, UI-A11: a preview on the channel changes no main-view state and writes no storage
@@ -223,7 +238,7 @@ try {
   // PIP's own listener (sender 'pip'), so the channel keeps EXACTLY TWO on() listeners: the PIP and the app's load listener. Counted by
   // wrapping the channel before the page's scripts run (preview.js itself is unchanged). ----------
   {
-    const q = await b.newPage({ viewport: { width: 1366, height: 768 } }); q.on('pageerror', e => errs.push(String(e)));
+    const q = await bCopySoon.newPage({ viewport: { width: 1366, height: 768 } }); q.on('pageerror', e => errs.push(String(e)));
     await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
     await q.addInitScript(() => {
       window.__onCalls = 0; let api = null;
@@ -245,6 +260,7 @@ try {
     check('UIE-24 part 2: the PIP chart has a dot', !!at);
     if (at) {
       const snap = () => q.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), main: document.querySelectorAll('#draw .mem').length }));
+      check('UIE-24 part 2: the page\'s own timed copy of the bridge is made before the first look at the storage (RMA-103)', ...(await copyMade(q)));
       const s0 = await snap();
       await q.mouse.move(at.x, at.y); await q.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
       const c1 = await q.evaluate(() => { const c = TrussPreview.current(), o = document.getElementById('pipOver'); return { from: c && c.from, over: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length }; });
