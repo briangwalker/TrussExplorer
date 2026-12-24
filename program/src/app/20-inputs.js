@@ -1001,13 +1001,13 @@ const InputsPage = (function () {
       for (const spec of ROWS[card.id] || []) {
         const id = spec.num || spec.choice || spec.check || spec.pop, e = id && $(id); if (id && !e) continue;
         const src = spec.row ? $(spec.row) : null; if (src && (src.hidden || src.closest('[hidden]'))) continue;
-        const r = el('div', 'row pgrow'), val = el('span', 'pgval'); r.append(el('span', 'lbl', SHORT(id) || spec.label || labelOf(id)), val);
+        const r = el('div', 'row pgrow'), val = el('span', 'pgval'); r.dataset.for = id || spec.key || spec.label; r.append(el('span', 'lbl', SHORT(id) || spec.label || labelOf(id)), val);
         if (spec.num) val.appendChild(copyOf(e.closest('.te-num') || e)); else if (spec.check) val.appendChild(copyOf(e));
         else if (spec.choice || spec.sum) val.appendChild(el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()));
         const sw = spec.sw && spec.sw();
         if (sw && sw.cb) {
           const body = typeof sw.body === 'function' ? sw.body() : sw.body, k = copyOf(sw.cb.closest('label') || sw.cb); k.classList.add('pg-sw');
-          if (sw.cb.checked) { r.classList.add('swept'); if (body) r.appendChild(el('button', 'pgchip', chipText({ body }))); }
+          if (sw.cb.checked) { r.classList.add('swept'); if (body) r.appendChild(el('button', 'pgchip', chipText({ k: sw.k, body }))); }
           r.appendChild(k);
         }
         if (spec.res) r.appendChild(el('span', 'pgres', resOf(spec.res).text));

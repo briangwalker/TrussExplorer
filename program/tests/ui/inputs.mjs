@@ -1143,15 +1143,26 @@ try {
     }
     // the UI Designer's MUST on #826 (UI-S3: a row shows label, value and chip): beside a long chip the value stays whole, the label
     // gives way, and ⇄ stays inside its card with room for its focus ring (outline offset + width, 6 px)
+    const valueRow = row => q.evaluate(row => { const e = document.querySelector(`.pgrow[data-for="${row}"]`), R = x => x.getBoundingClientRect(), v = e.querySelector('.pgpick'), val = R(e.querySelector('.pgval')), b = R(v), l = R(e.querySelector('.lbl')), ch = e.querySelector('.pgchip');
+          return { v: v.textContent, need: v.scrollWidth, has: v.clientWidth, box: Math.round(val.width - b.width), gap: Math.round(R(e.closest('details.grp')).right - R(e.querySelector('.pg-sw')).right), order: l.right <= val.left + 1 && val.right <= R(ch).left + 1, chipCut: ch.scrollWidth > ch.clientWidth + 1, theme: document.getElementById('stage').dataset.theme }; }, row);
     for (const th of ['notebook-calc', 'notebook-calc-calc', 'wireframe', 'blueprint']) {
       await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(350);
       for (const [k, row, r, words] of [['M', 'mTotal', [0, 10, 1], '0→10 · 10 of 11'], ['X', 'Load position', [-100, 300, 0.5], '-100→300 · 400 of 801']]) {
         const c = await ask(k, r, row);
-        const o = await q.evaluate(row => { const e = document.querySelector(`.pgrow[data-for="${row}"]`), R = x => x.getBoundingClientRect(), v = e.querySelector('.pgpick'), val = R(e.querySelector('.pgval')), b = R(v), l = R(e.querySelector('.lbl')), ch = e.querySelector('.pgchip');
-          return { v: v.textContent, need: v.scrollWidth, has: v.clientWidth, box: Math.round(val.width - b.width), gap: Math.round(R(e.closest('details.grp')).right - R(e.querySelector('.pg-sw')).right), order: l.right <= val.left + 1 && val.right <= R(ch).left + 1, chipCut: ch.scrollWidth > ch.clientWidth + 1, theme: document.getElementById('stage').dataset.theme }; }, row);
+        const o = await valueRow(row);
         check(L + `1366x768 ${th}: ${row} at '${words}' shows its whole value, and its ⇄ and ring stay inside the card`, c.chip === words && o.theme === th && !!o.v && o.has > 20 && o.has >= o.need && o.box >= -1 && o.gap >= 6 && o.order && !o.chipCut, JSON.stringify({ chip: c.chip, ...o }));
       }
+      // By member type (his SHOULD at b11ef63): 'as set' is whole beside '2 of 5 types', two types picked
+      await q.evaluate(() => { const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click(); const cb = document.getElementById('swOnK'); if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+        [...document.querySelectorAll('#swStick button')].forEach((x, i) => { if ((x.classList.contains('on') || x.getAttribute('aria-pressed') === 'true') !== (i < 2)) x.click(); }); TrussInputsPage.paint(); });
+      await q.waitForTimeout(60);
+      const y = await valueRow('By member type'), yc = await chipOf('By member type');
+      check(L + `1366x768 ${th}: By member type at '2 of N types' shows its whole value, and its ⇄ and ring stay inside the card`, /^2 of \d+ types$/.test(yc) && y.theme === th && y.v === 'as set' && y.has > 20 && y.has >= y.need && y.box >= -1 && y.gap >= 6 && y.order && !y.chipCut, JSON.stringify({ chip: yc, ...y }));
     }
+    // the small view's copy of the page (picture(), #819) carries the same row names, which the rule above goes by, and the same chips
+    const names = () => q.evaluate(() => { const root = TrussInputsPage.on ? document.getElementById('inputsPane') : TrussInputsPage.picture(); return [...root.querySelectorAll('.pgrow')].filter(r => !r.hidden).map(r => { const c = r.querySelector('.pgchip'); return r.dataset.for + ': ' + (c && !c.hidden ? c.textContent : '-'); }); });
+    const n1 = await names(); await q.evaluate(() => { const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click(); }); await q.click('#inputsPageClose'); await q.waitForTimeout(300); const n2 = await names();
+    check(L + 'the small view\'s copy has the page\'s row names and chips', n1.length > 40 && n1.includes('By member type: 2 of 5 types') && n1.join() === n2.join(), JSON.stringify(n1.map((x, i) => [x, n2[i]]).filter(([x, y]) => x !== y).slice(0, 4)));
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }
