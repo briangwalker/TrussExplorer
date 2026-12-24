@@ -148,7 +148,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   // UI-M2 (3): the handwritten note, and the same news in full for a screen reader, which can't see the bridge move
   function words(key, v, was) {
     const T = window.TrussStrings.t, up = key === 'height' || key === 'panels' ? +v > +was : v !== 'flat';
-    return { text: T(`restless.note.${key}.${up ? 'up' : 'down'}`), said: T('restless.said.' + key).replace('{v}', () => v), tag: TAG[key] };
+    return { text: T(`restless.note.${key}${up ? 'Up' : 'Down'}`), said: T('restless.said.' + key).replace('{v}', () => v), tag: TAG[key] };
   }
   // UI-M8: the stain stays until the next change or the person's first input
   function paintStain() { document.querySelectorAll('#draw .dimlab').forEach(g => g.classList.toggle('restless-stain', !!stain && g.dataset.var === stain)); }

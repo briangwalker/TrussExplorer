@@ -113,15 +113,15 @@ if (!SH_CLASSIC) {
   // and '✓ LOADED' once that is pressed. The rest of UI-A11's badge isn't built yet, so in every other state there is none.
   const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0;
   const badge = el('div', 'te-state'); badge.id = 'stateBadge'; badge.hidden = true;
-  const badgeT = el('span', 'te-state-t'), badgeB = el('button', 'btn sm', TXT('restless.mine')); badgeT.setAttribute('role', 'status'); badgeB.type = 'button'; badgeB.id = 'myBridge'; badge.append(badgeT, badgeB);
+  const badgeT = el('span', 'te-state-t'), badgeB = el('button', 'btn sm', TXT('restless.badge.mine')); badgeT.setAttribute('role', 'status'); badgeB.type = 'button'; badgeB.id = 'myBridge'; badge.append(badgeT, badgeB);
   const noteEl = el('div', 'te-rnote'); noteEl.id = 'restlessNote'; noteEl.setAttribute('role', 'status');
   const noteT1 = el('span'), noteT2 = el('span', 'te-vh'); noteT1.setAttribute('aria-hidden', 'true'); noteEl.append(noteT1, noteT2);
-  const rbRow = el('label', 'tsw'), rbSw = el('input'); rbSw.type = 'checkbox'; rbSw.id = 'swRestless'; rbRow.append(rbSw, el('span', 'track'), TXT('restless.switch'));
+  const rbRow = el('label', 'tsw'), rbSw = el('input'); rbSw.type = 'checkbox'; rbSw.id = 'swRestless'; rbRow.append(rbSw, el('span', 'track'), TXT('restless.menu.switch'));
   if (RB && $('swHelp')) $('swHelp').closest('label').after(rbRow);
   stage.append(nav, barTabBox, card, badge, noteEl, dockMenu);
   function paintBadge() {
     const run = rbNow.running, on = place() === 'truss' && !inPage && (run || rbKept), had = badge.contains(document.activeElement);
-    const t = run ? TXT('restless.badge') : TXT('restless.loaded'); if (badgeT.textContent !== t) badgeT.textContent = t;
+    const t = run ? TXT('restless.badge.on') : TXT('restless.badge.loaded'); if (badgeT.textContent !== t) badgeT.textContent = t;
     badgeB.hidden = !run; badge.hidden = !on;
     if (had && !(on && run)) card.focus({ preventScroll: true });   // the key that had focus is gone (UI-K2: never <body>)
   }

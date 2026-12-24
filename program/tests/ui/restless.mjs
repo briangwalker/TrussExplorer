@@ -34,7 +34,7 @@ async function open(opt = {}) {
   if (opt.stored) await ctx.addInitScript(v => { if (!localStorage.getItem('se310-truss-restless')) localStorage.setItem('se310-truss-restless', v); }, opt.stored);
   await load(); if (opt.again) { await p.mouse.up(); await load(); }
   await p.clock.pauseAt(await p.evaluate(() => Date.now()) + 20000);   // past the page's own first timers (the history's 15 s)
-  if (!opt.free) await p.mouse.up();
+  if (!opt.free) { await p.mouse.up(); await p.clock.runFor(20); }   // and let that press end: the page's zero timers wait for the clock
   return p;
 }
 const close = async (p, name) => { check(`${name}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.context().close(); };
