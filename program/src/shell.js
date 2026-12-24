@@ -835,7 +835,7 @@ if (!SH_CLASSIC) {
       sh.setAttribute('aria-label', `${id === 'results' || st === 'I' ? 'Hide' : 'Shrink'} ${w.title()}${st === 'W' && id !== 'results' ? ' to icons' : ''}`); sh.title = sh.getAttribute('aria-label');
       gr.setAttribute('aria-label', `Grow ${w.title()} to words and icons`); gr.title = gr.getAttribute('aria-label');
       gr.hidden = st === 'W' || id === 'results';
-      if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && !s.dataset.fit) || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
+      if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && s.dataset.fit !== 'T') || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
     // UI-W7: the ◂ ⧉ ‹what it shows› tab is on screen in every state; it shows the PIP, or folds it back to the tab. UI-H9: neither is
