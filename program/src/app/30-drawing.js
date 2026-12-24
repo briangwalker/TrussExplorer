@@ -456,6 +456,10 @@ var HOMEFIT = { M: 12, margin: 16, minW: 480, sweepH: 96, tab: 28 };
 var homeIn = null;
 // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box (bottom right, 360 x 240, viewport px), never where it is now or its state
 function homePipBox() { const sh = window.__shell, b = sh && sh.pipDefault; return b && isFinite(b.l) && isFinite(b.t) ? b : null; }
+// #810 (UI-D7, UI-A13): the state badge's room under the results card on a visit that has shown it (shell.js badgeHome), else null.
+// Like homeIn, the drawing takes it up only while the view is at Home, so a zoomed or panned view is left alone.
+var homeBadge = null;
+function homeBadgeBox() { const sh = window.__shell, b = sh && sh.badgeHome; return b && isFinite(b.l) && isFinite(b.b) ? b : null; }
 function homeInputs() { const sh = window.__shell; const m = sh && typeof sh.inputsMode === 'function' ? sh.inputsMode() : 'W'; return 'WITP'.includes(m) && m ? m : 'W'; }
 function homeFree() {
   const stage = document.getElementById('stage'), svg = $('draw');
@@ -571,7 +575,7 @@ function applyV2() {
 }
 function nav2D(d) {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
-  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
+  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs() || homeBadge !== homeBadgeBox()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
   else if (d === 'in') v2.zoom = Math.min(8, v2.zoom * 1.25); else if (d === 'out') v2.zoom = Math.max(0.5, v2.zoom / 1.25);
   else if (d === 'left') v2.px += 0.15 * w; else if (d === 'right') v2.px -= 0.15 * w; else if (d === 'up') v2.py += 0.15 * h; else if (d === 'down') v2.py -= 0.15 * h;
   applyV2();
@@ -607,6 +611,7 @@ function renderDrawing(target, design, opts) {
       if (row) row.scrollIntoView({ block: 'center', behavior: 'smooth' });
     });
   });
+  if (restless) restless.redrawn();   // 97-restless.js picks up its lines again (#144)
 }
 function drawingSVG(design, opts) {
   const { tr, res, S } = design;   // the design's own, never the shared ones
@@ -656,10 +661,10 @@ function drawingSVG(design, opts) {
   const hx = Math.min(...xs) - 12;
 
   const ok = res.stable;
-  if (ok) res.members.forEach(m => {
+  if (ok) res.members.forEach((m, k) => {
     if (!m.fails) return;
     const a = tr.nodes[m.i], b = tr.nodes[m.j];
-    o.push(`<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" stroke="var(--bad)" stroke-opacity=".28" stroke-width="9" stroke-linecap="round"/>`);
+    o.push(`<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" data-halo="${k}" stroke="var(--bad)" stroke-opacity=".28" stroke-width="9" stroke-linecap="round"/>`);
   });
   tr.elems.forEach((e, k) => {
     const a = tr.nodes[e.i], b = tr.nodes[e.j];
@@ -730,7 +735,7 @@ function drawingSVG(design, opts) {
   });
   tr.nodes.forEach((n, i) => {
     const loose = !ok && res.loose && res.loose.includes(i);
-    o.push(`<circle cx="${n[0]}" cy="${Y(n[1])}" r="${loose ? 3.2 : 1.9}" fill="${loose ? 'var(--bad)' : 'var(--sheet)'}" stroke="var(--ink)" stroke-width=".7"/>`);
+    o.push(`<circle data-n="${i}" cx="${n[0]}" cy="${Y(n[1])}" r="${loose ? 3.2 : 1.9}" fill="${loose ? 'var(--bad)' : 'var(--sheet)'}" stroke="var(--ink)" stroke-width=".7"/>`);
     if (S.showIds) {
       const up = n[1] >= Math.max(+S.height, 0) - 0.01;
       o.push(`<text x="${n[0] + (up ? 0 : 3.5)}" y="${Y(n[1]) + (up ? -4 : 9.5)}" font-family="${MONO}" font-size="${fl(4.6, TEXTFLOOR.other)}" font-weight="500" fill="${loose ? 'var(--bad)' : 'var(--accent)'}" text-anchor="${up ? 'middle' : 'start'}">${i}</text>`);
@@ -774,8 +779,9 @@ function drawingSVG(design, opts) {
     // legend, clear of the envelope label, the books and their label (UI-D6). If there is no such room it stays and homeClear slides or shrinks.
     // Worked out once, on the first (no-PIP scale) draw; homeClear's smaller draws get the same answer in opts.place, so it never drifts.
     const pipB = opts.fit && home && typeof homePipBox === 'function' ? homePipBox() : null;
-    const under = (x, y, w, h, g) => { if (!pipB) return false; const s = home.s, L = home.f.svg.left + (x - home[0]) * s, T = home.f.svg.top + (y - home[1]) * s;
-      return L - g < pipB.r && L + w * s + g > pipB.l && T - g < pipB.b && T + h * s + g > pipB.t; };
+    if (opts.fit && v2.zoom === 1 && !v2.px && !v2.py) homeBadge = homeBadgeBox();
+    const under = (x, y, w, h, g, B = pipB) => { if (!B) return false; const s = home.s, L = home.f.svg.left + (x - home[0]) * s, T = home.f.svg.top + (y - home[1]) * s;
+      return L - g < B.r && L + w * s + g > B.l && T - g < B.b && T + h * s + g > B.t; };
     const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
     const fc = chips[2], legTop = Y(legY + legD * Math.max(0, nLeg - 1)) - 0.7 * legS;
     const legR = Math.max(-Infinity, ...[...gh.matchAll(/data-keep="legend"[^>]*>([^<]*)</g)].map(m => -48 + 0.6 * legS * m[1].length));
@@ -784,7 +790,8 @@ function drawingSVG(design, opts) {
     const bkLabW = 0.6 * eS * `books · ${(b1 - b0).toFixed(0)} mm · ${res.Ptruss.toFixed(2)} N on this truss`.length;
     const bkBox = { l: Math.min(b0, (b0 + b1) / 2 - bkLabW / 2), t: bkTop - 2.4 - eS, r: Math.max(b0 + bkW, (b0 + b1) / 2 + bkLabW / 2), b: Y(bkBase) };
     const fitsUp = opts.place ? !!opts.place.fitsUp : !!pipB && under(fc.x, rowTop, fc.w, cH, 0) && upBox.l >= legR + 4 && upBox.t >= Y(yTop)
-      && !hit(upBox, envLab) && !hit(upBox, bkBox) && !under(upBox.l, upBox.t, fc.w, cH, 0);
+      && !hit(upBox, envLab) && !hit(upBox, bkBox) && !under(upBox.l, upBox.t, fc.w, cH, 0)
+      && !under(upBox.l, upBox.t, fc.w, cH, 2, homeBadge);   // nor under the state badge (UI Designer's MUST on #810)
     if (fitsUp) { fc.x = upBox.l; fc.top = upBox.t; }
     const cxRow = chips.filter(c => c.top === rowTop).reduce((m, c) => Math.max(m, c.x + c.w + 4), -64);
     chips.forEach(c => {

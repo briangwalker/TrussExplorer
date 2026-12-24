@@ -108,7 +108,39 @@ if (!SH_CLASSIC) {
   const card = el('button', 'res s-pan'); card.type = 'button'; card.id = 'resCard'; card.setAttribute('aria-expanded', 'false'); card.title = 'Results: click for the full list';
   const dockMenu = $('dockMenu'); dockMenu.classList.add('drawer', 'sheet');
   document.querySelectorAll('.modalcard').forEach(c => c.classList.add('sheet'));
-  stage.append(nav, barTabBox, card, dockMenu);
+  // ---------- the restless bridge's badge, note and switch (BPD-62, #144; UI-M4, UI-M2, UI-M6). What it does and when is app/97-restless.js ----------
+  // The badge is the state badge's restless form (UI-A11, UI-M4), under the results card on Truss: 'Restless bridge · That's my bridge ✓',
+  // and '✓ LOADED' once that is pressed. The rest of UI-A11's badge isn't built yet, so in every other state there is none.
+  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0, badgeW = 0, badgeBox = null;   // badgeW, badgeBox: its widest form's width and place on this visit (layout)
+  const badge = el('div', 'te-state'); badge.id = 'stateBadge'; badge.hidden = true;
+  const badgeT = el('span', 'te-state-t'), badgeB = el('button', 'btn sm', TXT('restless.badge.mine')); badgeT.setAttribute('role', 'status'); badgeB.type = 'button'; badgeB.id = 'myBridge'; badge.append(badgeT, badgeB);
+  const noteEl = el('div', 'te-rnote'); noteEl.id = 'restlessNote'; noteEl.setAttribute('role', 'status');
+  const noteT1 = el('span'), noteT2 = el('span', 'te-vh'); noteT1.setAttribute('aria-hidden', 'true'); noteEl.append(noteT1, noteT2);
+  const rbRow = el('label', 'tsw'), rbSw = el('input'); rbSw.type = 'checkbox'; rbSw.id = 'swRestless'; rbRow.append(rbSw, el('span', 'track'), TXT('restless.menu.switch'));
+  if (RB && $('swHelp')) $('swHelp').closest('label').after(rbRow);
+  stage.append(nav, barTabBox, card, badge, noteEl, dockMenu);
+  function paintBadge() {
+    const run = rbNow.running, on = place() === 'truss' && !inPage && (run || rbKept), had = badge.contains(document.activeElement);
+    const t = run ? TXT('restless.badge.on') : TXT('restless.badge.loaded'); if (badgeT.textContent !== t) badgeT.textContent = t;
+    badgeB.hidden = !run; badge.hidden = !on;
+    if (had && !(on && run)) card.focus({ preventScroll: true });   // the key that had focus is gone (UI-K2: never <body>)
+  }
+  // the note, by the ✎ tag of what changed, clear of every window, control and other tag where there is room. It takes no pointer and no focus.
+  function paintNote(n) {
+    clearTimeout(noteT);
+    if (!n) { noteEl.classList.remove('on'); noteT = setTimeout(() => { noteT1.textContent = noteT2.textContent = ''; }, 300); return; }
+    noteT1.textContent = n.text; noteT2.textContent = ' ' + n.said;
+    const tag = document.querySelector(`#draw .dimlab[data-var="${n.tag}"]`), b = tag || document.querySelector('#draw .mem') || $('draw'), r = b.getBoundingClientRect();
+    const w = noteEl.offsetWidth, h = noteEl.offsetHeight, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, G = 12;
+    const obs = toastObstacles([]).concat([...document.querySelectorAll('#draw .dimlab')].filter(g => g !== tag).map(g => g.getBoundingClientRect()));
+    const fit = ([x, y]) => [Math.max(M, Math.min(innerWidth - M - w, x)), Math.max(M, Math.min(innerHeight - M - h, y))];
+    const spots = [[cx - w / 2, r.top - G - h], [cx - w / 2, r.bottom + G], [r.right + G, cy - h / 2], [r.left - G - w, cy - h / 2]].map(fit);
+    const [x, y] = spots.find(([x, y]) => !obs.some(q => x < q.right && x + w > q.left && y < q.bottom && y + h > q.top)) || spots[0];
+    Object.assign(noteEl.style, { left: Math.round(x) + 'px', top: Math.round(y) + 'px' }); noteEl.classList.add('on');
+  }
+  badgeB.addEventListener('click', () => { rbKept = true; RB.mine(); });
+  rbSw.addEventListener('change', () => { rbKept = false; RB.turn(rbSw.checked); });
+
 
   const place = () => S.shell.place;
   const sw = (which, d) => `<span class="swb">${SWP[which + (d === '3d' || d === 'c3' ? '3' : '2')]}<button type="button" style="left:0" data-sw="${which}:2" aria-label="${which === 't' ? 'Truss' : 'Analysis'} in 2D" aria-pressed="${!(d === '3d' || d === 'c3')}" title="${which === 't' ? 'Truss' : 'Analysis'} in 2D"></button><button type="button" style="right:0" data-sw="${which}:3" aria-label="${which === 't' ? 'Truss' : 'Analysis'} in 3D" aria-pressed="${d === '3d' || d === 'c3'}" title="${which === 't' ? 'Truss' : 'Analysis'} in 3D"></button></span>`;
@@ -290,7 +322,7 @@ if (!SH_CLASSIC) {
       if (chart) pipChartPaint(cv);
       else if (inp) { try { pipInputsPaint(svg); } catch (e) {} }
       else if (in3) { try { svg.dataset.drawn = String(A.view3dInto(svg, { dash: prev ? [7, 5] : null }, pipPrev || undefined).drawn); } catch (e) { svg.dataset.drawn = '0'; } }
-      else { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
+      else { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} if (RB && !pipPrev) RB.pipDrawn(); }
     }
   }
   // The small chart is a full paint of every result (49 480 dots in the starter sweep, ~0.15 s), so the PIP paints it only when something it
@@ -772,6 +804,7 @@ if (!SH_CLASSIC) {
     paintWins();
   }
   function paintWins() {
+    paintBadge();
     const P = place(); if (togReady) paintToggles();   // the 3D-only toggles follow the 2D/3D switch (UI-A8)
     Object.keys(WIN).forEach(id => {
       const s = wins[id], st = S.shell.w[P][id], w = WIN[id];
@@ -928,7 +961,26 @@ if (!SH_CLASSIC) {
       cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
     }
     card.style.left = cl + 'px'; card.style.top = cTop + 'px';
-    const cardB = card.getBoundingClientRect().bottom || 46;
+    let cardB = card.getBoundingClientRect().bottom || 46, badgeB_ = 0;
+    // BPD-62 (UI-A11, UI-W16): the state badge sits 6 px under the card, centred on it. Where the windows of either edge could reach it, it
+    // counts as part of the card's band, so they start under it; else nothing moves for it
+    if (!badge.hidden) {
+      if (rbNow.running) badgeW = badge.offsetWidth;
+      const bw = badge.offsetWidth, bl = Math.max(M, Math.min(vw - M - bw, cl + (cw - bw) / 2));
+      badge.style.left = Math.round(bl) + 'px'; badge.style.top = Math.ceil(cardB + 6) + 'px'; badgeB_ = badge.getBoundingClientRect().bottom;
+      if (cardDown || bl < Math.min(WIN.inputs.w, vw * 0.4) + 2 * M || bl + bw > vw - 200) cardB = badgeB_;
+    }
+    // UI-D7 with UI-A13 (UI Designer's MUST on #810): once the badge has been up, the room of its widest form stays taken for the whole visit,
+    // whatever it says or whether it is still there, so 'fits' never goes under it and the drawing never re-fits when it changes or goes.
+    // Read by 30-drawing.js through __shell.badgeHome; viewport px. It moves only with the card's row or the page size; in one place it only
+    // ever grows, so a card a digit wider or narrower can't move the drawing to and fro. A new room redraws.
+    if (badgeW) {
+      const l = Math.max(M, Math.min(vw - M - badgeW, cl + (cw - badgeW) / 2)), t = Math.ceil(card.getBoundingClientRect().bottom + 6), at = vw + 'x' + vh + 'x' + t, o = badgeBox && badgeBox.at === at ? badgeBox : null;
+      if (!o || l < o.l || l + badgeW > o.r) {
+        badgeBox = { at, l: Math.min(l, o ? o.l : l), t, r: Math.max(l + badgeW, o ? o.r : 0), b: t + 34 };
+        clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0);
+      }
+    }
     // UIE-18 (UI-W7, UI-W15, UI-W16): the PIP and its tab in the bottom-right reserve (360 x 240 from the stage's corner), above ⓘ (whose box
     // is the stage's bottom 8 + 24 px): the tab on the right edge, its bottom 40 px up; the window beside it (8 px gap), the same 40 px up, at
     // most 324 x 200, so the whole PIP stays inside the reserve. Its height is the same whatever it shows (UI-H8). A window the grip moved
@@ -1156,7 +1208,7 @@ if (!SH_CLASSIC) {
     }
     // the full results under the card
     const RS = wins.results;
-    Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (cardB + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - cardB - 16) + 'px', bottom: 'auto', right: 'auto' });
+    Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (Math.max(cardB, badgeB_) + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - Math.max(cardB, badgeB_) - 16) + 'px', bottom: 'auto', right: 'auto' });
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     placeKeyPeek();
@@ -1484,9 +1536,15 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; },
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; }, get badgeHome() { return badgeBox; },
     // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box, the bottom-right 360 x 240 reserve in viewport px, whatever the
     // PIP's state (open, icons or tab) and wherever the grip moved it. Home checks this box; it never reads where the PIP is now.
     get pipDefault() { return { l: innerWidth - WIN.pip.w, t: innerHeight - WIN.pip.h, r: innerWidth, b: innerHeight }; } };
+  // the restless bridge starts once the shell is there: a new user's, or for someone who turned the switch on (UI-M1, UI-M6)
+  if (RB) {
+    let was = null;
+    RB.on(now => { const n = rbNow.note; rbNow = now; rbSw.checked = now.running; if (now.running) rbKept = false; if (now.note !== n) paintNote(now.note); if (now.running !== was) { was = now.running; paintBadge(); layoutSoon(); } });
+    RB.begin();
+  }
 }
 })();
