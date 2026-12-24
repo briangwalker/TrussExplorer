@@ -479,8 +479,15 @@ body:not(.free3d) #sideSheet #c3d { cursor: default !important; }
 .staleMsg.anamix { border-color: var(--warn) !important; font-weight: 600; }
 /* same-value cells in the result tables */
 table .samecol { color: var(--muted); opacity: .5; }
+/* window layout, every theme but OG (frozen, ART-K15): no fade, so the muted text stays 4.5 : 1 (ART-C1, WCAG 1.4.3; #642) */
+body.shell #stage:not([data-theme="og"]) table .samecol { opacity: 1; }
 table th.samecol::after { content: ' ='; font-weight: 700; }
 table td.dit { opacity: .4; }
+/* same places: a value that repeats the row above is muted, not faded, so it stays 4.5 : 1 (#642, RMA-95). A better or worse difference
+   (.pos, .neg) keeps its meaning colour. Muted text is only 3.8 : 1 on Blueprint's grid lines, so there it is mixed with the ink */
+body.shell #stage:not([data-theme="og"]) table td.dit { opacity: 1; }
+body.shell #stage:not([data-theme="og"]) table td.dit:not(.pos, .neg) { color: var(--muted); }
+body.shell #stage[data-theme="blueprint"] table td.dit:not(.pos, .neg) { color: color-mix(in srgb, var(--ink) 60%, var(--muted)); }
 body.hidesame table .samecol { display: none; }
 </style>
 <style id="shellCss">/*SHELLCSS*/</style>
@@ -594,7 +601,7 @@ body.hidesame table .samecol { display: none; }
             <span class="hint" id="deskNote"></span>
           </div>
           <div class="row">
-            <div class="lab"><span class="lbl" id="bookLenLab">Book length</span><span class="hint">along the bridge, centred</span></div>
+            <div class="lab"><span class="lbl" id="bookLenLab">Book length (mm)</span><span class="hint">along the bridge, centred</span></div>
             <div class="slide"><input type="range" id="bookLenR" min="100" max="300" step="1" aria-labelledby="bookLenLab"><input type="number" id="bookLen" min="20" max="400" step="1" aria-labelledby="bookLenLab"></div>
           </div>
           <div class="row">

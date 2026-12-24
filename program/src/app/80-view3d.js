@@ -202,7 +202,7 @@ function draw3Labels(proj, w, h) {
 }
 // sweep ranges on the 3D bridge: only the low (dotted) and high (dashed) outline of each swept input, on the front truss,
 // so it stays readable; a swept width or tilt shows the back truss's top and bottom chords at both ends of its range
-function draw3Ghosts(ctx, proj, h) {
+function draw3Ghosts(ctx, proj, h, free) {   // free: the box of this draw, passed in by paint3D
   if (typeof swOn !== 'function') return;
   const W0 = +S.opts.width || 60, tilt0 = +S.d3.tilt || 0, legend = [];
   const place = (t2, side, W, tilt) => { const ph = tilt * Math.PI / 180, sn = Math.sin(ph), cs = Math.cos(ph); return t2.nodes.map(([x, z]) => side < 0 ? [x, -W / 2 + z * sn, z * cs] : [x, W / 2 - z * sn, z * cs]); };
@@ -227,8 +227,8 @@ function draw3Ghosts(ctx, proj, h) {
   });
   ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.font = '11px IBM Plex Mono, monospace'; ctx.textAlign = 'left';
   // top left, under the determinacy count (the plan and end-view insets cover the bottom left)
-  // #758 (UI-D7): inside the free box when there is one (v3.free, set by draw3D), so it never sits under the top bar or Inputs
-  const F = v3.free || { l: 0, t: 0, whole: true }, x0 = F.l;
+  // #758 (UI-D7): inside the free box when there is one (home3Free), so it never sits under the top bar or Inputs
+  const F = free || { l: 0, t: 0, whole: true }, x0 = F.l;
   const y0 = F.t + (S.resOnDraw ? 62 : 18) + (F.whole ? fsTopPad() : 0);
   legend.forEach(([col, t], i) => { const s = 'sweep ' + t, wd = ctx.measureText(s).width + 6; ctx.fillStyle = cssv('--sheet'); ctx.globalAlpha = 0.85; ctx.fillRect(x0 + 9, y0 + 15 * i - 11, wd, 14); ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillText(s, x0 + 12, y0 + 15 * i); });
   ctx.restore();
@@ -356,12 +356,33 @@ function home3Clear(F, s0, ay, keep, all) {
   for (let k = 0; k < 30 && hi - lo > 1e-4 * hi; k++) { const m = (lo + hi) / 2, e = slide(m); if (e) { lo = m; d = e; } else hi = m; }
   return at(lo, d);
 }
+// the main 3D view: paint3D paints the picture; only this wrapper keeps what it worked out on v3, then adds the figures, the ✎ labels and the cube
 function draw3D() {
-  const cv = $('c3d'); const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
-  if (!m3) return;
-  const H = Math.max(10, +S.height), cyw = Math.cos(v3.yaw), syw = Math.sin(v3.yaw), cp = Math.cos(v3.pitch), sp = Math.sin(v3.pitch);
+  const p = paint3D($('c3d')); if (!p) return;
+  v3.free = p.free; v3.homeClear = p.homeClear; v3.edgeStops = p.edgeStops;
+  v3.segs = p.segs; v3.proj = p.proj;   // the camera of this draw (tests check the first view against the free box, #758)
+  draw3Overlays(p.ctx, p.w, p.h, p.segs, p.proj);
+  draw3Labels(p.proj, p.w, p.h);
+  if (v3.cube) v3.cube();
+}
+// UIE-25 (UI-H10; the Architecture Lead's shape on #799): the paint-only half of draw3D(). It never writes S or storage, nor v3 (but home3Free, main view only, keeps v3.homeIn); what it worked out
+// is returned (null when there is no model). Without opts it is the main view's picture. opts:
+//   small   the small view (TrussApp.view3dInto): the bridge, its supports, the desk and the books only: no sweep ranges, tilt planes, words,
+//           axes or hover highlight. The main view's direction (yaw, pitch), or straight from above / from the end while Look from is on Top /
+//           End, always the whole bridge fitted to the canvas: zoom and pan aren't followed
+//   design  { tr, S, m3, r3 } to draw instead of the loaded bridge (r3 null = no 3D result: drawn in ink)
+//   dash    the members' dash, for a preview (UI-H1)
+function paint3D(cv, opts) {
+  const o = opts || {}, small = !!o.small, dsg = o.design || { tr, S, m3, r3 };
+  const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
+  return dsg.m3 ? paint3Model(cv, ctx, w, h, small, dsg, o.dash || null) : null;
+}
+// tr, S, m3 and r3 are the drawn design's own here (they hide the loaded bridge's on purpose), so a preview can't pick up the loaded one's sizes
+function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
+  const from = small && look3 === 'top' ? [0, Math.PI / 2] : small && look3 === 'end' ? [-Math.PI / 2, 0] : [v3.yaw, v3.pitch];
+  const H = Math.max(10, +S.height), cyw = Math.cos(from[0]), syw = Math.sin(from[0]), cp = Math.cos(from[1]), sp = Math.sin(from[1]);
   // the box the first view and Home fit into (#758); with no free box it is the whole canvas, which gives the same numbers as before
-  const F = v3.free = home3Free(cv) || { l: 0, t: 0, r: w, b: h, whole: true }, fw = F.r - F.l, fh = F.b - F.t;
+  const F = (small ? null : home3Free(cv)) || { l: 0, t: 0, r: w, b: h, whole: true }, fw = F.r - F.l, fh = F.b - F.t;
   const Wd = (+S.opts.width || 60) / 2 + 20, deckZ = Math.max(...m3.deck.map(d => m3.nodes[d][2]));
   const [b0, b1] = tr.bookSpan, bw = (+S.bookWidth || 209) / 2, bt = Math.min(+S.bookThick || 32, 80);
   const s0 = Math.min(fw / 330, fh / 210), oy0 = (F.t + F.b) / 2 + 20 * fh / h;
@@ -376,8 +397,15 @@ function draw3D() {
       [0, 1].forEach(i => [0, 1].forEach(j => keep.push(at(mix(bx), by[i], bz[j]), at(bx[i], mix(by), bz[j]), at(bx[i], by[j], mix(bz))))); }
     hc = home3Clear(F, s0, oy0, keep, keep.concat(m3.nodes.filter((p, i) => !(m3.ghost && m3.ghost.has(i))).map(p => at(...p))));
   }
-  v3.homeClear = hc;
-  const sc = hc.s * v3.zoom, ox = (F.l + F.r) / 2 - hc.dx + (v3.px || 0), oy = oy0 - hc.dy + (v3.py || 0);
+  let sc = hc.s * v3.zoom, ox = (F.l + F.r) / 2 - hc.dx + (v3.px || 0), oy = oy0 - hc.dy + (v3.py || 0);
+  if (small) {   // the whole bridge (every real joint, the support dots and the books) fitted to the canvas, 10 px clear of its edges
+    const flat = (x, y, z) => { const X = x - 100, Z = z - H / 3; return [X * cyw - y * syw, -((X * syw + y * cyw) * sp + Z * cp)]; };
+    const q = m3.nodes.filter((p, i) => !(m3.ghost && m3.ghost.has(i))).map(p => flat(...p));
+    [b0, b1].forEach(x => [-bw, bw].forEach(y => [deckZ, deckZ + bt].forEach(z => q.push(flat(x, y, z)))));
+    const lo = i => Math.min(...q.map(p => p[i])), hi = i => Math.max(...q.map(p => p[i])), g = 10;
+    sc = Math.max(0.01, Math.min((w - 2 * g) / Math.max(1, hi(0) - lo(0)), (h - 2 * g) / Math.max(1, hi(1) - lo(1))));
+    ox = w / 2 - sc * (lo(0) + hi(0)) / 2; oy = h / 2 - sc * (lo(1) + hi(1)) / 2;
+  }
   const proj = (x, y, z) => { const X1 = x - 100, Y1 = y, Z1 = z - H / 3; const x1 = X1 * cyw - Y1 * syw, y1 = X1 * syw + Y1 * cyw; const y2 = y1 * cp - Z1 * sp, z2 = y1 * sp + Z1 * cp; return [ox + sc * x1, oy - sc * z2, y2]; };
   const poly = (pts, fill, stroke) => { const q = pts.map(p => proj(...p)); ctx.beginPath(); q.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); if (fill) { ctx.fillStyle = fill; ctx.fill(); } if (stroke) { ctx.strokeStyle = stroke; ctx.stroke(); } };
   ctx.globalAlpha = 0.5; poly([[-90, -Wd, 0], [0, -Wd, 0], [0, Wd, 0], [-90, Wd, 0]], cssv('--desk')); poly([[200, -Wd, 0], [290, -Wd, 0], [290, Wd, 0], [200, Wd, 0]], cssv('--desk')); ctx.globalAlpha = 1;
@@ -389,18 +417,20 @@ function draw3D() {
     const col = !m ? cssv('--ink') : m.fails ? cssv('--bad') : m.F < 0 ? cssv('--comp') : m.F > 0 ? cssv('--tens') : cssv('--zero');
     return { e, k, m, pa, pb, d: (pa[2] + pb[2]) / 2, col };
   }).sort((s1, s2) => s2.d - s1.d);
-  segs.forEach(s => { ctx.strokeStyle = s.col; ctx.lineWidth = (s.e.side === 'cross' ? 1.4 : 2.2) * Math.sqrt(s.e.n) * (v3.hl === s.k ? 2 : 1); ctx.globalAlpha = s.e.side === 'cross' ? 0.75 : 0.95; ctx.beginPath(); ctx.moveTo(s.pa[0], s.pa[1]); ctx.lineTo(s.pb[0], s.pb[1]); ctx.stroke(); });
+  if (dash) ctx.setLineDash(dash);
+  segs.forEach(s => { ctx.strokeStyle = s.col; ctx.lineWidth = (s.e.side === 'cross' ? 1.4 : 2.2) * Math.sqrt(s.e.n) * (!small && v3.hl === s.k ? 2 : 1); ctx.globalAlpha = s.e.side === 'cross' ? 0.75 : 0.95; ctx.beginPath(); ctx.moveTo(s.pa[0], s.pa[1]); ctx.lineTo(s.pb[0], s.pb[1]); ctx.stroke(); });
+  if (dash) ctx.setLineDash([]);
   ctx.globalAlpha = 1;
   // deformed shape: every joint moved by its 3D displacement × the drawing's scale
   if (U && S.showDef) {
     const sc = +S.defScale || 20, dp = i => { const p = m3.nodes[i]; return proj(p[0] + sc * U[3 * i], p[1] + sc * U[3 * i + 1], p[2] + sc * U[3 * i + 2]); };
-    ctx.save(); ctx.strokeStyle = cssv('--muted'); ctx.lineWidth = 1; ctx.setLineDash([4, 3]); ctx.globalAlpha = 0.9;
+    ctx.save(); ctx.strokeStyle = cssv('--muted'); ctx.lineWidth = small ? 0.5 : 1; ctx.setLineDash(small ? [2, 2] : [4, 3]); ctx.globalAlpha = small ? 0.5 : 0.9;   // small: finer and paler than the thin members it lies on, so they don't look dashed (UI-H1)
     m3.elems.forEach(e => { const a = dp(e.i), b = dp(e.j); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
     ctx.restore();
   }
-  if (S.showGhosts !== false) draw3Ghosts(ctx, proj, h);
+  if (!small && S.showGhosts !== false) draw3Ghosts(ctx, proj, h, F);
   // while the tilt is being edited: the upright plane (grey) and each truss's tilted plane (orange)
-  if (adj && adj.key === 'tilt3d') {
+  if (!small && adj && adj.key === 'tilt3d') {
     const W = +S.opts.width || 60, ph = (+S.d3.tilt || 0) * Math.PI / 180, Hh = Math.max(20, +S.height), x0 = Math.min(...m3.nodes.map(p => p[0])), x1 = Math.max(...m3.nodes.map(p => p[0]));
     [-1, 1].forEach(sd => {
       const y0 = sd * W / 2;
@@ -411,7 +441,7 @@ function draw3D() {
   }
   // edge stops (#239): with "ends bear on the table edge", the same stops the 2D view and the build documents show, on both
   // trusses: a short stick under each corner joint, hanging down the table's face (drawn see-through) so the edge pushes it inward
-  v3.edgeStops = 0;
+  let edgeStops = 0;
   if (tr.design.edgeBear && window.BuildDoc) {
     const bS = +S.mat.b || 3.18, stops = BuildDoc.edgeStops(tr, bS), tz = Math.min(+S.tableThick || 30, 60);
     if (stops.length) {
@@ -423,10 +453,10 @@ function draw3D() {
         if (!s || s.ghost) return;
         const [x, y, z] = m3.nodes[s.node], xc = (st.x0 + st.x1) / 2, a = proj(xc, y, z), q = proj(xc, y, z - (st.y1 - st.y0));
         ctx.strokeStyle = cssv('--warn'); ctx.lineWidth = Math.max(2.5, 3.18 * sc * 0.9); ctx.lineCap = 'butt';
-        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); v3.edgeStops++;
+        ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); edgeStops++;
       });
     });
-    if (v3.edgeStops) { const q = proj(0, -Wd, -tz); ctx.font = '9px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--warn'); ctx.textAlign = 'left'; ctx.fillText('edge stops bear on the table face', q[0], q[1] + 12); }
+    if (edgeStops && !small) { const q = proj(0, -Wd, -tz); ctx.font = '9px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--warn'); ctx.textAlign = 'left'; ctx.fillText('edge stops bear on the table face', q[0], q[1] + 12); }
   }
   // supports
   m3.supports.forEach(s => { if (s.ghost) return; const q = proj(...m3.nodes[s.node]); ctx.fillStyle = r3 && r3.lifted.includes(s.node) ? cssv('--warn') : cssv('--ink'); ctx.beginPath(); ctx.arc(q[0], q[1] + 4, 2.6, 0, 7); ctx.fill(); });
@@ -435,13 +465,11 @@ function draw3D() {
   [[[b0, -bw, deckZ], [b1, -bw, deckZ], [b1, bw, deckZ], [b0, bw, deckZ]], [[b0, -bw, deckZ + bt], [b1, -bw, deckZ + bt], [b1, bw, deckZ + bt], [b0, bw, deckZ + bt]],
    [[b0, -bw, deckZ], [b1, -bw, deckZ], [b1, -bw, deckZ + bt], [b0, -bw, deckZ + bt]], [[b0, bw, deckZ], [b1, bw, deckZ], [b1, bw, deckZ + bt], [b0, bw, deckZ + bt]]].forEach(f => poly(f, cssv('--book'), cssv('--tens')));
   ctx.globalAlpha = 1;
+  if (small) return { segs, proj };
   // axis triad
   const tri = (dx, dy, dz, lab, col) => { const o = proj(-80, -Wd - 10, 0), q = proj(-80 + dx, -Wd - 10 + dy, dz); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.fillStyle = col; ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillText(lab, q[0] + 3, q[1]); };
   tri(25, 0, 0, 'x', cssv('--ink')); tri(0, 25, 0, 'y', cssv('--ink')); tri(0, 0, 25, 'z', cssv('--ink'));
-  v3.segs = segs; v3.proj = proj;   // the camera of this draw (tests check the first view against the free box, #758)
-  draw3Overlays(ctx, w, h, segs, proj);
-  draw3Labels(proj, w, h);
-  if (v3.cube) v3.cube();
+  return { ctx, w, h, segs, proj, free: F, homeClear: hc, edgeStops };
 }
 // member forces and results written on the 3D bridge (same switches as the 2D drawing)
 function draw3Overlays(ctx, w, h, segs, proj) {
@@ -792,12 +820,22 @@ $('clearLog').addEventListener('click', () => {
 // every bridge you have had: copies saved before resets, presets and file loads, after your changes settle, and any logged by hand
 function renderHistory() {
   const tb = $('histTbl'); if (!tb) return;
+  // drawing the table again removes the control that has focus, so note its kind and its row's saved time (the row number
+  // changes when an entry is added) and focus the same one afterwards (#640, WCAG 2.4.3)
+  const at = tb.contains(document.activeElement) ? document.activeElement.closest('input[data-b], button[data-h]') : null;
+  const kind = at && (at.matches('input') ? 'input[data-b]' : 'button[data-h]'), when = at && at.closest('tr').dataset.when;
+  // ... and where it stands on the screen, if all of it shows: a new row above pushes it down, out of the list's box, so the list
+  // scrolls along with it (UI-K4, WCAG 2.4.11). A control scrolled out of view before is left there.
+  const boxes = []; for (let e = tb.parentElement; at && e; e = e.parentElement) if (/auto|scroll/.test(getComputedStyle(e).overflowY)) boxes.push(e);
+  const midY = e => { const c = e.getBoundingClientRect(); return (c.top + c.bottom) / 2; };   // its middle: a new Load button gets its theme class, and its full height, a moment later
+  const y0 = at && midY(at), inView = e => { const c = e.getBoundingClientRect(); return boxes.every(x => { const v = x.getBoundingClientRect(); return c.top >= v.top && c.bottom <= v.bottom; }); };
+  const follow = at && inView(at);
   // one row per saved bridge; an entry whose row can't be shown is skipped, not thrown on (SEC-011, as #552 did for SEC-009)
   const rowOf = (q, i, bi, b) => {
     const r = q.sum, dW = r.wood - b.wood, dWp = dW / b.wood * 100, dC = b.capKg ? (r.capKg - b.capKg) / b.capKg * 100 : 0;
     const ratio = i === bi || Math.abs(dC) < 1e-6 ? '—' : (dW / dC).toFixed(1) + ' mm';
     const tm = new Date(q.when);
-    return `<tr class="${i === bi ? 'base' : ''}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one"></td>
+    return `<tr class="${i === bi ? 'base' : ''}" data-when="${escH(q.when)}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one"></td>
       <td class="l">${tm.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${tm.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</td><td class="l">${escH(q.name)} · ${escH(bridgeLine(q.bridge))}</td><td class="l">${escH(q.why)}</td>
       <td>${r.wood.toFixed(0)}</td><td>${(+r.capKg).toFixed(1)}</td><td>${r.deflection != null ? (+r.deflection).toFixed(3) : '—'}</td><td>${r.passes ? 'yes' : 'no'}</td>
       <td class="${dW < 0 ? 'pos' : dW > 0 ? 'neg' : ''}">${i === bi ? '—' : (dW > 0 ? '+' : '') + dW.toFixed(0) + ' mm (' + (dWp > 0 ? '+' : '') + dWp.toFixed(1) + '%)'}</td>
@@ -812,6 +850,10 @@ function renderHistory() {
   tb.innerHTML = t + '</tbody>';
   tb.querySelectorAll('input[data-b]').forEach(el => el.addEventListener('change', () => { S.histBase = list[+el.dataset.b].when; save(); renderHistory(); }));
   tb.querySelectorAll('button[data-h]').forEach(el => el.addEventListener('click', () => { const q = list[+el.dataset.h]; applyBridge(q.bridge, 'before loading a bridge from the history'); toast(`Loaded the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
+  tb._marking = false;   // this table is new: a load draws it twice in one go, and the flag left up by the first would leave the second unmarked
+  if (at) markSame(tb);   // now, not a moment later by its observer: its ' =' headers can make the rows taller, after the list has scrolled
+  if (at) { const row = [...tb.rows].find(x => x.dataset.when === when), el = row && row.querySelector(kind); if (el) el.focus({ preventScroll: true });
+    if (el && follow) boxes.forEach(x => { x.scrollTop += midY(el) - y0; }); }   // each box takes what the one inside it couldn't
 }
 function bridgeLine(b) {
   if (!b) return '';

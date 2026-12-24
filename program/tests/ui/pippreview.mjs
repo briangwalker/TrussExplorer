@@ -261,6 +261,48 @@ try {
     }
     await q.close();
   }
+  // ---------- #783 (UI-H1, UI-H2): with the bottom shape swept, every dot loads and previews the bridge it was solved as (its wood and its kg) ----------
+  {
+    const q = await openPage(b, srv.url, { width: 1440, height: 900 }); q.on('pageerror', e => errs.push(String(e)));
+    await waitRows(q); await q.click('#shellNav [data-go="analysis"]'); await q.waitForTimeout(600);
+    const SET = { bottom: 'flat', curve: -30, topShape: 'flat' };
+    const sweep = async on => { await q.evaluate(([set, on]) => { Object.assign(__dbg.S, set); Object.keys(__dbg.S.swOn).forEach(k => { __dbg.S.swOn[k] = false; }); Object.assign(__dbg.S.swOn, on); document.getElementById('runSweep').click(); }, [SET, on]); await q.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 60000 }); await q.waitForTimeout(300); };
+    // every row loaded from the same starting bridge. asked: the rows as a build before #783 saved them, with the p that was asked for
+    const loadAll = asked => q.evaluate(([set, asked]) => {
+      const near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b)), rows = __dbg.rows.map(r => Object.assign({}, r)), bad = [];
+      if (asked) rows.forEach(r => { r.curve = asked[r.idx % asked.length]; });
+      const S0 = JSON.stringify(__dbg.S);
+      rows.forEach(r => {
+        Object.assign(__dbg.S, JSON.parse(S0), set); __dbg.load(r); const R = __dbg.res;
+        if (__dbg.S.bottom !== r.c_bottom || !near(R.wood, r.wood) || !near(R.capKg, r.capKg)) bad.push([r.c_bottom, r.curve, r.wood, R.wood, r.capKg, R.capKg]);
+      });
+      Object.assign(__dbg.S, JSON.parse(S0), set); TrussApp.redraw();
+      return { n: rows.length, shapes: [...new Set(rows.map(r => r.c_bottom))].length, bad };
+    }, [SET, asked || null]);
+    // the hover's own path (rowSettings / designFor), for every dot the chart draws that isn't under another one; S must not move
+    const previewAll = () => q.evaluate(() => {
+      const near = (a, b) => Math.abs(a - b) < 1e-6 * Math.max(1, Math.abs(b)), cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:400px'; document.body.appendChild(cv);
+      const S0 = JSON.stringify(__dbg.S), r = TrussApp.chartInto(cv, 'trade'), seen = new Map(), bad = [];
+      for (let y = 0; y < 400; y += 2) for (let x = 0; x < 600; x += 2) { const h = r.hit(x, y); if (h && !seen.has(h.params.idx)) seen.set(h.params.idx, h); }
+      seen.forEach(h => { const d = h.design(), w = h.params; if (!near(d.res.wood, w.wood) || !near(d.res.capKg, w.capKg) || d.S.bottom !== w.c_bottom) bad.push([w.c_bottom, w.curve, w.wood, d.res.wood]); });
+      cv.remove(); return { n: seen.size, bad, same: S0 === JSON.stringify(__dbg.S) };
+    });
+    for (const [what, on, n, asked] of [['only the bottom shape swept', { c_bottom: true }, 4, [0]], ['the bottom shape and p swept', { c_bottom: true, D: true }, 28, null]]) {
+      await sweep(on);
+      const ask = asked || await q.evaluate(() => { const v = id => +document.getElementById(id).value, out = []; for (let x = v('swD0'); x <= v('swD1') + 1e-9; x += v('swDs')) out.push(x); return out; });
+      const pv = await previewAll(), l = await loadAll(), old = await loadAll(ask);
+      check(`#783, ${what}: every dot loads a bridge with its own shape, wood and kg`, l.n === n && l.shapes === 4 && l.bad.length === 0, JSON.stringify({ n: l.n, bad: l.bad.length, first: l.bad.slice(0, 2) }));
+      check(`#783, ${what}: the hover preview is that same bridge, and changes nothing`, pv.n >= 3 && pv.bad.length === 0 && pv.same, JSON.stringify({ n: pv.n, same: pv.same, bad: pv.bad.length, first: pv.bad.slice(0, 2) }));
+      check(`#783, ${what}: a sweep saved before the fix loads the right bridges too`, ask.length * 4 === n && old.bad.length === 0, JSON.stringify({ asked: ask, bad: old.bad.length, first: old.bad.slice(0, 2) }));
+      const ps = await q.evaluate(() => __dbg.rows.filter(r => (r.c_bottom === 'flat') !== (+r.curve === 0)).length);
+      check(`#783, ${what}: a row says the p it was built with: none for a flat bottom, never 0 for a curved one`, ps === 0, String(ps));
+    }
+    // a Flat dot leaves the p in Inputs alone, so the sweep's curved designs, which use it, stay up to date (UI-S5)
+    await sweep({ c_bottom: true });
+    const flat = await q.evaluate(() => { TrussPreview.load(__dbg.rows.find(r => r.c_bottom === 'flat'), 'chart'); return +__dbg.S.curve; }); await q.waitForTimeout(200);
+    check('#783: loading the Flat dot keeps the p in Inputs and the sweep up to date', flat === -30 && await q.evaluate(() => document.getElementById('tradeCanvas').dataset.chartState) === 'fresh', String(flat));
+    await q.close();
+  }
   // ---------- UI-S5 (TE-B-2015): loading one of the sweep's own dots leaves the sweep up to date; a real change still doesn't ----------
   {
     const q = await openPage(b, srv.url, { width: 1440, height: 900 }); q.on('pageerror', e => errs.push(String(e)));
@@ -293,7 +335,7 @@ try {
     // so that p counts, and loading a dot that changes it is out of date. The control: a re-run with another p gives other rows
     const sig28 = () => q.evaluate(() => __dbg.rows.map(r => [r.c_bottom, +r.curve, r.wood, r.cap]).map(x => JSON.stringify(x)).sort().join('\n'));
     await sweep({ topShape: 'flat', bottom: 'flat', curve: -30 }, { N: false, P: false, D: true, c_bottom: true });
-    const rows30 = await sig28(), both = await q.evaluate(() => ({ n: __dbg.rows.length, zero: __dbg.rows.filter(r => !+r.curve && r.c_bottom !== 'flat').length }));
+    const rows30 = await sig28(), both = await q.evaluate(() => ({ n: __dbg.rows.length, zero: __dbg.rows.filter(r => +r.curve === -30 && r.c_bottom !== 'flat').length - 3 }));   // -3: the ones asked with p = -30 itself; the rest were asked with 0 (#783)
     check('UI-S5: with the bottom shape and p both swept, the p in Inputs counts', both.zero > 0 && (await redraw({ curve: -20 })) === 'stale' && (await redraw({ curve: -30 })) === 'fresh', JSON.stringify(both));
     const arc = await q.evaluate(() => { const r = __dbg.rows.find(r => r.c_bottom === 'arc' && +r.curve === -20); if (r) TrussPreview.load(r, 'chart'); return !!r; }); await q.waitForTimeout(200);
     check('UI-S5: and loading its arc dot at p = -20 is out of date', arc && stale(await state()), JSON.stringify({ arc, s: await state() }));

@@ -642,17 +642,23 @@ const InputsPage = (function () {
     const n = cs.filter(b => b.classList.contains('on') || b.getAttribute('aria-pressed') === 'true').length;
     return n === cs.length ? `all ${n}` : `${n} of ${cs.length}`;
   }
-  // UI-I5 in the range pop-up (UI-I1 1.5.38): a number range runs from, from + step, ... while it stays within to, so when the step
-  // doesn't land on to the run stops short of what was asked. The line says both then, 'asked 10→65 · runs 10→60 · 6 values', and is
-  // hidden when they are the same. (Its ⓘ reasons with counts need the sweep planner, docs/pieces.md: not on this line yet.)
+  // UI-I5 in the range pop-up (UI-I1 1.5.38; BPD-58, #131): what the range asks for and what the sweep runs of it, both read from the
+  // sweep planner (sweepAsked() in 60-sweep.js). The line says 'asked 10→65 · runs 10→60 · 6 values', or '· 6 of 11 values' when some
+  // don't run, and is hidden when asked and run are the same. why: the ⓘ's reasons, each with its count (words: strings.js inputs.run.*).
   const rnd = x => +(+x).toFixed(6);
+  const UNIT_OF = { H: 'height', D: 'curve', T: 'topEnd', Q: 'botEnd', R: 'ratio', A: 'sideAngle', O: 'overlap', S: 'supportOffset', X: 'overlap', M: 'mBook1', Y: 'tilt3d', W: 'width3d' };   // X, the load position, is in mm and has no row in limits.js
   function askedRun(sw) {
-    const body = sw && sw.body, trio = body && (body.matches('.trio') ? body : body.querySelector('.trio'));
-    if (!trio) return '';
-    const [f, t, s] = [...trio.querySelectorAll('input')].map(i => +i.value);
-    if (!(s > 0) || !isFinite(f) || !isFinite(t)) return '';
-    const n = Math.floor(Math.abs(t - f) / s + 1e-9) + 1, end = rnd(f + Math.sign(t - f || 1) * (n - 1) * s);
-    return end === rnd(t) ? '' : `asked ${rnd(f)}→${rnd(t)} · runs ${rnd(f)}→${end} · ${n} value${n === 1 ? '' : 's'}`;
+    const none = { line: '', why: [] }, q = sw && sw.k ? sweepAsked(sw.k) : null; if (!q) return none;
+    const { from, to, asked, run, lo, hi } = q;
+    if (run === asked && !q.moved.length && !q.repeats && q.short === null) return none;
+    const row = UNIT_OF[sw.k] && window.TrussLimits ? TrussLimits.rowFor(UNIT_OF[sw.k]) : null, u = row ? { deg: '°', '-': '' }[row.unit] : '';
+    const unit = v => rnd(v) + (u != null ? u : ' ' + row.unit);
+    const say = (key, m) => TrussStrings.t('inputs.run.' + key).replace(/\{(n|at|to)\}/g, (x, n) => m[n]);
+    const why = q.lost.map(r => say(r.why === 'unused' ? 'unused' + sw.k : r.why, { n: r.n, at: r.why === 'cap' ? r.at : unit(r.at) }))
+      .concat(q.moved.map(r => say('moved' + r.why[0].toUpperCase() + r.why.slice(1), { n: r.n, at: unit(r.at) })));
+    if (q.repeats) why.push(say('repeats', { n: q.repeats }));
+    if (q.short !== null) why.push(say('short', { at: unit(q.short), to: unit(Math.max(from, to)) }));
+    return { line: `asked ${rnd(from)}→${rnd(to)} · runs ${run ? rnd(lo) + '→' + rnd(hi) : 'none'} · ${run === asked ? run : run + ' of ' + asked} value${asked === 1 ? '' : 's'}`, why };
   }
   // UI-I1 (1.5.38): a choice input's sweep pop-up lists its choices as CHECKBOXES (ticked = in the sweep), not as the window's toggle
   // chips. The checkboxes are the page's own; each one presses its chip in the window's sweep block, so the app's handler (SW, save,
@@ -726,9 +732,19 @@ const InputsPage = (function () {
   function paintRun() {
     syncChecks();
     const l = pop && pop.run; if (!l) return;
-    const t = askedRun(pop.it.sw), was = l.hidden; setT(l, t); setH(l, !t);
-    if (l.hidden !== was && pop.p.isConnected) placePop(pop.p, pop.opener);   // the line changes the pop-up's height
+    const { line, why } = askedRun(pop.it.sw), { info, list } = pop, sig = line + '\n' + why.join('\n');
+    if (sig === pop.sig) return;
+    pop.sig = sig; setT(l, line); setH(l, !line);
+    list.textContent = ''; why.forEach(t => { const li = el('li'); li.appendChild(el('span', '', t)); list.appendChild(li); });
+    if (!why.length && document.activeElement === info) { const f = pop.p.querySelector('.trio input'); if (f) f.focus({ preventScroll: true }); }   // the ⓘ goes away (an Undo): focus stays in the pop-up
+    setH(info, !why.length); showWhy(pop.whyOpen && !!why.length);
   }
+  // the ⓘ opens its reasons in place, under the line (as the Members help line's does); Esc closes them first, focus on the ⓘ
+  function showWhy(open) {
+    pop.whyOpen = open; pop.info.setAttribute('aria-expanded', String(open)); setH(pop.list, !open);
+    if (pop.p.isConnected) placePop(pop.p, pop.opener);   // the line and the reasons change the pop-up's height
+  }
+  const choiceText = spec => { const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]')); return p ? p.textContent.trim() : '—'; };
   function paintRows() {
     paintRun();
     for (const it of rows) {
@@ -736,8 +752,7 @@ const InputsPage = (function () {
       const src = spec.row ? $(spec.row) : null;
       setH(r, !!(src && (src.hidden || src.closest('[hidden]'))));
       if (it.pick && spec.choice) {
-        const c = $(spec.choice), p = c && (c.tagName === 'SELECT' ? c.options[c.selectedIndex] : c.querySelector('button[aria-pressed="true"]'));
-        setT(it.pick, p ? p.textContent.trim() : '—'); setA(it.pick, 'title', it.pick.textContent);
+        setT(it.pick, choiceText(spec)); setA(it.pick, 'title', it.pick.textContent);
         setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}. Change`);
       } else if (it.pick) { setT(it.pick, spec.sum ? spec.sum() : ''); setA(it.pick, 'title', it.pick.textContent); setA(it.pick, 'aria-label', `${it.full}: ${it.pick.textContent}${it.pick.disabled ? '' : '. Edit'}`); }
       if (it.res) { const o = resOf(spec.res); setT(it.res, o.text); setA(it.res, 'aria-label', o.name); setA(it.res, 'title', o.name); setA(it.res, 'data-ok', o.ok == null ? '' : String(o.ok)); }
@@ -777,7 +792,13 @@ const InputsPage = (function () {
     if (slider) borrow(slider, p);
     if (body && choiceSet(it)) { const fs = makeChecks(it, name); p.appendChild(fs); pop.checks = fs; }
     else if (body) borrow(body, p);
-    const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; p.appendChild(run); pop.run = run; paintRun();
+    const run = el('p', 'pgrun'); run.setAttribute('role', 'status'); run.hidden = true; pop.run = run;
+    const info = el('button', 'pginfo', 'ⓘ'), list = el('ul', 'pgwhy'), line = el('div', 'pgrunline');
+    info.type = 'button'; info.hidden = true; list.hidden = true; list.id = 'pgWhy'; info.setAttribute('aria-controls', list.id); info.setAttribute('aria-label', TrussStrings.t('inputs.run.info')); info.title = info.getAttribute('aria-label');
+    info.addEventListener('click', () => showWhy(!pop.whyOpen));
+    line.style.cssText = 'display:flex;align-items:center;gap:10px'; list.style.cssText = 'margin:0;padding:0 0 0 18px;font-size:13px';
+    info.style.cssText = 'flex:none;min-width:24px;min-height:24px;padding:0;border:0;background:none;box-shadow:none;color:inherit;font:16px/1 var(--te-font-ui,sans-serif);cursor:pointer';
+    line.append(run, info); p.append(line, list); pop.info = info; pop.list = list; pop.whyOpen = false; paintRun();
     placePop(p, chip);
     const f = p.querySelector('input:not([type=hidden]), button, select'); if (f) f.focus({ preventScroll: true });
   }
@@ -827,6 +848,7 @@ const InputsPage = (function () {
   function onClick(ev) { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } }
   function onKey(ev) {
     if (!on || ev.key !== 'Escape') return;
+    if (pop && pop.whyOpen) { ev.preventDefault(); ev.stopPropagation(); showWhy(false); pop.info.focus({ preventScroll: true }); return; }
     if (pop) { ev.preventDefault(); ev.stopPropagation(); closePop(true); return; }
     if (solo) { ev.preventDefault(); ev.stopPropagation(); setSolo(null); }
   }
@@ -837,6 +859,7 @@ const InputsPage = (function () {
     pane.classList.toggle('pg-solo', !!card);
     pane.querySelectorAll(':scope > details.grp').forEach(d => { d.classList.toggle('pg-alone', d === card); const x = d.querySelector(':scope > summary .pgx'); if (x) { x.textContent = d === card ? '⤡' : '⤢'; x.setAttribute('aria-label', (d === card ? 'Back to every category' : 'Open ' + d.querySelector('summary h3').textContent.trim() + ' full screen')); x.setAttribute('aria-expanded', String(d === card)); } });
     const f = (card || prev) && (card || prev).querySelector(':scope > summary'); if (f) f.focus({ preventScroll: true });
+    if (fitObs) fitPics();   // at once, so the card never shows a frame with its rows off the page (not while the page is closing)
   }
   function onSummary(ev) {
     if (!on) return;
@@ -908,7 +931,8 @@ const InputsPage = (function () {
     const bd = pane.parentElement;
     pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband');
     levelHeads();
-    if (!bd || solo || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
+    if (bd && solo) { fitSolo(bd); return; }
+    if (!bd || getComputedStyle(pane).gridTemplateColumns.split(' ').filter(Boolean).length !== 4) return;
     let over = bd.scrollHeight - bd.clientHeight; if (over <= 0) return;
     // the rows give way first (the FVL's (b), TE-B-1909): an 18 px row pitch and a tighter card, then the band, never under 72 px
     pane.classList.add('pg-tight'); levelHeads();
@@ -931,6 +955,18 @@ const InputsPage = (function () {
     const own = fitted();
     if (clear >= PIC_FLOOR && clear >= own) { pane.classList.add('pg-chipband'); levelHeads(); setPic(clear); } else setPic(own);
   }
+  // a card open alone (BPD-59, #792, UI-S3): its picture takes the height its rows leave. When the card is taller than the stage the
+  // picture gives way first, never under the floor; then the rows tighten; only then does the cards' area scroll (a very short stage)
+  function fitSolo(bd) {
+    const s = solo.querySelector(':scope > .catpics > svg.te-catpic');
+    const over = () => bd.scrollHeight - bd.clientHeight;
+    const shrink = () => {
+      pane.style.removeProperty('--pg-pic'); const o = over(); if (o <= 0 || !s) return;
+      const full = s.getBoundingClientRect().height; if (full > PIC_FLOOR) pane.style.setProperty('--pg-pic', Math.max(PIC_FLOOR, Math.floor(full - o)) + 'px');
+    };
+    shrink();
+    if (over() > 0) { pane.classList.add('pg-tight'); shrink(); }
+  }
   function chipClear() {   // the chip is clear of the picture drawn in its band (300 x 120, centred: preserveAspectRatio's default)
     const g = pane.querySelector(':scope > #g-rules'), c = g && g.querySelector(':scope > summary .rulechip'), s = g && g.querySelector(':scope > .catpics > svg.te-catpic');
     if (!c || !s) return true;
@@ -944,6 +980,43 @@ const InputsPage = (function () {
     fitObs.observe(pane); if (pane.parentElement) fitObs.observe(pane.parentElement);
   }
   function unwatchFit() { if (fitObs) fitObs.disconnect(); fitObs = null; fitting = false; if (pane) { pane.style.removeProperty('--pg-pic'); pane.classList.remove('pg-tight', 'pg-chipband'); pane.querySelectorAll(':scope > details.grp > summary').forEach(h => h.style.removeProperty('min-height')); } }
-  return { open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
+  // UIE-26 (TE-B-2028; UI-H8, UI-H10): the page as it is now, as a detached read-only copy for the small view. It is built from ROWS and the
+  // same words as the page's own rows; it borrows nothing, listens to nothing and changes nothing on the page. Null while the page is open.
+  // Values are written as attributes, so the copy's markup alone says whether anything changed.
+  function picture() {
+    if (on || !pane) return null;
+    const copyOf = e => { const c = e.cloneNode(true), a = [e, ...e.querySelectorAll('input')], b = [c, ...c.querySelectorAll('input')];
+      a.forEach((x, i) => { if (x.tagName !== 'INPUT') return; if (x.type === 'checkbox') b[i].toggleAttribute('checked', x.checked); else b[i].setAttribute('value', x.value); }); return c; };
+    const out = pane.cloneNode(false); out.classList.add('pg');
+    out.appendChild(el('p', 'pghelp hint', HELP));
+    for (const card of pane.querySelectorAll(':scope > details.grp')) {
+      const d = card.cloneNode(false), sum = card.querySelector(':scope > summary').cloneNode(true), pics = card.querySelector(':scope > .catpics'), host = el('div', 'pgrows');
+      d.open = true; if (SUB[card.id]) sum.insertBefore(el('span', 'pgsub', SUB[card.id]), sum.querySelector('h3').nextSibling);
+      sum.appendChild(el('span', 'pgx', '⤢')); d.appendChild(sum);
+      if (pics) { const p = pics.cloneNode(true); if (window.TrussPictures) p.querySelectorAll('svg.te-catpic').forEach(s => window.TrussPictures.unlight(s)); d.appendChild(p); }
+      for (const spec of ROWS[card.id] || []) {
+        const id = spec.num || spec.choice || spec.check || spec.pop, e = id && $(id); if (id && !e) continue;
+        const src = spec.row ? $(spec.row) : null; if (src && (src.hidden || src.closest('[hidden]'))) continue;
+        const r = el('div', 'row pgrow'), val = el('span', 'pgval'); r.append(el('span', 'lbl', SHORT(id) || spec.label || labelOf(id)), val);
+        if (spec.num) val.appendChild(copyOf(e.closest('.te-num') || e)); else if (spec.check) val.appendChild(copyOf(e));
+        else if (spec.choice || spec.sum) val.appendChild(el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()));
+        const sw = spec.sw && spec.sw();
+        if (sw && sw.cb) {
+          const body = typeof sw.body === 'function' ? sw.body() : sw.body, k = copyOf(sw.cb.closest('label') || sw.cb); k.classList.add('pg-sw');
+          if (sw.cb.checked) { r.classList.add('swept'); if (body) r.appendChild(el('button', 'pgchip', chipText({ body }))); }
+          r.appendChild(k);
+        }
+        if (spec.res) r.appendChild(el('span', 'pgres', resOf(spec.res).text));
+        if (!(sw && sw.cb)) r.appendChild(el('span', 'pg-swgap'));
+        host.appendChild(r);
+      }
+      if (card.id === 'g-mat' && $('matNote')) host.appendChild($('matNote').cloneNode(true));
+      if (card.id === 'g-rules') host.appendChild(el('p', 'pgline hint', RULES_HELP));
+      d.appendChild(host); out.appendChild(d);
+    }
+    out.appendChild(el('p', 'pgkey', KEY));
+    return out;
+  }
+  return { picture, open() { open(); watchFit(); }, close() { unwatchFit(); close(); }, fit: fitPics, get on() { return on; }, get pop() { return pop ? pop.p : null; }, paint };
 })();
 window.TrussInputsPage = InputsPage;

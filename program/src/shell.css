@@ -138,12 +138,27 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 /* ---------- windows: three states ---------- */
 #stage .s-pan .s-bd{overflow:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain}
 #stage .s-pan .s-icons{display:none;gap:6px;padding:6px;flex-wrap:wrap;align-content:flex-start}
-#stage .s-pan[data-state="I"]>.s-bd,#stage .s-pan[data-state="I"]>.s-sum{display:none!important}
+#stage .s-pan[data-state="I"]>.s-bd,#stage .s-pan[data-state="I"] .s-sum{display:none!important}
 #stage .s-pan[data-state="I"] .s-icons{display:flex}
 #stage .s-pan[data-state="I"] .s-ph .wt,#stage .s-pan[data-state="I"] .s-ph .grip{display:none}
 #stage .s-pan[data-state="I"] .s-ph{justify-content:center;padding:5px}
 #stage .s-pan[data-home="left"][data-state="I"] .s-icons,#stage .s-pan[data-home="right"][data-state="I"] .s-icons{flex-direction:column;align-items:center;flex-wrap:nowrap;overflow:auto}
 #stage .s-pan[data-state="T"]:not(.peek){display:none}
+/* BPD-60 (#794, UI-W11): the folded Chart key: one 24 px swatch per group in the group's own colour, in one row that wraps */
+#stage .te-keysw{box-sizing:border-box;position:relative;width:24px;height:24px;padding:2px;border:1px solid var(--te-ctl-line);border-radius:5px;background:var(--te-ctl-bg);color:var(--te-ink);flex:none;display:block}
+#stage button.te-keysw{cursor:pointer}
+#stage .te-keysw i{display:block;width:100%;height:100%;border-radius:2px}
+#stage .te-keysw.dash{border-style:dashed}
+/* the keyboard ring sits 1 px out, as on any strip key (UI-K4): 1 + 3 px fills the 4 px gap, so no neighbour covers it. !important, because
+   Notebook + Calculator sets its own offset with it; the scroll margin keeps the ring inside the key when the swatches scroll */
+#stage[data-theme] button.te-keysw:focus-visible{outline-offset:1px!important;z-index:1}
+#stage .te-keysw{scroll-margin:5px}
+#stage .te-keysw[aria-pressed="false"] i{opacity:.35}
+#stage .te-keysw[aria-pressed="false"]::after{content:"";position:absolute;inset:0;background:linear-gradient(to top right,transparent calc(50% - 1.5px),currentColor calc(50% - 1px) calc(50% + 1px),transparent calc(50% + 1.5px))}
+#stage #win-drawing[data-state="I"][data-row="1"]{flex-direction:row;align-items:stretch}
+#stage #win-drawing[data-state="I"][data-row="1"]>.s-ph{border-bottom:0;align-items:center}
+#stage #win-drawing[data-state="I"][data-row="1"] .stp{flex-direction:row}
+#stage #win-drawing[data-state="I"][data-row="1"]>.s-icons{flex-direction:row;flex-wrap:wrap;align-items:center;align-content:flex-start;align-content:safe center;min-width:0;flex:0 1 auto;gap:4px}
 #stage .s-pan .s-ic .n{font:600 11px var(--te-font-mono)}
 /* what moves into the windows from the v61 page */
 #stage .s-pan #inputsPane{position:static;max-height:none;border:0;background:transparent;display:block;width:auto}
@@ -153,7 +168,19 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .s-pan[data-win="view"] .s-bd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:6px 10px}
 #stage .s-pan[data-win="drawing"] .s-bd,#stage .s-pan[data-win="results"] .s-bd{padding:8px 10px;display:grid;gap:10px;align-content:start}
 #stage .s-pan[data-win="sweep"] .s-bd{padding:8px 10px;display:grid;gap:12px;align-content:start}
-#stage .s-pan[data-win="sweep"] .s-sum{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 10px;border-bottom:1px solid var(--te-line-soft)}
+#stage .s-pan[data-win="sweep"] .s-sum{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:6px 10px}
+/* UI-W6: the sweep bar is one row: Run sweep, the count line, Sweep settings, then the state keys. No title is shown; the window's accessible
+   name is still Sweep. The two ids win over a theme's own title-line rule. */
+#stage #win-sweep .s-line1{display:flex;align-items:center;flex:none;min-width:0;padding:0}
+#stage #win-sweep .s-line1>.s-sum{flex:1 1 auto;min-width:0;padding-right:6px}
+/* room for the state key, so the words still fit on a 1024 px stage: an empty message takes no gap, and the idle progress line may be 44 px */
+#stage #win-sweep .s-sum>#bigMsg:empty{display:none}
+#stage #win-sweep .s-sum>.te-sweepprog{min-width:44px}
+#stage #win-sweep .s-line1>.s-ph{flex:none;min-height:0;padding:0 6px 0 0;border-bottom:0}
+#stage #win-sweep .s-ph .wt{display:none}
+#stage #win-sweep[data-more="1"]:not([data-state="I"]) .s-line1{border-bottom:1px solid var(--te-line-soft)}
+#stage #win-sweep[data-state="I"] .s-line1{justify-content:center}
+#stage #win-sweep[data-state="I"] .s-line1>.s-ph{padding:5px}
 #stage .s-pan[data-win="results"] .status{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;border:0;padding:0}
 #stage .s-pan .tablewrap{max-height:none}
 /* the ☰ drawer */
@@ -376,20 +403,21 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage #win-pip,#stage #win-pip.peek,#stage .tabE[data-tab="pip"]{z-index:var(--te-z-pip)}
 #stage #win-pip{max-width:none;max-height:none}
 #stage #win-pip>.s-bd{display:flex;flex-direction:column;gap:2px;padding:4px 8px 6px;overflow:hidden}
-#stage #win-pip .te-pip-draw{display:block;flex:1 1 auto;min-height:0;width:100%;height:100%}
+#stage #win-pip :is(.te-pip-draw,.te-pip-view3){display:block;flex:1 1 auto;min-height:0;width:100%;height:100%}
 #stage #win-pip .te-pip-num{flex:none;font:500 13px var(--te-font-mono);color:var(--te-ink);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #stage #win-pip>.te-pip-inum{display:none;white-space:pre-line;padding:0 6px 6px;font-size:13px;line-height:1.35}
 #stage #win-pip[data-state="I"]:not(.peek)>.te-pip-inum{display:block}
 #stage #win-pip .s-ph .grip{cursor:grab;touch-action:none;user-select:none}
-#stage #win-pip .te-pip-pick{flex:0 1 auto;min-width:0;max-width:44%;font:500 12px var(--te-font-ui);text-transform:none;letter-spacing:0}
+/* UIE-25 (UI-W7): the title names what it shows, so ▾ is only its arrow and the name has the room (its words stay in the list) */
+#stage #win-pip .te-pip-pick{flex:0 0 28px;width:28px;min-width:0;padding:0;text-indent:40px;font:500 12px var(--te-font-ui);text-transform:none;letter-spacing:0}
 #stage #win-pip[data-state="I"]:not(.peek) :is(.te-pip-pick,.te-pip-full){display:none}
 #stage #win-pip .te-pip-full[hidden]{display:none}
-#stage #win-pip.pip-swap .te-pip-draw{cursor:pointer}
-#stage #win-pip.pip-swap .te-pip-draw:focus-visible{outline:2px solid var(--te-focus);outline-offset:2px}
+#stage #win-pip.pip-swap :is(.te-pip-draw,.te-pip-view3){cursor:pointer}
+#stage #win-pip.pip-swap :is(.te-pip-draw,.te-pip-view3):focus-visible{outline:2px solid var(--te-focus);outline-offset:2px}
 /* UIE-19 (UI-H1, UI-A11): a preview in the PIP never looks loaded. The drawing is dashed and paler, a masking-tape strip
    across its top-left corner says NOT LOADED (ART-P1: tape is light, it comes and goes); the loaded bridge stays solid. Theme tokens only. */
 #stage #win-pip>.s-bd{position:relative}
-#stage #win-pip.pip-prev .te-pip-draw{opacity:.85}
+#stage #win-pip.pip-prev :is(.te-pip-draw,.te-pip-view3){opacity:.85}
 #stage #win-pip.pip-prev .te-pip-draw .mem{stroke-dasharray:7 5}
 #stage #win-pip .te-pip-tape{position:absolute;top:8px;left:6px;z-index:1;padding:2px 10px;transform:rotate(-4deg);pointer-events:none;
   font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
@@ -398,14 +426,26 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
    under the pointer is previewed in the main view in the PIP's own overlay, dashed, paler and taped NOT LOADED like the PIP's preview (UI-H1,
    UI-A11). The overlay sits over the scene and under the PIP and every window; it takes no pointer and no focus. Theme tokens only. */
 #stage #win-pip .te-pip-chart{display:block;flex:1 1 auto;min-height:0;width:100%;height:100%}
-#stage #win-pip .te-pip-chart[hidden],#stage #win-pip .te-pip-draw[hidden]{display:none}
+#stage #win-pip :is(.te-pip-chart,.te-pip-draw,.te-pip-view3)[hidden]{display:none}
 #stage #win-pip.pip-swap .te-pip-chart{cursor:pointer}
 #stage #win-pip.pip-swap .te-pip-chart:focus-visible{outline:2px solid var(--te-focus);outline-offset:2px}
+/* UIE-26 (TE-B-2028; UI-H8, UI-H10): the full-screen Inputs page drawn small, a scaled read-only copy in a shadow tree (shell.js pipInputsPaint) */
+#stage #win-pip .te-pip-inputs{position:relative;flex:1 1 auto;min-height:0;width:100%;overflow:hidden}
+#stage #win-pip .te-pip-inputs[hidden]{display:none}
+#stage #win-pip.pip-swap .te-pip-inputs{cursor:pointer}
+#stage #win-pip.pip-swap .te-pip-inputs:focus-visible{outline:2px solid var(--te-focus);outline-offset:2px}
 #stage .te-pip-over{position:absolute;z-index:calc(var(--te-z-pip) - 1);pointer-events:none;background:var(--te-page);opacity:.92}
 #stage .te-pip-over .mem{stroke-dasharray:7 5}
 #stage .te-pip-overtape{position:absolute;z-index:var(--te-z-pip);pointer-events:none;padding:2px 10px;transform:rotate(-4deg);
   font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
 #stage .te-pip-overtape[hidden]{display:none}
+/* UIE-25 (UI-H9): the slide from the stage's centre to the corner, its first times only. 600 ms ease-out (ART-M5);
+   reduced motion never starts it (shell.js) */
+#stage #win-pip .te-pip-pick option{text-indent:0}
+#stage #win-pip.pip-away{position:fixed}
+#stage .te-pip-hold{position:absolute;visibility:hidden;pointer-events:none}
+#stage .te-pip-hold[hidden]{display:none}
+#stage #win-pip.pip-slide{transition:transform 600ms ease-out}
 #stage .tabE[data-tab="pip"]{width:28px;padding:14px 0;box-sizing:border-box;text-align:center}
 #stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
 

@@ -357,6 +357,67 @@ try {
       await p.close();
     }
   }
+  // BPD-61 (#803, TE-B-2043; UI-W6): "N designs to test" follows every sweep range as it is edited. For each range on its own, in 2D and
+  // 3D: edit from, to and step the way typing does (an input event), and the count changes at once, to the same words that switching
+  // sweep off and on gives. The ranges are read off the page's own boxes, so a new range with no line in EDITS is a failure here.
+  {
+    // k: [from, to, step], then the new from, to and step, one after the other. Each edit gives another number of values.
+    const EDITS = { H: [[10, 30, 10], 0, 40, 5], T: [[10, 30, 10], 0, 40, 5], Q: [[-20, 0, 10], -30, 10, 5], D: [[-10, 10, 10], -20, 20, 5], R: [[0.8, 1, 0.1], 0.7, 1.1, 0.05],
+      A: [[60, 80, 10], 50, 90, 5], O: [[20, 40, 10], 10, 50, 5], S: [[10, 30, 10], 0, 40, 5], X: [[60, 100, 20], 40, 120, 10], M: [[2, 3, 0.5], 1.5, 3.5, 0.25],
+      K: [[2, 3, 1], 1, 4, 3], F: [[2, 3, 1], 1, 4, 3], Y: [[-10, 10, 10], -20, 20, 5], W: [[50, 70, 10], 40, 80, 5] };
+    const p = await fresh(1366, 900)();
+    await p.evaluate(() => { const a = document.getElementById('autoRerun'); if (a && a.checked) a.click(); });
+    const keys = await p.evaluate(() => [...document.querySelectorAll('input')].map(e => (/^sw([A-Z])0$/.exec(e.id) || [])[1]).filter(Boolean).sort());
+    check('BPD-61: every range on the page is tried here', keys.join() === Object.keys(EDITS).sort().join(), keys.join());
+    // load position only counts for a point or partial load, and focused sticks only with a focused member
+    await p.evaluate(() => { const e = Object.values(__dbg.tr.elems)[0]; __dbg.S.focus = [{ key: e.key, mkey: null, label: 'test member' }]; });
+    for (const mode of ['2d', '3d']) {
+      await p.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), mode); await p.waitForTimeout(300);
+      check(`BPD-61 ${mode}: the page is in ${mode}`, await p.evaluate(() => __dbg.S.anaMode) === mode);
+      for (const k of keys.filter(k => EDITS[k] && (mode === '3d' || !'YW'.includes(k)))) {
+        const r = await p.evaluate(([k, [base, ...to]]) => {
+          const $ = id => document.getElementById(id), sw = k => $(k === 'O' ? 'swVaryOv' : 'swOn' + k), count = () => $('sweepCount').textContent;
+          const turn = (k, on) => { if (sw(k).checked !== on) sw(k).click(); };
+          const type = (id, v) => { $(id).value = String(v); $(id).dispatchEvent(new Event('input', { bubbles: true })); };
+          [...document.querySelectorAll('input[id^="swOn"], #swVaryOv')].forEach(e => { if (e.checked) e.click(); });
+          if (k === 'X') { turn('L', true); [...document.querySelectorAll('#swLoad .chip')].forEach(c => { if (c.classList.contains('on') !== /point/i.test(c.textContent)) c.click(); }); }
+          ['0', '1', 's'].forEach((e, i) => type('sw' + k + e, base[i])); turn(k, true);
+          return ['0', '1', 's'].map((e, i) => { const was = count(); type('sw' + k + e, to[i]); const now = count(); sw(k).click(); sw(k).click(); return { was, now, want: count() }; });
+        }, [k, EDITS[k]]);
+        ['from', 'to', 'step'].forEach((n, i) => check(`BPD-61 ${mode} ${k}: editing ${n} updates the count at once (#803)`, /^[\d,.]+ designs to test/.test(r[i].now) && r[i].now === r[i].want && r[i].now !== r[i].was, JSON.stringify(r[i])));
+      }
+    }
+    check('BPD-61: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
+  // #766 (UI-W6, ui-spec 1.5.39): one row, no 'Sweep' title line; the window's accessible name stays 'Sweep'; the state key ends the row
+  for (const [w, h] of [[1440, 900], [1024, 600]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(400);
+    for (const th of ['notebook-calc', 'notebook-calc-calc', 'wireframe', 'blueprint']) {
+      await setTheme(p, th);
+      for (const place of ['truss', 'analysis']) {
+        await p.evaluate(x => __shell.go(x), place); await p.waitForTimeout(400);
+        const tag = `#766 ${w}x${h} ${th} ${place}`;
+        const r = await p.evaluate(() => {
+          const W = document.getElementById('win-sweep'), R = W.getBoundingClientRect(), vis = e => e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0;
+          const parts = [...W.querySelectorAll('.s-sum > *, .stp > button')].filter(vis).map(e => { const q = e.getBoundingClientRect(); return { id: e.id || e.dataset.step || e.className, l: q.left, r: q.right, mid: (q.top + q.bottom) / 2 }; });
+          const stops = [...W.querySelectorAll('button')].filter(e => vis(e) && !e.disabled).map(e => e.id || e.dataset.step), mids = parts.map(x => x.mid);
+          const words = []; const tw = document.createTreeWalker(W, NodeFilter.SHOW_TEXT); while (tw.nextNode()) { const t = tw.currentNode; if (t.data.trim() && t.parentElement.getClientRects().length) words.push(t.data.trim()); }
+          return { st: W.dataset.state, tag: W.tagName, name: W.getAttribute('aria-label'), h: Math.round(R.height), spread: Math.max(...mids) - Math.min(...mids), ids: parts.map(x => x.id), stops, over: parts.some((x, i) => i && x.l < parts[i - 1].r - 1), out: parts.some(x => x.l < R.left || x.r > R.right), title: words.includes('Sweep') };
+        });
+        check(`${tag}: in words the bar is one row, inside the window, no part over another`, r.st === 'W' && r.h <= 62 && r.spread <= 4 && !r.over && !r.out, JSON.stringify(r));
+        check(`${tag}: no 'Sweep' title is shown, and the window is still named Sweep`, !r.title && r.tag === 'SECTION' && r.name === 'Sweep', JSON.stringify(r));
+        check(`${tag}: Run sweep first, then Sweep settings, then the state key, on screen and in the Tab order`, r.stops[0] === 'runSweep' && r.stops.slice(-2).join() === 'sweepMore,shrink' && r.ids.slice(-1)[0] === 'shrink', JSON.stringify(r.stops));
+      }
+    }
+    await p.evaluate(() => __shell.go('truss')); await p.waitForTimeout(300);
+    await p.focus('#win-sweep [data-step="shrink"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    const at = () => p.evaluate(() => ({ st: document.getElementById('win-sweep').dataset.state, inBar: !!document.activeElement.closest('#win-sweep') }));
+    const i1 = await at(); await p.click('#win-sweep .stp [data-step="grow"]'); await p.waitForTimeout(400); const w1 = await at();
+    check(`#766 ${w}x${h}: the state key gives the icons by keyboard with focus kept in the bar, and the words come back`, i1.st === 'I' && i1.inBar && w1.st === 'W' && w1.inBar, JSON.stringify({ i1, w1 }));
+    check(`#766 ${w}x${h}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} sweep-bar checks passed`);

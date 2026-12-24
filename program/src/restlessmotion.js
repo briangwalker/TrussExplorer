@@ -17,6 +17,7 @@
 //   (another count): show the new shape at once.
 // settle(frame, msSince) -> the frame msSince ms after an interruption (UI-M8): every offset eases from where it was to exactly 0 in 150 ms.
 //   A change already made stays, and its shape eases to the new one; one not yet made never happens.
+// spring(p) -> ART-M2's spring by itself, for other motions (scenemotion.js): 0 at p <= 0, exactly 1 at p >= 1, and 1 for a bad p.
 // A bad key, time or field gives the rest shape, never NaN and never a throw (CODE-N2). Pure: no DOM, no app state, no timer (CODE-F5).
 (function (root) {
 'use strict';
@@ -43,6 +44,7 @@ function springAt(p) {
   const x = 1 - Math.exp(-ZETA * W * p) * (Math.cos(W * ROOT * p) + ZETA / ROOT * Math.sin(W * ROOT * p));
   return x + (1 - x) * smooth(Math.max(0, Math.min(1, (p - .92) / .08)));
 }
+const spring = p => !num(p) || p >= 1 ? 1 : p <= 0 ? 0 : springAt(p);
 
 function frame(ms, key, opts) {
   const part = partOf(key), o = obj(opts);
@@ -109,6 +111,6 @@ function settle(fr, msSince) {
     tag: 1 + (f.tag - 1) * k, spring: changed ? 1 + (f.spring - 1) * k : 0, changed, done: false };
 }
 
-const api = Object.freeze({ frame, move, blend, settle });
+const api = Object.freeze({ frame, move, blend, settle, spring });
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.TrussRestlessMotion = api;
 })(typeof window !== 'undefined' ? window : globalThis);

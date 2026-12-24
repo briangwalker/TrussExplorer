@@ -159,6 +159,48 @@ function sweepDims() {
   // total as a plain number for display, and exact as a BigInt: past 2^53 (about 9 quadrillion) plain numbers lose digits
   return { dims, total: dims.reduce((n, d) => n * d[1].length, 1), totalBig: dims.reduce((n, d) => n * BigInt(d[1].length), 1n) };
 }
+// UI-I5 (#131, BPD-58, TE-B-1969): what one swept number range asks for, what sweepDims() runs of it, and why the two differ. READ ONLY,
+// for the range pop-up's asked → run line. It holds no limit of its own: each value's fate is read off sweepDims()'s own list (a clamp
+// shows as the end the value was moved to, the cap as range()'s length), so the reasons can't drift from what runs.
+//   k: the sweep key (SWV, or Y / W for the 3D ranges). null when k isn't swept, isn't a number range, or its step is 0.
+//   -> { from, to, asked, run, lo, hi, lost, moved, repeats, short }
+//   asked: how many values the boxes ask for (no cap); run: how many are in the sweep's list, lo to hi (null when none run).
+//   lost: [{ why, n, at }], counts that add up to asked - run. why: 'cap' (at = the most one range runs), 'below' / 'above' (at = the
+//   limit), 'zero' (0 is dropped too), 'whole' (rounds to a number already there), 'same' (equal once rounded), 'unused' (no design reads it).
+//   moved: [{ why: 'below' | 'above' | 'whole', n, at }], values that still run, but as another value. repeats: how many of the run's
+//   values repeat another. short: the run's last value when only the step stops it before the far end, else null.
+function sweepAsked(k) {
+  if (!swOn(k) || !$('sw' + k + '0')) return null;
+  const from = +$('sw' + k + '0').value, to = +$('sw' + k + '1').value, step = +$('sw' + k + 's').value;
+  if (!isFinite(from) || !isFinite(to) || !isFinite(step) || (!(step > 0) && from !== to)) return null;
+  const { dims } = sweepDims(), dim = n => (dims.find(d => d[0] === n) || [n, []])[1];
+  const first = pre => (dims.find(d => d[0].startsWith(pre)) || [pre, []])[1];
+  const lx = dim('lx').filter(x => x.loadX != null);
+  const ran = { H: () => dim('height'), R: () => dim('ratio'), D: () => dim('curve'), S: () => dim('supportOffset'), O: () => dim('overlap'), T: () => dim('topEnd'), Q: () => dim('botEnd'), M: () => dim('bookKg'),
+    A: () => [...new Set(dim('pv').filter(p => p.family === 'grid').map(p => p.sideAngle))], X: () => lx.filter(x => x.loadShape === lx[0].loadShape).map(x => x.loadX),
+    Y: () => dim('tilt3').filter(v => v != null), W: () => dim('width3').filter(v => v != null), K: () => first('st_'), F: () => first('fc_') }[k]();
+  const raw = range(from, to, step), a = Math.min(from, to), b = Math.max(from, to), s = Math.abs(step) || 1;
+  // range() stops early only at its cap: then the count comes from the boxes
+  const all = Math.floor((b - a + 1e-9) / s) + 1, last = a + (raw.length - 1) * s, asked = last + s <= b + 1e-9 ? Math.max(raw.length, all) : raw.length;
+  const end = +(a + (asked - 1) * s).toFixed(6), tally = {}, put = (list, why, at) => { const id = list + why + at; (tally[id] = tally[id] || { list, why, at, n: 0 }).n++; };
+  const out = { from, to, asked, run: ran.length, lo: ran.length ? Math.min(...ran) : null, hi: ran.length ? Math.max(...ran) : null, lost: [], moved: [], repeats: ran.length - new Set(ran).size, short: null };
+  if (end < b - 1e-6 && ran.length && Math.abs(out.hi - end) < 1e-4) out.short = end;
+  if (!ran.length && !'HRM'.includes(k)) { out.lost.push({ why: 'unused', n: asked, at: null }); return out; }
+  const has = new Set(ran), kept = ran.length === raw.length, drops = 'HRM'.includes(k), whole = 'KF'.includes(k);   // H, R and M drop what they can't use; the others move it to the limit
+  const fate = raw.map((v, i) => kept ? ran[i] : has.has(v) ? v : drops ? null : whole && has.has(Math.round(v)) ? Math.round(v) : v < out.lo ? out.lo : out.hi);
+  const why = (v, f) => whole && f === Math.round(v) ? ['whole', null] : [v < f ? 'below' : 'above', f];
+  const zero = raw.some((v, i) => fate[i] === null && v === 0), taken = new Set(), exact = new Set(raw.filter((v, i) => fate[i] === v));
+  raw.forEach((v, i) => {
+    const f = fate[i];
+    if (f === null) put('lost', zero ? 'zero' : 'below', 0);
+    else if (v === f) { if (!kept && !drops && taken.has(f)) put('lost', 'same', null); taken.add(f); }
+    else if (kept || (!exact.has(f) && !taken.has(f))) { put('moved', ...why(v, f)); taken.add(f); }   // the first value moved to a limit runs, as that limit
+    else put('lost', ...why(v, f));
+  });
+  Object.values(tally).forEach(({ list, why, n, at }) => out[list].push({ why, n, at }));
+  if (asked > raw.length) out.lost.push({ why: 'cap', n: asked - raw.length, at: raw.length });
+  return out;
+}
 // design number idx of the sweep (mixed-radix count over the dimensions; the last one changes fastest)
 function candAt(Dm, idx) {
   if (typeof idx === 'bigint') {   // a design number past 2^53: exact BigInt digits, kept as text in the row
@@ -202,7 +244,8 @@ function overlapWarning() {
   return ` · Warning: every design will have ${ov.toFixed(0)} mm on each desk, under the ${mn.toFixed(0)} mm minimum, so none can pass. ` +
     (tr.deskPanels === 0 ? 'Desk panels is 0 in the inputs, so the bridge stops at the desk edges. Set desk panels to 1 or more, or tick "Sweep" under the overlap.' : 'Raise the overlap, tick "Sweep" under the overlap, or lower the minimum.');
 }
-['swH0', 'swH1', 'swHs', 'swR0', 'swR1', 'swRs', 'swA0', 'swA1', 'swAs', 'swD0', 'swD1', 'swDs', 'swS0', 'swS1', 'swSs', 'swO0', 'swO1', 'swOs', 'swVaryOv'].forEach(id => $(id).addEventListener('input', updateSweepCount));
+// every range in SWV (the ones with from / to / step boxes), so a new one can't be forgotten (#803); 3D tilt and width do the same in 80-view3d.js
+['swVaryOv', ...SWV.filter(v => v.trio || !v.chips).flatMap(v => ['0', '1', 's'].map(e => 'sw' + v.k + e))].forEach(id => $(id).addEventListener('input', updateSweepCount));
 let sweepRows = [], sweepAll = [], sweepBusy = false, sweepCtx = null;
 // The run in progress (UIE-12 'sweeping', TE-B-838 a): read only through SweepState.live(). rows() is the list the run is filling (the
 // normal sweep's and the pilot's own list; the full search's grey-cloud sample), done and total its progress, kind 'sweep' | 'pilot' | 'full'.
@@ -340,8 +383,11 @@ $('autoRerun').checked = S.autoRerun; $('autoLimit').value = S.autoLimit;
 $('autoRerun').addEventListener('change', () => { S.autoRerun = $('autoRerun').checked; save(); checkStale(); });
 $('autoLimit').addEventListener('change', () => { const v = Math.round(+$('autoLimit').value); if (v > 0) { S.autoLimit = v; save(); checkStale(); } });
 document.querySelectorAll('.staleRun').forEach(b => b.addEventListener('click', () => $('runSweep').click()));
+// curve is the p the design was built with, not the one it was asked with (#783, UI-H2): with the bottom shape swept, a flat bottom has
+// none and a curved shape asked with p = 0 takes the p in Inputs (choiceOver)
 function makeRow(c, t2, r2) {
-  return Object.assign({}, c, { swOv: c.overlap != null, overlap: t2.overlap, supportOffset: t2.info.supportOffset, edgeOK: r2.edgeOK, overall: t2.overall, bottom: t2.info.shape, members: t2.elems.length, wood: r2.wood, mass: r2.massTotal, D: r2.midDefl, util: r2.maxUtil,
+  const built = choiceOver(c).curve;
+  return Object.assign({}, c, built != null ? { curve: built } : {}, { swOv: c.overlap != null, overlap: t2.overlap, supportOffset: t2.info.supportOffset, edgeOK: r2.edgeOK, overall: t2.overall, bottom: t2.info.shape, members: t2.elems.length, wood: r2.wood, mass: r2.massTotal, D: r2.midDefl, util: r2.maxUtil,
     capKg: r2.capKg, side: t2.info.sideAngleActual, passes: r2.passes, slipOK: !(r2.slips && r2.slips.length), envOK: r2.envelope.length === 0, topShape: t2.info.topShape, topEnd: t2.info.topEnd, botEnd: t2.info.botEnd });
 }
 // noRes (?limits=1 only): the design has no result, so it is counted per rule in why.noResBy and never as a fail (UI-I10, TE-B-717)
@@ -829,17 +875,22 @@ $('bigRestore').addEventListener('click', async () => {
 });
 // BPD-36 part 1b (TE-B-1284, the Dev Lead's answer): a sweep row's settings, worked out on a deep copy of base; S is never written.
 // loadParams puts the result on screen; designFor draws it for a preview (a chart dot's hover or keyboard focus, UI-H1, UI-K3).
+const BOTTOM_SHAPES = Object.keys(CHOICES.find(ch => ch.key === 'bottom').opts);
 function rowSettings(r, base = S) {
   const s = JSON.parse(JSON.stringify(base));   // S is plain JSON (save() stores it as such), so this is a full copy
   if (r.loadShape && r.loadShape !== 'current') s.loads = loadsFor(r.loadShape, r.loadX, s);
   if (r.bookKg != null) { const old = s.load.mBook1 + s.load.mBook2, f1 = old > 0 ? s.load.mBook1 / old : 0.6; s.load.mBook1 = +(r.bookKg * f1).toFixed(3); s.load.mBook2 = +(r.bookKg - s.load.mBook1).toFixed(3); }
   const stickRow = Object.keys(r).some(k => /^st_|^fc_/.test(k));
   CHOICES.forEach(ch => { const v = r['c_' + ch.key]; if (v != null) s[ch.key] = choiceVal(ch, v); });
-  if (r.c_bottom && r.c_bottom !== 'flat' && !r.curve && !+s.curve) s.curve = -20;
+  // the bottom is the shape the row's own bridge was built with (r.bottom), never guessed from its p (#783, UI-H2). A row saved before #783
+  // keeps the p it was asked with: at 0 a swept curved shape took the p in Inputs, or -20 (choiceOver). A row with no shape goes by its p.
+  const shape = [r.bottom, r.c_bottom].find(v => BOTTOM_SHAPES.includes(v)) || (r.curve ? (s.bottom === 'flat' ? 'parabola' : s.bottom) : 'flat');
+  // a flat bottom has no p; with the shape swept, the p in Inputs stays, because the sweep's curved designs use it
+  const p = shape === 'flat' ? (r.c_bottom ? +s.curve || 0 : 0) : r.curve || (r.c_bottom ? +s.curve || -20 : 0);
   if (r.tilt3 != null) s.d3.tilt = +r.tilt3; if (r.width3 != null) s.opts.width = +r.width3; if (r.ties3 != null) s.d3.botTies = !!r.ties3;
   if (r.brace3 && r.brace3 !== 'current' && BRACE_SETS[r.brace3]) { const b = BRACE_SETS[r.brace3]; s.d3.topPat = b.top.slice(); s.d3.botPat = b.bot.slice(); s.d3.framePat = b.frame.slice(); }
   Object.assign(s, { family: r.family, panels: r.panels, height: r.height, topEnd: r.topEnd != null ? r.topEnd : s.topEnd, botEnd: r.botEnd != null ? r.botEnd : s.botEnd, ratio: r.ratio, sideAngle: r.sideAngle, sideLean: swOn('A') ? 'in' : s.sideLean,
-    curve: r.curve || 0, bottom: r.curve ? (s.bottom === 'flat' ? 'parabola' : s.bottom) : 'flat', supportOffset: r.supportOffset || 0, sticks: {},
+    curve: p, bottom: shape, supportOffset: r.supportOffset || 0, sticks: {},
     ...(r.swOv ? { deskMode: 'length', overlap: r.overlap } : {}), claw: r.claw || s.claw, brace: r.brace || s.brace,
     pattern: r.family === 'grid' && r.pattern !== 'custom' ? r.pattern : s.pattern, vertPreset: r.vert === 'current' ? s.vertPreset : (r.vert === 'none' ? 'none' : 'all'),
     diagMiddle: (!swOn('P') && r.panels === +s.panels) ? s.diagMiddle : 'X' });

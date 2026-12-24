@@ -303,11 +303,15 @@ try {
     check(L + 'a read-only Determinacy row, last on Pass rules: "m + r = 2j ✓ 28" in the results\' code font, no box, chip or ⇄, so no Tab stop, named as text (UI Designer (f), TE-B-1948)',
       !!k0.det && !!k0.detRow && k0.detRow.last && k0.detRow.lbl === 'Determinacy' && k0.detRow.tabs === 0 && k0.detRow.sw === 0 && k0.detRow.font && k0.det.t === k0.want.det && k0.det.shown && k0.det.right
       && /^m \+ r = 2j ✓ \d+$/.test(k0.det.t) && /^Determinacy: m plus r equals 2 j, passes, \d+ each side$/.test(k0.det.name), JSON.stringify({ det: k0.det, row: k0.detRow, want: k0.want.det }));
-    await q.evaluate(() => { const e = document.getElementById('deflLimit'); e.value = '0.1'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await q.waitForTimeout(150);
+    // typed with real keys: the app offers Undo only for a person's own change, within 1 s of a key or a click (96-undo-toasts.js), so a change
+    // sent by script got its toast only when an earlier click was recent enough, and not on a slow run (TE-B-2053)
+    const box = '#g-rules .pgrow[data-for="deflLimit"] .pgval input:visible';
+    await q.click(box, { timeout: 5000 }); await q.keyboard.press('Control+A'); await q.keyboard.type('0.1'); await q.keyboard.press('Enter');
+    await q.waitForSelector('.te-toast [data-undo]', { state: 'visible', timeout: 5000 }).catch(() => {});
     const k1 = await rr();
     check(L + 'a rule change re-checks at once: a 0.1 mm deflection limit turns that row to ✗ with the same deflection, the others unchanged',
       k1.deflLimit.t === k1.want.deflLimit && k1.deflLimit.t === '✗ ' + k0.deflLimit.t.slice(2) && / fails$/.test(k1.deflLimit.name) && k1.width.t === k0.width.t && k1.FS.t === k0.FS.t, JSON.stringify({ k0: k0.deflLimit, k1: k1.deflLimit }));
-    await q.evaluate(() => { const b = document.querySelector('.te-toast [data-undo]'); if (b) b.click(); }); await q.waitForTimeout(200);
+    await q.click('.te-toast [data-undo]', { timeout: 5000 }).catch(() => {}); await q.waitForTimeout(200);
     const k2 = await rr();
     check(L + 'Undo puts the rule back and its result follows (✓ again)', k2.deflLimit.t === k0.deflLimit.t && RK.every(id => k2[id].t === k2.want[id]), JSON.stringify({ k0: k0.deflLimit, k2: k2.deflLimit }));
     check(L + 'Design name is off the page; one help line on top and the key line under the cards', !pg.name && /^Hover or change an input/.test(pg.help) && /⇄ dark = swept/.test(pg.key), JSON.stringify({ name: pg.name, help: pg.help, key: pg.key }));
@@ -980,6 +984,126 @@ try {
       check(L0 + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
       await q.close();
     }
+  }
+  // ---------- BPD-58 (#131, UI-I5; TE-B-1969): the asked → run line says how many values run, and its ⓘ lists why, each with its count ----------
+  // One key is swept at a time, so the page's own 'N designs to test' (sweepDims().total) is that key's list length: the line's run
+  // count is checked against it, and asked against a count made here from the boxes alone.
+  {
+    const L = 'BPD-58: ', q = await openPage(b, srv.url, { width: 1440, height: 900 }); await q.waitForTimeout(400);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(400);
+    // from outside the pop-up: every sweep off, the boxes set, then this key's ⇄ on (which counts the sweep again and opens the pop-up)
+    const ask = async (k, f, t, s) => {
+      await q.evaluate(([k, f, t, s]) => {
+        const $ = id => document.getElementById(id), fire = (e, n) => e.dispatchEvent(new Event(n, { bubbles: true }));
+        const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click();
+        document.querySelectorAll('.pg-sw input:checked').forEach(c => { c.checked = false; fire(c, 'change'); });
+        if (k === 'X') { $('swOnL').checked = true; fire($('swOnL'), 'change'); }
+        [['0', f], ['1', t], ['s', s]].forEach(([x, v]) => { const e = $('sw' + k + x); e.value = v; fire(e, 'input'); });
+        const cb = $(k === 'O' ? 'swVaryOv' : 'swOn' + k); cb.checked = true; fire(cb, 'change');
+      }, [k, f, t, s]);
+      await q.waitForTimeout(80);
+      return q.evaluate(() => { const P = TrussInputsPage.pop, l = P && P.querySelector('.pgrun'), i = P && P.querySelector('.pginfo'); return P && { line: l.hidden ? '' : l.textContent, info: !i.hidden, why: [...P.querySelectorAll('.pgwhy li')].map(x => x.textContent), n: parseInt(document.getElementById('sweepCount').textContent.replace(/,/g, ''), 10) }; });
+    };
+    // the load position needs a point load, the sticks one member type, the focused sticks one member, tilt and width a 3D sweep
+    await q.evaluate(() => {
+      const chips = (id, want) => { for (let i = 0; i < document.querySelectorAll(`#${id} button`).length; i++) { const c = document.querySelectorAll(`#${id} button`)[i]; if ((c.getAttribute('aria-pressed') === 'true') !== want(c.textContent)) c.click(); } };
+      chips('swLoad', t => t === 'Point'); chips('swStick', t => t === 'Top chord');
+    });
+    const CASES = [
+      // key, from, to, step, the count that runs, the reasons
+      ['H', -15, 25, 10, 3, ['2 below 0 mm: not run']], ['H', 0, 100, 0.1, 400, ['601 not run: one range runs at most 400 values']],
+      ['D', -80, 130, 10, 19, ['2 below -60 mm: not run', '1 past 120 mm: not run']],
+      ['T', -20, 120, 20, 8, ['1 below 0 mm: run as 0 mm', '1 past 100 mm: run as 100 mm', 'Repeats among the values that run: 2']],
+      ['Q', -70, 120, 10, 20, ['2 below -50 mm: run as -50 mm', '2 past 100 mm: run as 100 mm', 'Repeats among the values that run: 4']],
+      ['R', -1, 1, 0.5, 2, ['3 at 0 or below: not run']], ['M', -1, 1, 0.5, 2, ['3 at 0 or below: not run']],
+      ['A', 0, 100, 10, 8, ['2 below 20°: not run', '1 past 90°: not run']], ['O', -10, 60, 10, 6, ['1 below 0 mm: not run', '1 past 50 mm: not run']],
+      ['S', 0, 100, 10, 6, ['5 past 50 mm: not run']], ['S', 45, 65, 10, 2, ['1 past 50 mm: not run', '1 past 50 mm: run as 50 mm']],
+      ['S', 0, 0.0005, 0.00005, 6, ['5 too close together: the same value once rounded']],
+      ['X', -100, 300, 50, 9, ['1 below -50 mm: run as -50 mm', '1 past 250 mm: run as 250 mm', 'Repeats among the values that run: 2']],
+      ['K', 1, 4, 0.5, 4, ['3 not whole: rounds to a number already in the sweep']], ['K', 0, 6, 1, 4, ['1 below 1: not run', '2 past 4: not run']], ['K', 1.5, 3.5, 1, 3, ['3 not whole: run rounded to a whole number']],
+      ['Y', -40, 40, 10, 7, ['1 below -30°: not run', '1 past 30°: not run'], '3d'], ['W', 10, 130, 10, 11, ['1 below 20 mm: not run', '1 past 120 mm: not run'], '3d'],
+      ['F', 0, 6, 1, 4, ['1 below 1: not run', '2 past 4: not run'], 'focus'],
+      ['H', 60, 10, 20, 3, ['The last step stops at 50 mm, before 60 mm']],
+    ];
+    const lost = w => w.filter(x => /not run|already in|too close|not used/.test(x)).reduce((n, x) => n + parseInt(x, 10), 0);
+    for (const [k, f, t, s, run, why, setup] of CASES) {
+      await q.evaluate(u => { const S = __dbg.S; S.anaMode = u === '3d' ? '3d' : '2d'; S.focus = u === 'focus' ? [Object.keys(S.focus)[0] || '0'] : []; }, setup || '');
+      const r = await ask(k, f, t, s), asked = Math.floor(Math.abs(t - f) / s + 1e-6) + 1, m = r && /· (?:(\d+) of )?(\d+) values?$/.exec(r.line);
+      check(L + `${k} ${f} to ${t} by ${s}: ${run} of ${asked} run, as the sweep's own count says; the ⓘ's counts add up to the rest`,
+        !!m && +(m[1] || m[2]) === run && +m[2] === asked && r.n === run && r.info && lost(r.why) === asked - run && JSON.stringify(r.why) === JSON.stringify(why), JSON.stringify(r));
+    }
+    await q.evaluate(() => { __dbg.S.anaMode = '2d'; __dbg.S.focus = []; });
+    // a range no design reads says so instead of a count that isn't run
+    for (const [k, words] of [['Y', '9 not used: only a 3D sweep tilts the trusses'], ['F', '9 not used: no member is focused']]) {
+      const r = await ask(k, 0, 8, 1); check(L + `${k} swept where no design reads it: 'runs none', and why`, !!r && / · runs none · 0 of 9 values$/.test(r.line) && r.why.join() === words, JSON.stringify(r));
+    }
+    // where the limits table has the same limit, the words show the table's number (limits.js, no second copy)
+    const tab = await q.evaluate(() => Object.fromEntries([['A', 'sideAngle'], ['O', 'overlap'], ['S', 'supportOffset'], ['Y', 'tilt3d'], ['W', 'width3d']].map(([k, id]) => { const r = TrussLimits.rowFor(id); return [k, [r.min, r.max]]; })));
+    check(L + 'side angle, overlap, support, tilt and width: the reasons\' limits are the limits table\'s', Object.entries(tab).every(([k, [lo, hi]]) => CASES.filter(c => c[0] === k && c[4] > 3).some(c => c[5].some(w => new RegExp(`past ${hi}\\b`).test(w))) && CASES.filter(c => c[0] === k).every(c => c[5].every(w => !/below/.test(w) || new RegExp(`below ${lo}\\b`).test(w)))), JSON.stringify(tab));
+    let r = await ask('S', 0, 50, 10);
+    check(L + 'asked and run the same: no line, no ⓘ', !!r && r.line === '' && !r.info && !r.why.length && r.n === 6, JSON.stringify(r));
+    // the ⓘ by keyboard: named, Tab from step reaches it, Enter opens the reasons in place, Esc closes them first (focus on the ⓘ), then the pop-up
+    r = await ask('S', 0, 100, 10);
+    const st58 = () => q.evaluate(() => { const P = TrussInputsPage.pop, i = P && P.querySelector('.pginfo'), u = P && P.querySelector('.pgwhy'), a = document.activeElement; if (!P) return { pop: false, chip: a.classList.contains('pgchip') && a.closest('.pgrow').dataset.for }; const x = i.getBoundingClientRect(), v = document.querySelector('#win-inputs .s-bd').getBoundingClientRect(), p = P.getBoundingClientRect();
+      return { pop: true, on: a === i, name: i.getAttribute('aria-label'), exp: i.getAttribute('aria-expanded'), ctl: i.getAttribute('aria-controls') === u.id, list: u.getClientRects().length > 0, w: x.width, h: x.height, inside: p.top >= v.top - 1 && p.bottom <= v.bottom + 1 }; });
+    await q.focus('#swSs'); await q.keyboard.press('Tab'); await q.waitForTimeout(60); const k0 = await st58();
+    check(L + 'Tab from step lands on the ⓘ: a named button of 24 px, closed', k0.on && k0.name === 'Why the sweep runs other values than asked' && k0.exp === 'false' && k0.ctl && !k0.list && k0.w >= 24 && k0.h >= 24, JSON.stringify(k0));
+    await q.keyboard.press('Enter'); await q.waitForTimeout(60); const k1 = await st58();
+    check(L + 'Enter opens the reasons in place, focus stays, the pop-up is still whole in the page', k1.on && k1.exp === 'true' && k1.list && k1.inside, JSON.stringify(k1));
+    await q.focus('#swS1'); await q.keyboard.press('Escape'); await q.waitForTimeout(60); const k2 = await st58();
+    check(L + 'Esc closes the reasons first and puts focus on the ⓘ; the pop-up stays (UI-W8)', k2.pop && k2.on && k2.exp === 'false' && !k2.list, JSON.stringify(k2));
+    await q.keyboard.press('Escape'); await q.waitForTimeout(60); const k3 = await st58();
+    check(L + 'Esc again closes the pop-up, focus on its chip', !k3.pop && k3.chip === 'supportOffset', JSON.stringify(k3));
+    // the reasons follow a live change; when nothing is lost any more, the ⓘ goes and focus stays in the pop-up
+    r = await ask('S', 0, 100, 10); await q.click('.pginfo');
+    const live = await q.evaluate(async () => { const e = document.getElementById('swS1'), P = TrussInputsPage.pop, put = async v => { e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); await new Promise(r => setTimeout(r, 80)); return { why: [...P.querySelectorAll('.pgwhy li')].map(x => x.textContent).join(), info: !P.querySelector('.pginfo').hidden, list: !P.querySelector('.pgwhy').hidden }; };
+      const a = await put('70'), b = await put('50'); return { a, b, focus: P.contains(document.activeElement) }; });
+    check(L + 'the open reasons follow a live change (5, then 2 past 50 mm); none left: the ⓘ goes and focus stays in the pop-up', live.a.why === '2 past 50 mm: not run' && live.a.list && !live.b.info && !live.b.list && live.focus, JSON.stringify(live));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
+
+  // ---------- BPD-59 (#792, #793, UI-S3; TE-B-2031): a card opened full size keeps every row on the page: its picture gives way first,
+  // never under 72 px, and nothing scrolls. By mouse and by keyboard; closing gives back the eight cards as they were, focus on the
+  // card's title. 'Book length (mm)' says its unit, as Book width and Book thickness do ----------
+  for (const [w, h] of [[1440, 900], [1366, 768]]) for (const theme of ['notebook-calc', 'notebook-calc-calc', 'wireframe']) {
+    const L = `BPD-59 ${w}x${h} ${theme}: `, q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(300);
+    await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(250);
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(500);
+    const cardsNow = () => q.evaluate(() => JSON.stringify([...document.querySelectorAll('#inputsPane > details.grp')].map(d => [d.id, d.open, ...['', 'svg.te-catpic'].map(s => { const e = s ? d.querySelector(s) : d, r = e && e.getBoundingClientRect(); return r && [r.left, r.top, r.width, r.height].map(Math.round); })])));
+    const alone = id => q.evaluate(id => {
+      const bd = document.querySelector('#win-inputs .s-bd'), v = bd.getBoundingClientRect(), c = document.getElementById(id), s = c.querySelector('svg.te-catpic'), rows = [...c.querySelectorAll('.pgrow')].filter(r => !r.hidden);
+      const b = rows.map(r => r.getBoundingClientRect()), shown = [...document.querySelectorAll('#inputsPane > details.grp')].filter(d => d.getClientRects().length).map(d => d.id).join();
+      return { shown, n: rows.length, last: Math.round(b[b.length - 1].bottom), page: Math.round(Math.min(v.bottom, innerHeight)), top: Math.round(b[0].top) >= Math.round(v.top), over: bd.scrollHeight - bd.clientHeight, at: bd.scrollTop, doc: document.scrollingElement.scrollHeight - innerHeight,
+        pic: s ? Math.round(s.getBoundingClientRect().height) : null, focus: document.activeElement === c.querySelector('summary') };
+    }, id);
+    const good = (o, id) => o.shown === id && o.n >= 2 && o.top && o.last <= o.page && o.over <= 0 && o.at === 0 && o.doc === 0 && (theme === 'wireframe' ? o.pic === null : o.pic >= 72) && o.focus;
+    const before = await cardsNow();
+    for (const how of ['mouse', 'keyboard']) {
+      const bad = [], back = [];
+      for (const id of ORDER) {
+        const act = async () => { if (how === 'mouse') await q.click(`#${id} > summary h3`); else { await q.focus(`#${id} > summary`); await q.keyboard.press('Enter'); } await q.waitForTimeout(120); };
+        await act(); const o = await alone(id); if (!good(o, id)) bad.push([id, o]);
+        if (how === 'mouse') await act(); else { await q.keyboard.press('Escape'); await q.waitForTimeout(120); }
+        const f = await q.evaluate(id => document.activeElement === document.querySelector(`#${id} > summary`) && __shell.inputsPage, id), now = await cardsNow();
+        if (!f || now !== before) back.push([id, f, now === before ? 'same' : now]);
+      }
+      check(L + `each of the eight cards opened by ${how} has every row on the page, nothing scrolls, its picture 72 px or more (UI-S3, #792)`, !bad.length, JSON.stringify(bad));
+      check(L + `closed again by ${how === 'mouse' ? 'its title' : 'Esc'}: the eight cards as they were, focus on the card's title`, !back.length, JSON.stringify(back));
+    }
+    // a row that appears while the card is open (an arch adds Δh) still fits
+    await q.click('#g-geo > summary h3'); await q.waitForTimeout(120);
+    const n0 = (await alone('g-geo')).n; await q.evaluate(() => document.querySelector('#topShape button[data-v="arc"]').click());
+    // the fit follows the new row by two frames, which a busy machine can draw slowly: wait for it, up to 10 s
+    await q.waitForFunction(n => { const bd = document.querySelector('#win-inputs .s-bd'); return [...document.querySelectorAll('#g-geo .pgrow')].filter(r => !r.hidden).length > n && bd.scrollHeight <= bd.clientHeight; }, n0, { timeout: 10000 }).catch(() => {});
+    const arc = await alone('g-geo');
+    check(L + 'a row added while Geometry is open (Δh, with an arch) is on the page too', arc.n === n0 + 1 && good(arc, 'g-geo'), JSON.stringify({ n0, arc }));
+    await q.keyboard.press('Escape'); await q.waitForTimeout(120);
+    const bk = await q.evaluate(() => { const l = document.querySelector('.pgrow[data-for="bookLen"] .lbl'); return { t: l.textContent, cut: l.scrollWidth > l.clientWidth + 1 }; });
+    const nm = await q.getByRole('spinbutton', { name: 'Book length (mm)', exact: true }).evaluateAll(es => es.map(e => e.id).join());
+    check(L + '\'Book length (mm)\' on its row, not cut off, and as the box\'s accessible name (#793)', bk.t === 'Book length (mm)' && !bk.cut && nm === 'bookLen', JSON.stringify({ bk, nm }));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
   }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);

@@ -123,7 +123,13 @@ function addNavPad(host, act) {
 }
 
 // ---------- ☰ menu: import and export
-$('dockMenu').addEventListener('click', ev => { const b = ev.target.closest('[data-click]'); if (!b) return; ev.stopPropagation(); const t = $(b.dataset.click); if (t) { closeDock(); t.click(); } });
+// A pick closes the menu, which hides the row that has focus, so focus goes to ☰ before the row's own click (as Esc does, RMA-56;
+// #755, WCAG 2.4.3). Focus outside the menu stays where it is. Not in closeDock(): a click outside keeps its own focus
+$('dockMenu').addEventListener('click', ev => {
+  const b = ev.target.closest('[data-click]'); if (!b) return; ev.stopPropagation();
+  const t = $(b.dataset.click); if (!t) return;
+  const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus(); t.click();
+});
 
 // ---------- settings: mouse and keys
 function paintKeys() { const K = keys(); $('kbClick').value = K.click2d; $('kbRot').value = K.rot; $('kbPan').value = K.pan; $('kbWheel').value = K.wheel; $('kbNav').checked = K.nav !== false; }
@@ -168,9 +174,15 @@ function braceCandidates() {
   P.push({ lab: 'Bottom ties on', patch: { d3: { botTies: true } } });
   return P;
 }
+// RMA-92 (UI-W13, UI-K2, WCAG 2.4.3): the window takes keyboard focus when it opens, and every way out gives it back
+let fixOpener = null;
+function closeFix() { $('fixModal').hidden = true; const o = fixOpener; fixOpener = null; saveFocusBack(o); }
 function findStable() {
+  fixOpener = document.activeElement;
   const base = tryPatch({}), want = base.stable ? 'passes' : 'stable';
   $('fixModal').hidden = false; $('fixTbl').innerHTML = ''; $('fixMsg').textContent = 'Searching…';
+  // the window itself can hold focus too, so after a click on its text Esc and Tab still work
+  $('fixModal').tabIndex = -1; $('fixH').tabIndex = -1; $('fixH').focus();
   setTimeout(() => {
     const t0 = performance.now(), out = [];
     const geo = fixCandidates(), br = S.anaMode === '3d' ? braceCandidates() : [];
@@ -195,11 +207,21 @@ $('fixTbl').addEventListener('click', ev => {
   backupBridge('before using the closest stable bridge');
   if (q.patch.d3) Object.assign(S.d3, q.patch.d3);
   applyBridge(bridge, 'before using the closest stable bridge');
-  $('fixModal').hidden = true; toast(`Changed: ${q.labs.join(' + ')}. Undo from ☰ → Go back to an earlier bridge.`);
+  closeFix(); toast(`Changed: ${q.labs.join(' + ')}. Undo from ☰ → Go back to an earlier bridge.`);
 });
-$('fixNo').addEventListener('click', () => { $('fixModal').hidden = true; });
-$('fixModal').addEventListener('keydown', ev => { if (ev.key === 'Escape') $('fixModal').hidden = true; });
-$('findStableMenu').addEventListener('click', () => { closeDock(); findStable(); });
+$('fixNo').addEventListener('click', closeFix);
+$('fixModal').addEventListener('keydown', ev => {
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeFix(); return; }
+  if (ev.key === 'Tab') {   // focus stays inside; the list is read at each press, because the 'Use this' buttons come after the search
+    const f = [...$('fixModal').querySelectorAll('button')].filter(e => e.offsetParent && !e.disabled); if (!f.length) return;
+    const i = f.indexOf(document.activeElement), n = ev.shiftKey ? (i <= 0 ? f.length - 1 : i - 1) : (i === f.length - 1 ? 0 : i + 1);
+    ev.preventDefault(); f[n].focus();
+  }
+});
+$('findStableMenu').addEventListener('click', () => {
+  const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus();   // as the rows above (#755)
+  findStable();
+});
 $('msgs').addEventListener('click', ev => { if (ev.target.closest('[data-findstable]')) findStable(); });
 
 // ---------- full screen inputs: grow the text until the columns fill the screen without scrolling

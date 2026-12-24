@@ -14,8 +14,10 @@ while [ $# -gt 0 ]; do case "$1" in --slow) slow="--slow";; --published) pub="$2
 # --part N/M (RMA-49, TE-B-1323): run the build, the syntax check and only part N's suites, so CI can run run-all as M jobs
 # side by side. Every part builds its own page; no suite reads a file another suite wrote (checked on 5851c56). The parts are
 # fixed lists of suites, not a hash, balanced by the suite times in tests/bench/README.md (2026-12-05: 1/2 26 min, 2/2 25;
-# 1/3 19, 2/3 17, 3/3 16). A file added to tests/ui/ that no list of that split names runs in the LAST part (2/2, 3/3); move it
-# into a list when the times say so. No --part: every suite, in the same order as always.
+# 1/3 19, 2/3 17, 3/3 16). The 3-part lists were balanced again on 2026-12-23 by the suite times in CI's own logs, because 3/3
+# had reached 54 of its 60 minutes. ui/restless.mjs (#810) is named before it lands; a name with no file runs nothing.
+# A file added to tests/ui/ that no list of that split names runs in the LAST part (2/2, 3/3); move it into a list when the
+# times say so. No --part: every suite, in the same order as always.
 parts() { case "$1" in
   1/2) echo "node cmp ui/smoke.mjs ui/saving.mjs ui/documents.mjs ui/files.mjs ui/shell.mjs ui/regressions.mjs";;
   2/2) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/chartstates.mjs ui/csp.mjs ui/darkmode.mjs ui/docsdialog.mjs \
@@ -24,15 +26,14 @@ parts() { case "$1" in
        ui/ogunlock.mjs ui/pickload.mjs ui/pieces.mjs ui/pip.mjs ui/reloadstate.mjs ui/reportbug.mjs ui/resdraw.mjs \
        ui/savedclamp.mjs ui/sheets.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/sweeplimits.mjs ui/tabicon.mjs \
        ui/theme-meaning.mjs ui/undotoast.mjs ui/valueeditor.mjs ui/viewswitch.mjs";;
-  1/3) echo "node cmp ui/smoke.mjs ui/documents.mjs ui/shell.mjs";;
-  2/3) echo "ui/saving.mjs ui/files.mjs ui/regressions.mjs ui/chartstates.mjs ui/reloadstate.mjs ui/sweepbar.mjs \
-       ui/undotoast.mjs";;
-  3/3) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/csp.mjs ui/darkmode.mjs ui/docsdialog.mjs ui/drawing.mjs \
-       ui/filebad.mjs ui/gallery.mjs ui/gridedit.mjs ui/inputs.mjs ui/keylevels.mjs ui/limitsboxes.mjs \
-       ui/lookfrom.mjs ui/members.mjs ui/memberstab.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs \
-       ui/ogunlock.mjs ui/pickload.mjs ui/pieces.mjs ui/pip.mjs ui/reportbug.mjs ui/resdraw.mjs ui/savedclamp.mjs \
-       ui/sheets.mjs ui/sweep-state.mjs ui/sweeplimits.mjs ui/tabicon.mjs ui/theme-meaning.mjs ui/valueeditor.mjs \
-       ui/viewswitch.mjs";;
+  1/3) echo "node cmp ui/smoke.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/memberstab.mjs ui/restless.mjs";;
+  2/3) echo "ui/saving.mjs ui/files.mjs ui/regressions.mjs ui/reloadstate.mjs ui/sweepbar.mjs";;
+  3/3) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/chartstates.mjs ui/csp.mjs ui/darkmode.mjs ui/docsdialog.mjs \
+       ui/drawing.mjs ui/filebad.mjs ui/gallery.mjs ui/gridedit.mjs ui/keylevels.mjs ui/limitsboxes.mjs \
+       ui/lookfrom.mjs ui/members.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs ui/ogunlock.mjs \
+       ui/pickload.mjs ui/pieces.mjs ui/pip.mjs ui/reportbug.mjs ui/resdraw.mjs ui/savedclamp.mjs \
+       ui/sheets.mjs ui/sweep-state.mjs ui/sweeplimits.mjs ui/tabicon.mjs ui/theme-meaning.mjs ui/undotoast.mjs \
+       ui/valueeditor.mjs ui/viewswitch.mjs";;
   bench) echo "ui/bench.mjs";;
   *) return 1;; esac; }
 # The gallery test bench (UIE-21, TE-B-1395) is its own part, never inside a part that always runs (Architecture Lead,
