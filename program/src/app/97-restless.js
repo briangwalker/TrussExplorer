@@ -6,7 +6,7 @@
 // (?layout=classic) never calls begin(), so there it does nothing at all.
 // window.TrussRestless: begin() = start-up: a new user, or someone who turned the switch on. turn(true | false) = the switch. mine() =
 //   'That's my bridge': stop, and log the bridge in the history. on(fn): fn({ running, note }) after each change of either; note is null or
-//   { text, said, tag }. pipDrawn(): the small view has drawn the loaded bridge again. state = restlesswhen's own frozen state, or null.
+//   { text, said, tag }. analysis(): Analysis has opened (UI-M3). pipDrawn(): the small view has drawn the loaded bridge again. state = restlesswhen's own frozen state, or null.
 // ONE STORAGE KEY, this browser only: { stopped: true } once it has stopped for good, { on: true } once the person turned the switch on.
 var restless = (() => {   // var: renderDrawing runs before this line does, and reads it as undefined
   const M = window.TrussRestlessMotion, W = window.TrussRestlessWhen;
@@ -29,6 +29,8 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   let note = null;       // the note on screen: { text, said, tag }, or null
   let stain = '';        // the ✎ tag that is stained brown (its data-var), or ''
   let filed = false;     // a bridge or file has been opened on this visit (UI-M1)
+  let aside = false;     // stopping only for this window, because another one is in use: nothing is stored
+  let told = false;      // a note has said how to stop it
   let dirty = false;     // the person has changed something the history may not hold yet
   let held = false, eat = false, clicking = false;   // a pointer is down; its click is to be swallowed; a person's click is being handled
   const pending = new Set();   // inputs changed while a pointer is down: one drag counts once (UI-M3)
@@ -141,20 +143,21 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
       if (dirty) { dirty = false; if (res && res.stable) backupBridge('after your changes'); }   // the person's bridge, before this one takes its place
       if (anim) { const old = {}; nodesNow().forEach((q, i) => { old[tr.keys[i]] = q; }); anim.old = { at: old, h: +S.height }; }
       const v = to[Math.floor(Math.random() * to.length)], was = S[a.key];
-      stain = TAG[a.key]; setKey(a.key, v); paintStain();   // the redraw inside setKey draws the new tag; the stain goes on it (redrawn, below)
+      stain = TAG[a.key]; restlessSets(() => setKey(a.key, v)); paintStain();   // the redraw inside setKey draws the new tag; the stain goes on it (redrawn, below)
       clearTimeout(update.bk);   // UI-M2: the history doesn't log the bridge's own changes one by one
       note = words(a.key, v, was); tell();
     },
     settle() { if (!anim) return; if (document.hidden) finish(); else anim.settleAt = now(); },   // hidden: no frame would come to ease it
     end() { finish(); },
     noteOff() { note = null; tell(); },
-    stop() { clearInterval(timer); timer = 0; store({ stopped: true }); tell(); },
+    stop() { clearInterval(timer); timer = 0; if (!aside) store({ stopped: true }); tell(); },
   };
   const tell = () => { if (hear) hear({ running: !!st && !st.stopped, note }); };
   // UI-M2 (3): the handwritten note, and the same news in full for a screen reader, which can't see the bridge move
   function words(key, v, was) {
     const T = window.TrussStrings.t, up = key === 'height' || key === 'panels' ? +v > +was : v !== 'flat';
-    return { text: T(`restless.note.${key}${up ? 'Up' : 'Down'}`), said: T('restless.said.' + key).replace('{v}', () => v), tag: TAG[key] };
+    const how = told ? '' : ' ' + T('restless.said.stop'); told = true;   // once a visit: someone who only listens can't see the badge
+    return { text: T(`restless.note.${key}${up ? 'Up' : 'Down'}`), said: T('restless.said.' + key).replace('{v}', () => v) + how, tag: TAG[key] };
   }
   // UI-M8: the stain stays until the next change or the person's first input
   function paintStain() { document.querySelectorAll('#draw .dimlab').forEach(g => g.classList.toggle('restless-stain', !!stain && g.dataset.var === stain)); }
@@ -182,6 +185,16 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   function release() { held = false; const ids = [...pending]; pending.clear(); ids.forEach(id => send({ type: 'input', key: keyOf(id) })); }
   const onBridge = t => !!(t && t.closest && t.closest('#draw') && t.closest('.mem, [data-n], [data-halo], [data-keep="books"]'));
   const sheets = () => document.querySelectorAll('dialog[open], .modal:not([hidden])').length;
+  // the id of the input that a change or a click sets, or '' (a pressed key of a segment sets nothing)
+  function inputOf(ev) {
+    const t = ev.target; if (own || app || !t || !t.closest) return '';
+    if (ev.type === 'change') return t.type !== 'file' && t.closest('#inputsPane') ? t.id || '' : '';
+    const b = t.closest('#inputsPane .seg button[data-v]'), seg = b && b.closest('.seg');
+    return seg && b.getAttribute('aria-pressed') !== 'true' ? seg.id : '';
+  }
+  // UI-M3 (BPD-68): their input makes the sweep out of date as always, also before this has run and after it has stopped (60-sweep.js)
+  function theirs() { if (!bySelf.theirs) { bySelf.theirs = true; checkStale(); } }
+  ['change', 'click'].forEach(t => window.addEventListener(t, ev => { if (inputOf(ev)) theirs(); }, true));
   function listen() {
     off = new AbortController();
     const on = (type, fn) => window.addEventListener(type, fn, { capture: true, passive: type === 'wheel', signal: off.signal });
@@ -200,8 +213,11 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     on('change', ev => {
       const t = ev.target; if (own || app || !t || !t.closest) return;
       if (t.type === 'file') { filed = true; send({ type: 'quit', why: 'file' }); return; }
-      if (t.id && t.closest('#inputsPane')) changed(t.id);
+      const id = inputOf(ev); if (id) changed(id);
     });
+    // UI-M3 (BPD-68): another window has saved its bridge, so someone is at work there, and a change here would be saved over it (one saved
+    // bridge per browser). It stops in this window only: the stop isn't stored, and the switch in ☰ turns it on again.
+    on('storage', ev => { if (ev.key === KEY && ev.newValue) { aside = true; try { send({ type: 'quit', why: 'off' }); } finally { aside = false; } } });
     on('click', ev => {
       const t = ev.target; if (own || !t || !t.closest) return;
       if (ev.isTrusted) {
@@ -213,16 +229,15 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
       // the sweep bar's ▶ and 'Re-run' press Run sweep for the person, inside their own click; the start-up sweep and the automatic re-run
       // (which follows the bridge's own changes too) press it later, by themselves
       if (clicking && t.closest('#runSweep, #bigSearch')) { send({ type: 'quit', why: 'sweep' }); return; }
-      const b = t.closest('#inputsPane .seg button[data-v]'), seg = b && b.closest('.seg');
-      if (seg && b.getAttribute('aria-pressed') !== 'true') changed(seg.id);
+      const id = inputOf(ev); if (id) changed(id);
     });
     document.addEventListener('visibilitychange', tick, { signal: off.signal });
   }
   function leave() { clearInterval(timer); timer = 0; if (off) off.abort(); off = null; finish(); held = eat = clicking = false; pending.clear(); note = null; unstain(); }
 
   // Load, and every way a whole bridge lands (a file, a preset, the history). They count even while this is off (UI-M1)
-  { const lp = loadParams; loadParams = function () { filed = true; unstain(); send({ type: 'quit', why: 'load' }); return lp.apply(this, arguments); }; }
-  { const ab = applyBridge; applyBridge = function () { filed = true; unstain(); send({ type: 'quit', why: 'file' }); return ab.apply(this, arguments); }; }
+  { const lp = loadParams; loadParams = function () { filed = true; theirs(); unstain(); send({ type: 'quit', why: 'load' }); return lp.apply(this, arguments); }; }
+  { const ab = applyBridge; applyBridge = function () { filed = true; theirs(); unstain(); send({ type: 'quit', why: 'file' }); return ab.apply(this, arguments); }; }
   { const ss = starterSweep; starterSweep = function () { app = true; try { return ss.apply(this, arguments); } finally { app = false; } }; }
 
   function run(may, saved) {
@@ -242,7 +257,9 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     send({ type: 'quit', why: 'mine' });
     dirty = false; clearTimeout(update.bk); backupBridge('That’s my bridge', true);
   }
+  // Analysis has opened (shell.js): the sweep runs again if only this bridge has changed the design. Not the person's own Run sweep (own)
+  function analysis() { own = true; try { restlessRerun(); } finally { own = false; } }
   const again = () => { pic = null; if (anim) paint(now()); };   // the old lines are gone: pick the new ones up and paint the same instant
-  window.TrussRestless = Object.freeze({ begin, turn, mine, on(fn) { hear = fn; tell(); }, pipDrawn() { if (anim && anim.pip) again(); }, get state() { return st; } });
+  window.TrussRestless = Object.freeze({ begin, turn, mine, analysis, on(fn) { hear = fn; tell(); }, pipDrawn() { if (anim && anim.pip) again(); }, get state() { return st; } });
   return { redrawn() { if (stain) paintStain(); if (!anim || !anim.pip) again(); } };   // after every redraw of #draw
 })();
