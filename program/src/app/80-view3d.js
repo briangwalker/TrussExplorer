@@ -817,6 +817,14 @@ $('clearLog').addEventListener('click', () => {
   try { localStorage.removeItem(BKEY); } catch (e) {}
   $('clearLog').dataset.armed = ''; $('clearLog').textContent = 'Clear history'; $('histMsg').textContent = 'History cleared.'; S.histBase = null; save(); paintBackups(); renderHistory();
 });
+// Tab to a Load button that stands a little past the right edge doesn't make the browser scroll the table sideways, so the focus
+// ring stays cut off (UI-K4, WCAG 2.4.11): scroll by what is missing. A button wholly out of view is left to the browser.
+$('histTbl').addEventListener('focusin', ev => {
+  const el = ev.target; if (!el.matches('button[data-h]:focus-visible')) return;
+  const box = el.closest('.tablewrap'), c = el.getBoundingClientRect(), room = 8;   // the ring needs 7 px at most
+  const past = c.right + room - (box.getBoundingClientRect().left + box.clientLeft + box.clientWidth);
+  if (past > 0 && past < c.width + room) box.scrollLeft += Math.ceil(past);
+});
 // every bridge you have had: copies saved before resets, presets and file loads, after your changes settle, and any logged by hand
 function renderHistory() {
   const tb = $('histTbl'); if (!tb) return;
