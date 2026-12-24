@@ -89,12 +89,18 @@ async function ringRound(w) {
     check(t + `${th}, Tab from the Base radio to Load: the ring is whole at the right edge`, on === th && whole(g), JSON.stringify({ on, ...g }));
     const was = await at(p), now = await redraw(p, () => p.keyboard.press('Enter')); g = await ringAt(p);
     check(t + `${th}, Load by Enter: focus stays on that row's Load, the ring still whole`, was.on.startsWith('load') && now.on === was.on && whole(g), JSON.stringify({ was, now, ...g }));
-    // a mouse press on the part of Load that shows; let go elsewhere, so nothing is loaded
+    // a mouse press on the part of Load that shows; let go elsewhere, so nothing is loaded. Where a wider font puts Load wholly
+    // out of view (OG in CI: 98 px over), the table is first scrolled until 12 px of it show
     await start();
-    const m = await p.evaluate(() => { const r = document.querySelector('#histTbl input[name="base"]:checked').closest('tr').querySelector('button[data-h]').getBoundingClientRect(); return { x: r.left + 5, y: (r.top + r.bottom) / 2 }; });
+    const m = await p.evaluate(() => {
+      const e = document.querySelector('#histTbl input[name="base"]:checked').closest('tr').querySelector('button[data-h]'), box = e.closest('.tablewrap');
+      const edge = box.getBoundingClientRect().left + box.clientLeft + box.clientWidth, out = e.getBoundingClientRect().left + 12 - edge;
+      if (out > 0) box.scrollLeft = Math.ceil(out);
+      const r = e.getBoundingClientRect(); return { x: r.left + 5, y: (r.top + r.bottom) / 2, left: box.scrollLeft };
+    });
     await p.mouse.move(m.x, m.y); await p.mouse.down(); await p.waitForTimeout(50); g = await ringAt(p);
     await p.mouse.move(5, 5); await p.mouse.up();
-    check(t + `${th}, a mouse press on Load doesn't move the table`, g.load && g.left === 0, JSON.stringify(g));
+    check(t + `${th}, a mouse press on Load doesn't move the table`, g.load && g.left === Math.round(m.left * 10) / 10, JSON.stringify({ was: m.left, ...g }));
   }
   check(t + 'in at least one theme the table is wider than its box', overflowed > 0, `${overflowed} of ${themes.length}`);
   check(t + 'no page errors (the ring)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
