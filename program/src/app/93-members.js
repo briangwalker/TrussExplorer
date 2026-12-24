@@ -110,12 +110,8 @@ function renderMembers() {
   if (memMount && memPicked != null && rows.some(r => String(r.k) === String(memPicked))) memMount.light(memPicked);
   memFit();
   // BPD-67: only now do the new boxes have their height, so only now can they scroll as far as the old ones did (or to the new end, if
-  // the list got shorter). A control inside that has focus is then kept in view, as memFit does; the box itself needs no such help
-  for (const k of scr) {
-    const w = $(k.id); if (!w || !w.getClientRects().length) continue;
-    if (w !== document.activeElement && w.contains(document.activeElement)) fitKeep(box, w, { w: k.y, l: k.x, b: box.scrollTop });
-    else { w.scrollTop = k.y; w.scrollLeft = k.x; }
-  }
+  // the list got shorter). A control inside that has focus is then kept in view, as memFit does (fitKeep)
+  for (const k of scr) { const w = $(k.id); if (w && w.getClientRects().length) fitKeep(box, w, { w: k.y, l: k.x, b: box.scrollTop }); }
   // RMA-76: memFit may unfold the help line and so hide the ⓘ focus was just put back on: then the All columns switch, never <body>
   if (fCtl && fCtl.sel && fNew === document.activeElement && !usable(fNew) && usable($('memAll'))) $('memAll').focus({ preventScroll: true });
 }
@@ -295,7 +291,8 @@ function fitKeep(box, w, keep) {
     const t = q.top + c.clientTop + pad('Top'), b = q.top + c.clientTop + c.clientHeight - pad('Bottom');
     if (r.top - ring < t) c.scrollTop -= t - (r.top - ring); else if (r.bottom + ring > b) c.scrollTop += Math.min(r.bottom + ring - b, r.top - ring - t);
   };
-  if (w.contains(a)) near(w, true);
+  // BPD-67 (TE-B-2101): the list's box itself needs no such help; a control in the pinned header is in view at any height, so only sideways
+  if (a !== w && w.contains(a)) { const y0 = w.scrollTop; near(w, true); if (a.closest('thead')) w.scrollTop = y0; }
   if (box.dataset.short) near(box, false);
 }
 window.addEventListener('resize', () => { clearTimeout(memFit.t); memFit.t = setTimeout(memFit, 120); });

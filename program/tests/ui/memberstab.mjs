@@ -466,6 +466,20 @@ try {
       await table(p, 'side'); await keeps('Side truss (2D)', 'memWrap', false);
       await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click()); await p.waitForTimeout(400); await settled(p);
       await keeps('Analysis 2D', 'memWrap', false);
+      // TE-B-2101 (the UI Designer's and QA's SHOULDs on #843): fitKeep moved the list up a little at each fit while the box itself, or the sort button in
+      // its pinned header, had focus: now neither moves it
+      await p.evaluate(() => __shell.applyTheme('wireframe')); await p.waitForTimeout(300); await settled(p);
+      const sort = () => p.evaluate(() => document.activeElement.matches('#memTbl .te-sort'));
+      await p.click('#memTbl .te-sort'); await p.waitForTimeout(300); await to('memWrap', 300); const s0 = await at('memWrap'), ys = [];
+      for (let n = 0; n < 4; n++) { await p.evaluate(() => __dbg.drawTrackers()); await p.waitForTimeout(250); ys.push((await at('memWrap')).y); }
+      check(`BPD-67 ${S} Analysis 2D, focus on the sort button: four re-draws keep the scroll and the focus`, s0.y === 300 && ys.every(y => y === 300) && await sort(), JSON.stringify({ s0, ys }));
+      await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="3d"]').click()); await p.waitForTimeout(400); await table(p, 'whole');
+      await p.evaluate(() => __shell.setState('inputs', 'W')); await p.waitForTimeout(400); await settled(p);
+      await p.focus('#memPanel .mv-facts > summary'); await p.keyboard.press('Tab'); await to('tbl3Wrap', 400); const b0 = await at('tbl3Wrap'), yb = [];
+      for (let n = 1; n <= 6; n++) { await p.setViewportSize({ width: vp.width, height: vp.height - n }); await p.waitForTimeout(350); yb.push((await at('tbl3Wrap')).y); }
+      await p.setViewportSize(vp); await p.waitForTimeout(400);
+      for (const st of ['T', 'W']) { await p.evaluate(s => __shell.setState('inputs', s), st); await p.waitForTimeout(400); await settled(p); yb.push((await at('tbl3Wrap')).y); }
+      check(`BPD-67 ${S} Whole bridge (3D), focus on the box: six small resizes, then Inputs folding and opening, keep the scroll and the focus`, b0.y === 400 && b0.focus && yb.every(y => y === 400) && (await at('tbl3Wrap')).focus, JSON.stringify({ b0, yb }));
       check(`BPD-67 ${S}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
     }
   }
