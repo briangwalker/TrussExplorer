@@ -150,8 +150,9 @@ function tryPatch(patch) {
     syncArrays();
     const t = C.buildTruss(design()); let r = C.analyze(t, S.mat, S.load, anaOpts());
     if (S.anaMode === '3d') r = apply3D(t, r, S.load, d3opts(null));
-    return { stable: !!r.stable, passes: !!(r.stable && r.passes), wood: r.stable ? r.wood : Infinity, cap: r.stable ? r.capKg : 0 };
-  } catch (e) { return { stable: false, passes: false, wood: Infinity, cap: 0 }; }
+    const noResult = !!r.stable && !Number.isFinite(r.capKg);   // no stick carries a load: no result, so it never passes (UI-I10, TE-B-2121)
+    return { stable: !!r.stable, noResult, passes: !!(r.stable && r.passes && !noResult), wood: r.stable ? r.wood : Infinity, cap: r.stable ? r.capKg : 0 };
+  } catch (e) { return { stable: false, noResult: false, passes: false, wood: Infinity, cap: 0 }; }
   finally { const o = JSON.parse(snap); Object.keys(S).forEach(k => { delete S[k]; }); Object.assign(S, o); syncArrays(); }
 }
 function fixCandidates() {
@@ -186,17 +187,18 @@ function findStable() {
   setTimeout(() => {
     const t0 = performance.now(), out = [];
     const geo = fixCandidates(), br = S.anaMode === '3d' ? braceCandidates() : [];
-    const consider = (labs, patch) => { const r = tryPatch(patch); if (r.stable) out.push(Object.assign({ labs, patch }, r)); };
+    const consider = (labs, patch) => { const r = tryPatch(patch); if (r.stable && !(want === 'passes' && r.noResult)) out.push(Object.assign({ labs, patch }, r)); };
     geo.concat(br).forEach(c => consider([c.lab], c.patch));
     // nothing good with one change: try two (geometry + bracing in 3D, or two geometry changes)
     if (!out.some(q => q[want === 'passes' ? 'passes' : 'stable'])) {
       const pairs = S.anaMode === '3d' ? geo.flatMap(g => br.map(b => [g, b])) : geo.flatMap((g, i) => geo.slice(i + 1).map(g2 => [g, g2]));
       pairs.forEach(([x, y]) => consider([x.lab, y.lab], Object.assign({}, x.patch, y.patch, x.patch.d3 || y.patch.d3 ? { d3: Object.assign({}, x.patch.d3, y.patch.d3) } : {})));
     }
-    out.sort((p, q) => (q.passes - p.passes) || (p.labs.length - q.labs.length) || (p.wood - q.wood));
+    out.sort((p, q) => (q.passes - p.passes) || (p.noResult - q.noResult) || (p.labs.length - q.labs.length) || (p.wood - q.wood));
     const top = out.slice(0, 8);
-    $('fixMsg').innerHTML = `${base.stable ? `This bridge is stable but ${base.passes ? 'already passes' : 'fails a check'}, so this looks for the closest one that passes.` : `This bridge is unstable${S.anaMode === '3d' ? ' in 3D' : ''}, so this looks for the closest stable one.`} Tried ${geo.length + br.length}${out.length ? '' : ' single and paired'} changes in ${Math.round(performance.now() - t0)} ms${S.anaMode === '3d' ? ' (3D analysis, bracing included)' : ''}. Best first: passes, then fewest changes, then least wood.`;
-    $('fixTbl').innerHTML = top.length ? `<thead><tr><th class="l">Change</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>Result</th><th></th></tr></thead><tbody>${top.map((q, i) => `<tr><td class="l">${q.labs.join(' + ')}</td><td>${q.wood.toFixed(0)}</td><td>${q.cap.toFixed(1)}</td><td>${q.passes ? '<b style="color:var(--ok)">passes</b>' : 'stable, fails a check'}</td><td><button type="button" class="btn acc sm" data-fix="${i}" title="Change your bridge to this one (you can go back from ☰ → earlier bridges)">Use this</button></td></tr>`).join('')}</tbody>`
+    $('fixMsg').innerHTML = `${base.noResult ? 'No stick in this bridge carries a load, so it has no result. This looks for the closest one that passes.' : base.stable ? `This bridge is stable but ${base.passes ? 'already passes' : 'fails a check'}, so this looks for the closest one that passes.` : `This bridge is unstable${S.anaMode === '3d' ? ' in 3D' : ''}, so this looks for the closest stable one.`} Tried ${geo.length + br.length}${out.length ? '' : ' single and paired'} changes in ${Math.round(performance.now() - t0)} ms${S.anaMode === '3d' ? ' (3D analysis, bracing included)' : ''}. Best first: passes, then fewest changes, then least wood.`;
+    $('fixTbl').innerHTML = top.length ? `<thead><tr><th class="l">Change</th><th>Wood (mm)</th><th>Capacity (kg)</th><th>Result</th><th></th></tr></thead><tbody>${top.map((q, i) => `<tr><td class="l">${q.labs.join(' + ')}</td><td>${q.wood.toFixed(0)}</td><td>${q.noResult ? '—' : q.cap.toFixed(1)}</td><td>${q.noResult ? 'stable, no result (no stick carries a load)' : q.passes ? '<b style="color:var(--ok)">passes</b>' : 'stable, fails a check'}</td><td><button type="button" class="btn acc sm" data-fix="${i}" title="Change your bridge to this one (you can go back from ☰ → earlier bridges)">Use this</button></td></tr>`).join('')}</tbody>`
+      : base.noResult ? '<tbody><tr><td class="l">No small change makes this bridge pass. Check the load in Inputs: its weight must be above 0, and it can\'t sit right over a support.</td></tr></tbody>'
       : '<tbody><tr><td class="l">No small change makes this bridge stable. Try "Start from a simple bridge" in the ☰ menu.</td></tr></tbody>';
     findStable.top = top;
   }, 30);
