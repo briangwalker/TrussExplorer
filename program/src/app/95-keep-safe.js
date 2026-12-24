@@ -50,7 +50,7 @@ function starterSweep() {
   if (!n || n > 60000) { $('sweepMsg').textContent = `No sweep has been run yet. Your ranges hold ${n.toLocaleString()} designs: press Run sweep${n > 60000 ? ' (or Large search)' : ''} to fill the charts.`; return; }
   $('sweepMsg').textContent = `Building a starter sweep (${n.toLocaleString()} designs) so the charts have something to show…`;
   toast(`Building a starter sweep of ${n.toLocaleString()} designs in the background…`);
-  setTimeout(() => { if (!SweepState.rows().length) sweepBySelf(); }, 1200);
+  setTimeout(() => { if (!sweepBusy && !big.running && !SweepState.rows().length) { $('runSweep').click(); ranBySelf(); } }, 1200);
 }
 // SEC-011 (BPD-34): a design name that isn't plain text no longer stops the page. plainText never throws: a string goes
 // through as it is, null/undefined give '', anything else is String()-ed, and '' if even that fails.

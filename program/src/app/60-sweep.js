@@ -367,10 +367,8 @@ function sweepSig() {
 }
 function onlyRestless(sig) { return !bySelf.theirs && bySelf.rows.has(SweepState.rows()) && (bySelf.setting || sig === bySelf.sig); }
 function sweepStale() { if (lastSig === null) return false; const sig = sweepSig(); return sig !== lastSig && !onlyRestless(sig); }
-// Run sweep, pressed by the app itself; false if no run started
-function sweepBySelf() {
-  if (sweepBusy || big.running) return false;
-  $('runSweep').click();
+// said straight after the app itself has pressed Run sweep; false if no run started
+function ranBySelf() {
   const run = SweepState.live(); if (run.kind !== 'sweep') return false;
   bySelf.rows.add(run.rows); bySelf.theirs = false; return true;   // the run's own list, which SweepState.set gets when it ends
 }
@@ -384,7 +382,8 @@ function restlessSets(fn) {
 function restlessRerun() {
   if (lastSig === null || sweepBusy || big.running) return;
   const sig = sweepSig(); if (sig === lastSig || !onlyRestless(sig)) return;
-  if (!sweepBySelf()) { bySelf.sig = null; checkStale(); }   // it can't run (a step of 0, too many designs): then say it is out of date
+  $('runSweep').click();
+  if (!ranBySelf()) { bySelf.sig = null; checkStale(); }   // it can't run (a step of 0, too many designs): then say it is out of date
 }
 function checkStale() {
   const stale = sweepStale();
