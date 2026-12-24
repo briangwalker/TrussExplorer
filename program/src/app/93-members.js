@@ -44,8 +44,9 @@ function renderMembers() {
   if (!box || !P || !V || box.hidden) return;
   P.install(document); V.install(document);
   const editing = memMount ? memMount.editing : null;
-  const rows = TrussMembers.rows(tr, res), keep = box.querySelector('.te-tbl-wrap, .tablewrap');
-  const sx = keep ? keep.scrollLeft : 0, sy = keep ? keep.scrollTop : 0;
+  const rows = TrussMembers.rows(tr, res);
+  // BPD-67 (TE-B-2088, WCAG 2.4.3): each table's box keeps its own scroll, by its id; one that isn't on screen has none to keep
+  const scr = ['memWrap', 'tbl3Wrap'].map($).filter(x => x && x.getClientRects().length > 0).map(x => ({ id: x.id, x: x.scrollLeft, y: x.scrollTop, tt: !!x.querySelector('table.tt') }));
   if (memMount) { memMount.destroy(); memMount = null; }
   // a redraw while a cell has focus keeps focus on the same member and column (Chaos Tester TE-B-462); the switch and the
   // sort button keep theirs through their own handlers below
@@ -58,10 +59,11 @@ function renderMembers() {
   const fEl = box.contains(document.activeElement) ? document.activeElement : null;
   const fRow = fEl && fEl.closest('#memTbl tbody tr[data-key]');
   // RMA-76 (TE-B-1854, QA TE-B-1847): three more controls with no data-act are found again by a stable key: the Design facts
-  // summary, the table's sort button (by its column) and the help line's ⓘ; one that is gone or hidden falls back as above
+  // summary, the table's sort button (by its column) and the help line's ⓘ; one that is gone or hidden falls back as above.
+  // BPD-67: and the Whole bridge table's own box, a Tab stop because it scrolls
   const fSel = fEl && !editing ? (fEl.matches('#memPanel .mv-facts > summary') ? '.mv-facts > summary'
     : fEl.matches('#memTbl .te-sort') ? `#memTbl .te-sort[data-sort="${CSS.escape(fEl.dataset.sort || '')}"]`
-    : fEl.id === 'memHelpBtn' ? '#memHelpBtn' : null) : null;
+    : fEl.id === 'memHelpBtn' ? '#memHelpBtn' : fEl.id === 'tbl3Wrap' ? '#tbl3Wrap' : null) : null;
   const fCtl = fEl && !editing && (fSel || fEl.id === 'memAll' || fEl.matches('[data-act]')) ? { sel: fSel, id: fEl.id === 'memAll' ? 'memAll' : null, act: fEl.dataset.act || null, key: fRow ? fRow.dataset.key : null } : null;
   // the person's own toggle (if its 'toggle' event has not run yet): memFit never opens Design facts and closes it only while
   // memFactsOpen is false, so an open state that differs from memFactsOpen is the person's
@@ -83,8 +85,10 @@ function renderMembers() {
     + `<div id="tbl3Box" hidden><p class="hint" id="tbl3Note" style="margin:0 0 8px"${memHelpFold && !memHelpOpen ? ' hidden' : ''}></p><div class="tablewrap" id="tbl3Wrap" role="region" aria-label="Whole bridge members" style="max-height:420px;overflow:auto"><table id="tbl3"></table></div></div>`
     + `<div class="tablewrap" id="memWrap"${whole ? ' hidden' : ''}>${V.tableHTML(P, rows, { typeLabel: X.TYPE_LABEL, id: 'memTbl', lit: memPicked, all: memView.all, dir: memView.dir, edit: true, isFocus })}</div>`;
   renderTable(); renderTable3();
+  // BPD-67: the shell gives a new table its look (class tt) a frame later, and its rows and header change height with it. A table that
+  // had it gets it back now, so memFit measures the real rows, needs no second fit, and nothing moves the list afterwards
+  for (const k of scr) if (k.tt) { const x = $(k.id).querySelector('table'); if (x) x.classList.add('tt'); }
   const sw = $('memAll'); if (sw) P.mountToggle(sw, { onChange: on => { memView.all = !!on; memViewSave(); renderMembers(); const s2 = $('memAll'); if (s2) s2.focus(); } });
-  const w = $('memWrap'); w.scrollLeft = sx; w.scrollTop = sy;
   const tbl = $('memTbl');
   if (tbl && tbl.tagName === 'TABLE') memMount = P.mountTable(tbl, {
     onHover: k => highlight(k == null ? (memPicked == null ? -1 : +memPicked) : +k),
@@ -105,6 +109,9 @@ function renderMembers() {
   else if (fCtl && usable($('memAll'))) $('memAll').focus({ preventScroll: true });
   if (memMount && memPicked != null && rows.some(r => String(r.k) === String(memPicked))) memMount.light(memPicked);
   memFit();
+  // BPD-67: only now do the new boxes have their height, so only now can they scroll as far as the old ones did (or to the new end, if
+  // the list got shorter). A control inside that has focus is then kept in view, as memFit does (fitKeep)
+  for (const k of scr) { const w = $(k.id); if (w && w.getClientRects().length) fitKeep(box, w, { w: k.y, l: k.x, b: box.scrollTop }); }
   // RMA-76: memFit may unfold the help line and so hide the ⓘ focus was just put back on: then the All columns switch, never <body>
   if (fCtl && fCtl.sel && fNew === document.activeElement && !usable(fNew) && usable($('memAll'))) $('memAll').focus({ preventScroll: true });
 }
@@ -284,7 +291,8 @@ function fitKeep(box, w, keep) {
     const t = q.top + c.clientTop + pad('Top'), b = q.top + c.clientTop + c.clientHeight - pad('Bottom');
     if (r.top - ring < t) c.scrollTop -= t - (r.top - ring); else if (r.bottom + ring > b) c.scrollTop += Math.min(r.bottom + ring - b, r.top - ring - t);
   };
-  if (w.contains(a)) near(w, true);
+  // BPD-67 (TE-B-2101): the list's box itself needs no such help; a control in the pinned header is in view at any height, so only sideways
+  if (a !== w && w.contains(a)) { const y0 = w.scrollTop; near(w, true); if (a.closest('thead')) w.scrollTop = y0; }
   if (box.dataset.short) near(box, false);
 }
 window.addEventListener('resize', () => { clearTimeout(memFit.t); memFit.t = setTimeout(memFit, 120); });
