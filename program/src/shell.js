@@ -251,7 +251,7 @@ if (!SH_CLASSIC) {
   // ⛶ (Analysis only) and the picture as one swap stop (Truss only), below.
   // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
   const PIP = wins.pip, pipTab = tabs.pip;
-  if (window.TrussScenePaint) scene = window.TrussScenePaint.create({ stage, before: PIP, app: A, motion: window.TrussSceneMotion });
+  if (window.TrussScenePaint) scene = window.TrussScenePaint.create({ stage, before: PIP, nav, bar: () => [wins.sweep, tabs.sweep].find(e => e && e.getClientRects().length) || null, app: A, motion: window.TrussSceneMotion });
   let inPage = false;   // the full-screen Inputs page is open (below)
   PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><canvas class="te-pip-view3" id="pipView3" hidden></canvas><canvas class="te-pip-chart" id="pipChart" hidden></canvas><div class="te-pip-inputs" id="pipInputs" hidden></div><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
   { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
