@@ -1,21 +1,29 @@
-// ---------- the restless bridge in Truss 2D (#144, BPD-62, board TE-B-2047; UI-M1 to M3, UI-M8, ART-M3) ----------
+// ---------- the restless bridge (#144, BPD-62, board TE-B-2047; UI-M1 to M4, UI-M6, UI-M8, ART-M3) ----------
 // HOW a moment moves is src/restlessmotion.js, WHEN one runs and what stops it is src/restlesswhen.js; both are pure. This part owns the
 // clock, the dice, the events and the painting: it moves the lines renderDrawing has already drawn, and puts their exact attributes back.
-// STEPS 1 AND 2 of 5: it paints in #draw only and it is OFF. Nothing on the page turns it on until the ☰ switch, the badge and the
-// remembered stop are in (steps 3 to 5): a bridge that moves by itself needs a way to stop it first (WCAG 2.2.2). Off, it has no
-// listener and no timer. The door is window.TrussRestless: turn(true | false), and state (restlesswhen's own frozen state, or null).
+// It paints in #draw on Truss 2D and, while Analysis is open, in the small view's bridge (#pipDraw), where nothing is changed (UI-M3).
+// The badge, the note and the ☰ switch are shell.js's; it hears of changes through on(). Off or stopped, it has no timer; the v61 page
+// (?layout=classic) never calls begin(), so there it does nothing at all.
+// window.TrussRestless: begin() = start-up: a new user, or someone who turned the switch on. turn(true | false) = the switch. mine() =
+//   'That's my bridge': stop, and log the bridge in the history. on(fn): fn({ running, note }) after each change of either; note is null or
+//   { text, said, tag }. pipDrawn(): the small view has drawn the loaded bridge again. state = restlesswhen's own frozen state, or null.
+// ONE STORAGE KEY, this browser only: { stopped: true } once it has stopped for good, { on: true } once the person turned the switch on.
 var restless = (() => {   // var: renderDrawing runs before this line does, and reads it as undefined
   const M = window.TrussRestlessMotion, W = window.TrussRestlessWhen;
   if (!M || !W) return null;
   const TICK_MS = 250, SHAKE_MS = 1600, EVAL_MS = 5000;   // EVAL_MS: before this much idle no moment can start, so nothing is worked out
+  const SKEY = 'se310-truss-restless', PIP_PX = 2.7;   // PIP_PX: the px per mm the amounts were picked at (ART-M3, In the PIP)
   const TAG = { height: 'height', panels: 'panels', topShape: 'topEnd', bottom: 'curve' };   // the ✎ tag of each input, when it is drawn
-  const POPUPS = 'dialog[open], .modal:not([hidden]), .te-pop:not([hidden]), .te-ve:not([hidden]), #dimPop:not([hidden]), #dockMenu:not([hidden]), #infoBox:not([hidden])';
+  const POPUPS = 'dialog[open], .modal:not([hidden]), .te-pop:not([hidden]), .te-ve:not([hidden]), #dimPop:not([hidden]), #dockMenu:not([hidden]), #infoBox:not([hidden]), #gallery:not([hidden])';
   const now = () => performance.now();
   let st = null, off = null, timer = 0, raf = 0;
   let anim = null;       // the moment on screen: { key, t0, fr (its last frame), old (the shape before the change), settleAt }
   let pic = null;        // what #draw holds now, with the attributes it was drawn with
   let own = false;       // the bridge is setting its own input
   let app = false;       // the start-up sweep is setting its boxes
+  let hear = null;       // the shell's listener
+  let note = null;       // the note on screen: { text, said, tag }, or null
+  let stain = '';        // the ✎ tag that is stained brown (its data-var), or ''
   let filed = false;     // a bridge or file has been opened on this visit (UI-M1)
   let dirty = false;     // the person has changed something the history may not hold yet
   let held = false, eat = false, clicking = false;   // a pointer is down; its click is to be swallowed; a person's click is being handled
@@ -26,7 +34,14 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   function place() { const sh = shell(); return !sh || !sh.state ? '' : sh.state.place !== 'truss' ? 'analysis' : topOn() ? 'truss3d' : 'truss2d'; }
   function blocked() {
     const sh = shell();
+    if (place() === 'analysis' && !pipShows()) return true;   // nothing to wiggle: the small view is folded, or shows something else
     return document.hidden || held || SweepState.live().kind !== 'none' || !!(sh && sh.inputsPage) || !!document.querySelector(POPUPS);
+  }
+
+  // the small view's 2D picture of the loaded bridge is on screen
+  function pipShows() {
+    const w = $('win-pip'), g = $('pipDraw');
+    return !!(w && g && !w.classList.contains('pip-prev') && !g.hasAttribute('hidden') && g.getClientRects().length);
   }
 
   // ---- the inputs it may change, and their legal new values
@@ -61,7 +76,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   // ---- the picture
   const nodesNow = () => tr.nodes.map(n => ({ x: n[0], y: n[1] }));
   function pick() {
-    const svg = $('draw'), all = sel => [...svg.querySelectorAll(sel)];
+    const svg = $(anim && anim.pip ? 'pipDraw' : 'draw'), all = sel => [...svg.querySelectorAll(sel)];
     const joint = svg.querySelector('circle[data-n]'); if (!joint) return null;
     const part = (el, names) => ({ el, was: names.map(n => [n, el.getAttribute(n)]) });
     const ends = ['x1', 'y1', 'x2', 'y2'], y0 = +joint.getAttribute('cy') + tr.nodes[+joint.dataset.n][1];
@@ -88,11 +103,12 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   function paint(at) {
     const f = anim.settleAt == null ? M.frame(at - anim.t0, anim.key, { shakeMs: SHAKE_MS }) : M.settle(anim.fr, at - anim.settleAt);
     if (anim.settleAt == null) anim.fr = f; else if (f.done) { finish(); return; }
+    if (anim.pip && !pipShows()) { finish(); return; }
     if (!pic) pic = pick();
     if (!pic) return;
     const m = pic.svg.getScreenCTM();   // read each frame: a zoom changes the viewBox without a redraw
     if (!m || !(m.a > 0)) { restore(); return; }
-    const u = 1 / m.a, Y = y => pic.y0 - y, r = v => +v.toFixed(3);
+    const u = anim.pip ? Math.min(1 / m.a, 1 / PIP_PX) : 1 / m.a, Y = y => pic.y0 - y, r = v => +v.toFixed(3);
     const pts = (pic.from && M.blend(pic.from, pic.pts, f.spring)) || pic.pts;
     const go = q => M.move(q, f, anim.key, { u, span: 200, sx: q.x, sy: Y(q.y), x0: 100, y0: pic.y0 });
     const to = pts.map(go);
@@ -113,19 +129,33 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
 
   // ---- the rules' answers
   const ACT = {
-    start(a) { if (a.changes && !st.reduced) { finish(); anim = { key: a.key, t0: now(), fr: null, old: null, settleAt: null }; raf = requestAnimationFrame(loop); } },   // Analysis: the PIP's, step 3
+    start(a) { if (!st.reduced) { finish(); anim = { key: a.key, pip: !a.changes, t0: now(), fr: null, old: null, settleAt: null }; raf = requestAnimationFrame(loop); } },
     change(a) {
       const to = targets(a.key); if (!to.length) return;
       if (dirty) { dirty = false; if (res && res.stable) backupBridge('after your changes'); }   // the person's bridge, before this one takes its place
       if (anim) { const old = {}; nodesNow().forEach((q, i) => { old[tr.keys[i]] = q; }); anim.old = { at: old, h: +S.height }; }
-      setKey(a.key, to[Math.floor(Math.random() * to.length)]);
+      const v = to[Math.floor(Math.random() * to.length)], was = S[a.key];
+      stain = TAG[a.key]; setKey(a.key, v); paintStain();   // the redraw inside setKey draws the new tag; the stain goes on it (redrawn, below)
       clearTimeout(update.bk);   // UI-M2: the history doesn't log the bridge's own changes one by one
+      note = words(a.key, v, was); tell();
     },
     settle() { if (!anim) return; if (document.hidden) finish(); else anim.settleAt = now(); },   // hidden: no frame would come to ease it
     end() { finish(); },
-    noteOff() {},   // the note is step 4
-    stop() { clearInterval(timer); timer = 0; },
+    noteOff() { note = null; tell(); },
+    stop() { clearInterval(timer); timer = 0; store({ stopped: true }); tell(); },
   };
+  const tell = () => { if (hear) hear({ running: !!st && !st.stopped, note }); };
+  // UI-M2 (3): the handwritten note, and the same news in full for a screen reader, which can't see the bridge move
+  function words(key, v, was) {
+    const T = window.TrussStrings.t, up = key === 'height' || key === 'panels' ? +v > +was : v !== 'flat';
+    return { text: T(`restless.note.${key}.${up ? 'up' : 'down'}`), said: T('restless.said.' + key).replace('{v}', () => v), tag: TAG[key] };
+  }
+  // UI-M8: the stain stays until the next change or the person's first input
+  function paintStain() { document.querySelectorAll('#draw .dimlab').forEach(g => g.classList.toggle('restless-stain', !!stain && g.dataset.var === stain)); }
+  function unstain() { if (stain) { stain = ''; paintStain(); } }
+  // read back only as these two yes-or-nos; anything else is 'nothing stored'
+  function store(v) { try { localStorage.setItem(SKEY, JSON.stringify(v)); } catch (e) {} }
+  function stored() { try { const v = cleanData(JSON.parse(localStorage.getItem(SKEY) || 'null')) || {}; return { on: v.on === true, stopped: v.stopped === true }; } catch (e) { return { on: false, stopped: false }; } }
   function send(ev) {
     if (!st) return;
     const r = W.step(st, Object.assign({ at: now() }, ev)); st = r.state;
@@ -140,7 +170,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   // ---- the person's events. Every change that isn't the bridge's own is theirs: the ✎ box and drag set the input by an untrusted event
   const keyOf = id => { const k = String(id || '').replace(/R$/, ''); return k in TAG ? k : null; };
   function changed(id) {
-    dirty = true;
+    dirty = true; unstain();
     if (held) pending.add(String(id).replace(/R$/, '')); else send({ type: 'input', key: keyOf(id) });
   }
   function release() { held = false; const ids = [...pending]; pending.clear(); ids.forEach(id => send({ type: 'input', key: keyOf(id) })); }
@@ -182,22 +212,31 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     });
     document.addEventListener('visibilitychange', tick, { signal: off.signal });
   }
-  function leave() { clearInterval(timer); timer = 0; if (off) off.abort(); off = null; finish(); held = eat = clicking = false; pending.clear(); }
+  function leave() { clearInterval(timer); timer = 0; if (off) off.abort(); off = null; finish(); held = eat = clicking = false; pending.clear(); note = null; unstain(); }
 
   // Load, and every way a whole bridge lands (a file, a preset, the history). They count even while this is off (UI-M1)
-  { const lp = loadParams; loadParams = function () { filed = true; send({ type: 'quit', why: 'load' }); return lp.apply(this, arguments); }; }
-  { const ab = applyBridge; applyBridge = function () { filed = true; send({ type: 'quit', why: 'file' }); return ab.apply(this, arguments); }; }
+  { const lp = loadParams; loadParams = function () { filed = true; unstain(); send({ type: 'quit', why: 'load' }); return lp.apply(this, arguments); }; }
+  { const ab = applyBridge; applyBridge = function () { filed = true; unstain(); send({ type: 'quit', why: 'file' }); return ab.apply(this, arguments); }; }
   { const ss = starterSweep; starterSweep = function () { app = true; try { return ss.apply(this, arguments); } finally { app = false; } }; }
 
-  function turn(yes) {
+  function run(may, saved) {
     const mine = st ? st.own : [];   // never an input of theirs, also after the switch goes off and on
     leave();
-    if (!yes) { if (st) send({ type: 'quit', why: 'off' }); return; }
-    st = W.start({ at: now(), newUser: FIRST_VISIT && !filed, on: true, saved: null, settings: null, shakeMs: SHAKE_MS, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, own: mine });
-    if (st.stopped) return;
-    listen(); timer = setInterval(tick, TICK_MS);
+    st = W.start({ at: now(), newUser: may, on: true, saved, settings: null, shakeMs: SHAKE_MS, reduced: matchMedia('(prefers-reduced-motion: reduce)').matches, own: mine });
+    if (!st.stopped) { listen(); timer = setInterval(tick, TICK_MS); }
+    tell();
   }
-  window.TrussRestless = Object.freeze({ turn, get state() { return st; } });
-  // after every redraw of #draw: the old lines are gone, so pick the new ones up and paint the same instant
-  return { redrawn() { pic = null; if (anim) paint(now()); } };
+  function begin() { const s = stored(); run((FIRST_VISIT && !filed) || s.on, s); }
+  function turn(yes) {   // turned on by hand it runs for anyone, new user or not: they asked for it
+    if (yes) { store({ on: true }); run(true, null); return; }
+    store({ stopped: true }); if (st) send({ type: 'quit', why: 'off' }); leave(); tell();
+  }
+  function mine() {   // UI-M4: the bridge stays as it is, and goes to the top of the history
+    if (!st || st.stopped) return;
+    send({ type: 'quit', why: 'mine' });
+    dirty = false; clearTimeout(update.bk); backupBridge('That’s my bridge', true);
+  }
+  const again = () => { pic = null; if (anim) paint(now()); };   // the old lines are gone: pick the new ones up and paint the same instant
+  window.TrussRestless = Object.freeze({ begin, turn, mine, on(fn) { hear = fn; tell(); }, pipDrawn() { if (anim && anim.pip) again(); }, get state() { return st; } });
+  return { redrawn() { if (stain) paintStain(); if (!anim || !anim.pip) again(); } };   // after every redraw of #draw
 })();

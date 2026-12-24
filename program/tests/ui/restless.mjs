@@ -1,18 +1,20 @@
-// BPD-62 (board TE-B-2047, #144): the restless bridge painted in Truss 2D, src/app/97-restless.js. Steps 1 and 2 of 5: the paint, the clock and
-// the person's events. The PIP, the switch, the stored stop, the badge and the note come with steps 3 to 5, and their checks with them.
+// BPD-62 (board TE-B-2047, #144): the restless bridge, src/app/97-restless.js, with its badge, note and switch in src/shell.js. The one suite
+// whose pages keep the real default: every other suite starts with the stop stored (harness.mjs).
 // The clock is Playwright's (page.clock): it runs as usual until the start-up sweep is done, then stands still and moves only when a check says so.
 // So 10 s of idle take no time, and the page has no test setting.
-// (1) Off, as the page ships it: no listener, no timer, nothing moves. Not a new user: it never starts.
+// A mouse button is held down while the page loads and sweeps, so no moment runs before a check looks (a held pointer blocks them, 6).
+// (0) The page as a new visitor gets it, nothing held: it starts by itself. (1) Stopped, or not a new user: it never starts.
 // (2) Each of the four inputs: the bridge moves, one input changes once to a legal value at 1760 ms, and the picture ends equal to a fresh redraw.
 // (3) Interrupted before and after the change by a key; a pointer move doesn't interrupt; a redraw, a zoom and a theme change in mid-moment.
 // (4) A press on the shaking bridge ends the moment, picks no member and isn't one of the person's inputs.
 // (5) Whose change it is: a typed value, a segment, the ✎ box; a ✎ drag counts once; theirs is never changed; 3 inputs, 5 menus,
 //     Run sweep, Load and an opened bridge stop it for good. An automatic re-run after the bridge's own change doesn't.
 // (6) Truss 3D, an open menu and a held pointer block it. In Analysis no input changes. Reduced motion: one step, nothing shakes.
-// (7) No Undo toast and no history entry for the bridge's own changes; the person's own bridge is logged first. No page errors.
+// (7) The badge, the note, the brown tag, the switch in ☰, and what is stored. (8) The small view in Analysis: it wiggles, nothing changes.
+// (9) No Undo toast and no history entry for the bridge's own changes; the person's own bridge is logged first. No page errors.
 import { serve, browser, checker, waitRows } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
-const b = await browser();
+const b = await browser({ restless: true });
 const check = checker();
 const KEYS = ['height', 'panels', 'topShape', 'bottom'];
 
@@ -23,15 +25,16 @@ async function open(opt = {}) {
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
   const load = async () => {
     await p.goto(srv.url, { waitUntil: 'load' });
+    if (!opt.free) { await p.mouse.move(720, 5); await p.mouse.down(); }
     await p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 });
     await waitRows(p);
     await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
   };
   await p.clock.install();
-  await load(); if (opt.again) await load();
-  await p.mouse.move(720, 5);
+  if (opt.stored) await ctx.addInitScript(v => { if (!localStorage.getItem('se310-truss-restless')) localStorage.setItem('se310-truss-restless', v); }, opt.stored);
+  await load(); if (opt.again) { await p.mouse.up(); await load(); }
   await p.clock.pauseAt(await p.evaluate(() => Date.now()) + 20000);   // past the page's own first timers (the history's 15 s)
-  if (opt.on !== false) await p.evaluate(() => TrussRestless.turn(true));
+  if (!opt.free) await p.mouse.up();
   return p;
 }
 const close = async (p, name) => { check(`${name}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.context().close(); };
@@ -57,17 +60,35 @@ const joined = p => p.evaluate(() => {
   return [...d.querySelectorAll('line.mem, line[data-halo]')].every(l => { const e = __dbg.tr.elems[+(l.dataset.k ?? l.dataset.halo)], v = n => +l.getAttribute(n);
     return [[v('x1') - at[e.i][0]], [v('y1') - at[e.i][1]], [v('x2') - at[e.j][0]], [v('y2') - at[e.j][1]]].every(q => Math.abs(q[0]) < 1e-9); });
 });
+const badge = p => p.evaluate(() => { const e = document.getElementById('stateBadge'), k = document.getElementById('myBridge'); return { shown: !!e.getClientRects().length, key: !!k.getClientRects().length, text: e.innerText.replace(/\s+/g, ' ').trim() }; });
+const note = p => p.evaluate(() => { const e = document.getElementById('restlessNote'); return { on: e.classList.contains('on'), text: e.firstChild.textContent, said: e.lastChild.textContent.trim() }; });
+const stained = p => p.evaluate(() => [...document.querySelectorAll('#draw .restless-stain')].map(g => g.dataset.var).join());
+const kept = p => p.evaluate(() => localStorage.getItem('se310-truss-restless'));
 const toast = p => p.evaluate(() => { const t = document.querySelector('.te-toast'); return t && !t.hidden ? t.textContent : ''; });
 const logs = p => p.evaluate(() => { let n = 0; for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage[k]); if (Array.isArray(v) && v[0] && v[0].bridge) n = v.length; } catch (e) {} } return n; });
 const tagBox = (p, k) => p.evaluate(k => { const r = document.querySelector(`#draw .dimlab[data-var="${k}"] rect`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, k);
 
 try {
-  // ---- (1) off, and not a new user
+  // ---- (0) a new visitor, nothing touched
   {
-    const p = await open({ on: false }), a = await ins(p), d = await drawn(p);
+    const p = await open({ free: true }); let moved = false; const seen = new Set();
+    for (let i = 0; i < 200; i++) { await p.clock.runFor(100); moved = moved || (await off(p)).moved; if (moved) seen.add(JSON.stringify(await ins(p))); }
+    check('a first visit left alone past 6 s: the bridge moves and changes by itself', moved && seen.size > 1, `${seen.size} shapes`);
+    await p.click('#myBridge'); await p.clock.runFor(300); const a = await ins(p), d = await drawn(p);
     await p.clock.runFor(30000);
-    check('off as shipped: no state, no input changes, nothing moves in 30 s', await st(p) === null && !diff(a, await ins(p)).length && d === await drawn(p));
-    await close(p, 'off');
+    check('... and one press on its key stops it', (await st(p)).stopped && !diff(a, await ins(p)).length && d === await drawn(p));
+    await close(p, 'first visit');
+  }
+
+  // ---- (1) stopped before, and not a new user
+  {
+    const p = await open({ stored: '{"stopped":true}' }), a = await ins(p), d = await drawn(p);
+    await p.clock.runFor(30000);
+    check('stopped before: nothing changes or moves in 30 s, and there is no badge', (await st(p)).stopped && !diff(a, await ins(p)).length && d === await drawn(p) && !(await badge(p)).shown);
+    await close(p, 'stopped');
+    for (const bad of ['{"stopped":"yes","on":"yes"}', '[1', '7']) {
+      const r = await open({ stored: bad }); check(`a stored value that makes no sense (${bad}) counts as none`, !(await st(r)).stopped); await close(r, 'bad value');
+    }
     const q = await open({ again: true }), a2 = await ins(q);
     await q.clock.runFor(30000);
     check('a saved bridge (not a new user): stopped, nothing changes', (await st(q)).stopped && !diff(a2, await ins(q)).length);
@@ -212,7 +233,8 @@ try {
   ]) {
     const p = await open(); await act(p);
     check(`${name} stops it for good`, (await st(p)).stopped);
-    await p.evaluate(() => { TrussRestless.turn(false); TrussRestless.turn(true); });
+    check('... and that is stored', await kept(p) === '{"stopped":true}', await kept(p));
+    await p.evaluate(() => { localStorage.removeItem('se310-truss-restless'); TrussRestless.begin(); });
     check(`... and after it this isn't a new user any more`, (await st(p)).stopped);
     await close(p, name);
   }
@@ -241,10 +263,70 @@ try {
     await go('t:2'); check('... and #draw is exactly at rest', await fresh(p));
     await close(p, 'places');
   }
+  // ---- (7) the badge, the note, the brown tag, the switch
+  {
+    const p = await open(); await dice(p, 'height');
+    let g = await badge(p); check('the badge names it and holds its key', g.shown && g.key && g.text === 'Restless bridge That’s my bridge ✓', JSON.stringify(g));
+    check('... under the results card, clear of every window and of the bar', await p.evaluate(() => {
+      const r = document.getElementById('stateBadge').getBoundingClientRect(), hit = q => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
+      return r.top >= document.getElementById('resCard').getBoundingClientRect().bottom && ![...document.querySelectorAll('#stage .s-pan, #stage .tabE, #shellNav')].some(e => e.getClientRects().length && hit(e.getBoundingClientRect()));
+    }));
+    const h0 = (await ins(p)).height; await start(p); await p.clock.runFor(1500);
+    check('no note and no brown tag before the change', !(await note(p)).on && await stained(p) === '');
+    await p.clock.runFor(600); const h1 = (await ins(p)).height; let n = await note(p);
+    check('the change: a note by its tag, in words and for a screen reader', n.on && n.text === (h1 > h0 ? 'ooh, taller!' : 'a bit lower…') && n.said === `The restless bridge changed the height to ${h1} mm.`, JSON.stringify(n));
+    check('... and its ✎ tag is brown, that one only', await stained(p) === 'height');
+    check('... the note is on screen and covers no window, control or tag', await p.evaluate(() => {
+      const r = document.getElementById('restlessNote').getBoundingClientRect(), hit = q => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
+      return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && ![...document.querySelectorAll('#stage .s-pan, #stage button, #draw .dimlab')].some(e => e.getClientRects().length && hit(e.getBoundingClientRect()));
+    }));
+    await p.clock.runFor(4200); n = await note(p);
+    check('the note goes 3 s after the moment; the tag stays brown, also after a redraw', !n.on && n.text === '' && n.said === '' && await p.evaluate(() => { TrussApp.redraw(); return true; }) && await stained(p) === 'height');
+    await p.evaluate(() => { const e = document.getElementById('panels'); e.focus(); e.select(); }); await p.keyboard.type('5'); await p.keyboard.press('Enter');
+    check('... until the person’s first input', await stained(p) === '' && !(await st(p)).stopped);
+    const l0 = await logs(p), a = await ins(p);
+    await p.focus('#myBridge'); await p.keyboard.press('Enter'); await p.clock.runFor(300); g = await badge(p);
+    check('That’s my bridge, by keyboard: stopped, ✓ LOADED, the bridge as it was', (await st(p)).stopped && g.shown && !g.key && g.text === '✓ LOADED' && !diff(a, await ins(p)).length, JSON.stringify(g));
+    check('... focus goes to the results card, not the page body', await p.evaluate(() => document.activeElement.id) === 'resCard');
+    const top = await p.evaluate(() => { for (const k of Object.keys(localStorage)) { try { const v = JSON.parse(localStorage[k]); if (Array.isArray(v) && v[0] && v[0].bridge) return [v[0].why, +v[0].bridge.height, +v[0].bridge.panels]; } catch (e) {} } return null; });
+    check('... it is the first entry in the history', await logs(p) === l0 + 1 && top[0] === 'That’s my bridge' && top[1] === a.height && top[2] === a.panels, JSON.stringify(top));
+    check('... and the stop is stored', await kept(p) === '{"stopped":true}');
+    // the switch in ☰
+    const flip = async () => { await p.click('#dockBtn'); await p.focus('#swRestless'); await p.keyboard.press('Space'); await p.keyboard.press('Escape'); await p.clock.runFor(100); };
+    check('☰ has the switch, off now', await p.evaluate(() => { const e = document.getElementById('swRestless'); return e.closest('#dockMenu') && !e.checked && e.closest('label').textContent.trim() === 'Restless bridge'; }));
+    await flip(); let s = await st(p);
+    check('on by keyboard: it runs again, still never on an input of theirs', !s.stopped && s.own.join() === 'panels' && s.inputs === 0 && await kept(p) === '{"on":true}' && (await badge(p)).key, JSON.stringify(s));
+    check('... a moment comes', await start(p));
+    await flip(); s = await st(p); const c = await ins(p); await p.clock.runFor(20000);
+    check('off again: over, stored, no badge, nothing changes', s.stopped && s.key === null && await kept(p) === '{"stopped":true}' && !(await badge(p)).shown && !diff(c, await ins(p)).length && await fresh(p));
+    await flip(); await p.mouse.move(720, 5); await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => window.TrussRestless && TrussRestless.state);
+    check('switched on by hand, it is still on after a reload', !(await st(p)).stopped);
+    await p.evaluate(() => TrussRestless.turn(false)); await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => window.TrussRestless && TrussRestless.state);
+    check('... and a stop is still a stop after a reload', (await st(p)).stopped && !(await badge(p)).shown);
+    await close(p, 'badge');
+  }
+  // ---- (8) the small view in Analysis
+  {
+    const p = await open(), a = await ins(p);
+    const pic = () => p.evaluate(() => { const m = document.querySelectorAll('#pipDraw .mem'), n = __dbg.tr.nodes; if (!m.length) return null; const k = document.getElementById('pipDraw').getScreenCTM().a; let d = 0; m.forEach(l => { const e = __dbg.tr.elems[+l.dataset.k]; d = Math.max(d, Math.abs(+l.getAttribute('x1') - n[e.i][0]), Math.abs(+l.getAttribute('x2') - n[e.j][0])); }); return { px: d * k, k }; });
+    await p.evaluate(() => document.querySelector('[data-sw="a:2"]').click()); await p.clock.runFor(6000);
+    const v = await p.evaluate(() => __dbg.sweepVersion); check('Analysis: no badge there', !(await badge(p)).shown);
+    check('Analysis: a moment starts', await start(p) && (await pic()) !== null);
+    let most = 0, k = 1; for (let i = 0; i < 12; i++) { await p.clock.runFor(100); const q = await pic(); most = Math.max(most, q.px); k = q.k; if (i === 6) await p.evaluate(() => __shell.layout()); }
+    check('... the small bridge wiggles, less than the big one', most > .05 && most < 14 * Math.min(1, k / 2.7), `${most.toFixed(2)} px at ${k.toFixed(2)} px per mm`);
+    await p.evaluate(() => TrussApp.hooks.renderKey()); await p.clock.runFor(60);
+    check('... and goes on after it is drawn again', (await pic()).px > .01);
+    await p.clock.runFor(1200); const z = await pic();
+    check('... it ends exactly at rest; no input, note, brown tag or sweep result changed', z.px < 1e-9 && !diff(a, await ins(p)).length && !(await note(p)).on && await stained(p) === '' && v === await p.evaluate(() => __dbg.sweepVersion), JSON.stringify(z));
+    await p.evaluate(() => __shell.setState('pip', 'T')); await p.clock.runFor(15000);
+    check('the small view folded: no moment', (await st(p)).key === null);
+    await close(p, 'small view');
+  }
   {
     const p = await open({ reduce: true }), a = await ins(p); await dice(p, 'height'); let moved = false;
     for (let i = 0; i < 70; i++) { await p.clock.runFor(100); moved = moved || (await off(p)).moved || (await off(p)).sideways > 0; }
     check('reduced motion: the change comes in one step and nothing moves', !moved && diff(a, await ins(p)).join() === 'height' && await fresh(p));
+    check('... with its note', (await note(p)).on);
     await close(p, 'reduced');
   }
 } catch (e) { check('the suite ran to its end', false, e.stack); }
