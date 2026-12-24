@@ -4,7 +4,7 @@
 // nothing else covers it), UI-W20 (the ⋮⋮ grip on the PIP, which moves; on no other window), UI-K1 / UI-K2 (F6 reaches it), UI-H8 (a
 // constant height when its content changes).
 // Run: python3 build.py && node tests/ui/pip.mjs
-import { serve, browser, openPage, checker } from './harness.mjs';
+import { serve, browser, openPage, checker, waitRows } from './harness.mjs';
 
 const check = checker();
 const srv = await serve(undefined, { shell: true });
@@ -1029,6 +1029,7 @@ await Promise.all([[1024, 600, 'notebook-calc'], [1024, 600, 'notebook-calc-calc
 }));
 {
   const p = await openPage(b, srv.url, { width: 1440, height: 900 }), tag = 'UIE-28 the Chart key, 1440x900 to 1024x600', K = () => p.evaluate(KEY), at = async (w, h) => { await p.setViewportSize({ width: w, height: h }); await settle(p); };
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });   // the key grows when the starter sweep ends: measure it after
   await p.evaluate(() => { __shell.go('analysis'); __shell.setState('pip', 'W'); }); await settle(p);
   const m0 = await K();
   await p.focus('#win-drawing [data-step="shrink"]'); await at(1024, 600); let m = await K();
