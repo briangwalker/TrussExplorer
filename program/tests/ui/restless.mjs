@@ -195,6 +195,28 @@ try {
     const a = await ins(p); await p.clock.runFor(30000); check('... and nothing changes again', !diff(a, await ins(p)).length);
     await close(p, 'inputs');
   }
+  // a chord never goes flat under the person: that would hide the box they are in, and focus with it (WCAG 2.4.3, QA on #810)
+  for (const [key, box, row] of [['topShape', 'topEnd', 'topEndRow'], ['bottom', 'curve', 'curveRow']]) {
+    const p = await open(); await dice(p, key); await start(p); await p.clock.runFor(4000);
+    const z = await ins(p); check(`${key}: the bridge's own change shows the ${box} box`, z[key] !== 'flat' && await p.evaluate(r => !document.getElementById(r).hidden, row), z[key]);
+    const v0 = await p.evaluate(k => +__dbg.S[k], box);
+    // the dice still point at this chord whenever it is free, so without the rule it goes flat at the next moment
+    for (const [what, sel] of [['number box, half typed', '#' + box], ['slider', `#${row} [role="slider"]`], ['sweep box', `#${row} input[type="checkbox"]`]]) {
+      const got = await p.evaluate(sel => { const e = [...document.querySelectorAll(sel)].find(q => q.getClientRects().length); if (!e) return false; e.focus(); if (e.type === 'number') e.select(); return document.activeElement === e; }, sel);
+      if (/half/.test(what)) await p.keyboard.type('3');
+      const a = await ins(p); let y = a, others = false, stays = true;
+      for (let i = 0; i < 26; i++) { await p.clock.runFor(1000); y = await ins(p); others = others || diff(a, y).length > 0; stays = stays && y[key] === z[key]; }
+      check(`${key}, focus in its ${what}: it stays, with focus, while other inputs change`, got && stays && others && await p.evaluate(sel => document.activeElement.matches(sel), sel), JSON.stringify(y));
+      if (/half/.test(what)) {
+        check('... the 3 is still in the box and nothing was stored or counted', await p.evaluate(k => document.getElementById(k).value === '3', box) && await p.evaluate(k => +__dbg.S[k], box) === v0 && (await st(p)).inputs === 0);
+        await p.evaluate(([k, v]) => { document.getElementById(k).value = v; }, [box, v0]);
+      }
+    }
+    await p.evaluate(() => document.activeElement.blur()); let flat = false;
+    for (let i = 0; i < 30 && !flat; i++) { await p.clock.runFor(1000); flat = (await ins(p))[key] === 'flat'; }
+    check(`${key}: focus gone, it may go flat again`, flat);
+    await close(p, `${box} box`);
+  }
   {
     const p = await open();
     // the ✎ editor: a drag on the drawing sends one change per step and is one input

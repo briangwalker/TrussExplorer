@@ -14,6 +14,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   const TICK_MS = 250, SHAKE_MS = 1600, EVAL_MS = 5000;   // EVAL_MS: before this much idle no moment can start, so nothing is worked out
   const SKEY = 'se310-truss-restless', PIP_PX = 2.7;   // PIP_PX: the px per mm the amounts were picked at (ART-M3, In the PIP)
   const TAG = { height: 'height', panels: 'panels', topShape: 'topEnd', bottom: 'curve' };   // the ✎ tag of each input, when it is drawn
+  const ROW = { topShape: '#topEndRow', bottom: '#curveRow' };   // the row that shows only while that chord isn't flat
   const POPUPS = 'dialog[open], .modal:not([hidden]), .te-pop:not([hidden]), .te-ve:not([hidden]), #dimPop:not([hidden]), #dockMenu:not([hidden]), #infoBox:not([hidden]), #gallery:not([hidden])';
   const now = () => performance.now();
   let st = null, off = null, timer = 0, raf = 0;
@@ -57,6 +58,8 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
   function targets(key) {
     // a value the person is still typing isn't finished, so it hasn't counted yet: leave that box alone
     const a = document.activeElement; if (a && (a.id === key || a.id === key + 'R')) return [];
+    // a flat chord hides its depth's row (Δh, p), with the box or key that has focus in it (WCAG 2.4.3): leave that chord alone too
+    if (a && ROW[key] && a.closest(ROW[key])) return [];
     let to = [];
     if (key === 'height') to = [+S.height - 10, +S.height + 10].filter(v => v >= 40 && v <= 90);
     else if (key === 'panels') to = S.pattern === 'custom' || S.vertPreset === 'custom' ? [] : [+S.panels - 1, +S.panels + 1];   // fewer panels would cut a custom web short
