@@ -10,7 +10,7 @@
 // (5) Whose change it is: a typed value, a segment, the ✎ box; a ✎ drag counts once; theirs is never changed; 3 inputs, 5 menus,
 //     Run sweep, Load and an opened bridge stop it for good. An automatic re-run after the bridge's own change doesn't.
 // (6) Truss 3D, an open menu and a held pointer block it. In Analysis no input changes. Reduced motion: one step, nothing shakes.
-// (7) The badge, the note, the brown tag, the switch in ☰, and what is stored. (8) The small view in Analysis: it wiggles, nothing changes.
+// (7) The badge, the note, the brown tag, the switch in ☰, and what is stored. (7b) The badge covers no result. (8) The small view in Analysis: it wiggles, nothing changes.
 // (9) No Undo toast and no history entry for the bridge's own changes; the person's own bridge is logged first. No page errors.
 import { serve, browser, checker, waitRows } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
@@ -19,7 +19,7 @@ const check = checker();
 const KEYS = ['height', 'panels', 'topShape', 'bottom'];
 
 async function open(opt = {}) {
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: opt.dark ? 'dark' : 'light', reducedMotion: opt.reduce ? 'reduce' : 'no-preference' });
+  const ctx = await b.newContext({ viewport: opt.size || { width: 1440, height: 900 }, colorScheme: opt.dark ? 'dark' : 'light', reducedMotion: opt.reduce ? 'reduce' : 'no-preference' });
   const p = await ctx.newPage();
   p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
@@ -327,6 +327,30 @@ try {
     check('... and a stop is still a stop after a reload', (await st(p)).stopped && !(await badge(p)).shown);
     await close(p, 'badge');
   }
+  // ---- (7b) the badge never covers a result (UI-D7, UI-A13; the UI Designer's MUST on #810), and the drawing doesn't re-fit when it changes or goes
+  for (const [w, h, up] of [[1024, 768, false], [1024, 680, false], [1024, 900, true], [1280, 720, true]]) {
+    const p = await open({ size: { width: w, height: h } }), tag = `${w} x ${h}`; await p.clock.runFor(1000);
+    const look = () => p.evaluate(() => {
+      const box = e => e.getBoundingClientRect(), e = document.getElementById('stateBadge'), q = box(e), d = document.getElementById('draw');
+      const over = [...d.querySelectorAll('[data-callout] rect, [data-keep="legend"], [data-keep="books"]')].map(box).filter(r => q.width && r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top).length;
+      return { shown: q.width > 0, over, up: !!d.querySelector('[data-callout="fits"][data-moved]'), fit: d.dataset.homeFit, view: d.getAttribute('viewBox') };
+    });
+    const a = await look();
+    check(`${tag}: the badge covers no result callout, legend or book`, a.shown && a.over === 0, JSON.stringify(a));
+    check(`${tag}: 'fits' ${up ? 'keeps its place at the top right' : 'stays in the floor row'}`, a.up === up);
+    await p.click('#myBridge'); await p.clock.runFor(1000); await p.evaluate(() => TrussApp.redraw()); const z = await look();
+    check(`${tag}: nor does '✓ LOADED', and the drawing hasn't re-fitted`, (await badge(p)).text === '✓ LOADED' && z.over === 0 && z.up === a.up && z.fit === a.fit && z.view === a.view, JSON.stringify(z));
+    for (const v of [true, false]) { await p.evaluate(v => { const s = document.getElementById('swRestless'); s.checked = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, v); await p.clock.runFor(500); }   // on again, and off
+    await p.evaluate(() => TrussApp.redraw()); const g = await look();
+    check(`${tag}: nor when the badge has gone`, !g.shown && g.up === a.up && g.fit === a.fit && g.view === a.view, JSON.stringify(g));
+    await close(p, tag);
+  }
+  {
+    const p = await open({ size: { width: 1024, height: 768 }, stored: '{"stopped":true}' }); await p.clock.runFor(1000);
+    check('1024 x 768, no badge on this visit: \'fits\' is at the top right, as before', await p.evaluate(() => !!document.querySelector('#draw [data-callout="fits"][data-moved]')));
+    await close(p, 'no badge');
+  }
+
   // ---- (8) the small view in Analysis
   {
     const p = await open(), a = await ins(p);

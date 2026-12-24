@@ -111,7 +111,7 @@ if (!SH_CLASSIC) {
   // ---------- the restless bridge's badge, note and switch (BPD-62, #144; UI-M4, UI-M2, UI-M6). What it does and when is app/97-restless.js ----------
   // The badge is the state badge's restless form (UI-A11, UI-M4), under the results card on Truss: 'Restless bridge · That's my bridge ✓',
   // and '✓ LOADED' once that is pressed. The rest of UI-A11's badge isn't built yet, so in every other state there is none.
-  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0;
+  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0, badgeW = 0, badgeBox = null;   // badgeW, badgeBox: its widest form's width and place on this visit (layout)
   const badge = el('div', 'te-state'); badge.id = 'stateBadge'; badge.hidden = true;
   const badgeT = el('span', 'te-state-t'), badgeB = el('button', 'btn sm', TXT('restless.badge.mine')); badgeT.setAttribute('role', 'status'); badgeB.type = 'button'; badgeB.id = 'myBridge'; badge.append(badgeT, badgeB);
   const noteEl = el('div', 'te-rnote'); noteEl.id = 'restlessNote'; noteEl.setAttribute('role', 'status');
@@ -935,9 +935,21 @@ if (!SH_CLASSIC) {
     // BPD-62 (UI-A11, UI-W16): the state badge sits 6 px under the card, centred on it. Where the windows of either edge could reach it, it
     // counts as part of the card's band, so they start under it; else nothing moves for it
     if (!badge.hidden) {
+      if (rbNow.running) badgeW = badge.offsetWidth;
       const bw = badge.offsetWidth, bl = Math.max(M, Math.min(vw - M - bw, cl + (cw - bw) / 2));
       badge.style.left = Math.round(bl) + 'px'; badge.style.top = Math.ceil(cardB + 6) + 'px'; badgeB_ = badge.getBoundingClientRect().bottom;
       if (cardDown || bl < Math.min(WIN.inputs.w, vw * 0.4) + 2 * M || bl + bw > vw - 200) cardB = badgeB_;
+    }
+    // UI-D7 with UI-A13 (UI Designer's MUST on #810): once the badge has been up, the room of its widest form stays taken for the whole visit,
+    // whatever it says or whether it is still there, so 'fits' never goes under it and the drawing never re-fits when it changes or goes.
+    // Read by 30-drawing.js through __shell.badgeHome; viewport px. It moves only with the card's row or the page size; in one place it only
+    // ever grows, so a card a digit wider or narrower can't move the drawing to and fro. A new room redraws.
+    if (badgeW) {
+      const l = Math.max(M, Math.min(vw - M - badgeW, cl + (cw - badgeW) / 2)), t = Math.ceil(card.getBoundingClientRect().bottom + 6), at = vw + 'x' + vh + 'x' + t, o = badgeBox && badgeBox.at === at ? badgeBox : null;
+      if (!o || l < o.l || l + badgeW > o.r) {
+        badgeBox = { at, l: Math.min(l, o ? o.l : l), t, r: Math.max(l + badgeW, o ? o.r : 0), b: t + 34 };
+        clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0);
+      }
     }
     // UIE-18 (UI-W7, UI-W15, UI-W16): the PIP and its tab in the bottom-right reserve (360 x 240 from the stage's corner), above ⓘ (whose box
     // is the stage's bottom 8 + 24 px): the tab on the right edge, its bottom 40 px up; the window beside it (8 px gap), the same 40 px up, at
@@ -1460,7 +1472,7 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; },
+  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; }, get badgeHome() { return badgeBox; },
     // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box, the bottom-right 360 x 240 reserve in viewport px, whatever the
     // PIP's state (open, icons or tab) and wherever the grip moved it. Home checks this box; it never reads where the PIP is now.
     get pipDefault() { return { l: innerWidth - WIN.pip.w, t: innerHeight - WIN.pip.h, r: innerWidth, b: innerHeight }; } };
