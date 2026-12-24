@@ -8,7 +8,7 @@
 //     Inputs page; a list. (6) A page that is slow after the press holds the scene still; with slow frames the full scene still reaches its own end, and with slower
 //     ones the 3 s limit ends it. Never a page error.
 // (7) The full scene: every part is where TrussSceneMotion.frame() says, the new windows wait unseen and still take a press, and it gives way to
-//     the real page. Every other theme and reduced motion get the plain fade.
+//     the real page. The windows that leave fade as an exact copy over the first 160 ms. Every other theme and reduced motion get the plain fade.
 // (8) The way back: every part is where frame() says, the sheet ends as the real page, the lines ink themselves, 3D arrives whole, a closed small
 //     view starts from its home, and a message never lands on the sweep bar. (9) On Truss the charts are left undrawn, and what changed there is
 //     drawn before Analysis is painted again (TE-B-2108).
@@ -76,7 +76,7 @@ try {
     for (const to of ['analysis', 'truss']) {
       await press(p, GO[to]); const s = await see(p);
       check(`${tag} to ${to}: the place changes at once, with one layer on it`, s.place === to && s.n === 1, JSON.stringify(s));
-      check(`${tag} to ${to}: the picture left is on it`, s.pics === (to !== 'analysis' ? 'canvas' : reduced ? 'svg' : 'svg,section'), s.pics);
+      check(`${tag} to ${to}: the picture left is on it`, s.pics === (to !== 'analysis' ? 'canvas' : reduced ? 'svg' : 'svg,div,section'), s.pics);
       check(`${tag} to ${to}: no pointer, no focus, no words, no id twice`, s.ptr === 'none' && s.hidden === 'true' && !s.stops && !s.twice, JSON.stringify(s));
       check(`${tag} to ${to}: focus stays on the switch`, /^(truss|analysis|t:2|a:2)$/.test(s.focus), s.focus);
       const z = await p.evaluate(() => { const L = document.querySelector('.te-scene'), all = [...L.querySelectorAll('*'), L]; L.inert = false; all.forEach(e => { e.style.pointerEvents = 'auto'; });
@@ -134,9 +134,9 @@ try {
     const p = await open(), both = async name => { for (const to of ['analysis', 'truss']) { await press(p, GO[to]); const s = await see(p), ops = await play(p); check(`(5) ${name}, to ${to}: it plays and ends`, s.n === 1 && s.place === to && ops.length > 3 && !(await see(p)).n, JSON.stringify([s, ops.length])); await p.clock.runFor(1500); } };
     for (const k of ['pip', 'sweep']) for (const st of ['I', 'T', 'W']) { await p.evaluate(([k, st]) => ['analysis', 'truss'].forEach(g => { __shell.go(g); __shell.setState(k, st); }), [k, st]); await p.clock.runFor(1500); await both(`${k} ${st}`); }
     for (const t of ['blueprint', 'notebook-calc']) { await p.evaluate(t => __shell.applyTheme(t), t); await p.clock.runFor(1000); await both(t); }
-    await press(p, '[data-sw="a:3"]'); let s = await see(p); check('(5) straight to Analysis 3D plays', s.n === 1 && s.pics === 'svg,section', JSON.stringify(s)); await play(p); await p.clock.runFor(1500);
+    await press(p, '[data-sw="a:3"]'); let s = await see(p); check('(5) straight to Analysis 3D plays', s.n === 1 && s.pics === 'svg,div,section', JSON.stringify(s)); await play(p); await p.clock.runFor(1500);
     await press(p, '[data-sw="t:3"]'); s = await see(p); check('(5) straight to Truss 3D plays, with the 3D chart on it', s.n === 1 && s.pics === 'canvas', JSON.stringify(s)); await play(p); await p.clock.runFor(1500);
-    await press(p, GO.analysis); s = await see(p); check('(5) from Truss 3D the 3D bridge is on it', s.n === 1 && s.pics === 'canvas,section', JSON.stringify(s)); await play(p); await p.clock.runFor(1500);
+    await press(p, GO.analysis); s = await see(p); check('(5) from Truss 3D the 3D bridge is on it', s.n === 1 && s.pics === 'canvas,div,section', JSON.stringify(s)); await play(p); await p.clock.runFor(1500);
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await p.clock.runFor(1500);
     await press(p, GO.truss); s = await see(p); check('(5) from a list there is no picture, only the page', s.n === 1 && s.pics === '', JSON.stringify(s)); await play(p); await p.clock.runFor(1500);
     await p.evaluate(() => { const k = document.querySelector('.te-pip-pick'); k.value = 'inputs'; k.dispatchEvent(new Event('change', { bubbles: true })); }); await p.clock.runFor(100);
@@ -208,6 +208,31 @@ try {
     await p.clock.runFor(48); const left = await p.evaluate(() => ({ n: document.querySelectorAll('[class*="te-scene"]').length, a: [...document.querySelectorAll('#stage > *')].reduce((n, e) => n + e.getAnimations().filter(a => a.playState === 'paused').length, 0) }));
     check(`${tag}: nothing of it is left`, !left.n && !left.a, JSON.stringify(left));
     await close(p, tag);
+  }
+  for (const [size, theme] of [[SIZES[0], 'notebook-calc'], [SIZES[1], 'notebook-calc-gen']]) { // (7a) the windows that leave Truss, asked by the Graphics Designer on #848
+    const tag = `(7a) ${size.join('x')} ${theme}`, p = await open(size, { theme }), PIECES = '#stage > .s-pan:not(.res), #stage > .tabE, #drawWrap .navpad, #drawWrap .infobtn';
+    // a list scrolled, a value typed and a box ticked: none of these is in a plain clone
+    await p.evaluate(() => { __shell.setState('inputs', 'W'); }); await p.clock.runFor(1000);
+    const listTop = () => p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), w = (h ? h.shadowRoot : document).getElementById('win-inputs'); return [[w, ...w.querySelectorAll('*')].find(e => e.scrollTop > 0)].map(e => e ? e.scrollTop : 0)[0] + ' ' + w.querySelector('#name').value; });
+    await p.evaluate(() => { const w = document.getElementById('win-inputs'), l = [w, ...w.querySelectorAll('*')].find(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 50 && e.getClientRects().length); l.scrollTop = 40; document.getElementById('name').value = 'typed'; });
+    await p.clock.runFor(200);
+    const look = (deep, q) => p.evaluate(([deep, q]) => {
+      const h = document.querySelector('.te-scene-gone'), at = deep ? h && h.shadowRoot : document; if (!at) return null;
+      const on = [...at.querySelectorAll(q)].filter(e => e.getClientRects().length && e.id !== 'win-sweep'), r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 10) / 10).join(); };
+      return on.map(e => [e.id || e.className, r(e), [...e.querySelectorAll('*')].filter(x => x.getClientRects().length).map(r).join(' '), [...e.querySelectorAll('input, select')].map(x => x.value + x.checked).join()]).sort((a, b) => a[0] < b[0] ? -1 : 1);
+    }, [deep, q]);
+    const shot = () => p.screenshot().then(b => b.toString('base64')), was = await look(false, PIECES), pic0 = await shot(), top0 = await listTop();
+    await press(p, GO.analysis); await p.clock.runFor(16); const now = await look(true, PIECES), pic1 = await shot();
+    check(`${tag}: every window, tab and control of Truss is there as it was, with its values and scrolled as it was`, was.length > 3 && top0 === '40 typed' && await listTop() === top0 && JSON.stringify(was) === JSON.stringify(now), JSON.stringify([top0, was.map(w => w[0]), (now || []).filter((w, i) => JSON.stringify(w) !== JSON.stringify(was[i])).map(w => w.slice(0, 2))]));
+    // under the top bar, which shows the new place at once
+    const off = await p.evaluate(async ([a, b]) => { const px = async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 100, c.width, c.height - 100).data; }, [x, y] = [await px(a), await px(b)]; let n = 0; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 60) n++; return n / (x.length / 4); }, [pic0, pic1]);
+    check(`${tag}: the first picture of the scene is the page as it was`, off < .002, String(off));
+    const apart = await p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), e = h.shadowRoot.getElementById('win-inputs'); return document.getElementById('win-inputs') !== e && ![...document.querySelectorAll('input')].some(i => h.shadowRoot.contains(i)) && getComputedStyle(e).pointerEvents === 'none' && !!h.closest('[inert]'); });
+    check(`${tag}: nothing on the page finds the copy, and it takes no press`, apart);
+    const ops = []; for (let i = 0; i < 16; i++) { ops.push(await p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), m = +(h.style.opacity || 1); return h.getClientRects().length ? m : 0; })); await p.clock.runFor(16); }
+    const mid = ops.filter(o => o > 0 && o < 1), z = ops.indexOf(0);
+    check(`${tag}: they fade evenly over the first 160 ms, and then they are gone`, mid.length >= 8 && mid.length <= 10 && mid.every((o, i) => !i || Math.abs(mid[i - 1] - o - .1) < .011) && z > 0 && ops.slice(z).every(o => !o), ops.map(o => o.toFixed(2)).join(' '));
+    await p.clock.runFor(3000); await press(p, GO.truss); check(`${tag}: on the way back there is no such copy`, !(await p.evaluate(() => document.querySelector('.te-scene-gone')))); await play(p); await close(p, tag);
   }
   { // (7b) a press on a window that waits unseen ends the scene and does its job; so does one on the top bar at its thinnest
     const p = await open(), mid = async ms => { await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(1500); await press(p, GO.analysis); await p.clock.runFor(32 + ms); return (await see(p)).full; };

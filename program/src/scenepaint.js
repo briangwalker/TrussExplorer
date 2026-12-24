@@ -10,14 +10,14 @@
 //   create({ stage, before, nav, bar, home, app, motion }) -> { take(from, covered), play(leaving), end(), running }
 //     stage = #stage; before = the small view, which the layer goes under (stage < scene < PIP < windows); nav = the top bar; bar() = the sweep
 //     bar or its tab, whichever is on screen, or null; home() = the small view's home box { x, y, w, h }, for when it is closed; app = TrussApp; motion = TrussSceneMotion.
-//   take(from, covered): call it BEFORE the place changes. from = 'truss' | 'analysis'. Gives { layer, bar, slip }: the picture on screen now, as an
+//   take(from, covered): call it BEFORE the place changes. from = 'truss' | 'analysis'. Gives { layer, bar, slip, gone }: the picture on screen now, as an
 //     element that isn't on the page yet, and for the full scene what it grows from: the sweep bar's box, picture and words, or the slip's box and
-//     pictures (both null: the plain fade).
+//     pictures (both null: the plain fade). gone = the windows that leave with it, as a copy, or null.
 //     covered = something lies over the picture (the Inputs page): then it is the bare page, as for a list.
 //   play(leaving): call it after the place has changed. Ends a scene that is still running first.
 //   end(): the end state at once. Safe to call at any time.
 // In the full scene the new place's windows, tabs and small view wait, see-through but there: they still take a press or a key, and one ends the
-// scene. That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
+// scene. The windows that leave Truss fade out over the first 160 ms, as a copy (the Graphics Designer on #848). That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
 // It never touches the app's own drawings, S or storage. A picture that can't be drawn is left out, never a throw (CODE-N3).
 (function (root) {
 'use strict';
@@ -32,6 +32,7 @@ const LENGTH = 1000;     // ms (ART-M8)
 const HAND = .85;        // the share of the scene where it starts to give way to the real page: Analysis lies on the page's paper, not on the
                          // calculator's screen, and the real small view lies straight, so without this both would jump at the end
 const REDRAWN = 30;      // ms: setFs() (src/app/90-controls.js) redraws the bridge this long after a move, so the way back is built after that
+const OUT = 160;         // ms: the windows that leave Truss fade while the sweep bar squashes (ART-M1's anticipation)
 const LIE = 160;         // ms: the slip's tilt comes in over its lift, because the real small view it starts from lies straight
 const UNSEEN = .001;     // not 0: the shell places a message (UI-W10) clear of every window it can see, and it reads 0 as not there
 const LAST = .95;        // the way back: the picture lies where the real page is, so only its last 50 ms fade, once it has stopped rocking (a longer fade shows two)
@@ -44,7 +45,7 @@ const SKIP = /(^|-)(inline|block)(-|$)|^flex-(grow|shrink|basis)$/;
 
 function create({ stage, before, nav, bar, home, app, motion }) {
   const doc = stage.ownerDocument, win = doc.defaultView;
-  // while a scene is on: { layer, bar, slip (both null = the plain fade), ms (the scene's own time), last (the last frame's time), t0 (the press), frames,
+  // while a scene is on: { layer, bar, slip (both null = the plain fade), gone, ms (the scene's own time), last (the last frame's time), t0 (the press), frames,
   // raf, waits (the animations that hold the new windows back), and once the new place is laid out boxes, parts and flip }
   let run = null;
   const full = () => /^notebook-calc/.test(stage.dataset.theme || '') && typeof stage.animate === 'function' && !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -98,18 +99,49 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     const box = boxOf(e), w = e.querySelector('#sweepCount'), on = w && shown(w);
     return { box, pic: copyPiece(e), words: on ? w.textContent.trim() : '', at: on ? boxOf(w).x - box.x : 0 };
   }
+  // the windows, tabs, view control and ⓘ that leave with the bridge, to fade as one. There is too much in them to write every style in (copyPiece), so
+  // the copy goes in a shadow root with the page's own styles: ids and names there are its own, and nothing on the page can find them. Around each
+  // piece stand its parents by name only, without a box, so the same rules reach it and it lies where it lay.
+  function takeGone() {
+    const host = div('te-scene-gone'); if (!host.attachShadow) return null;
+    const own = bar(), pieces = [...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll('#drawWrap :is(.navpad, .navcube, .infobtn)')).filter(shown);
+    if (!pieces.length) return null;
+    const root = host.attachShadow({ mode: 'open' }), extra = doc.createElement('style'), twins = new Map(), late = [];
+    extra.textContent = '*{animation:none!important;transition:none!important;pointer-events:none!important}';
+    root.append(...[...doc.querySelectorAll('style')].map(e => { const k = doc.createElement('style'); k.textContent = e.textContent; if (e.media) k.media = e.media; return k; }), extra);
+    const around = e => {   // the copy's own parent
+      if (!e) return root;
+      if (!twins.has(e)) {
+        const k = doc.createElement(e.localName); if (e.id) k.id = e.id; k.className = e.className;
+        Object.assign(k.dataset, e.dataset); k.style.setProperty('display', 'contents', 'important'); twins.set(e, k); around(e.parentElement).append(k);
+      }
+      return twins.get(e);
+    };
+    pieces.forEach(e => {
+      const c = e.cloneNode(true), from = [e, ...e.querySelectorAll('*')], to = [c, ...c.querySelectorAll('*')];
+      from.forEach((x, i) => {   // what a clone leaves out: values, canvases and how far a list is scrolled
+        const k = to[i];
+        if (/^(input|select|textarea)$/.test(x.localName) && x.type !== 'file') { if (x.value !== k.value) k.value = x.value; if (x.checked !== k.checked) k.checked = x.checked; }
+        else if (x.localName === 'canvas' && x.width && x.height) k.getContext('2d').drawImage(x, 0, 0);
+        if (x.scrollTop || x.scrollLeft) late.push([k, x.scrollLeft, x.scrollTop]);
+      });
+      around(e.parentElement).append(c);
+    });
+    return { host, late };
+  }
   function take(from, covered) {
     end();   // its waiting windows would be copied see-through
     const layer = div('te-scene'); layer.setAttribute('aria-hidden', 'true'); layer.inert = true;
     if (covered) return { layer, bar: null, slip: null };
-    let b = null, slip = null;
+    let b = null, slip = null, gone = null;
     if (full()) try { if (from === 'truss') b = takeBar(); else slip = takeSlip(); } catch (e) { b = slip = null; }
     try {
       const d = doc.getElementById('draw');
       const pics = from === 'truss' && d && shown(d) ? [copyDrawing(d)] : [...stage.querySelectorAll('#c3d, #fsFill canvas')].filter(shown).map(copyCanvas);
       if (slip) { slip.back = div('te-scene-back', ...pics.filter(Boolean)); layer.append(slip.back, slip.sheet); } else layer.append(...pics.filter(Boolean));
     } catch (e) { layer.textContent = ''; slip = null; }
-    return { layer, bar: b, slip };
+    if (b) try { gone = takeGone(); if (gone) layer.append(gone.host); } catch (e) { gone = null; }
+    return { layer, bar: b, slip, gone };
   }
 
   // ---------- the full scene, Truss to Analysis ----------
@@ -160,6 +192,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
   function paintFull(ms) {
     const f = motion.frame(ms, 'toAnalysis', run.boxes, { length: LENGTH }), p = run.parts, b = run.bar;
     see(p.ground, f.landed);
+    if (run.gone) { see(run.gone.host, ms < OUT); run.gone.host.style.opacity = String(Math.max(0, 1 - ms / OUT)); }
     paintGhosts(p.ghosts, f);
     see(p.bar, !!f.bar);
     if (f.bar) p.bar.style.transform = `translate(${f.bar.x}px,${f.bar.y}px) scale(${f.bar.w / b.box.w},${f.bar.h / b.box.h})`;
@@ -286,9 +319,10 @@ function create({ stage, before, nav, bar, home, app, motion }) {
   function play(leaving) {
     end();
     if (!leaving || doc.hidden) return;
-    const { layer, bar: b, slip } = leaving;
+    const { layer, bar: b, slip, gone } = leaving;
     layer.style.opacity = '1'; if (b) { place(b.pic, { x: b.box.x, y: b.box.y, w: b.box.w, h: b.box.h }); layer.append(b.pic); } stage.insertBefore(layer, before);
-    run = { layer, bar: b, slip, ready: !slip, timer: 0, real: null, size: null, waits: b || slip ? [...stage.children].filter(e => e.matches('.s-pan:not(.res), .tabE')).map(e => hold(e, [{ opacity: UNSEEN }, {}])) : [], ms: 0, last: null, t0: win.performance.now(), frames: 0, raf: 0 };
+    if (gone) gone.late.forEach(([e, x, y]) => { e.scrollLeft = x; e.scrollTop = y; });   // only on the page can it scroll
+    run = { layer, bar: b, slip, gone, ready: !slip, timer: 0, real: null, size: null, waits: b || slip ? [...stage.children].filter(e => e.matches('.s-pan:not(.res), .tabE')).map(e => hold(e, [{ opacity: UNSEEN }, {}])) : [], ms: 0, last: null, t0: win.performance.now(), frames: 0, raf: 0 };
     // UI-M5: a click or key ends it. Capture, and nothing is stopped, so the same press goes on to what it was meant for
     ['pointerdown', 'keydown', 'resize'].forEach(k => win.addEventListener(k, end, true));
     doc.addEventListener('visibilitychange', end, true);

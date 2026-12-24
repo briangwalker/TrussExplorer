@@ -454,6 +454,7 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 /* step 2 (ART-M1): the Notebook + Calculator looks' full scene. The calculator's bezel, screen and ink are the theme's sweep bar's */
 #stage .te-scene>[class^="te-scene-"]{position:absolute;box-sizing:border-box}
 #stage .te-scene-ground{inset:0;background:#16181c}
+#stage .te-scene-gone{inset:0}
 #stage .te-scene-ghost{border-radius:12px;background:#c8d2b3}
 #stage :is(.te-scene-bar,.te-scene-top){left:0;top:0;transform-origin:0 0}
 #stage .te-scene-top{transform-origin:50% 50%}
