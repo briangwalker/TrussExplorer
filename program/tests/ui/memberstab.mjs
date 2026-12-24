@@ -407,22 +407,17 @@ try {
     await q.focus('#memPanel .mv-facts > summary'); const trip = [];
     for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) { await q.keyboard.press(key); trip.push(await at()); }
     check(`${W}: Tab reaches the box once, after Design facts, and Shift+Tab goes back the same way`, trip.join() === 'box,out,box,facts', trip.join());
-    // the ring on the pixels, focused against not focused. Per side, the pixel lines within 6 px of the box's edge that changed: along 90 % of the side
-    // or more for a solid ring; a dashed one along half of it, with no gap over 8 px. A new theme lays the windows out again, and on a slow machine the
-    // box can still move while the pictures are taken (CI on #843): then they are taken again, 5 times at most. Losing the focus is never retried (BPD-67)
+    // the ring on the pixels, focused against not focused (BPD-67: one picture is enough, a re-draw keeps the box's focus). Per side, the pixel lines within
+    // 6 px of the box's edge that changed: along 90 % of the side or more for a solid ring; a dashed one along half of it, with no gap over 8 px.
+    // The picture waits for the toast to go: the '3D analysis' toast lies over part of the box for about 7 s (on CI it covered the left side, #843)
     const ring = async (q, theme) => {
-      await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(300); await settled(q);
-      const m = 6, look = () => q.evaluate(() => { const e = document.getElementById('tbl3Wrap'), r = e.getBoundingClientRect(), c = getComputedStyle(e); return { on: document.activeElement === e && e.matches(':focus-visible'), css: [c.outlineStyle, c.outlineWidth, c.outlineOffset].join(' '), x: r.left, y: r.top, r: r.right, b: r.bottom }; });
-      const same = (u, v) => ['x', 'y', 'r', 'b'].every(k => u[k] === v[k]);
-      let g, A, B, still = false;
-      for (let n = 1; n <= 5 && !still; n++) {
-        await q.focus('#memPanel .mv-facts > summary'); await q.keyboard.press('Tab'); await q.waitForTimeout(150); g = await look(); g.shots = n;
-        const X = Math.floor(g.x) - m, Y = Math.floor(g.y) - m, clip = { x: X, y: Y, width: Math.ceil(g.r) + m - X, height: Math.ceil(g.b) + m - Y };
-        A = await q.screenshot({ clip }); const h = await look(); g.on = g.on && h.on; if (!g.on) break;
-        await q.evaluate(() => document.activeElement.blur()); await q.waitForTimeout(150); B = await q.screenshot({ clip });
-        still = same(g, h) && same(g, await look());
-      }
-      if (!g.on || !still) return Object.assign(g, { on: g.on && still, still, px: {} });
+      await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(300);
+      await q.waitForFunction(() => !document.getElementById('toast').textContent, null, { timeout: 20000 }); await settled(q);
+      const m = 6; await q.focus('#memPanel .mv-facts > summary'); await q.keyboard.press('Tab'); await q.waitForTimeout(150);
+      const g = await q.evaluate(() => { const e = document.getElementById('tbl3Wrap'), r = e.getBoundingClientRect(), c = getComputedStyle(e); return { on: document.activeElement === e && e.matches(':focus-visible'), css: [c.outlineStyle, c.outlineWidth, c.outlineOffset].join(' '), x: r.left, y: r.top, r: r.right, b: r.bottom }; });
+      const X = Math.floor(g.x) - m, Y = Math.floor(g.y) - m, clip = { x: X, y: Y, width: Math.ceil(g.r) + m - X, height: Math.ceil(g.b) + m - Y };
+      const A = await q.screenshot({ clip }); g.on = g.on && await q.evaluate(() => document.activeElement === document.getElementById('tbl3Wrap'));
+      await q.evaluate(() => document.activeElement.blur()); await q.waitForTimeout(150); const B = await q.screenshot({ clip });
       g.px = await q.evaluate(async ([a, b, m, dashed]) => {
         const read = async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height); };
         const P = await read(a), Q = await read(b), w = P.width, h = P.height, diff = (x, y) => { const k = (y * w + x) * 4; return Math.abs(P.data[k] - Q.data[k]) + Math.abs(P.data[k + 1] - Q.data[k + 1]) + Math.abs(P.data[k + 2] - Q.data[k + 2]) > 60; };
