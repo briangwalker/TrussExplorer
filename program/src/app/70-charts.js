@@ -125,12 +125,24 @@ $('groupBy').addEventListener('change', ev => { S.groupBy = $('groupBy').value; 
 renderSaved();
 
 let tradePts = null, curvePts = null;
+// UIE-27 (TE-B-2108): while no chart, Members table or history has a place on screen (Truss, in the window layout), only the drawing is left out:
+// it held the way back to Truss still. What was left out is drawn in the frame that shows one again, before that frame is painted
+// (a ResizeObserver runs after layout and before paint), unless nothing it shows has changed since it was last drawn.
+const trackPics = () => [$('tradeCanvas'), $('c3Canvas'), $('curveCanvas'), $('memPanel'), document.querySelector('[data-panel="hist"]')].filter(Boolean);
+const trackSig = () => { const st = document.getElementById('stage'); return JSON.stringify([SweepState.version, SweepState.live().kind === 'none' ? 0 : performance.now(), saved.map(q => [q.name, q.show]), Object.assign({}, S, { shell: 0 }), st && st.dataset.theme, document.documentElement.dataset.theme, innerWidth, innerHeight, trackPics().map(e => e.width)]); };
+let trackDrawn = '', trackLeft = false;
+const trackSeen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+  if (!trackLeft || !trackPics().some(e => e.getClientRects().length)) return;
+  trackSeen.disconnect(); trackLeft = false; if (trackSig() !== trackDrawn) drawTrackers();
+});
 function drawTrackers() {
   queueSweepSave(); try { paintSheet(); } catch (e) {}
   paintTabs();
   if (!$('s-track').open) return;
+  if (trackSeen && !trackPics().some(e => e.getClientRects().length)) { if (!trackLeft) { trackLeft = true; trackPics().forEach(e => trackSeen.observe(e)); } return; }
   if (S.tab === 'trade') drawTrade(); else if (S.tab === 'curve') drawCurve(); else if (S.tab === 'c3') draw3(); else if (S.tab === 'mem') renderMembers(); else renderHistory();
   paintAllHidden();
+  trackDrawn = trackSig();   // after the drawing, which sets the canvas's size
 }
 // a clear notice on the chart when every group is switched off, so an empty chart is not mistaken for one still loading
 function paintAllHidden() {

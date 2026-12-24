@@ -1,17 +1,18 @@
 // ===== The Truss <-> Analysis transition, painted: the layer, its clock and its end (UIE-27, board TE-B-2073; #143, ART-M1, UI-M5, UI-M6) =====
 // src/scenemotion.js says how everything moves; this file puts it on screen. The shell says when: only a press on the top bar's switches
 // that changes the place, and only while Scene transitions is on.
-// Two looks. THE FULL SCENE (1000 ms), so far Truss to Analysis only (step 2; the way back is step 3): the three Notebook + Calculator looks,
-// with a sweep bar or its tab on screen to grow from. THE PLAIN FADE (150 ms) everywhere else: reduced motion, every other theme, the way back,
-// from the Inputs page.
+// Two looks. THE FULL SCENE (1000 ms) in the three Notebook + Calculator looks: to Analysis the sweep bar grows into the calculator's screen
+// (with a sweep bar or its tab on screen to grow from); to Truss the small view's slip grows into the sheet and its bridge is inked again.
+// THE PLAIN FADE (150 ms) everywhere else: reduced motion, every other theme, from the Inputs page.
 //
 // HOW. The place changes at once and the scene is a picture of the place just left, on top of it: no pointer, no focus, hidden from
 // screen readers. So nothing waits on it, and the press or key that ends it early also does its own job (UI-M5).
-//   create({ stage, before, nav, bar, app, motion }) -> { take(from, covered), play(leaving), end(), running }
+//   create({ stage, before, nav, bar, home, app, motion }) -> { take(from, covered), play(leaving), end(), running }
 //     stage = #stage; before = the small view, which the layer goes under (stage < scene < PIP < windows); nav = the top bar; bar() = the sweep
-//     bar or its tab, whichever is on screen, or null; app = TrussApp; motion = TrussSceneMotion.
-//   take(from, covered): call it BEFORE the place changes. from = 'truss' | 'analysis'. Gives { layer, bar }: the picture on screen now, as an
-//     element that isn't on the page yet, and for the full scene the sweep bar's box, picture and words (else null: the plain fade).
+//     bar or its tab, whichever is on screen, or null; home() = the small view's home box { x, y, w, h }, for when it is closed; app = TrussApp; motion = TrussSceneMotion.
+//   take(from, covered): call it BEFORE the place changes. from = 'truss' | 'analysis'. Gives { layer, bar, slip }: the picture on screen now, as an
+//     element that isn't on the page yet, and for the full scene what it grows from: the sweep bar's box, picture and words, or the slip's box and
+//     pictures (both null: the plain fade).
 //     covered = something lies over the picture (the Inputs page): then it is the bare page, as for a list.
 //   play(leaving): call it after the place has changed. Ends a scene that is still running first.
 //   end(): the end state at once. Safe to call at any time.
@@ -30,6 +31,10 @@ const STEP = 50, WALL = 3000;
 const LENGTH = 1000;     // ms (ART-M8)
 const HAND = .85;        // the share of the scene where it starts to give way to the real page: Analysis lies on the page's paper, not on the
                          // calculator's screen, and the real small view lies straight, so without this both would jump at the end
+const REDRAWN = 30;      // ms: setFs() (src/app/90-controls.js) redraws the bridge this long after a move, so the way back is built after that
+const LIE = 160;         // ms: the slip's tilt comes in over its lift, because the real small view it starts from lies straight
+const UNSEEN = .001;     // not 0: the shell places a message (UI-W10) clear of every window it can see, and it reads 0 as not there
+const LAST = .95;        // the way back: the picture lies where the real page is, so only its last 50 ms fade, once it has stopped rocking (a longer fade shows two)
 const WORDS_MAX = 2;     // the sweep line's words grow with the screen, up to twice their size (a folded bar would make them giant)
 const DROP = ['id', 'name', 'for', 'title', 'tabindex', 'role', 'aria-label', 'aria-live', 'aria-controls', 'data-go', 'data-sw', 'data-ic', 'data-win', 'data-tab', 'data-act'];
 
@@ -37,9 +42,9 @@ const DROP = ['id', 'name', 'for', 'title', 'tabindex', 'role', 'aria-label', 'a
 // because every part of the copy gets its measured width instead
 const SKIP = /(^|-)(inline|block)(-|$)|^flex-(grow|shrink|basis)$/;
 
-function create({ stage, before, nav, bar, app, motion }) {
+function create({ stage, before, nav, bar, home, app, motion }) {
   const doc = stage.ownerDocument, win = doc.defaultView;
-  // while a scene is on: { layer, bar (null = the plain fade), ms (the scene's own time), last (the last frame's time), t0 (the press), frames,
+  // while a scene is on: { layer, bar, slip (both null = the plain fade), ms (the scene's own time), last (the last frame's time), t0 (the press), frames,
   // raf, waits (the animations that hold the new windows back), and once the new place is laid out boxes, parts and flip }
   let run = null;
   const full = () => /^notebook-calc/.test(stage.dataset.theme || '') && typeof stage.animate === 'function' && !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -59,11 +64,11 @@ function create({ stage, before, nav, bar, app, motion }) {
     k.width = c.width; k.height = c.height; k.getContext('2d').drawImage(c, 0, 0);
     return lay(k, r);
   }
-  // the 2D bridge is drawn again, never cloned: a clone would repeat any id in #draw. Drawn with what
-  // the main view shows (sweep ranges, ✎ tags, results), in its box and viewBox, it lies on the one it copies to a fifth of a px
+  // the 2D bridge exactly as it is on screen. Drawn again (TrussApp.drawInto) it isn't the same on a small stage, where the main view gives its
+  // words more room (UI-D7). Without ids, so none is there twice, and without what makes a part a control
   function copyDrawing(d) {
-    const s = doc.createElementNS(NS, 'svg');
-    app.drawInto(s, { ghosts: app.state.showGhosts !== false, dims: app.state.showDims !== false, results: true });
+    const s = doc.createElementNS(NS, 'svg'); s.append(...[...d.childNodes].map(n => n.cloneNode(true)));
+    s.querySelectorAll('*').forEach(e => DROP.forEach(a => e.removeAttribute(a)));
     ['viewBox', 'preserveAspectRatio'].forEach(a => { if (d.hasAttribute(a)) s.setAttribute(a, d.getAttribute(a)); });
     return lay(s, d.getBoundingClientRect());
   }
@@ -96,15 +101,15 @@ function create({ stage, before, nav, bar, app, motion }) {
   function take(from, covered) {
     end();   // its waiting windows would be copied see-through
     const layer = div('te-scene'); layer.setAttribute('aria-hidden', 'true'); layer.inert = true;
-    if (covered) return { layer, bar: null };
-    let b = null;
-    if (from === 'truss' && full()) try { b = takeBar(); } catch (e) { b = null; }
+    if (covered) return { layer, bar: null, slip: null };
+    let b = null, slip = null;
+    if (full()) try { if (from === 'truss') b = takeBar(); else slip = takeSlip(); } catch (e) { b = slip = null; }
     try {
       const d = doc.getElementById('draw');
       const pics = from === 'truss' && d && shown(d) ? [copyDrawing(d)] : [...stage.querySelectorAll('#c3d, #fsFill canvas')].filter(shown).map(copyCanvas);
-      layer.append(...pics.filter(Boolean));
-    } catch (e) { layer.textContent = ''; }
-    return { layer, bar: b };
+      if (slip) { slip.back = div('te-scene-back', ...pics.filter(Boolean)); layer.append(slip.back, slip.sheet); } else layer.append(...pics.filter(Boolean));
+    } catch (e) { layer.textContent = ''; slip = null; }
+    return { layer, bar: b, slip };
   }
 
   // ---------- the full scene, Truss to Analysis ----------
@@ -134,22 +139,28 @@ function create({ stage, before, nav, bar, app, motion }) {
       screen: div('te-scene-screen', words, plot), words, plot: chart && chart.id !== 'c3Canvas' ? plot : null, slip: slip && makeSlip(), top: null };
     if (!p.plot) plot.remove();   // a list or the 3D chart has no flat axes: the screen stays empty
     const all = [p.ground, ...p.ghosts, p.bar, p.screen]; if (p.slip) all.push(p.slip);
-    // the top bar flips as a copy, and the real one stays full height, see-through: a press on a bar 2 px thin would miss it
-    if (shown(nav)) try {
-      const n = boxOf(nav); p.top = div('te-scene-top', copyPiece(nav)); place(p.top, n); all.push(p.top);
-      run.flip = hold(nav, [{}, { opacity: 0 }]);
-    } catch (e) { p.top = null; }
+    p.top = makeTop(); if (p.top) all.push(p.top);
     all.forEach(e => see(e, false)); run.layer.append(...all);
   }
+  // the top bar flips as a copy, and the real one stays full height, see-through: a press on a bar 2 px thin would miss it
+  function makeTop() {
+    if (!shown(nav)) return null;
+    try { const n = boxOf(nav), top = div('te-scene-top', copyPiece(nav)); place(top, n); run.flip = hold(nav, [{}, { opacity: UNSEEN }]); return top; } catch (e) { return null; }
+  }
+  function paintTop(top, f) {
+    if (!top) return;
+    const turning = f.top.scale < 1; see(top, turning); run.flip.at(turning ? 1 : 0); top.style.transform = `scaleY(${f.top.scale})`;
+  }
+  const paintGhosts = (list, f) => list.forEach((e, i) => { const g = f.ghosts[i]; see(e, !!g); if (g) place(e, g, { opacity: String(g.opacity), filter: `blur(${g.blur}px)`, transform: `rotate(${g.tilt}rad)` }); });
   // a paused animation, moved by hand: at(0) = its first keyframe, at(1) = its second
   function hold(e, frames) {
     const a = e.animate(frames, { duration: 1000, fill: 'both' }); a.pause();
-    return { at: x => { a.currentTime = x * 1000; }, off: () => a.cancel() };
+    return { of: e, at: x => { a.currentTime = x * 1000; }, off: () => a.cancel() };
   }
   function paintFull(ms) {
     const f = motion.frame(ms, 'toAnalysis', run.boxes, { length: LENGTH }), p = run.parts, b = run.bar;
     see(p.ground, f.landed);
-    p.ghosts.forEach((e, i) => { const g = f.ghosts[i]; see(e, !!g); if (g) place(e, g, { opacity: String(g.opacity), filter: `blur(${g.blur}px)` }); });
+    paintGhosts(p.ghosts, f);
     see(p.bar, !!f.bar);
     if (f.bar) p.bar.style.transform = `translate(${f.bar.x}px,${f.bar.y}px) scale(${f.bar.w / b.box.w},${f.bar.h / b.box.h})`;
     see(p.screen, !!f.screen);
@@ -159,16 +170,98 @@ function create({ stage, before, nav, bar, app, motion }) {
       if (words) Object.assign(p.words.style, { left: b.at * grown + 'px', transform: `translateY(-50%) scale(${Math.min(WORDS_MAX, grown)})` });
     }
     if (p.slip) { see(p.slip, !!f.sheet); if (f.sheet) { place(p.slip, f.sheet, { transform: `rotate(${f.sheet.tilt}rad)` }); p.slip.style.setProperty('--lift', String(f.sheet.lift)); } }
-    if (p.top) { const turning = f.top.scale < 1; see(p.top, turning); run.flip.at(turning ? 1 : 0); p.top.style.transform = `scaleY(${f.top.scale})`; }
+    paintTop(p.top, f);
     const over = Math.max(0, (ms / LENGTH - HAND) / (1 - HAND));
     run.layer.style.opacity = String(1 - over); run.waits.forEach(w => w.at(Math.min(1, over)));
+    return f.done;
+  }
+
+  // ---------- the full scene, Analysis to Truss ----------
+  // the slip as it leaves: its box, and the sheet it becomes, with the small view's bridge on it. Closed or folded, it starts from its home
+  // (ART-M1). Every part sits in shares of the sheet, so the bridge grows with it and keeps its shape.
+  function takeSlip() {
+    const on = shown(before), box = on ? boxOf(before) : home();
+    if (!box || !(box.w > 0 && box.h > 0)) return null;
+    const pic = on && ['#pipDraw', '#pipView3'].map(q => before.querySelector(q)).find(e => e && shown(e)), sheet = div('te-scene-sheet', div('te-scene-plain'));
+    let c = null, at = { x: box.w * .06, y: box.h * .06, w: box.w * .88, h: box.h * .88 };
+    if (pic) { const p = boxOf(pic); at = { x: p.x - box.x, y: p.y - box.y, w: p.w, h: p.h }; }
+    if (pic && pic.tagName === 'CANVAS') c = copyCanvas(pic);
+    else { c = doc.createElementNS(NS, 'svg'); app.drawInto(c, { plain: true }); }
+    if (c) { c.removeAttribute('style'); Object.assign(c.style, { position: 'absolute', objectFit: 'contain', left: 100 * at.x / box.w + '%', top: 100 * at.y / box.h + '%', width: 100 * at.w / box.w + '%', height: 100 * at.h / box.h + '%' }); sheet.append(c); }
+    place(sheet, box);
+    return { box, sheet, pic: c, back: null };
+  }
+  // the pen: each solid line gets its own length as 1 and is dashed by --ink, so all of them draw at once, each from its start to its end. What
+  // no pen draws in one stroke (words, fills, dashed lines, the theme's pictures) comes in with the ink instead.
+  function penLines(svg) {
+    const whole = [...svg.querySelectorAll('.te-drawpic, .dimlab, text')].filter(e => !e.parentElement.closest('.te-drawpic, .dimlab'));
+    const fade = (e, k, v) => e.style.setProperty(k, `calc(${v} * var(--ink))`, 'important'), todo = [];
+    whole.forEach(e => todo.push([e, 'whole', win.getComputedStyle(e).opacity]));
+    svg.querySelectorAll('line, path, polyline, polygon, circle, ellipse, rect').forEach(e => {
+      if (e.closest('.te-drawpic, .dimlab')) return;
+      const s = win.getComputedStyle(e), line = s.stroke !== 'none', solid = line && s.strokeDasharray === 'none';
+      todo.push([e, solid ? 'pen' : 'whole', solid ? s.fillOpacity : s.opacity]);
+    });
+    todo.forEach(([e, how, v]) => {
+      if (how === 'whole') { fade(e, 'opacity', v); return; }
+      e.setAttribute('pathLength', '1'); fade(e, 'fill-opacity', v);
+      e.style.setProperty('stroke-dasharray', '1 2', 'important'); e.style.setProperty('stroke-dashoffset', 'calc(1px * (1 - var(--ink)))', 'important');
+    });
+  }
+  // called once the new place is laid out and its bridge redrawn
+  function buildBack() {
+    const { sheet, box } = run.slip, w = stage.clientWidth, h = stage.clientHeight, page = div('te-scene-page'), real = bar();
+    const c3 = doc.getElementById('c3d'), flat = doc.getElementById('draw'), solid = !!(c3 && shown(c3));
+    const p = run.parts = { ghosts: [0, 1, 2].map(() => div('te-scene-ghost te-scene-paper')), page, ink: null, pop: null, at: { x: 0, y: h - 1, w: 1, h: 1 }, top: null };
+    place(page, { x: 0, y: 0, w, h });
+    // in 3D the sheet flies in with the whole picture on it, and nothing is inked (TE-B-2074)
+    if (solid) { const c = copyCanvas(c3); if (c) page.append(c); if (run.slip.pic) run.slip.pic.remove(); }
+    see(page, solid); sheet.append(page);
+    if (real && shown(real)) { p.at = boxOf(real); const c = copyPiece(real); c.style.setProperty('opacity', '1', 'important'); p.pop = div('te-scene-bar', c); 
+      // the real bar takes over from its copy as it fades in with the other windows, at the copy's size, so there are never two
+      run.real = run.waits.find(a => a.of === real) || null;
+      if (run.real && win.getComputedStyle(real).transform === 'none') run.waits.push(run.size = hold(real, [{ scale: '.9', transformOrigin: '0 100%' }, { scale: '1.1', transformOrigin: '0 100%' }])); }
+    p.top = makeTop();
+    run.boxes = { stage: { w, h }, bar: p.at, slip: box };
+    run.slip.back.after(...p.ghosts); const over = [p.pop, p.top].filter(Boolean); run.layer.append(...over);
+    if (!solid) p.flat = flat;
+    p.solid = solid ? c3 : null;
+    [...p.ghosts, ...over].forEach(e => see(e, false));
+  }
+  // the page's picture is the real one, and keeps up with it: the app fits the bridge again once or twice after a move, when its windows have
+  // settled. The bridge is copied again only when it was drawn again or its box or view changed; the 3D canvas is copied each frame, which costs next to nothing.
+  function freshPage(p) {
+    if (p.solid) { const c = p.page.firstChild; if (c && p.solid.width && p.solid.height) { if (c.width !== p.solid.width || c.height !== p.solid.height) { c.width = p.solid.width; c.height = p.solid.height; } const g = c.getContext('2d'); g.clearRect(0, 0, c.width, c.height); g.drawImage(p.solid, 0, 0); } return; }
+    if (!p.flat || !shown(p.flat)) return;
+    const r = p.flat.getBoundingClientRect(), sig = [r.left, r.top, r.width, r.height].join(), first = p.flat.firstChild;
+    if (sig === p.sig && first === p.first && p.flat.getAttribute('viewBox') === p.view) return;
+    p.sig = sig; p.first = first; p.view = p.flat.getAttribute('viewBox'); if (p.ink) p.ink.remove();
+    see(p.page, true); p.ink = copyDrawing(p.flat); p.page.append(p.ink); penLines(p.ink);   // seen, so that its styles can be read
+  }
+  function paintBack(ms) {
+    const f = motion.frame(ms, 'toTruss', run.boxes, { length: LENGTH }), p = run.parts, s = f.sheet, { w, h } = run.boxes.stage, { sheet, box, pic, back } = run.slip;
+    freshPage(p);
+    // behind it the calculator gives a little; from landing on the layer's own paper is there instead, so nothing shows at the sheet's corners
+    see(back, !!f.recoil); if (f.recoil) back.style.transform = `translate(${f.recoil.x}px,${f.recoil.y}px) scale(${f.recoil.w / w},${f.recoil.h / h})`;
+    paintGhosts(p.ghosts, f);
+    place(sheet, s, { transform: `rotate(${s.tilt * Math.min(1, ms / LIE)}rad)` }); sheet.style.setProperty('--lift', String(s.lift));
+    // the slip is plain; the stage's own paper comes through as it grows into the sheet
+    sheet.firstChild.style.opacity = String(Math.max(0, Math.min(1, (w - s.w) / Math.max(1, w - box.w))));
+    p.page.style.transform = `scale(${s.w / w},${s.h / h})`;
+    if (p.ink) { const inking = f.ink < 1 || f.landed; see(p.page, inking && f.ink > 0); if (pic) see(pic, !inking); p.ink.style.setProperty('--ink', String(f.ink)); }
+    const over = Math.min(1, Math.max(0, (ms / LENGTH - HAND) / (1 - HAND)));
+    if (p.pop) { see(p.pop, !!f.bar && f.bar.w > 0 && !(run.real && over > 0)); if (f.bar) p.pop.style.transform = `translate(${f.bar.x}px,${f.bar.y}px) scale(${f.bar.w / p.at.w},${f.bar.h / p.at.h})`; }
+    paintTop(p.top, f);
+    run.layer.style.opacity = String(Math.min(1, Math.max(0, (1 - ms / LENGTH) / (1 - LAST)))); run.waits.forEach(a => a.at(over));
+    if (run.real && over > 0) run.real.at(1);
+    if (run.size) run.size.at(f.bar && over > 0 ? Math.max(0, Math.min(1, (f.bar.w / p.at.w - .9) / .2)) : .5);
     return f.done;
   }
 
   function end() {
     if (!run) return;
     const r = run; run = null;
-    win.cancelAnimationFrame(r.raf); r.layer.remove(); [...r.waits, r.flip].forEach(a => a && a.off());
+    win.cancelAnimationFrame(r.raf); win.clearTimeout(r.timer); r.layer.remove(); [...r.waits, r.flip].forEach(a => a && a.off());
     ['pointerdown', 'keydown', 'resize'].forEach(k => win.removeEventListener(k, end, true));
     doc.removeEventListener('visibilitychange', end, true);
   }
@@ -180,24 +273,27 @@ function create({ stage, before, nav, bar, app, motion }) {
   }
   function tick(now) {
     if (!run) return;
+    if (!run.ready) { if (now - run.t0 > WALL) end(); else run.raf = win.requestAnimationFrame(tick); return; }
     if (run.last !== null) run.ms += Math.max(0, Math.min(STEP, now - run.last));
     if (run.frames++ > 0) run.last = now;   // the first frame is the one that paints the new place
     let done = now - run.t0 > WALL;
-    if (!done && !run.bar) done = paintFade(run.ms);
+    if (!done && !run.bar && !run.slip) done = paintFade(run.ms);
     // the full scene is built in the second frame, after the new place's own layout; a part that can't be painted ends the scene, never the page
-    else if (!done && run.frames > 1) try { if (!run.parts) build(); done = paintFull(run.ms); } catch (e) { done = true; }
+    else if (!done && run.frames > 1) try { if (!run.parts) (run.bar ? build : buildBack)(); done = (run.bar ? paintFull : paintBack)(run.ms); } catch (e) { done = true; }
     if (done) { end(); return; }
     run.raf = win.requestAnimationFrame(tick);
   }
   function play(leaving) {
     end();
     if (!leaving || doc.hidden) return;
-    const { layer, bar: b } = leaving;
+    const { layer, bar: b, slip } = leaving;
     layer.style.opacity = '1'; if (b) { place(b.pic, { x: b.box.x, y: b.box.y, w: b.box.w, h: b.box.h }); layer.append(b.pic); } stage.insertBefore(layer, before);
-    run = { layer, bar: b, waits: b ? [...stage.children].filter(e => e.matches('.s-pan:not(.res), .tabE')).map(e => hold(e, [{ opacity: 0 }, {}])) : [], ms: 0, last: null, t0: win.performance.now(), frames: 0, raf: 0 };
+    run = { layer, bar: b, slip, ready: !slip, timer: 0, real: null, size: null, waits: b || slip ? [...stage.children].filter(e => e.matches('.s-pan:not(.res), .tabE')).map(e => hold(e, [{ opacity: UNSEEN }, {}])) : [], ms: 0, last: null, t0: win.performance.now(), frames: 0, raf: 0 };
     // UI-M5: a click or key ends it. Capture, and nothing is stopped, so the same press goes on to what it was meant for
     ['pointerdown', 'keydown', 'resize'].forEach(k => win.addEventListener(k, end, true));
     doc.addEventListener('visibilitychange', end, true);
+    // set after the app's own timer of the same length, so it runs right after it
+    if (slip) { const mine = run; mine.timer = win.setTimeout(() => { mine.ready = true; }, REDRAWN); }
     run.raf = win.requestAnimationFrame(tick);
   }
   return Object.freeze({ take, play, end, get running() { return !!run; } });

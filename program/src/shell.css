@@ -445,7 +445,7 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 /* UIE-27 (#143; UI-M5): a scene transition's layer, the place just left on the page's own ground, under the small view and every window.
    It takes no pointer. src/scenepaint.js paints it */
 #stage .te-scene{position:absolute;inset:0;z-index:var(--te-z-pip);pointer-events:none;overflow:hidden;background:inherit}
-/* step 2 (ART-M1): the Notebook + Calculator looks' full scene, Truss to Analysis. The calculator's bezel, screen and ink are the theme's sweep bar's */
+/* step 2 (ART-M1): the Notebook + Calculator looks' full scene. The calculator's bezel, screen and ink are the theme's sweep bar's */
 #stage .te-scene>[class^="te-scene-"]{position:absolute;box-sizing:border-box}
 #stage .te-scene-ground{inset:0;background:#16181c}
 #stage .te-scene-ghost{border-radius:12px;background:#c8d2b3}
@@ -456,7 +456,13 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 /* the empty chart: the two axes and a grid, where the real chart has its plot (axes() in src/app/70-charts.js: 58, 12, 14, 40 px) */
 #stage .te-scene-plot{position:absolute;inset:5px 7px 33px 51px;border:solid #1d2a1e;border-width:0 0 2px 2px;
   background:repeating-linear-gradient(90deg,transparent 0 calc(16.66% - 1px),rgba(29,42,30,.25) calc(16.66% - 1px) 16.66%),repeating-linear-gradient(0deg,transparent 0 calc(20% - 1px),rgba(29,42,30,.25) calc(20% - 1px) 20%)}
-#stage .te-scene-slip{--lift:0;background:var(--te-surface);box-shadow:0 calc(2px + 14px*var(--lift)) calc(5px + 26px*var(--lift)) rgba(45,25,4,.35)}
+#stage :is(.te-scene-slip,.te-scene-sheet){--lift:0;background:var(--te-surface);box-shadow:0 calc(2px + 14px*var(--lift)) calc(5px + 26px*var(--lift)) rgba(45,25,4,.35)}
+/* step 3, Analysis to Truss: the picture left behind, the sheet with the stage's own paper under the slip's plain one, and what is drawn on it */
+#stage .te-scene-back{inset:0;transform-origin:0 0}
+#stage .te-scene-sheet{overflow:hidden;background:inherit}
+#stage .te-scene-plain{position:absolute;inset:0;background:var(--te-surface)}
+#stage .te-scene-page{position:absolute;transform-origin:0 0}
+#stage .te-scene-ghost.te-scene-paper{border-radius:0;background:var(--te-surface)}
 /* UIE-25 (UI-H9): the slide from the stage's centre to the corner, its first times only. 600 ms ease-out (ART-M5);
    reduced motion never starts it (shell.js) */
 #stage #win-pip .te-pip-pick option{text-indent:0}

@@ -1,5 +1,5 @@
 // UIE-27 (#143, TE-B-2073; UI-M5, UI-M6, ART-M1): the Truss <-> Analysis transition. Step 1: the layer, the clock, the skip and the plain fade.
-// Step 2: the full scene from Truss to Analysis, in the three Notebook + Calculator looks (the way back is still the plain fade).
+// Steps 2 and 3: the full scene, both ways, in the three Notebook + Calculator looks.
 // (1) As it ships nothing plays until the switch in ☰ is on; the switch is reached by keyboard and lasts over a reload.
 // (2) Both directions, two sizes, with and without reduced motion: one layer, under the small view, over the picture; it holds until the new
 //     place is painted, fades in 150 ms and leaves no trace: the page is the same as with the switch off.
@@ -9,6 +9,9 @@
 //     ones the 3 s limit ends it. Never a page error.
 // (7) The full scene: every part is where TrussSceneMotion.frame() says, the new windows wait unseen and still take a press, and it gives way to
 //     the real page. Every other theme and reduced motion get the plain fade.
+// (8) The way back: every part is where frame() says, the sheet ends as the real page, the lines ink themselves, 3D arrives whole, a closed small
+//     view starts from its home, and a message never lands on the sweep bar. (9) On Truss the charts are left undrawn, and what changed there is
+//     drawn before Analysis is painted again (TE-B-2108).
 // Time is Playwright's clock, stopped, so every step is exact. Run: python3 build.py && node tests/ui/scene.mjs
 import { serve, browser, checker, waitRows } from './harness.mjs';
 const srv = await serve(undefined, { shell: true }), b = await browser(), check = checker();
@@ -34,8 +37,8 @@ async function ready(p) {
 const close = async (p, tag) => { check(`${tag}: no page errors`, !p.errs.length, p.errs.join(' | ')); await p.context().close(); };
 const see = p => p.evaluate(() => {
   const L = [...document.querySelectorAll('.te-scene')], l = L[0], ids = [...document.querySelectorAll('[id]')].map(e => e.id);
-  return { n: L.length, op: l ? +l.style.opacity : null, pics: l ? [...l.children].map(e => e.tagName.toLowerCase()).join() : '', place: __shell.state.place, hidden: l ? l.getAttribute('aria-hidden') : null,
-    ptr: l ? getComputedStyle(l).pointerEvents : null, stops: l && !l.inert ? l.querySelectorAll('button, a, input, [tabindex]').length : 0, full: !!(l && l.querySelector('.te-scene-screen')), twice: ids.filter((x, i) => ids.indexOf(x) !== i).length, focus: document.activeElement.dataset.go || document.activeElement.dataset.sw || document.activeElement.id || document.activeElement.tagName };
+  return { n: L.length, op: l ? +l.style.opacity : null, pics: l ? [...(l.querySelector('.te-scene-back') || l).children].map(e => e.tagName.toLowerCase()).join() : '', place: __shell.state.place, hidden: l ? l.getAttribute('aria-hidden') : null,
+    ptr: l ? getComputedStyle(l).pointerEvents : null, stops: l && !l.inert ? l.querySelectorAll('button, a, input, [tabindex]').length : 0, full: !!(l && l.querySelector('.te-scene-screen, .te-scene-sheet')), twice: ids.filter((x, i) => ids.indexOf(x) !== i).length, focus: document.activeElement.dataset.go || document.activeElement.dataset.sw || document.activeElement.id || document.activeElement.tagName };
 });
 const press = (p, q) => p.evaluate(q => { const e = document.querySelector(q); e.focus(); e.click(); }, q);
 const GO = { truss: '#shellNav [data-go="truss"], #shellNav [data-sw="t:2"]', analysis: '#shellNav [data-go="analysis"], #shellNav [data-sw="a:2"]' };
@@ -82,22 +85,23 @@ try {
         const r = { mid, pip: !P.getClientRects().length || P.contains(on(P)), sweep: !W.getClientRects().length || W.contains(on(W)) }; all.forEach(e => { e.style.pointerEvents = ''; }); L.inert = true; return r; });
       check(`${tag} to ${to}: over the picture, under the small view and the windows`, z.mid && z.pip && z.sweep, JSON.stringify(z));
       const ops = await play(p), dn = ops.every((o, i) => !i || o <= ops[i - 1]), fade = ops.filter(o => o < 1).length;
-      const [a, z2] = to === 'analysis' && !reduced ? [62, 66] : [10, 13];   // frames of 16 ms on the page: 1000 ms or 150 ms, and the first two
-      check(`${tag} to ${to}: it holds until the place is painted, then plays and fades in about 150 ms at its end`, ops[0] === 1 && dn && fade >= 8 && fade <= 10 && ops.length >= a && ops.length <= z2, ops.length + ': ' + ops.map(o => o.toFixed(2)).join(' '));
+      const [a, z2] = !reduced ? [62, 69] : [10, 13];   // frames of 16 ms on the page: 1000 ms or 150 ms, and the first few
+      const [f0, f1] = to === 'truss' && !reduced ? [2, 4] : [8, 10];   // the way back ends on the page's own picture, so only its last 50 ms fade
+      check(`${tag} to ${to}: it holds until the place is painted, then plays and fades at its end`, ops[0] === 1 && dn && fade >= f0 && fade <= f1 && ops.length >= a && ops.length <= z2, ops.length + ': ' + ops.map(o => o.toFixed(2)).join(' '));
       await p.clock.runFor(6000); const now = await page(p);
       check(`${tag} to ${to}: nothing is left, and the page is as with the switch off`, (await see(p)).n === 0 && now === off[to], differs(now, off[to]));
     }
     await close(p, tag);
   }
   { // (2b) the picture lies on the one it copies: every member within half a px, also when the person has zoomed and moved the bridge
-    const p = await open(), mems = q => p.evaluate(q => [...document.querySelectorAll(q + ' .mem')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), q);
+    for (const size of SIZES) { const p = await open(size), mems = q => p.evaluate(q => [...document.querySelectorAll(q + ' .mem')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), q);
     for (const zoomed of [false, true]) {
       if (zoomed) { await p.mouse.move(700, 400); await p.mouse.wheel(0, -300); await p.clock.runFor(1000); }
       const a = await mems('#draw'); await press(p, GO.analysis); const c = await mems('.te-scene');
-      check(`(2b) the bridge doesn't move when the scene starts${zoomed ? ', zoomed in' : ''}`, a.length > 5 && a.length === c.length && a.every((r, i) => r.every((v, k) => Math.abs(v - c[i][k]) <= .5)), JSON.stringify([a[0], c[0]]));
+      check(`(2b) ${size.join('x')}: the bridge doesn't move when the scene starts${zoomed ? ', zoomed in' : ''}`, a.length > 5 && a.length === c.length && a.every((r, i) => r.every((v, k) => Math.abs(v - c[i][k]) <= .5)), JSON.stringify([a[0], c[0]]));
       await p.clock.runFor(2000); await press(p, GO.truss); await p.clock.runFor(2000);
     }
-    await close(p, '(2b)');
+    await close(p, '(2b)'); }
   }
   { // (3)
     const p = await open(), mid = async to => { await p.evaluate(g => __shell.go(g), to === 'truss' ? 'analysis' : 'truss'); await p.clock.runFor(1500); await press(p, GO[to]); await p.clock.runFor(80); return (await see(p)).n === 1; };
@@ -186,7 +190,7 @@ try {
       if (f.screen && (f.screen.shows === 'words' ? s.words !== s.count || s.plot : s.words !== null || !s.plot)) bad.push(['shows', f.screen.shows, s.words, s.plot]);
       if (s.ground !== f.landed || s.ghosts !== f.ghosts.length) bad.push(['ground, ghosts', s.ground, s.ghosts]);
       if (f.sheet && Math.abs(parseFloat(s.tilt.slice(7)) - f.sheet.tilt) > .001) bad.push(['tilt', s.tilt, f.sheet.tilt]);
-      if (!!s.top !== flip || s.nav !== (flip ? 0 : 1) || Math.abs(sy - f.top.scale) > .001) bad.push(['top bar', s.top, s.nav, f.top.scale]);
+      if (!!s.top !== flip || Math.abs(s.nav - (flip ? 0 : 1)) > .01 || Math.abs(sy - f.top.scale) > .001) bad.push(['top bar', s.top, s.nav, f.top.scale]);
       if (Math.abs(s.op - (1 - over)) > .01 || s.wins.length !== 1 || Math.abs(s.wins[0] - over) > .01) bad.push(['giving way', s.op, s.wins]);
       if (f.landed && (s.screen.x > 0 || s.screen.y > 0 || s.screen.x + s.screen.w < size[0] - 1 || s.screen.y + s.screen.h < size[1] - 1)) bad.push(['an edge shows', s.screen]);
       return bad;
@@ -215,6 +219,70 @@ try {
     await p.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="hist"]').click(); }); ok = await mid(400);
     check('(7b) to a list, the screen is empty', ok && !(await p.evaluate(() => document.querySelector('.te-scene-plot')))); await play(p);
     await close(p, '(7b)');
+  }
+  for (const [size, theme, closed] of [[SIZES[0], 'notebook-calc', false], [SIZES[1], 'notebook-calc-gen', false], [SIZES[0], 'notebook-calc-calc', true]]) { // (8)
+    const tag = `(8) ${size.join('x')} ${theme}${closed ? ', small view closed' : ''}`, p = await open(size, { theme });
+    await p.evaluate(c => { __shell.go('analysis'); __shell.setState('pip', c ? 'T' : 'W'); }, closed); await p.clock.runFor(1500);
+    const slip = await p.evaluate(c => { if (c) return { x: innerWidth - 360, y: innerHeight - 240, w: 324, h: 200 }; const r = document.getElementById('win-pip').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, closed);
+    await press(p, GO.truss); const s0 = await see(p); await p.clock.runFor(48);
+    // the scene's own time is read from the pen and the top bar: find the ms at which every part is where frame() has it
+    const at = () => p.evaluate(slip => {
+      const st = document.getElementById('stage').getBoundingClientRect(), L = document.querySelector('.te-scene'); if (!L) return null;
+      const on = q => { const e = L.querySelector(q); return e && e.getClientRects().length ? e : null; }, n = v => parseFloat(v), S = on('.te-scene-sheet'), P = on('.te-scene-page'), B = on('.te-scene-back');
+      const real = [document.getElementById('win-sweep')].find(e => e.getClientRects().length), bar = real ? { x: real.offsetLeft, y: real.offsetTop, w: real.offsetWidth, h: real.offsetHeight } : null;
+      const got = { x: n(S.style.left), y: n(S.style.top), w: n(S.style.width), h: n(S.style.height), tilt: n((S.style.transform || 'rotate(0').slice(7)), ink: P ? n(P.querySelector('svg').style.getPropertyValue('--ink')) : 0, back: !!B, ghosts: [...L.querySelectorAll('.te-scene-ghost')].filter(e => e.getClientRects().length).length, pop: L.querySelector('.te-scene-bar') && L.querySelector('.te-scene-bar').style.display !== 'none' ? L.querySelector('.te-scene-bar').firstElementChild.getBoundingClientRect().width : 0, op: n(L.style.opacity) };
+      const boxes = { stage: { w: st.width, h: st.height }, bar, slip }; let best = null;
+      for (let ms = 0; ms <= 1000; ms++) { const f = TrussSceneMotion.frame(ms, 'toTruss', boxes), d = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(f.sheet[k] - got[k])), 1000 * Math.abs(f.sheet.tilt * Math.min(1, ms / 160) - got.tilt), f.ink < 1 ? 500 * Math.abs(f.ink - got.ink) : got.ink ? 99 : 0, !!f.recoil === got.back ? 0 : 99, f.ghosts.length === got.ghosts ? 0 : 99, f.bar && got.pop ? Math.abs(f.bar.w - got.pop) : 0); if (!best || d < best.d) best = { d, ms }; }
+      return { ...best, got };
+    }, slip);
+    const seen = { ink: 0, back: 0, ghosts: 0, pop: 0 }, bad = []; let last = -1, end = null;
+    for (let i = 0; i < 80; i++) {
+      const s = await at(); if (!s) break; end = s;
+      if (s.d > 1.6 || s.ms < last) bad.push(s); last = s.ms;
+      if (s.got.ink > 0 && s.got.ink < 1) seen.ink++; if (s.got.back) seen.back++; if (s.got.ghosts) seen.ghosts++; if (s.got.pop) seen.pop++;
+      if (s.ms > 975) { // the last frames: the sheet's bridge against the real one
+        const off = await p.evaluate(() => { const m = q => [...document.querySelectorAll(q)].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }), a = m('.te-scene-page .mem'), c = m('#draw .mem'); return a.length && a.length === c.length ? Math.max(...a.map((r, i) => Math.max(...r.map((v, k) => Math.abs(v - c[i][k]))))) : 999; });
+        if (off > 4) bad.push({ off });
+      }
+      await p.clock.runFor(16);
+    }
+    check(`${tag}: it starts from the slip, with the picture left behind it`, s0.full && s0.pics === 'canvas', JSON.stringify(s0));
+    check(`${tag}: every part is where frame() says, all the way, and the sheet ends as the page`, !bad.length && end && end.ms > 960, JSON.stringify([bad.slice(0, 2), end]));
+    check(`${tag}: the pen, the calculator behind, the ghosts and the sweep bar's return were all seen`, Object.values(seen).every(n => n > 3), JSON.stringify(seen));
+    const left = await p.evaluate(() => ({ n: document.querySelectorAll('[class*="te-scene"]').length, a: [...document.querySelectorAll('#stage > *')].reduce((n, e) => n + e.getAnimations().filter(a => a.playState === 'paused').length, 0) }));
+    check(`${tag}: nothing of it is left`, !left.n && !left.a, JSON.stringify(left));
+    await close(p, tag);
+  }
+  { // (8b) to Truss 3D: no pen, the whole picture from the start; the message that comes with 3D stays clear of the sweep bar (UI-W10)
+    const p = await open(); await p.evaluate(() => __shell.go('analysis')); await p.clock.runFor(1500); await press(p, '[data-sw="t:3"]'); await p.clock.runFor(100);
+    const s = await p.evaluate(() => { const g = document.querySelector('.te-scene-page'), c = g && g.querySelector('canvas'); return { on: !!(g && g.getClientRects().length), svg: !!(g && g.querySelector('svg')), px: c ? [...c.getContext('2d').getImageData(0, 0, c.width, c.height).data].some((v, i) => i % 4 === 3 && v) : false }; });
+    check('(8b) to Truss 3D the sheet carries the whole picture, not inked', s.on && s.px && !s.svg, JSON.stringify(s)); await play(p); await p.clock.runFor(100);
+    const t = await p.evaluate(() => { const a = document.getElementById('toast').getBoundingClientRect(), z = document.getElementById('win-sweep').getBoundingClientRect(); return { there: a.width > 0, over: a.left < z.right && a.right > z.left && a.top < z.bottom && a.bottom > z.top }; });
+    check('(8b) the message that came during the scene is not on the sweep bar', t.there && !t.over, JSON.stringify(t));
+    await p.clock.runFor(8000); await press(p, GO.analysis); await p.clock.runFor(3000); await press(p, GO.truss); await p.clock.runFor(500); const m = await p.evaluate(() => document.querySelector('#stage').dataset.theme && !!document.querySelector('.te-scene-sheet')); await p.click('#shellNav [data-sw="a:2"], #shellNav [data-go="analysis"]');
+    check('(8b) a press in the middle of the way back does its job', m && (await see(p)).place === 'analysis'); await play(p); await close(p, '(8b)');
+  }
+  { // (9)
+    const p = await open(undefined, { on: false }), pix = () => p.evaluate(() => { const c = document.getElementById('tradeCanvas'); return c.width + ':' + c.toDataURL().length + ':' + c.toDataURL().slice(-400); });
+    // how often the chart is painted: its first call on every paint is a clearRect of the whole canvas
+    await p.evaluate(() => { const g = document.getElementById('tradeCanvas').getContext('2d'), f = g.clearRect; window.paints = 0; g.clearRect = function (...a) { window.paints++; return f.apply(this, a); }; });
+    await p.evaluate(() => { __shell.go('analysis'); }); await p.clock.runFor(2000); const a = await pix(), n0 = await p.evaluate(() => window.paints);
+    await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(2000); const n1 = await p.evaluate(() => { __dbg.drawTrackers(); return window.paints; });
+    check('(9) on Truss the chart is not painted', n0 > 0 && n1 === n0, JSON.stringify([n0, n1]));
+    // a change made on Truss; then what the very first painted frame of Analysis shows, before the app's own 30 ms redraw
+    await p.evaluate(() => { const h = document.getElementById('height'); h.value = +h.value - 12; h.dispatchEvent(new Event('change', { bubbles: true })); }); await p.clock.runFor(1500);
+    await p.evaluate(() => __shell.go('analysis')); await p.evaluate(() => { __shell.layout(); return new Promise(r => { const m = new MessageChannel(); const ro = new ResizeObserver(() => { ro.disconnect(); m.port1.onmessage = r; m.port2.postMessage(0); }); ro.observe(document.getElementById('stage')); }); });
+    const first = await pix(); await p.clock.runFor(2000); const later = await pix();
+    check('(9) back in Analysis its first frame shows the change', first !== a && first === later, JSON.stringify([first !== a, first === later]));
+    // nothing changed: coming back costs the app's own redraw and no second one
+    await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(2000); const k0 = await p.evaluate(() => window.paints); await p.evaluate(() => __shell.go('analysis')); await p.clock.runFor(2000);
+    const k1 = await p.evaluate(() => window.paints); check('(9) with nothing changed, coming back paints the chart once', k1 - k0 === 1, String(k1 - k0));
+    for (const [tab, q] of [['hist', '[data-panel="hist"]'], ['mem', '#memPanel'], ['curve', '#curveCanvas'], ['trade', '#tradeCanvas']]) {
+      await p.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), tab); await p.clock.runFor(500); await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(1000);
+      await p.evaluate(() => { const h = document.getElementById('height'); h.value = +h.value + 3; h.dispatchEvent(new Event('change', { bubbles: true })); }); await p.clock.runFor(500); await p.evaluate(() => __shell.go('analysis')); await p.clock.runFor(1500);
+      const got = await p.evaluate(q => { const e = document.querySelector(q); return { on: e.getClientRects().length > 0, full: e.tagName === 'CANVAS' ? e.width > 300 : e.textContent.trim().length > 20 }; }, q); check(`(9) ${tab}: shown and filled again after a change on Truss`, got.on && got.full, JSON.stringify(got));
+    }
+    await close(p, '(9)');
   }
 } catch (e) { check('the suite ran to its end', false, e.stack); }
 await b.close(); srv.close();
