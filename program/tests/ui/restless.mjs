@@ -12,8 +12,14 @@
 // (6) Truss 3D, an open menu and a held pointer block it. In Analysis no input changes. Reduced motion: one step, nothing shakes.
 // (7) The badge, the note, the brown tag, the switch in ☰, and what is stored. (7b) The badge covers no result. (8) The small view in Analysis: it wiggles, nothing changes.
 // (9) No Undo toast and no history entry for the bridge's own changes; the person's own bridge is logged first. No page errors.
-import { serve, browser, checker, waitRows } from './harness.mjs';
+import fs from 'fs';
+import path from 'path';
+import { serve, browser, checker, waitRows, ROOT } from './harness.mjs';
 const srv = await serve(undefined, { shell: true });
+// Until beta.4 the page never starts the bridge by itself (BY_ITSELF in 97-restless.js). (00) checks the page as it ships; every other check
+// runs a copy of the same page with that one constant set to true. Once it is true in the source, the two are the same page and (00) goes.
+const SHIPS = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), WAS = 'const BY_ITSELF = false;';
+const PAGE = SHIPS.replace(WAS, 'const BY_ITSELF = true;');
 const b = await browser({ restless: true });
 const check = checker();
 const KEYS = ['height', 'panels', 'topShape', 'bottom'];
@@ -23,6 +29,7 @@ async function open(opt = {}) {
   const p = await ctx.newPage();
   p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+  if (!opt.ships) await p.route(u => u.href.startsWith(srv.url.split('?')[0]), r => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: PAGE }));
   const load = async () => {
     await p.goto(srv.url, { waitUntil: 'load' });
     if (!opt.free) { await p.mouse.move(720, 5); await p.mouse.down(); }
@@ -69,6 +76,22 @@ const logs = p => p.evaluate(() => { let n = 0; for (const k of Object.keys(loca
 const tagBox = (p, k) => p.evaluate(k => { const r = document.querySelector(`#draw .dimlab[data-var="${k}"] rect`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, k);
 
 try {
+  // ---- (00) the page as it ships, until beta.4
+  {
+    check('the source has the BY_ITSELF constant once, and it is false', SHIPS.split(WAS).length === 2);
+    const p = await open({ ships: true, free: true }), a = await ins(p), d = await drawn(p);
+    await p.clock.runFor(30000);
+    check('as it ships: a first visit left alone for 30 s, nothing changes or moves', !diff(a, await ins(p)).length && d === await drawn(p));
+    check('... with no badge, and nothing stored', !(await badge(p)).shown && await kept(p) === null, String(await kept(p)));
+    check('... and the switch in ☰ is off', await p.evaluate(() => document.getElementById('swRestless').checked === false));
+    await p.evaluate(() => TrussRestless.turn(true));
+    check('... turned on by hand it runs', (await badge(p)).shown && await start(p) && await kept(p) === '{"on":true}', String(await kept(p)));
+    await close(p, 'as it ships');
+    const q = await open({ ships: true, stored: '{"on":true}' });
+    check('... and it still runs after a reload for someone who turned it on', !(await st(q)).stopped && await start(q));
+    await close(q, 'as it ships, switched on');
+  }
+
   // ---- (0) a new visitor, nothing touched
   {
     const p = await open({ free: true }); let moved = false; const seen = new Set();

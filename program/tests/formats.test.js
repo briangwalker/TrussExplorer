@@ -591,7 +591,7 @@ test('SEC-011 tsweep: a header name, message or bridge.name that is not text war
     assert.ok(o.warnings.includes('not-text:' + key), at);
     if (key === 'name') assert.strictEqual(o.doc.name, 'sweep', at);   // the default a missing name already gets
     else assert.strictEqual(getAt(o.doc, key).has, false, at);
-    assert.deepStrictEqual(get(o.header), v, at);   // the header itself stays as saved
+    assert.deepStrictEqual(get(o.header), F.cleanData(v), at);   // the header itself stays as saved, cleaned (no key named toString, SEC-021)
   }
 });
 test('SEC-011 tsweep: only that one key goes; the rows and every other field are as before', async () => {
@@ -620,11 +620,11 @@ test('SEC-011 tsweep: a .tsweep the app saves today has every text field as text
     assert.ok(!o.warnings.some(w => w.startsWith('not-text:')), f);
   }
 });
-test('SEC-011 tsweep: an old sweep whose summary analysis has no text form is an error result from open(), not a throw', () => {
+test('SEC-011 tsweep: an old sweep whose summary analysis had no text form opens: cleanData leaves toString and valueOf out (SEC-021)', () => {
   const d = JSON.parse(fix('v1-early.sweep.json')), s = isObjT(d.sheet) ? d.sheet : (d.ctx.sheet = isObjT(d.ctx.sheet) ? d.ctx.sheet : {});
   s.analysis = { toString: 1, valueOf: 1 };
   let o; assert.doesNotThrow(() => { o = F.open(JSON.stringify(d)); });
-  assert.strictEqual(o.ok, false); assert.deepStrictEqual(o.errors, ['cannot-upgrade']);
+  assert.strictEqual(o.ok, true); assert.deepStrictEqual((o.doc.sheet || o.doc.ctx.sheet).analysis, {});
   s.analysis = ['a']; assert.strictEqual(F.open(JSON.stringify(d)).ok, true);   // any value that has a text form opens as before
 });
 const isObjT = x => x != null && typeof x === 'object' && !Array.isArray(x);
@@ -752,7 +752,7 @@ test('SEC-017: each number field of mat, load, opts and d3 is a finite number or
     const code = 'bad-number:bridge.' + p.join('.');
     for (const [v, want] of [[1.5, 1.5], [0, 0], [-2, -2], ['1.5', 1.5], [' 3 ', 3]]) {
       const o = await open(make(v)), at = `${door} ${p.join('.')} ${JSON.stringify(v)}`;
-      assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.includes(code), at); assert.strictEqual(getIn(o.doc.bridge, p), want, at);
+      assert.strictEqual(o.ok, true, at); assert.ok(!o.warnings.includes(code), at); assert.strictEqual(getIn(o.doc.bridge, p), p.join('.') === 'load.g' ? 9.81 : want, at);   // g is always 9.81 (SEC-020)
     }
     for (const v of ['abc', '1.5 kg', '', ' ', 'Infinity', null, true, [], [4], {}, { n: 4 }]) {
       const o = await open(make(v)), at = `${door} ${p.join('.')} ${JSON.stringify(v)}`;
@@ -816,4 +816,75 @@ test('SEC-017: a file that never had a part, and every saved fixture, gets no su
   const d = JSON.parse(fix('v2-v61-height-panels.sweep.json')); d.bridge.mat = 'abc'; d.settings.swSel.panels = null;
   const h = (await F.openBytes((await F.toTsweep(d)).bytes)).header.explorer;
   assert.strictEqual(h.bridge.mat, 'abc'); assert.strictEqual(h.settings.swSel.panels, null);
+});
+
+// ---------- SEC-020, SEC-021 (TE-B-2046): a bridge's own numbers and pick lists, its loads and its gravity, at every door
+const same = (a, b, at) => assert.deepStrictEqual(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(b)), at);
+const NOT_NUM = ['abc', '1.5 kg', '', ' ', 'Infinity', null, true, [], [4], {}, { n: 4 }, { toString: 1, valueOf: 1 }];
+test('SEC-021: each top-level number field of a bridge is a finite number or left out, at every door', async () => {
+  for (const [door, fx, open] of numDoors) for (const k of F.BRIDGE_TOP_NUM) {
+    const run = async v => { const d = JSON.parse(fix(fx)); d.bridge[k] = v; return open(d); }, code = 'bad-number:bridge.' + k;
+    for (const [v, want] of [[1.5, 1.5], [0, 0], [-2, -2], ['1.5', 1.5]]) {
+      const o = await run(v), at = `${door} ${k} ${JSON.stringify(v)}`; assert.ok(o.ok && !o.warnings.includes(code), at); assert.strictEqual(o.doc.bridge[k], want, at);
+    }
+    const want = (await run(1)).doc.bridge; delete want[k];
+    for (const v of NOT_NUM) {
+      const o = await run(v), at = `${door} ${k} ${JSON.stringify(v)}`; assert.strictEqual(o.ok, true, at);
+      assert.strictEqual(o.warnings.filter(w => w === code).length, 1, at); same(o.doc.bridge, want, at + ': only that key goes');
+    }
+  }
+});
+test('SEC-021: each pick list of a bridge holds one of its choices or is left out, at every door', async () => {
+  for (const [door, fx, open] of numDoors) for (const [k, all] of Object.entries(F.BRIDGE_CHOICE)) {
+    const run = async v => { const d = JSON.parse(fix(fx)); d.bridge[k] = v; return open(d); }, code = 'bad-value:bridge.' + k;
+    for (const v of all) { const o = await run(v), at = `${door} ${k} ${v}`; assert.ok(o.ok && !o.warnings.includes(code), at); assert.strictEqual(o.doc.bridge[k], v, at); }
+    const want = (await run(all[0])).doc.bridge; delete want[k];
+    for (const v of ['nope', '', 'toString', 7, null, true, [all[0]], {}, { toString: 1 }]) {
+      const o = await run(v), at = `${door} ${k} ${JSON.stringify(v)}`; assert.strictEqual(o.ok, true, at);
+      assert.strictEqual(o.warnings.filter(w => w === code).length, 1, at); same(o.doc.bridge, want, at + ': only that key goes');
+    }
+  }
+});
+test('SEC-021: the pick lists hold every choice Inputs offers, and every number and choice has a name for the note', () => {
+  const ui = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui.html'), 'utf8'), files = fs.readFileSync(path.join(__dirname, '..', 'src', 'app', '50-files.js'), 'utf8');
+  let n = 0;
+  for (const [k, all] of Object.entries(F.BRIDGE_CHOICE)) {
+    const m = new RegExp(`<div class="seg" id="${k}">([\\s\\S]*?)</div>`).exec(ui); if (!m) { assert.ok(['approachDiag', 'diagMiddle'].includes(k), k); continue; }
+    same([...m[1].matchAll(/data-v="(\w+)"/g)].map(x => x[1]), all.filter(v => v !== 'custom'), k); n++;
+  }
+  assert.strictEqual(n, 12);
+  const words = name => new Function('return ' + new RegExp(`const ${name} = (\\{[\\s\\S]*?\\});`).exec(files)[1])();
+  same(Object.keys(words('CHOICE_WORDS')).sort(), Object.keys(F.BRIDGE_CHOICE).sort());
+  same(Object.keys(words('NUM_WORDS')).filter(k => !k.includes('.')).sort(), [...F.BRIDGE_TOP_NUM].sort());
+});
+test('SEC-020: gravity is 9.81 once a file is open; another number is named in the warnings', async () => {
+  for (const [door, fx, open] of numDoors) for (const [v, warn, want] of [[9.81, null, 9.81], ['9.81', null, 9.81], [4.905, 'fixed-value:bridge.load.g', 9.81], [0, 'fixed-value:bridge.load.g', 9.81],
+    [-9.81, 'fixed-value:bridge.load.g', 9.81], ['5', 'fixed-value:bridge.load.g', 9.81], ['abc', 'bad-number:bridge.load.g', undefined], [undefined, null, undefined]]) {
+    const d = JSON.parse(fix(fx)); d.bridge.load.g = v; const o = await open(d), at = `${door} ${v}`;
+    assert.strictEqual(o.ok, true, at); assert.strictEqual(o.doc.bridge.load.g, want, at);
+    same(o.warnings.filter(w => /load\.g$/.test(w)), warn ? [warn] : [], at);
+  }
+});
+test('SEC-020: a load without its numbers, or of no known type, is left out; a list with none left is null (the books)', async () => {
+  const P = { type: 'point', x: 90, w: 1 }, R = { type: 'ramp', a: 60, b: 140, w: 2, dir: 'down' }, U = { a: 10, b: 20, w: 1 };
+  const bad = [null, 7, 'x', [], [1], {}, { type: 'point', a: 1, b: 2, w: 1 }, { type: 'nope', a: 1, b: 2, w: 1 }, { type: 'toString', a: 1, b: 2, w: 1 }, { type: ['point'], x: 1, w: 1 }, { type: {}, a: 1, b: 2, w: 1 }]
+    .concat(...[P, R, U].map(L => Object.keys(L).filter(k => typeof L[k] === 'number').flatMap(k => NOT_NUM.map(v => Object.assign({}, L, { [k]: v })))));
+  const good = [P, R, U]; assert.strictEqual(F.cleanLoads(good), good, 'a good list is the same object');
+  for (const [door, fx, open] of numDoors) {
+    const run = async v => { const d = JSON.parse(fix(fx)); d.bridge.loads = v; const o = await open(d); assert.strictEqual(o.ok, true); return [o.doc.bridge.loads, o.warnings.includes('bad-value:bridge.loads')]; };
+    same(await run(good), [good, false], door); same(await run(null), [null, false], door); same(await run([]), [null, false], door);
+    same(await run([{ type: 'point', x: '90', w: '1' }]), [[P], false], door + ': text that is a number');
+    for (const b of bad) { const at = `${door} ${JSON.stringify(b)}`; same(await run([P, b, R]), [[P, R], true], at); same(await run([b]), [null, true], at); }
+    for (const v of ['abc', 7, true, {}, { length: 1 }]) same(await run(v), [null, true], `${door} ${JSON.stringify(v)}`);
+  }
+});
+test('SEC-021: cleanData leaves out every key that reaches the prototype or that JavaScript calls by itself', () => {
+  same(F.cleanData(JSON.parse('{"a":1,"toString":1,"valueOf":2,"toJSON":3,"constructor":4,"prototype":5,"__proto__":{"x":1},"b":{"toString":[1]}}')), { a: 1, b: {} });
+});
+test('SEC-020, SEC-021: every saved fixture opens with the bridge it had and none of these warnings', () => {
+  for (const f of fs.readdirSync(FIX).filter(f => /\.(bridge|sweep)\.json$/.test(f))) {
+    const o = F.open(fix(f)), was = JSON.parse(fix(f)).bridge;
+    assert.ok(!o.warnings.some(w => /^(bad-number|bad-value|fixed-value):bridge\./.test(w)), f + ': ' + o.warnings);
+    for (const k of [...F.BRIDGE_TOP_NUM, ...Object.keys(F.BRIDGE_CHOICE), 'loads', 'load']) if (was && k in was) same(o.doc.bridge[k], was[k], `${f} ${k}`);
+  }
 });

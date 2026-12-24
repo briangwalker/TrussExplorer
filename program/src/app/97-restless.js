@@ -11,6 +11,9 @@
 var restless = (() => {   // var: renderDrawing runs before this line does, and reads it as undefined
   const M = window.TrussRestlessMotion, W = window.TrussRestlessWhen;
   if (!M || !W) return null;
+  // It comes to new visitors in beta.4 (Brian D76.2 a). Until then it never starts by itself, but the ☰ switch turns it on for anyone.
+  // The beta.4 pull request makes this true. tests/ui/restless.mjs checks the page as it ships, and everything else with this set to true.
+  const BY_ITSELF = false;
   const TICK_MS = 250, SHAKE_MS = 1600, EVAL_MS = 5000;   // EVAL_MS: before this much idle no moment can start, so nothing is worked out
   const SKEY = 'se310-truss-restless', PIP_PX = 2.7;   // PIP_PX: the px per mm the amounts were picked at (ART-M3, In the PIP)
   const TAG = { height: 'height', panels: 'panels', topShape: 'topEnd', bottom: 'curve' };   // the ✎ tag of each input, when it is drawn
@@ -229,7 +232,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     if (!st.stopped) { listen(); timer = setInterval(tick, TICK_MS); }
     tell();
   }
-  function begin() { const s = stored(); run((FIRST_VISIT && !filed) || s.on, s); }
+  function begin() { const s = stored(); run((BY_ITSELF && FIRST_VISIT && !filed) || s.on, s); }
   function turn(yes) {   // turned on by hand it runs for anyone, new user or not: they asked for it
     if (yes) { store({ on: true }); run(true, null); return; }
     store({ stopped: true }); if (st) send({ type: 'quit', why: 'off' }); leave(); tell();

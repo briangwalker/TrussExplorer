@@ -64,6 +64,7 @@ function setBridge(b) {
   if (b.focus) S.focus = b.focus.slice();
   Object.keys(b).forEach(k => { if (!UI_ONLY.includes(k) && k in DEFAULT) S[k] = b[k]; });
   ['mat', 'load', 'opts'].forEach(k => { if (b[k]) S[k] = Object.assign({}, DEFAULT[k], b[k]); });
+  savedValues(S);   // SEC-021: a file is already clean (formats.js); a bridge kept in this browser comes straight here
   if (b.swSel) ['panels', 'patterns', 'verts', 'claw', 'brace', 'loadShape', 'stickGroups', 'brace3', 'choice'].forEach(g => { if (b.swSel[g]) Object.keys(SW[g]).forEach(k => { if (k in b.swSel[g]) SW[g][k] = !!b.swSel[g][k]; }); });
   if (b.swVals) SW_IDS.forEach(id => { if (b.swVals[id] != null) $(id).value = b.swVals[id]; });
   ['swPanels', 'swPatterns', 'swVerts', 'swClaw', 'swBrace', 'swLoad', 'swStick'].forEach(id => { const el = $(id); if (el) el.querySelectorAll('button').forEach(() => {}); });
@@ -84,17 +85,29 @@ const PART_WORDS = { mat: 'material', load: 'load', opts: 'pass rules', d3: '3D 
 const NUM_WORDS = { 'mat.b': 'stick width', 'mat.h': 'stick depth', 'mat.E': 'stiffness (E)', 'mat.sigT': 'tension strength', 'mat.sigC': 'compression strength', 'mat.rho': 'density',
   'mat.FS': 'safety factor (FS)', 'mat.K': 'column factor (K)', 'load.mBook1': 'book mass 1', 'load.mBook2': 'book mass 2', 'load.g': 'gravity', 'load.nTruss': 'number of trusses',
   'opts.deflLimit': 'deflection limit', 'opts.width': 'bridge width', 'opts.minOverlap': 'minimum overlap', 'opts.tilt': 'tilt',
+  height: 'height', ratio: 'taper', sideAngle: 'side angle', overall: 'overall length', bookLen: 'book length', bookWidth: 'book width', bookThick: 'book thickness', deskPanels: 'panels on each desk',
+  curve: 'bottom chord curve (p)', topEnd: 'top chord ends (Δh)', botEnd: 'bottom chord ends (Δp)', tableThick: 'table thickness', braceDepth: 'edge brace depth', fricK: 'brace friction stiffness', fricMu: 'table friction (μ)',
+  supportOffset: 'support distance', overlap: 'overlap onto each desk',
   'd3.tilt': '3D tilt', 'd3.sec': '3D station shown', 'd3.imperf.alpha': '3D bow', 'd3.imperf.beta': '3D sway', 'd3.imperf.dir': '3D bow direction' };
+// SEC-021: the pick lists, by the names Inputs gives them
+const CHOICE_WORDS = { family: 'truss family', pattern: 'diagonal pattern', vertPreset: 'verticals', topShape: 'top chord shape', bottom: 'bottom chord shape', sideLean: 'side lean', deskMode: 'how the desk panels are set',
+  deskEnds: 'desk ends', bookContact: 'how the book rests', supportMode: 'supports', claw: 'claws', brace: 'edge braces', approachDiag: 'desk panel diagonal', diagMiddle: 'middle diagonal' };
 // changes b (a bridge just opened): each part named in the warnings gets a fresh copy of its standard values. Returns the note, '' when nothing was left out.
 // sel: where the sweep choices came from, 'bridge' or 'settings'
 function leftOutNote(warnings, b, sel) {
   const has = c => (warnings || []).includes(c), and = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
   const parts = Object.keys(PART_WORDS).filter(k => has('not-an-object:bridge.' + k)), nums = Object.keys(NUM_WORDS).filter(k => has('bad-number:bridge.' + k));
   parts.forEach(k => { b[k] = k === 'd3' ? d3Defaults() : JSON.parse(JSON.stringify(DEFAULT[k])); });
-  const own = nums.filter(k => k.startsWith('d3.')), std = nums.filter(k => !own.includes(k)), out = [];
+  standardValues(warnings || [], b);   // the bridge's own numbers and pick lists; mat, load and opts get theirs in setBridge()
+  const picks = Object.keys(CHOICE_WORDS).filter(k => has('bad-value:bridge.' + k));
+  // setBridge() rebuilds d3.imperf from the standard values, so only the other d3 numbers stay as they are on screen (Architecture Lead on #802)
+  const own = nums.filter(k => k.startsWith('d3.') && !k.startsWith('d3.imperf.')), std = nums.filter(k => !own.includes(k)), out = [];
   if (parts.length) out.push(`Its ${and(parts.map(k => PART_WORDS[k]))} could not be read, so the app's standard values are used there.`);
   if (std.length) out.push(`Not a number in the file, so the app's standard value is used: ${std.map(k => NUM_WORDS[k]).join(', ')}.`);
   if (own.length) out.push(`Not a number in the file, so your own value was kept: ${own.map(k => NUM_WORDS[k]).join(', ')}.`);
+  if (picks.length) out.push(`Not a choice the app has, so its standard one is used: ${picks.map(k => CHOICE_WORDS[k]).join(', ')}.`);
+  if (has('bad-value:bridge.loads')) out.push(b.loads ? 'Some of its loads could not be read and were left out.' : 'Its loads could not be read, so the books are used.');
+  if (has('fixed-value:bridge.load.g')) out.push("This file used a different gravity. Truss Explorer always uses 9.81 m/s², so the results can differ from the file's.");
   if (has('not-an-object:bridge.doc')) out.push('Its build-document settings could not be read, so your own were kept.');
   if ((warnings || []).some(w => w.startsWith(`not-an-object:${sel}.swSel`))) out.push('Some of its sweep choices could not be read, so your own were kept.');
   return out.map(t => ' ' + t).join('');
