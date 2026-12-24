@@ -840,10 +840,12 @@ function runFull(ck) {
   };
   const eta = (i, ms) => i > start ? fmtTime((n - i) * ms / (i - start)) : '';
   let lastCk = performance.now();
+  // idbPut waits for the database before it copies what it is given, and the search goes on meanwhile: so hand it copies, or the
+  // designs after k are in the saved counts too and are counted again on Resume (TE-B-2121)
   const checkpoint = (i, ms) => {
     lastCk = performance.now(); const L = i - bStart;
     idbPut('ckpt', { ver: APP_VER, wv: 2, when: new Date().toISOString(), sig: sigStore(sig), total: P.total, n, m: pick ? pick.m : null, b: pick ? pick.b : null, T: pick && pick.T ? pick.T : null, kpos: !oldIds, hrs: big.hrs, k: i, bStart, ms: msBefore + ms, ctx: sweepCtx,
-      idxA: idxA.slice(0, L), woodA: woodA.slice(0, L), capA: capA.slice(0, L), combA: combA.slice(0, L), flag: flag.slice(0, L), kept: [...kept.values()], sample, seen, unstable, passN, why, top, pre, screened }).catch(() => {});
+      idxA: idxA.slice(0, L), woodA: woodA.slice(0, L), capA: capA.slice(0, L), combA: combA.slice(0, L), flag: flag.slice(0, L), kept: [...kept.values()], sample: sample.slice(), seen, unstable, passN, why: JSON.parse(JSON.stringify(why)), top: top.slice(), pre, screened }).catch(() => {});
   };
   const nb = Math.ceil(n / B);
   runChunks(n, k => {
