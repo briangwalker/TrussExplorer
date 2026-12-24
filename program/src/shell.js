@@ -288,7 +288,7 @@ if (!SH_CLASSIC) {
     const t = pipNumbers(); $('pipNum').textContent = t; $('pipINum').textContent = (prev ? pipNumbers(true) : t).replace(' · ', '\n');
     if (open && !PIP.hidden) {
       if (chart) pipChartPaint(cv);
-      else if (inp) pipInputsPaint(svg);
+      else if (inp) { try { pipInputsPaint(svg); } catch (e) {} }
       else if (in3) { try { svg.dataset.drawn = String(A.view3dInto(svg, { dash: prev ? [7, 5] : null }, pipPrev || undefined).drawn); } catch (e) { svg.dataset.drawn = '0'; } }
       else { try { A.drawInto(svg, { plain: true }, pipPrev || undefined); } catch (e) {} }
     }
@@ -329,13 +329,13 @@ if (!SH_CLASSIC) {
     let copy = null; try { copy = window.TrussInputsPage.picture(); } catch (e) { console.error(e); }
     if (!copy) return;
     const sheet = pipSheet(), w = innerWidth - 2 * M;
-    const sig = [copy.outerHTML, stage.className, stage.dataset.theme, stage.style.cssText, document.documentElement.dataset.theme, w, innerHeight, host.clientWidth, host.clientHeight].join('|');
+    const sig = [copy.outerHTML, stage.className, stage.dataset.theme, stage.style.cssText, document.documentElement.dataset.theme, matchMedia('(prefers-color-scheme: dark)').matches, w, innerHeight, host.clientWidth, host.clientHeight].join('|');
     const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
     if (sig === pipInSig && root.adoptedStyleSheets[0] === sheet) return;
     root.adoptedStyleSheets = [sheet];
     const st = el('div', stage.className), win = el('section', 's-pan page'), bd = el('div', 's-bd');
     st.id = 'stage'; st.dataset.theme = stage.dataset.theme; st.style.cssText = stage.style.cssText; st.style.width = w + 'px'; st.inert = true; st.setAttribute('aria-hidden', 'true');
-    win.dataset.win = 'inputs'; win.dataset.state = 'W'; bd.appendChild(copy); win.appendChild(bd); st.appendChild(win); tagIn(st); root.replaceChildren(st);
+    win.dataset.win = 'inputs'; win.dataset.state = 'W'; bd.appendChild(copy); win.appendChild(bd); st.appendChild(win); tagIn(st); root.replaceChildren(st); rulesGround(root.getElementById('g-rules'));
     const k = Math.min(host.clientWidth / w, host.clientHeight / Math.max(1, st.offsetHeight));
     st.style.transform = `translate(${(host.clientWidth - w * k) / 2}px, ${(host.clientHeight - st.offsetHeight * k) / 2}px) scale(${k})`;
     pipInSig = sig;
@@ -535,7 +535,7 @@ if (!SH_CLASSIC) {
     pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
   }
   const pieceWin = {};
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); paintWins(); } }); });
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -565,13 +565,13 @@ if (!SH_CLASSIC) {
     if (inPage) return;
     inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true);
     if (window.TrussInputsPage) window.TrussInputsPage.open();   // BPD-53: one row per input on the eight cards (20-inputs.js)
-    paintPageBtn(); paintWins(); rulesGround();   // Pass rules' ground (below)
+    paintPageBtn(); paintWins(); pageGround();   // Pass rules' ground (below)
     pageBtn.focus({ preventScroll: true });
   }
   function closePage(focus) {
     if (!inPage) return;
     if (window.TrussInputsPage) window.TrussInputsPage.close();   // BPD-53: every borrowed control back in the Inputs window
-    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); rulesGround();
+    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); pageGround();
     const swapped = pipPage; pipPage = false;
     if (!focus) return;
     if (swapped) { paintPip(); const f = place() === 'truss' ? pipPic() : pipFull, g = onScreen(f) ? f : pipTab; if (onScreen(g)) { g.focus({ preventScroll: true }); return; } }   // UI-K2: back on the control that swapped
@@ -593,12 +593,13 @@ if (!SH_CLASSIC) {
   // and 1.4.11): where the course-rule pink is under 4.5:1 against the ground under the card, the card gets data-ground="dark" and its
   // 'can stop a pass' chip and its stripe strip get a white ground (5.07:1). Checked again on page open and close, on every theme change
   // and on a light/dark change. The pink itself never changes (a meaning colour, ART-K16).
-  function rulesGround() {
-    const g = document.getElementById('g-rules'), chip = g && g.querySelector('summary .rulechip');
+  // The small Inputs picture's copy of the card is worked out the same way, on its own ground (UIE-28, Graphics on #819)
+  function rulesGround(g) {
+    const chip = g && g.querySelector('summary .rulechip');
     if (!chip) return;
     const rgb = s => { const m = String(s).match(/[\d.]+/g); return m && m.length >= 3 ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] != null ? +m[3] : 1 } : null; };
     const st = [];
-    for (let e = g; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c.a > 0) st.push(c); if (c && c.a >= 1) break; }
+    for (let e = g; e; e = e.parentElement || e.getRootNode().host) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c.a > 0) st.push(c); if (c && c.a >= 1) break; }
     const bg = st.reverse().reduce((u, c) => ({ r: c.r * c.a + u.r * (1 - c.a), g: c.g * c.a + u.g * (1 - c.a), b: c.b * c.a + u.b * (1 - c.a) }), { r: 255, g: 255, b: 255 });
     const lum = c => [c.r, c.g, c.b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
     delete g.dataset.ground;
@@ -606,9 +607,10 @@ if (!SH_CLASSIC) {
     const a = lum(pink), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     if (ratio < 4.5) g.dataset.ground = 'dark';
   }
-  new MutationObserver(rulesGround).observe(stage, { attributes: true, attributeFilter: ['data-theme'] });
-  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rulesGround); } catch (e) {}
-  setTimeout(rulesGround, 0);
+  const pageGround = () => rulesGround(document.getElementById('g-rules'));
+  new MutationObserver(pageGround).observe(stage, { attributes: true, attributeFilter: ['data-theme'] });
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { pageGround(); pipSoon(); }); } catch (e) {}
+  setTimeout(pageGround, 0);
   // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
   const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
   let lastIn = null;
@@ -783,7 +785,7 @@ if (!SH_CLASSIC) {
       sh.setAttribute('aria-label', `${id === 'results' || st === 'I' ? 'Hide' : 'Shrink'} ${w.title()}${st === 'W' && id !== 'results' ? ' to icons' : ''}`); sh.title = sh.getAttribute('aria-label');
       gr.setAttribute('aria-label', `Grow ${w.title()} to words and icons`); gr.title = gr.getAttribute('aria-label');
       gr.hidden = st === 'W' || id === 'results';
-      if (tabs[id]) { tabs[id].hidden = empty || st !== 'T' || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
+      if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && !s.dataset.fit) || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
     // UI-W7: the ◂ ⧉ ‹what it shows› tab is on screen in every state; it shows the PIP, or folds it back to the tab. UI-H9: neither is
@@ -809,6 +811,34 @@ if (!SH_CLASSIC) {
   // Esc from inside the peek, or a press anywhere outside the bar, gives back the fitted icons; Esc puts focus on ⋯ (UI-W15 1.5.14)
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && sweepPeek && wins.sweep.contains(document.activeElement)) { ev.preventDefault(); ev.stopPropagation(); endSweepPeek(true); } }, true);
   document.addEventListener('pointerdown', ev => { if (sweepPeek && !wins.sweep.contains(ev.target)) endSweepPeek(false); }, true);
+  // ---------- UIE-28 (TE-B-2086; UI-W16, UI-W15, UI-K2, WCAG 2.4.3): the Drawing window / Chart key with no room ----------
+  // Where the right-edge stack leaves it less than its title row, it opens as its edge tab (layout() below, data-fit). Only what is shown
+  // changes: the saved state stays, so a taller stage or a folded small view gives the window back. Asking for it there (its tab) never does
+  // nothing: the words open as a peek until Esc, a press outside it, or room for the window.
+  let keyPeek = '';   // the place whose peek was asked for by a press, or '' (in memory only, like sweepPeek)
+  function endKeyPeek() {
+    if (!keyPeek) return;
+    keyPeek = ''; wins.drawing.classList.remove('peek'); layout();   // focus inside it goes to its tab (layout)
+  }
+  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && keyPeek && [wins.drawing, tabs.drawing].some(e => e.contains(document.activeElement))) { ev.preventDefault(); ev.stopPropagation(); endKeyPeek(); } }, true);
+  document.addEventListener('pointerdown', ev => { if (keyPeek && ![wins.drawing, tabs.drawing].some(e => e.contains(ev.target))) endKeyPeek(); }, true);
+  // a peek that was pressed open stays when the pointer leaves it; the window piece closes only the hovered ones (UI-W9)
+  stage.addEventListener('mouseleave', ev => { if (keyPeek && (ev.target === wins.drawing || ev.target === tabs.drawing)) ev.stopPropagation(); }, true);
+  // Beside the tab there is no room for that peek (that is why it is a tab), so it sits left of View options, the small view and the tab,
+  // lined up with the tab's top as far as the stage allows, above the sweep bar where they share a column.
+  function placeKeyPeek() {
+    const D = wins.drawing, T = tabs.drawing, vw = innerWidth, W = Math.min(WIN.drawing.w, vw - 2 * M);
+    if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
+    const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
+    const x = Math.min(vw - M, ...[wins.view, pipAt ? null : PIP, T].map(box).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const left = Math.round(Math.max(M, x - W)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
+    const sr = box(wins.sweep), bot = sr && sr.left < left + W && sr.right > left ? sr.top - 8 : innerHeight - M;
+    const put = o => Object.entries(o).forEach(([k, v]) => { if (D.style[k] !== v) D.style[k] = v; });
+    put({ width: W + 'px', maxHeight: Math.max(0, Math.floor(bot - top0)) + 'px', left: 'auto', right: (vw - left - W) + 'px', bottom: 'auto' });
+    put({ top: Math.round(Math.max(top0, Math.min(T.getBoundingClientRect().top, bot - D.offsetHeight))) + 'px' });
+  }
+  // the window piece places a hovered peek beside its tab by itself: put it where it fits
+  new MutationObserver(placeKeyPeek).observe(wins.drawing, { attributes: true, attributeFilter: ['class', 'style'] });
   // UI-W15 with UI-W16: the narrowest the bar's words state can be with every part whole: Run sweep, the progress bar at its 60 px minimum,
   // Cancel or the Resume offer when they show, and 'Sweep settings ▾'. The count line and #bigMsg ellipsise, so they count as 0.
   // Each part counts its own border box (a Notebook button has a 2 px border that scrollWidth leaves out), and the bar adds the
@@ -928,6 +958,9 @@ if (!SH_CLASSIC) {
     let pipKeep = Math.ceil(vw - M - ((vw < 1100 ? vw - 28 : pipLeft) - 8));
     // drawing / chart key on the right edge
     const D = wins.drawing, dW = eff('drawing') === 'W' ? Math.min(WIN.drawing.w, vw - 2 * M) : 56;
+    // measured in its own state; the fit (no room: its tab) is worked out again below
+    const dT = tabs.drawing, dEmpty = D.dataset.empty === '1', dFitWas = D.dataset.fit === 'T', dFoc = document.activeElement;
+    if (dFitWas) { D.dataset.state = st.drawing; D.hidden = dEmpty; }
     const top0 = Math.max(barB, cardB) + 8;
     // UI-W19: the 2D pad first, then the Drawing window (and its tab) 8 px below the pad's box; folding Drawing never moves the pad
     padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
@@ -961,7 +994,7 @@ if (!SH_CLASSIC) {
     }
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
-    const stackB = Math.max(padB, cubeB, vRB), dTop = stackB ? Math.max(top0, stackB + 8) : top0;
+    const stackB = Math.max(padB, cubeB, vRB); let dTop = stackB ? Math.max(top0, stackB + 8) : top0;
     // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
     // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
     // on the right edge above ⓘ
@@ -977,10 +1010,41 @@ if (!SH_CLASSIC) {
     // a peeking Drawing window is placed by the window piece, beside its tab (UI-W17); its home is put back when the peek ends
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });
-    // #818: on a short stage the open small view can leave it no room even for its title row; its keys then lay over the small view's.
-    // It is hidden (and out of the Tab order) until the small view folds, moves or the stage grows
-    D.style.visibility = pipOpen && !pipAway() && D.getClientRects().length && parseFloat(dMax) < D.querySelector('.s-ph').offsetHeight ? 'hidden' : '';
-    const dShown = shown('drawing'), rightUsed = dShown ? dW + 2 * M : 0;
+    // UIE-28 (UI-W16): with less room than its title row (as icons: its keys) it opens as its tab. #818 hid it there; now it says where it is
+    let dFit = false;
+    if (!dEmpty && st.drawing !== 'T') {
+      const ph = D.querySelector('.s-ph'), k = ph.querySelector('[data-step="shrink"]'), c = getComputedStyle(ph);
+      const need = st.drawing === 'W' ? ph.offsetHeight : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+      dFit = parseFloat(dMax) < need;
+    }
+    D.dataset.fit = dFit ? 'T' : '';
+    if (!dFit || keyPeek !== P) { if (keyPeek || (dFitWas && !dFit)) D.classList.remove('peek'); keyPeek = ''; }
+    if (dFit) { D.dataset.state = 'T'; D.classList.toggle('peek', !!keyPeek || D.classList.contains('peek')); D.hidden = !D.classList.contains('peek'); }
+    else if (dFitWas && st.drawing === 'I') paintIcons('drawing');
+    if (!dEmpty) dT.hidden = !dFit && st.drawing !== 'T';
+    // its tab stands on the right edge, 8 px clear of the small view's tab. Where it is too long for that it lies on its side above the small
+    // view, and View options ends higher when the two need it (its body scrolls)
+    dT.classList.remove('tab-low');
+    if (!dT.hidden) {
+      const end = pipBox ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35);
+      if (t + h > end) {
+        if (dTop + h <= end) t = end - h;
+        else {
+          dT.classList.add('tab-low'); const low = dT.offsetHeight, stop = pipBox ? pipTop - 8 : end;
+          if (dTop + low > stop && anal && shown('view') && !V.classList.contains('peek')) {
+            V.style.maxHeight = Math.max(0, Math.floor(stop - low - 8 - vTop)) + 'px'; dTop = Math.ceil(V.getBoundingClientRect().bottom) + 8;
+          }
+          t = dTop;
+        }
+      }
+      dT.style.top = t + 'px';
+    }
+    // focus follows it to its tab, and back to the window when there is room again: never <body> (UI-K2, WCAG 2.4.3)
+    if (dFit && D.hidden && D.contains(dFoc)) dT.focus({ preventScroll: true });
+    else if (dFitWas && dT.hidden && dFoc === dT) { const f = [...D.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
+    // its width still counts as used while it is fitted to its tab: else the sweep bar's own peek (UI-W15), which can push it there, would find
+    // that room, close, and give the window back, over and over
+    const dShown = shown('drawing') && !dFit, rightUsed = shown('drawing') ? dW + 2 * M : 0;
     // view options under the bar on the left (on every Analysis screen it is on the right, placed above)
     // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad (or, BPD-27, the cube) is on screen, View options also
     // stops 8 px left of it
@@ -1095,7 +1159,7 @@ if (!SH_CLASSIC) {
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (cardB + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - cardB - 16) + 'px', bottom: 'auto', right: 'auto' });
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
-    if (tabs.drawing) { tabs.drawing.style.top = Math.max(dTop, vh * .35) + 'px'; }
+    placeKeyPeek();
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows

@@ -1020,7 +1020,7 @@ const InputsPage = (function () {
         const src = spec.row ? $(spec.row) : null; if (src && (src.hidden || src.closest('[hidden]'))) continue;
         const r = el('div', 'row pgrow'), val = el('span', 'pgval'); r.dataset.for = id || spec.key || spec.label; r.append(el('span', 'lbl', SHORT(id) || spec.label || labelOf(id)), val);
         if (spec.num) val.appendChild(copyOf(e.closest('.te-num') || e)); else if (spec.check) val.appendChild(copyOf(e));
-        else if (spec.choice || spec.sum) val.appendChild(el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()));
+        else if (spec.choice || spec.sum) { const b = el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()); b.disabled = !spec.choice && !spec.pop; val.appendChild(b); }   // greyed where the page's own is (makeRow)
         const sw = spec.sw && spec.sw();
         if (sw && sw.cb) {
           const body = typeof sw.body === 'function' ? sw.body() : sw.body, k = copyOf(sw.cb.closest('label') || sw.cb); k.classList.add('pg-sw');
