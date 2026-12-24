@@ -188,7 +188,7 @@ function renderVertChips() {
 const TABLE_CLAMP = [['height', '', 'height'], ['ratio', '', 'ratio'], ['sideAngle', '', 'sideAngle'], ['deskPanels', '', 'deskPanels'],
   ['overlap', '', 'overlap'], ['supportOffset', '', 'supportOffset'], ['bookLen', '', 'bookLen'], ['bookWidth', '', 'bookWidth'], ['bookThick', '', 'bookThick'],
   ['tableThick', '', 'tableThick'], ['braceDepth', '', 'braceDepth'], ['fricMu', '', 'fricMu'], ['fricK', '', 'fricK'],
-  ['mBook1', 'load', 'mBook1'], ['mBook2', 'load', 'mBook2'], ['FS', 'mat', 'FS'], ['E', 'mat', 'E'], ['rho', 'mat', 'rho', 1e9],
+  ['mBook1', 'load', 'mBook1'], ['mBook2', 'load', 'mBook2'], ['FS', 'mat', 'FS'], ['K', 'mat', 'K'], ['E', 'mat', 'E'], ['rho', 'mat', 'rho', 1e9],
   ['sigT', 'mat', 'sigT'], ['sigC', 'mat', 'sigC'], ['bS', 'mat', 'b'], ['hS', 'mat', 'h'],
   ['width', 'opts', 'width'], ['deflLimit', 'opts', 'deflLimit'], ['minOverlap', 'opts', 'minOverlap'], ['tilt3d', 'd3', 'tilt'],
   ['docStock', 'doc', 'stock'], ['docKerf', 'doc', 'kerf'], ['docBendN', 'doc', 'bendN'],

@@ -914,8 +914,8 @@ body.hidesame table .samecol { display: none; }
             <h3 id="abH" style="margin-top:0">Sweep between two bridges</h3>
             <p class="note" style="margin:0 0 10px">Pick a Bridge A and a Bridge B. You can change any row's range below, or untick it to keep that input fixed. Everything that differs between them becomes the sweep, split into the same number of steps; everything they share stays fixed. Bridges that are close give a small, fine search; bridges far apart give a wide one.</p>
             <div class="abpick">
-              <div><b>Bridge A</b><select id="abSrcA"></select><span class="note" id="abSumA"></span></div>
-              <div><b>Bridge B</b><select id="abSrcB"></select><span class="note" id="abSumB"></span></div>
+              <div><b id="abLabA">Bridge A</b><select id="abSrcA" aria-labelledby="abLabA"></select><span class="note" id="abSumA"></span></div>
+              <div><b id="abLabB">Bridge B</b><select id="abSrcB" aria-labelledby="abLabB"></select><span class="note" id="abSumB"></span></div>
             </div>
             <div class="tradectl" style="margin:10px 0">
               <label>Steps between A and B <input type="number" id="abSteps" min="1" max="200" step="1" value="10" style="width:70px"></label>

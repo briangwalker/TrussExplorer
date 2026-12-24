@@ -151,11 +151,12 @@ function abDraw() {
   const P = abPlan();
   if (!P) { $('abTbl').innerHTML = ''; $('abTotal').textContent = 'Pick both bridges.'; $('abGo').disabled = $('abRun').disabled = true; return; }
   const f = v => v == null ? '—' : typeof v === 'number' ? (+v.toFixed(3)).toString() : String(v);
+  // each box is named by its row's own label and its column (RMA-97, WCAG 4.1.2): r.lab is fixed text from AB_NUM or AB_CAT, never from a bridge or a file
   $('abTbl').innerHTML = `<thead><tr><th>Sweep</th><th class="l">Input</th><th>A</th><th>B</th><th>from</th><th>to</th><th>step</th><th>Values</th></tr></thead><tbody>${P.rows.map(r => r.same && !r.off
     ? `<tr><td></td><td class="l same">${r.lab}</td><td class="same">${f(r.a)}</td><td class="same">${f(r.b)}</td><td class="same" colspan="3">same in both: fixed</td><td class="same">1</td></tr>`
-    : r.off ? `<tr><td><input type="checkbox" data-abon="${r.k}"></td><td class="l">${r.lab}</td><td>${f(r.a)}</td><td>${f(r.b)}</td><td class="same" colspan="3">fixed (from Bridge ${$('abBase').value})</td><td>1</td></tr>`
-    : `<tr><td><input type="checkbox" data-abon="${r.k}" checked></td><td class="l"><b>${r.lab}</b></td><td>${f(r.a)}</td><td>${f(r.b)}</td>${r.num
-      ? ['from', 'to', 'step'].map(q => `<td><input type="number" step="any" data-abk="${r.k}" data-abq="${q}" value="${r[q]}"></td>`).join('')
+    : r.off ? `<tr><td><input type="checkbox" data-abon="${r.k}" aria-label="${r.lab}, sweep"></td><td class="l">${r.lab}</td><td>${f(r.a)}</td><td>${f(r.b)}</td><td class="same" colspan="3">fixed (from Bridge ${$('abBase').value})</td><td>1</td></tr>`
+    : `<tr><td><input type="checkbox" data-abon="${r.k}" aria-label="${r.lab}, sweep" checked></td><td class="l"><b>${r.lab}</b></td><td>${f(r.a)}</td><td>${f(r.b)}</td>${r.num
+      ? ['from', 'to', 'step'].map(q => `<td><input type="number" step="any" data-abk="${r.k}" data-abq="${q}" aria-label="${r.lab}, ${q}" value="${r[q]}"></td>`).join('')
       : `<td colspan="3">${r.from === 'both' ? 'both choices' : `${f(r.from)} to ${f(r.to)}`}</td>`}<td>${r.count}</td></tr>`).join('')}</tbody>`;
   const nd = P.rows.filter(r => !r.same).length;
   $('abTotal').innerHTML = nd ? `<b>${P.total.toLocaleString()} designs</b> (${nd} input${nd > 1 ? 's' : ''} differ).${P.total > 60000 ? ' That is more than a normal sweep runs (60,000): use fewer steps, or use the large search after setting it up.' : ''}${P.fixedDiff.length ? ` These also differ but can't be swept, so they come from Bridge ${$('abBase').value}: ${P.fixedDiff.map(k => AB_FIXED[k]).join(', ')}.` : ''}` : 'The two bridges are the same in every sweepable input.';
