@@ -7,6 +7,8 @@
 //  (6) an entry whose saved time holds quotes, < and & is only text
 //  (7) giving focus back doesn't scroll to a row that was out of view
 //  (8) a control in view stays in view, at the same place, when a new row comes in above it (UI-K4, WCAG 2.4.11; TE-B-2068)
+//  (9) Tab to Load where the table is a little wider than its box: the focus ring is whole at the right edge, in every theme,
+//      also after Load by Enter; a mouse press doesn't move the table (UI-K4, WCAG 2.4.11; RMA-100, TE-B-2089)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -59,8 +61,54 @@ async function openHist(p) {
   await p.waitForSelector('#histTbl input[name="base"]', { state: 'visible', timeout: 10000 });
 }
 
+// ---------- (9) the ring round Load, at the table's right edge ----------
+// how far the focused control and its ring (outline width + offset) stay inside the table's box on the right
+const ringAt = p => p.evaluate(() => {
+  const e = document.activeElement, box = document.getElementById('histTbl').parentElement, s = getComputedStyle(e), r = n => Math.round(n * 10) / 10;
+  const ring = s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+  return { load: e.matches('#histTbl button[data-h]'), ring: r(ring), shown: e.matches(':focus-visible') && ring > 0, over: box.scrollWidth - box.clientWidth, left: r(box.scrollLeft),
+    room: r(box.getBoundingClientRect().left + box.clientLeft + box.clientWidth - e.getBoundingClientRect().right - ring) };
+});
+const whole = g => g.load && g.shown && g.room >= -0.05;
+async function ringRound(w) {
+  const t = `${w}x768: `, p = await openPage(b, srv.url, { width: w, height: 768 });
+  await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
+  await seed(p, 4);
+  const themes = await p.evaluate(() => {
+    __shell.state.unlocks = { firstSweepAt: null, usedMs: 21 * 60000, lastTickMs: null };   // OG is locked on a new page
+    return __shell.themes.map(t => t.id);
+  });
+  check(t + 'every theme is gone through, OG included', themes.length >= 6 && themes.includes('og'), themes.join());
+  const start = () => p.evaluate(() => { const r = document.querySelector('#histTbl input[name="base"]:checked'); r.focus(); r.closest('.tablewrap').scrollLeft = 0; });
+  let overflowed = 0;
+  for (const th of themes) {
+    await p.evaluate(th => __shell.applyTheme(th), th); await p.waitForTimeout(400);
+    const on = await p.evaluate(() => document.getElementById('stage').dataset.theme);
+    await start(); await p.keyboard.press('Tab');
+    let g = await ringAt(p); if (g.over > 0) overflowed++;
+    check(t + `${th}, Tab from the Base radio to Load: the ring is whole at the right edge`, on === th && whole(g), JSON.stringify({ on, ...g }));
+    const was = await at(p), now = await redraw(p, () => p.keyboard.press('Enter')); g = await ringAt(p);
+    check(t + `${th}, Load by Enter: focus stays on that row's Load, the ring still whole`, was.on.startsWith('load') && now.on === was.on && whole(g), JSON.stringify({ was, now, ...g }));
+    // a mouse press on the part of Load that shows; let go elsewhere, so nothing is loaded. Where a wider font puts Load wholly
+    // out of view (OG in CI: 98 px over), the table is first scrolled until 12 px of it show
+    await start();
+    const m = await p.evaluate(() => {
+      const e = document.querySelector('#histTbl input[name="base"]:checked').closest('tr').querySelector('button[data-h]'), box = e.closest('.tablewrap');
+      const edge = box.getBoundingClientRect().left + box.clientLeft + box.clientWidth, out = e.getBoundingClientRect().left + 12 - edge;
+      if (out > 0) box.scrollLeft = Math.ceil(out);
+      const r = e.getBoundingClientRect(); return { x: r.left + 5, y: (r.top + r.bottom) / 2, left: box.scrollLeft };
+    });
+    await p.mouse.move(m.x, m.y); await p.mouse.down(); await p.waitForTimeout(50); g = await ringAt(p);
+    await p.mouse.move(5, 5); await p.mouse.up();
+    check(t + `${th}, a mouse press on Load doesn't move the table`, g.load && g.left === Math.round(m.left * 10) / 10, JSON.stringify({ was: m.left, ...g }));
+  }
+  check(t + 'in at least one theme the table is wider than its box', overflowed > 0, `${overflowed} of ${themes.length}`);
+  check(t + 'no page errors (the ring)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
+
 try {
-  await Promise.all([[1366, 768], [1024, 600]].map(async ([w, h]) => {   // side by side: each page has its own storage
+  await Promise.all([ringRound(1366), ringRound(1350), ...[[1366, 768], [1024, 600]].map(async ([w, h]) => {   // side by side: each page has its own storage
     const t = `${w}x${h}: `, p = await openPage(b, srv.url, { width: w, height: h });
     const is = (name, got, on, base) => check(t + name, got.on === on && (base == null || got.base === base), JSON.stringify(got));
     await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
@@ -154,7 +202,7 @@ try {
 
     check(t + 'no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
-  }));
+  })]);
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} history checks passed`);

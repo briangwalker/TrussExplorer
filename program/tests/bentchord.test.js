@@ -80,7 +80,7 @@ test('TE-B-162/166: the bending sheet has steps 0-10, the key, and up to 4 forms
   const plan = BD.cutPlan(tr, 3.18, { stock: 240, force, bentTop: true });
   const html = BD.bendingSheetHTML(tr, plan, res, { name: 't', code: 'abc', b: 3.18, nTruss: 2, mat: C.DEFAULT_MAT }, { copies: 4 });
   assert.equal((html.match(/class="st"/g) || []).length, 11);
-  assert.match(html, /KEY/); assert.match(html, /NO PINS\?/); assert.match(html, /BRIANGWALKER\.COM/);
+  assert.match(html, /KEY/); assert.match(html, /NO PINS\?/); assert.ok(html.includes(BD.DOC_LINE), 'the product line');
   assert.equal((html.match(/>FORM \d/g) || []).length, 4);
   assert.match(html, /PAGE 2 OF 2/); assert.doesNotMatch(html, /PAGE 3/);
   assert.equal((html.match(/>TRIM</g) || []).length, 8, 'two end-cut lines per form');

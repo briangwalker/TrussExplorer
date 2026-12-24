@@ -333,6 +333,7 @@ body.fsmode { overflow: hidden; }
 @media (max-width: 640px) { .abpick { grid-template-columns: 1fr; } }
 #abTbl td.same { color: var(--muted); }
 .nonepassmsg { color: var(--bad); font-weight: 600; border-left: 3px solid var(--bad); padding: 4px 8px; background: color-mix(in srgb, var(--bad) 8%, transparent); }
+.nonepassmsg.noload { color: var(--ink); border-left-color: var(--ink); background: none; }   /* no result, not a fail (UI-I10, UI-A18) */
 .nonepassmsg[hidden] { display: none; }
 #sweepMsg.nonepass .np { color: var(--bad); font-weight: 700; }
 .abdone { border-left: 3px solid var(--accent); background: var(--accent-soft); padding: 6px 10px; border-radius: 4px; display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
