@@ -1109,13 +1109,13 @@ function documentHTML(tr, res, meta, plan, opt) {
     const bodies = [asmPage, cutPage, ...stockPages, angPage, ...stepBodies], nPg = bodies.length + tpls.length;
     // every page after the first shows a small side view, so a loose page can be matched to its bridge at a glance
     const th = sideSVG(tr, plan, { b, color: 'mono' }), thumb = `<svg class="th" viewBox="${th.box.join(' ')}">${th.svg}</svg>`;
-    const head = pg => `<div class="hd">${TE_MARK_BW}<b>BUILD THE TRUSS</b>${pg > 1 ? thumb : ''}<span>BRIANGWALKER.COM · ${code} · ${U(esc(meta.name || 'Design'))} · PAGE ${pg} OF ${nPg}</span></div>`;
+    const head = pg => `<div class="hd">${TE_MARK_BW}<b>BUILD THE TRUSS</b>${pg > 1 ? thumb : ''}<span>${code} · ${U(esc(meta.name || 'Design'))} · PAGE ${pg} OF ${nPg}</span></div>`;
     const foot = `<div class="ft">${esc(DOC_LINE)}</div>`;
     const pages = bodies.map((h, i) => `<section class="pg">${head(i + 1)}<div class="content">${h}</div>${foot}</section>`).join('')
-      + tpls.map((h, i) => `<section class="sheet tpl"><p class="pgno">${thumb} ${code} · ${U(esc(meta.name || 'Design'))} · PAGE ${bodies.length + i + 1} OF ${nPg} · TEMPLATE T${i + 1} OF ${tpls.length} · BRIAN G. WALKER AND TRUSS EXPLORER</p>${h}</section>`).join('');
+      + tpls.map((h, i) => `<section class="sheet tpl"><p class="pgno">${thumb} ${code} · ${U(esc(meta.name || 'Design'))} · PAGE ${bodies.length + i + 1} OF ${nPg} · TEMPLATE T${i + 1} OF ${tpls.length} · ${esc(DOC_LINE)}</p>${h}</section>`).join('');
     const css = `@page{size:letter landscape;margin:8mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#000;margin:0;background:#ddd}
       .pg{width:263mm;height:199mm;margin:8mm auto;background:#fff;padding:4mm 6mm;display:flex;flex-direction:column;page-break-after:always;break-after:page;overflow:hidden;text-transform:uppercase}
-      .hd .th{height:11mm;width:40mm}.hd b{white-space:nowrap}.hd span{font-size:7.5pt;text-align:right;white-space:nowrap}.pgno .th{height:6mm;width:24mm;vertical-align:middle}.hd{display:flex;align-items:center;gap:3mm;border-bottom:.7mm solid #000;padding-bottom:1.5mm;margin-bottom:2.5mm;font-size:9pt}.hd svg{flex:none}.hd b{font-size:15pt;letter-spacing:.04em}.hd span{margin-left:auto}
+      .hd .th{height:11mm;width:40mm}.hd b{white-space:nowrap}.hd span{font-size:7.5pt;text-align:right;min-width:0;overflow-wrap:anywhere}.pgno .th{height:6mm;width:24mm;vertical-align:middle}.hd{display:flex;align-items:center;gap:3mm;border-bottom:.7mm solid #000;padding-bottom:1.5mm;margin-bottom:2.5mm;font-size:9pt}.hd svg{flex:none}.hd b{font-size:15pt;letter-spacing:.04em}.hd span{margin-left:auto}
       .ft{margin-top:auto;border-top:.5mm solid #000;padding-top:1mm;font-size:7pt;text-align:center;letter-spacing:.05em;text-transform:none}
       .content{flex:1;min-height:0;overflow:hidden}h2{font-size:11pt;margin:0 0 2mm}.note{font-size:7.5pt;font-weight:normal}
       .tb{border-collapse:collapse;width:100%;font-size:8pt;margin-bottom:2.5mm}.tb td{border:.3mm solid #000;padding:.8mm 2mm}.tb .big{font-size:13pt;font-weight:bold;width:35%}
@@ -1211,7 +1211,7 @@ function bendingSheetHTML(tr, plan, res, meta, opt) {
   const L0 = Math.round(per(items[0]).long), ic = bendIcons(L0);
   const PER_PAGE = 4, formPages = items.length * Math.ceil(copies / PER_PAGE), nPg = 1 + formPages;
   const code = `WI-BEND-${esc(meta.code || '')}`.replace(/-$/, '');
-  const head = pg => `<div class="hd">${TE_MARK_BW}<b>${U('Bend the top chord')}</b><span>BRIANGWALKER.COM · ${code} · ${U(esc(meta.name || 'Design'))} · PAGE ${pg} OF ${nPg}</span></div>`;
+  const head = pg => `<div class="hd">${TE_MARK_BW}<b>${U('Bend the top chord')}</b><span>${code} · ${U(esc(meta.name || 'Design'))} · PAGE ${pg} OF ${nPg}</span></div>`;
   const foot = `<div class="ft">${esc(DOC_LINE)}${meta.info ? ` · ${U(esc(meta.info))}` : ''}</div>`;
   const what = items.length > 1 ? it => `ITEM ${it}` : () => 'BENT TOP CHORD';
   const lens = items.map(it => `${what(it)}: ${Math.round(per(it).long)} MM`).join(' · ');
