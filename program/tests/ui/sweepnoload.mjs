@@ -91,6 +91,19 @@ try {
     const p = await openPage(b, srv.url + '?limits=1', VIEW); await idle(p); await open(p, file('ZeroL', 0)); await small(p); const r = await run(p);
     check('limits on: none passes, every row has no result', r.pass === 0 && r.top === 0 && r.no === r.n && r.load > 0 && !p.errs.length, show(r)); await p.close();
   }
+  // a damaged kept sweep: the page starts with a sweep, and says that something was left out
+  {
+    const cx = await b.newContext({ viewport: VIEW }), at = { newPage: () => cx.newPage() }, p = await openPage(at, srv.url); await idle(p); await open(p, file('Kept', 5)); await small(p); await run(p); await p.waitForTimeout(1000);
+    const good = await idb(p, 'cur'), N = good.rows.length, damaged = { 'the best rows are a text': { top: 'x' }, 'the best rows are a number': { top: 7 }, 'an empty best row': { top: [null, ...good.top] }, 'an empty row and a text': { rows: [null, 'x', ...good.rows] }, 'the rows are a text': { rows: 'abc' }, 'the rows are not a list': { rows: { length: 3 } } };
+    for (const [what, d] of Object.entries(damaged)) {
+      await idb(p, 'cur', Object.assign({}, good, d)); const q = await openPage(at, srv.url); const ok = await idle(q).then(() => true, () => false);
+      const r = await q.evaluate(() => ({ n: __dbg.rows.length, whole: Array.isArray(__dbg.rows) && __dbg.rows.every(r => r && typeof r === 'object'), pass: __dbg.rows.filter(r => r && r.passes).length, msg: document.getElementById('sweepMsg').textContent.slice(0, 40), toast: document.getElementById('toast').textContent }));
+      const gone = 'rows' in d && !Array.isArray(d.rows);
+      check(`a damaged kept sweep, ${what}: ${gone ? 'a new sweep' : 'its designs'} and a word about it`, ok && !q.errs.length && r.whole && r.pass > 0 && (gone ? !/Restored/.test(r.msg) : r.n === N && /Restored/.test(r.msg)) && /sweep kept in this browser couldn't be read, so it was left out/.test(r.toast), JSON.stringify(r) + q.errs.join(' | ')); await q.close();
+    }
+    await idb(p, 'cur', good); await idb(p, 'last', Object.assign({}, good, { rows: 'abc', top: 7 })); const v0 = await p.evaluate(() => __dbg.rows.length); await p.evaluate(() => document.getElementById('bigRestore').click()); await p.waitForTimeout(400);
+    check('a damaged large search: the sweep on screen stays, and a word about it', v0 === N && await p.evaluate(n => __dbg.rows.length === n && /couldn't be read/.test(document.getElementById('toast').textContent), N) && !p.errs.length, p.errs.join(' | ')); await cx.close();
+  }
   // loaded designs: the words and the counts as before
   {
     const p = await openPage(b, srv.url, VIEW); await idle(p); await open(p, file('One', 5)); await small(p); const r = await run(p);

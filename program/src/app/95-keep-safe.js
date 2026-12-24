@@ -12,14 +12,16 @@ function queueSweepSave() {
 (async () => {
   let v = null, ck = null;
   try { v = await idbGet('cur'); } catch (e) { v = null; }
-  if (v && v.rows && v.rows.length && !SweepState.rows().length) {
-    const n = SweepState.set(v.rows, { top: v.top || [], ctx: v.ctx || SweepState.ctx(), mode: v.mode === 'pilot' ? 'sweep' : (v.mode || 'sweep') }); lastSig = sigNow(v.sig);
+  const kept = v && !SweepState.rows().length ? keptSweep(v) : null;
+  if (kept && kept.rows.length) {
+    const n = SweepState.set(kept.rows, { top: kept.top, ctx: v.ctx || SweepState.ctx(), mode: v.mode === 'pilot' ? 'sweep' : (v.mode || 'sweep') }); lastSig = sigNow(v.sig);
     queueSweepSave.ref = SweepState.rows(); queueSweepSave.len = SweepState.rows().length;
     const old = v.ver !== APP_VER;
     $('sweepMsg').innerHTML = `<b>Restored</b> the sweep from ${new Date(v.when).toLocaleString()}${old ? ` (made with an older version of the Explorer${v.ver ? ` (v${v.ver})` : ''}; the solver may have changed since, so <button type="button" class="btn ghost sm" id="rerunOld">re-run it</button> to be sure)` : ''}. ` + escH(savedMsg(v.msg, n, v.mode));
     if ($('rerunOld')) $('rerunOld').addEventListener('click', () => $('runSweep').click());
     renderSweep(); drawTrackers(); paintBigMode(); checkStale();
   } else if (!SweepState.rows().length) starterSweep();
+  if (kept && kept.left) toast(kept.left, true);   // after the starter sweep's own toast
   // 2. a large search that was interrupted can carry on where it stopped
   try { ck = await idbGet('ckpt'); } catch (e) { ck = null; }
   if (ck && ck.k < ck.n) {

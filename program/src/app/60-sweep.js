@@ -890,11 +890,18 @@ async function idbGet(key) { const db = await idb(); return new Promise((res, re
 // the line saved with a sweep, unless n of its rows turn out to have no result (SweepState.set): then its counts are wrong, so a line of its
 // own. A large search keeps only a sample of its designs, so there n isn't the count for the whole search and is left out (Math, #852).
 function savedMsg(msg, n, mode) { return n ? `${mode === 'full' ? 'Some' : n.toLocaleString()} of its designs have no result, because no stick carries a load. Run the sweep again to get new counts.` : msg || ''; }
+// a sweep kept in this browser: its rows and its best rows are lists of designs, and anything else in them is left out, and left has the words to say so (WH-S2)
+function keptSweep(v) {
+  const list = x => Array.isArray(x) ? x.filter(r => r && typeof r === 'object' && !Array.isArray(r)) : [];
+  const rows = list(v.rows), top = list(v.top), whole = (x, l) => x == null || (Array.isArray(x) && x.length === l.length);
+  return { rows, top, left: whole(v.rows, rows) && whole(v.top, top) ? '' : `${rows.length ? 'Part of the' : 'The'} sweep kept in this browser couldn't be read, so it was left out.` };
+}
 $('bigRestore').addEventListener('click', async () => {
   if (big.running || sweepBusy) return;
   let v = null; try { v = await idbGet('last'); } catch (e) { v = null; }
   if (!v) { $('bigMsg').textContent = 'No large search is saved in this browser yet.'; return; }
-  const n = SweepState.set(v.rows, { top: v.top, ctx: v.ctx, mode: 'full' }); lastSig = sigNow(v.sig);
+  const kept = keptSweep(v); if (kept.left) toast(kept.left, true); if (!kept.rows.length) return;
+  const n = SweepState.set(kept.rows, { top: kept.top, ctx: v.ctx, mode: 'full' }); lastSig = sigNow(v.sig);
   $('sweepMsg').textContent = `Loaded the large search from ${new Date(v.when).toLocaleString()}. ${savedMsg(v.msg, n, 'full')}`;
   renderSweep(); drawTrackers(); paintBigMode(); checkStale();
 });
