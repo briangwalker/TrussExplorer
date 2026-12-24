@@ -9,6 +9,8 @@
 //  (4) after a click on the window's text, Esc still closes it
 //  (5) an 'Earlier' bridge picked as A or B stays the bridge you picked when the page keeps a new copy while the window is open,
 //      also when that copy pushes the picked one out of the list of 40; opened again, the window lists the new copy (RMA-96, TE-B-2080)
+//  (6) every control shown in the window has a name in the browser's accessibility tree, made of the words you can see, and no two
+//      have the same one; still so after a row is unticked and after it is ticked again (WCAG 4.1.2, 1.3.1; RMA-97, TE-B-2081)
 //   node tests/ui/abdialog.mjs
 import { serve, browser, openPage, checker } from './harness.mjs';
 
@@ -60,6 +62,19 @@ const says = p => p.evaluate(() => {
   const sum = s => +(document.getElementById('abSum' + s).textContent.match(/ h ([\d.]+)$/) || [])[1], t = document.querySelector('#abTbl [data-abon="H"]');
   return [sum('A'), sum('B'), ...(t ? [...t.closest('tr').cells].slice(2, 4).map(c => +c.textContent) : ['no height row'])].join();
 });
+// (6) what the accessibility tree calls each control shown in the window, by the same short id as at()
+const names = async p => {
+  const cdp = await p.context().newCDPSession(p), out = {};
+  const ids = await p.evaluate(() => [...document.querySelectorAll('#abModal :is(input, select, button, textarea, a[href])')].filter(e => e.checkVisibility()).map((e, i) => {
+    e.dataset.rma97 = i; const d = e.dataset; return d.abon ? 'tick ' + d.abon : d.abk ? `${d.abk} ${d.abq}` : e.id || e.tagName; }));
+  for (const [i, id] of ids.entries()) {
+    const { result } = await cdp.send('Runtime.evaluate', { expression: `document.querySelector('[data-rma97="${i}"]')` });
+    const { nodes: [ax] } = await cdp.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false });
+    out[id] = ax.ignored ? '' : (ax.name?.value || '').trim();
+  }
+  await p.evaluate(() => document.querySelectorAll('[data-rma97]').forEach(e => delete e.dataset.rma97));
+  await cdp.detach(); return out;
+};
 const forceShut = p => p.evaluate(() => { document.getElementById('abModal').hidden = true; });
 const press = id => async p => { await p.focus(id); await p.keyboard.press('Enter'); };
 const OUT = { Esc: p => p.keyboard.press('Escape'), Cancel: press('#abNo'), 'Set up this sweep': press('#abGo'), 'Set up and run': press('#abRun') };
@@ -156,6 +171,30 @@ await Promise.all([['v61 page', false], ['window layout', true]].map(async ([lay
     await p.focus('#abSteps'); await p.keyboard.press('ArrowUp'); await settle(p);
     const b1 = (await says(p)).split(',')[1];
     check(`so does a picked bridge the page has since dropped from its list of 40${tag}`, full.length === 40 && b0 === '50' && b1 === '50', `h ${b0} > ${b1}, ${full.length} copies`);
+    await OUT.Cancel(p); if (await shown(p)) await forceShut(p);
+
+    // (6) a third difference, the number of panels: a row with a tick box and no number boxes
+    await p.evaluate(() => { const e = document.getElementById('panels'); e.value = +e.value + 1; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); });
+    await open(p); await pickB(p);
+    const scan = async (when, want) => {
+      const n = await names(p), ids = Object.keys(n), none = ids.filter(i => !n[i]), twice = ids.filter(i => n[i] && ids.some(j => j !== i && n[j] === n[i]));
+      check(`${when}, every control in the window has a name${tag}`, ids.includes('abSrcA') && ids.includes('abNo') && none.length === 0, none.join(', ') || `${ids.length} controls`);
+      check(`${when}, no two have the same name${tag}`, twice.length === 0, twice.map(i => `${i}: ${n[i]}`).join(', '));
+      const off = Object.keys(want).filter(i => n[i] !== want[i]);
+      check(`${when}, the names are the words you can see${tag}`, off.length === 0, off.map(i => `${i}: '${n[i]}', want '${want[i]}'`).join('; '));
+      return ids;
+    };
+    // the row's own words come from the screen, not from the code's list
+    const rowWords = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#abTbl [data-abon]')].map(e => [e.dataset.abon, e.closest('tr').cells[1].textContent])));
+    const wantNames = { abSrcA: 'Bridge A', abSrcB: 'Bridge B' };
+    for (const k in rowWords) { wantNames['tick ' + k] = rowWords[k] + ', sweep'; if (await p.locator(box(k, 'from')).count()) for (const q of ['from', 'to', 'step']) wantNames[`${k} ${q}`] = `${rowWords[k]}, ${q}`; }
+    check(`the panels row and a number row are both there${tag}`, 'N' in rowWords && !('N from' in wantNames) && 'H from' in wantNames, Object.keys(rowWords).join());
+    const all = await scan('with the bridges picked', wantNames);
+    await p.focus(tick('H')); await p.keyboard.press('Space'); await settle(p);
+    const less = await scan('with a row unticked', Object.fromEntries(Object.entries(wantNames).filter(([i]) => !/^H /.test(i))));
+    check(`unticking took that row's three boxes away and kept its tick box${tag}`, less.length === all.length - 3 && less.includes('tick H'), `${all.length} > ${less.length} controls`);
+    await p.focus(tick('H')); await p.keyboard.press('Space'); await settle(p);
+    await scan('with it ticked again', wantNames);
     await OUT.Cancel(p); if (await shown(p)) await forceShut(p);
     check(`no page errors${tag}`, p.errs.length === 0, p.errs.join(' | '));
   } catch (e) { check(`finished${tag}`, false, e.message.split('\n')[0]); }
