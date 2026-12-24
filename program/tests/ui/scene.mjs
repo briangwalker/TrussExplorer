@@ -8,7 +8,7 @@
 //     Inputs page; a list. (6) A page that is slow after the press holds the scene still; with slow frames the full scene still reaches its own end, and with slower
 //     ones the 3 s limit ends it. Never a page error.
 // (7) The full scene: every part is where TrussSceneMotion.frame() says, the new windows wait unseen and still take a press, and it gives way to
-//     the real page. The windows that leave fade as an exact copy over the first 160 ms. Every other theme and reduced motion get the plain fade.
+//     the real page. The windows that leave fade as an exact copy over the first 160 ms, both ways. Every other theme and reduced motion get the plain fade.
 // (8) The way back: every part is where frame() says, the sheet ends as the real page, the lines ink themselves, 3D arrives whole, a closed small
 //     view starts from its home, and a message never lands on the sweep bar. (9) On Truss the charts are left undrawn, and what changed there is
 //     drawn before Analysis is painted again (TE-B-2108).
@@ -209,30 +209,42 @@ try {
     check(`${tag}: nothing of it is left`, !left.n && !left.a, JSON.stringify(left));
     await close(p, tag);
   }
-  for (const [size, theme] of [[SIZES[0], 'notebook-calc'], [SIZES[1], 'notebook-calc-gen']]) { // (7a) the windows that leave Truss, asked by the Graphics Designer on #848
+  for (const [size, theme] of [[SIZES[0], 'notebook-calc'], [SIZES[1], 'notebook-calc-gen']]) { // (7a) the windows that leave, both ways, asked by the Graphics and UI Designers on #848
     const tag = `(7a) ${size.join('x')} ${theme}`, p = await open(size, { theme }), PIECES = '#stage > .s-pan:not(.res), #stage > .tabE, #drawWrap .navpad, #drawWrap .infobtn';
     // a list scrolled, a value typed and a box ticked: none of these is in a plain clone
     await p.evaluate(() => { __shell.setState('inputs', 'W'); }); await p.clock.runFor(1000);
     const listTop = () => p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), w = (h ? h.shadowRoot : document).getElementById('win-inputs'); return [[w, ...w.querySelectorAll('*')].find(e => e.scrollTop > 0)].map(e => e ? e.scrollTop : 0)[0] + ' ' + w.querySelector('#name').value; });
     await p.evaluate(() => { const w = document.getElementById('win-inputs'), l = [w, ...w.querySelectorAll('*')].find(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 50 && e.getClientRects().length); l.scrollTop = 40; document.getElementById('name').value = 'typed'; });
     await p.clock.runFor(200);
-    const look = (deep, q) => p.evaluate(([deep, q]) => {
+    const look = (deep, q, but = 'win-sweep') => p.evaluate(([deep, q, but]) => {
       const h = document.querySelector('.te-scene-gone'), at = deep ? h && h.shadowRoot : document; if (!at) return null;
-      const on = [...at.querySelectorAll(q)].filter(e => e.getClientRects().length && e.id !== 'win-sweep'), r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 10) / 10).join(); };
+      const on = [...at.querySelectorAll(q)].filter(e => e.getClientRects().length && e.id !== but), r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 10) / 10).join(); };
       return on.map(e => [e.id || e.className, r(e), [...e.querySelectorAll('*')].filter(x => x.getClientRects().length).map(r).join(' '), [...e.querySelectorAll('input, select')].map(x => x.value + x.checked).join()]).sort((a, b) => a[0] < b[0] ? -1 : 1);
-    }, [deep, q]);
+    }, [deep, q, but]);
     const shot = () => p.screenshot().then(b => b.toString('base64')), was = await look(false, PIECES), pic0 = await shot(), top0 = await listTop();
     await press(p, GO.analysis); await p.clock.runFor(16); const now = await look(true, PIECES), pic1 = await shot();
     check(`${tag}: every window, tab and control of Truss is there as it was, with its values and scrolled as it was`, was.length > 3 && top0 === '40 typed' && await listTop() === top0 && JSON.stringify(was) === JSON.stringify(now), JSON.stringify([top0, was.map(w => w[0]), (now || []).filter((w, i) => JSON.stringify(w) !== JSON.stringify(was[i])).map(w => w.slice(0, 2))]));
     // under the top bar, which shows the new place at once
-    const off = await p.evaluate(async ([a, b]) => { const px = async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 100, c.width, c.height - 100).data; }, [x, y] = [await px(a), await px(b)]; let n = 0; for (let i = 0; i < x.length; i += 4) if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 60) n++; return n / (x.length / 4); }, [pic0, pic1]);
+    const differ = (a, b, box = [0, 0, 0, 0]) => p.evaluate(async ([a, b, box]) => { const px = async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 100, c.width, c.height - 100).data; }, [x, y] = [await px(a), await px(b)]; let n = 0; for (let i = 0; i < x.length; i += 4) { const X = i / 4 % innerWidth, Y = Math.floor(i / 4 / innerWidth) + 100; if (X >= box[0] && X <= box[2] && Y >= box[1] && Y <= box[3]) continue; if (Math.abs(x[i] - y[i]) + Math.abs(x[i + 1] - y[i + 1]) + Math.abs(x[i + 2] - y[i + 2]) > 60) n++; } return n / (x.length / 4); }, [a, b, box]);
+    const off = await differ(pic0, pic1);
     check(`${tag}: the first picture of the scene is the page as it was`, off < .002, String(off));
     const apart = await p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), e = h.shadowRoot.getElementById('win-inputs'); return document.getElementById('win-inputs') !== e && ![...document.querySelectorAll('input')].some(i => h.shadowRoot.contains(i)) && getComputedStyle(e).pointerEvents === 'none' && !!h.closest('[inert]'); });
     check(`${tag}: nothing on the page finds the copy, and it takes no press`, apart);
-    const ops = []; for (let i = 0; i < 16; i++) { ops.push(await p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), m = +(h.style.opacity || 1); return h.getClientRects().length ? m : 0; })); await p.clock.runFor(16); }
-    const mid = ops.filter(o => o > 0 && o < 1), z = ops.indexOf(0);
-    check(`${tag}: they fade evenly over the first 160 ms, and then they are gone`, mid.length >= 8 && mid.length <= 10 && mid.every((o, i) => !i || Math.abs(mid[i - 1] - o - .1) < .011) && z > 0 && ops.slice(z).every(o => !o), ops.map(o => o.toFixed(2)).join(' '));
-    await p.clock.runFor(3000); await press(p, GO.truss); check(`${tag}: on the way back there is no such copy`, !(await p.evaluate(() => document.querySelector('.te-scene-gone')))); await play(p); await close(p, tag);
+    const fades = async name => {
+      const ops = []; for (let i = 0; i < 16; i++) { ops.push(await p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), m = +(h.style.opacity || 1); return h.getClientRects().length ? m : 0; })); await p.clock.runFor(16); }
+      const mid = ops.filter(o => o > 0 && o < 1), z = ops.indexOf(0);
+      check(`${tag}: ${name} they fade evenly over the first 160 ms, and then they are gone`, mid.length >= 8 && mid.length <= 10 && mid.every((o, i) => !i || Math.abs(mid[i - 1] - o - .1) < .011) && z > 0 && ops.slice(z).every(o => !o), ops.map(o => o.toFixed(2)).join(' '));
+    };
+    await fades('to Analysis');
+    // the way back: every window of Analysis but the small view, which is the slip. Its frame goes and its picture stays, so its box is left out of the pictures
+    await p.evaluate(() => { __shell.setState('pip', 'W'); }); await p.clock.runFor(6000);
+    const BACK = '#stage > .s-pan:not(.res), #stage > .tabE, #fsFill .navpad, #fsFill .navcube', was2 = await look(false, BACK, 'win-pip'), pic2 = await shot();
+    const small = await p.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(); return [r.left - 12, r.top - 12, r.right + 12, r.bottom + 12]; });
+    await press(p, GO.truss); await p.clock.runFor(16); const now2 = await look(true, BACK, 'win-pip'), pic3 = await shot();
+    check(`${tag}: on the way back every window, tab and control of Analysis is there as it was`, was2.length > 3 && was2.some(w => w[0] === 'win-view') && JSON.stringify(was2) === JSON.stringify(now2), JSON.stringify([was2.map(w => w[0]), (now2 || []).map(w => w[0])]));
+    const off2 = await differ(pic2, pic3, small); check(`${tag}: ... and the first picture is the page as it was, around the slip`, off2 < .002, String(off2));
+    check(`${tag}: ... and they lie under the slip`, await p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), s = document.querySelector('.te-scene-sheet'); return !!(h.compareDocumentPosition(s) & 4) && getComputedStyle(h).isolation === 'isolate' && !!h.closest('[inert]'); }));
+    await fades('to Truss'); await play(p); check(`${tag}: nothing of it is left`, !(await p.evaluate(() => document.querySelector('.te-scene-gone')))); await close(p, tag);
   }
   { // (7b) a press on a window that waits unseen ends the scene and does its job; so does one on the top bar at its thinnest
     const p = await open(), mid = async ms => { await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(1500); await press(p, GO.analysis); await p.clock.runFor(32 + ms); return (await see(p)).full; };

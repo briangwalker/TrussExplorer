@@ -17,7 +17,7 @@
 //   play(leaving): call it after the place has changed. Ends a scene that is still running first.
 //   end(): the end state at once. Safe to call at any time.
 // In the full scene the new place's windows, tabs and small view wait, see-through but there: they still take a press or a key, and one ends the
-// scene. The windows that leave Truss fade out over the first 160 ms, as a copy (the Graphics Designer on #848). That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
+// scene. The windows that leave fade out over the first 160 ms, as a copy, both ways (the Graphics and UI Designers on #848). That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
 // It never touches the app's own drawings, S or storage. A picture that can't be drawn is left out, never a throw (CODE-N3).
 (function (root) {
 'use strict';
@@ -32,7 +32,7 @@ const LENGTH = 1000;     // ms (ART-M8)
 const HAND = .85;        // the share of the scene where it starts to give way to the real page: Analysis lies on the page's paper, not on the
                          // calculator's screen, and the real small view lies straight, so without this both would jump at the end
 const REDRAWN = 30;      // ms: setFs() (src/app/90-controls.js) redraws the bridge this long after a move, so the way back is built after that
-const OUT = 160;         // ms: the windows that leave Truss fade while the sweep bar squashes (ART-M1's anticipation)
+const OUT = 160;         // ms: the windows that leave fade while the sweep bar squashes or the slip lifts (ART-M1's anticipation)
 const LIE = 160;         // ms: the slip's tilt comes in over its lift, because the real small view it starts from lies straight
 const UNSEEN = .001;     // not 0: the shell places a message (UI-W10) clear of every window it can see, and it reads 0 as not there
 const LAST = .95;        // the way back: the picture lies where the real page is, so only its last 50 ms fade, once it has stopped rocking (a longer fade shows two)
@@ -99,12 +99,12 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     const box = boxOf(e), w = e.querySelector('#sweepCount'), on = w && shown(w);
     return { box, pic: copyPiece(e), words: on ? w.textContent.trim() : '', at: on ? boxOf(w).x - box.x : 0 };
   }
-  // the windows, tabs, view control and ⓘ that leave with the bridge, to fade as one. There is too much in them to write every style in (copyPiece), so
+  // the windows, tabs, view control and ⓘ that leave with the picture, to fade as one, without the piece the scene grows from (own). There is too much in them to write every style in (copyPiece), so
   // the copy goes in a shadow root with the page's own styles: ids and names there are its own, and nothing on the page can find them. Around each
   // piece stand its parents by name only, without a box, so the same rules reach it and it lies where it lay.
-  function takeGone() {
+  function takeGone(own) {
     const host = div('te-scene-gone'); if (!host.attachShadow) return null;
-    const own = bar(), pieces = [...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll('#drawWrap :is(.navpad, .navcube, .infobtn)')).filter(shown);
+    const pieces = [...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll(':is(#drawWrap, #fsFill) :is(.navpad, .navcube, .infobtn)')).filter(shown);
     if (!pieces.length) return null;
     const root = host.attachShadow({ mode: 'open' }), extra = doc.createElement('style'), twins = new Map(), late = [];
     extra.textContent = '*{animation:none!important;transition:none!important;pointer-events:none!important}';
@@ -140,7 +140,8 @@ function create({ stage, before, nav, bar, home, app, motion }) {
       const pics = from === 'truss' && d && shown(d) ? [copyDrawing(d)] : [...stage.querySelectorAll('#c3d, #fsFill canvas')].filter(shown).map(copyCanvas);
       if (slip) { slip.back = div('te-scene-back', ...pics.filter(Boolean)); layer.append(slip.back, slip.sheet); } else layer.append(...pics.filter(Boolean));
     } catch (e) { layer.textContent = ''; slip = null; }
-    if (b) try { gone = takeGone(); if (gone) layer.append(gone.host); } catch (e) { gone = null; }
+    // on the way back they lie over the picture left behind and under the slip
+    if (b || slip) try { gone = takeGone(b ? bar() : before); if (gone) { if (slip) slip.back.after(gone.host); else layer.append(gone.host); } } catch (e) { gone = null; }
     return { layer, bar: b, slip, gone };
   }
 
@@ -189,10 +190,13 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     const a = e.animate(frames, { duration: 1000, fill: 'both' }); a.pause();
     return { of: e, at: x => { a.currentTime = x * 1000; }, off: () => a.cancel() };
   }
+  function paintGone(ms) {
+    if (run.gone) { see(run.gone.host, ms < OUT); run.gone.host.style.opacity = String(Math.max(0, 1 - ms / OUT)); }
+  }
   function paintFull(ms) {
     const f = motion.frame(ms, 'toAnalysis', run.boxes, { length: LENGTH }), p = run.parts, b = run.bar;
     see(p.ground, f.landed);
-    if (run.gone) { see(run.gone.host, ms < OUT); run.gone.host.style.opacity = String(Math.max(0, 1 - ms / OUT)); }
+    paintGone(ms);
     paintGhosts(p.ghosts, f);
     see(p.bar, !!f.bar);
     if (f.bar) p.bar.style.transform = `translate(${f.bar.x}px,${f.bar.y}px) scale(${f.bar.w / b.box.w},${f.bar.h / b.box.h})`;
@@ -256,7 +260,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
       if (run.real && win.getComputedStyle(real).transform === 'none') run.waits.push(run.size = hold(real, [{ scale: '.9', transformOrigin: '0 100%' }, { scale: '1.1', transformOrigin: '0 100%' }])); }
     p.top = makeTop();
     run.boxes = { stage: { w, h }, bar: p.at, slip: box };
-    run.slip.back.after(...p.ghosts); const over = [p.pop, p.top].filter(Boolean); run.layer.append(...over);
+    sheet.before(...p.ghosts); const over = [p.pop, p.top].filter(Boolean); run.layer.append(...over);
     if (!solid) p.flat = flat;
     p.solid = solid ? c3 : null;
     [...p.ghosts, ...over].forEach(e => see(e, false));
@@ -273,7 +277,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
   }
   function paintBack(ms) {
     const f = motion.frame(ms, 'toTruss', run.boxes, { length: LENGTH }), p = run.parts, s = f.sheet, { w, h } = run.boxes.stage, { sheet, box, pic, back } = run.slip;
-    freshPage(p);
+    freshPage(p); paintGone(ms);
     // behind it the calculator gives a little; from landing on the layer's own paper is there instead, so nothing shows at the sheet's corners
     see(back, !!f.recoil); if (f.recoil) back.style.transform = `translate(${f.recoil.x}px,${f.recoil.y}px) scale(${f.recoil.w / w},${f.recoil.h / h})`;
     paintGhosts(p.ghosts, f);
