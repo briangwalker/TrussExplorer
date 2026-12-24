@@ -435,6 +435,28 @@ try {
     check(`#766 ${w}x${h}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // TE-B-2102 (UI-W16): the bar's own fit gives icons (data-fit="I"), not a tab. Since #833 its 'Sweep' tab showed too, over Run sweep
+  for (const [w, h] of [[1024, 768], [1024, 680], [1100, 700]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(500);
+    const at = () => p.evaluate(() => {
+      const W = document.getElementById('win-sweep'), T = document.querySelector('#stage .tabE[data-tab="sweep"]');
+      const run = [...W.querySelectorAll('#runSweep, [data-ic="run"]')].find(e => e.getClientRects().length && e.getBoundingClientRect().width > 0), r = run && run.getBoundingClientRect();
+      const over = []; if (r) for (const x of [.1, .3, .5, .7, .9]) for (const y of [.15, .5, .85]) { const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); if (!e || !run.contains(e)) over.push(e ? e.dataset.tab || e.id || e.tagName : 'none'); }
+      return { fit: W.dataset.fit || '', st: W.dataset.state, tab: T.getClientRects().length > 0, run: !!r, over };
+    });
+    for (const place of ['truss', 'analysis', 'truss again']) {
+      if (place !== 'truss') { await p.evaluate(g => __shell.go(g), place === 'analysis' ? 'analysis' : 'truss'); await p.waitForTimeout(500); }
+      const a = await at();
+      check(`TE-B-2102 ${w}x${h}, first visit, ${place}: nothing lies over Run sweep, and the bar has no tab beside it`, a.run && !a.over.length && !a.tab, JSON.stringify(a));
+      // at 1024 wide the bar is back in words by then: there the tab was left over from an earlier fit
+      if (w === 1100 && place === 'truss') check(`TE-B-2102 ${w}x${h}: the bar is in its fitted icons there, the case the tab was wrongly shown for`, a.fit === 'I', JSON.stringify(a));
+    }
+    // folded to its tab by the person, the tab is still there, and gives the bar back
+    await p.evaluate(() => __shell.setState('sweep', 'T')); await p.waitForTimeout(300);
+    const t = await at(); check(`TE-B-2102 ${w}x${h}: folded away, its tab shows`, t.st === 'T' && t.tab, JSON.stringify(t));
+    check(`TE-B-2102 ${w}x${h}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} sweep-bar checks passed`);
