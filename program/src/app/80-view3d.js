@@ -496,21 +496,22 @@ function draw3Overlays(ctx, w, h, segs, proj) {
       const t = Math.abs(F) < 0.005 ? '0' : `${Math.abs(F).toFixed(1)} ${F < 0 ? 'C' : 'T'}`; const wd = ctx.measureText(t).width + 6;
       ctx.fillStyle = cssv('--sheet'); ctx.globalAlpha = 0.85; ctx.fillRect(x - wd / 2, y - 7, wd, 13); ctx.globalAlpha = 1; ctx.fillStyle = s.col; ctx.fillText(t, x, y + 3.5); });
   }
+  const nr = S.resOnDraw ? noResultNow() : null, okCol = ok => cssv(nr ? '--ink' : ok ? '--ok' : '--bad');   // UI-I10: no kg and no pass or fail colour without a result
   if (S.resOnDraw && r3 && r3.stable && S.anaMode === '3d') {
     // the 3D model's own numbers: 3 equations per joint, so the count is m + r vs 3j
     const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS;
     const big = (x, y, a, b, col, al) => { ctx.textAlign = al || 'center'; ctx.font = '700 15px IBM Plex Mono, monospace'; ctx.fillStyle = col; ctx.fillText(a, x, y); ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--muted'); ctx.fillText(b, x, y + 14); };
     const real = m3.supports.filter(s => !s.ghost), m = m3.elems.length, r = real.reduce((t, s) => t + s.dofs.length, 0), j = m3.nodes.length - m3.ghost.size;
-    big(cxF, 22 + tp, `${r3.capKg.toFixed(1)} kg`, `3D capacity · needs ${need.toFixed(1)}`, r3.capKg >= need - 1e-9 ? cssv('--ok') : cssv('--bad'));
+    big(cxF, 22 + tp, nr ? '—' : `${r3.capKg.toFixed(1)} kg`, '3D capacity · ' + (nr ? noResultWords(nr) : `needs ${need.toFixed(1)}`), okCol(r3.capKg >= need - 1e-9));
     big(F.l + 12, 22 + tp, `${m + r} vs ${3 * j}`, `m + r vs 3j · ${m + r === 3 * j ? 'determinate' : m + r > 3 * j ? 'indeterminate' : 'too few'}`, cssv('--ink'), 'left');
-    big(F.r - 12, y1, `D ${r3.deckDefl.toFixed(3)} mm`, `3D deck deflection · limit ${S.opts.deflLimit}`, r3.deckDefl <= +S.opts.deflLimit ? cssv('--ok') : cssv('--bad'), 'right');
+    big(F.r - 12, y1, `D ${r3.deckDefl.toFixed(3)} mm`, `3D deck deflection · limit ${S.opts.deflLimit}`, okCol(r3.deckDefl <= +S.opts.deflLimit), 'right');
     big(F.r - 12, y2, `${r3.wood.toFixed(0)} mm`, 'wood in the 3D model', cssv('--accent'), 'right');
   } else if (S.resOnDraw && res && res.stable) {
     const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS;
     const big = (x, y, a, b, col, al) => { ctx.textAlign = al || 'center'; ctx.font = '700 15px IBM Plex Mono, monospace'; ctx.fillStyle = col; ctx.fillText(a, x, y); ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--muted'); ctx.fillText(b, x, y + 14); };
-    big(cxF, 22 + tp, `${res.capKg.toFixed(1)} kg`, `capacity · needs ${need.toFixed(1)}`, res.capKg >= need - 1e-9 ? cssv('--ok') : cssv('--bad'));
+    big(cxF, 22 + tp, nr ? '—' : `${res.capKg.toFixed(1)} kg`, 'capacity · ' + (nr ? noResultWords(nr) : `needs ${need.toFixed(1)}`), okCol(res.capKg >= need - 1e-9));
     big(F.l + 12, 22 + tp, `${res.m + res.r} vs ${2 * res.j}`, `m + r vs 2j · ${res.det}`, cssv('--ink'), 'left');
-    big(F.r - 12, y1, `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, res.deflOK ? cssv('--ok') : cssv('--bad'), 'right');
+    big(F.r - 12, y1, `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, okCol(res.deflOK), 'right');
     big(F.r - 12, y2, `${res.wood.toFixed(0)} mm`, 'wood used ΣL', cssv('--accent'), 'right');
   }
   ctx.restore();

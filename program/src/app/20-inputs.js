@@ -301,6 +301,8 @@ function noResultNow() {
     return m2.length ? { bad: [], geometry: [], result: m2, warnings: r ? r.warnings : [], noResult: true, summary: m2[0].msg } : null;
   } catch (e) { return null; }
 }
+// UI-I10, the small words under the "—" on the drawing: only a marked value can be fixed there; for the rest the results card says what helps
+const noResultWords = nr => 'no result' + (nr.bad && nr.bad.length ? ' (fix the marked values)' : '');
 // a box being fixed doesn't always run update() (a refused value, a file mark cleared): repaint the card when the pane changes
 if (limitRows) $('inputsPane').addEventListener('change', () => setTimeout(() => { try { renderKey(); } catch (e) {} }, 0));
 
