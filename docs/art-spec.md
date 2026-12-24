@@ -35,7 +35,7 @@ A theme is a set of tokens plus per-part looks (UI-T1). These are the tokens a *
 | # | Token (`--te-…`) | Used for | Wireframe | Notebook + Calculator |
 |---|---|---|---|---|
 | ART-K1 | `page`, `grid` | the page behind everything; grid lines | `#f2f4f6`, faint grey | `#fbf8f1`, transparent (dots come from the texture) |
-| ART-K2 | `panel`, `panel-peek` | window surfaces; a peeking window. **A peek that lies over a note or other words** (UI-W17) uses the theme's own `panel` colour at full strength (100 %), so nothing shows through; its dashed `strong` edge stays | white 94 %, 86 % | `#efdcb4`, 86 % |
+| ART-K2 | `panel`, `panel-peek` | window surfaces; a peeking window. **A peek that lies over a note or other words** (UI-W17) uses the theme's own `panel` colour at full strength (100 %, and no `opacity` on the peek itself), so nothing shows through; its dashed `strong` edge stays | white 94 %, 86 % | `#efdcb4`, 86 % |
 | ART-K3 | `surface`, `surface-2` | cards, table rows, switch tracks | `#fff`, `#eef0f2` | `#fbf8f1`, `#f1e9d6` |
 | ART-K4 | `line`, `line-soft` | window borders; dividers | `#b9c0c8`, `#d5dae0` | `#b48b52`, `rgba(110,80,40,.25)` |
 | ART-K5 | `ink`, `muted` | text; secondary text | `#1d232a`, `#4f5964` | `#23262b`, `#5b6774` |
