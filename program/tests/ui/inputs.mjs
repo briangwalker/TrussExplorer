@@ -1063,6 +1063,110 @@ try {
     await q.close();
   }
 
+  // ---------- BPD-64 (#131, UI-I1 1.5.44; TE-B-2058): the range chip says how many values run, '0→100 · 6 of 11' when fewer run than
+  // were asked, in the pop-up line's own numbers, on the chip and in its name; as before when all run ----------
+  {
+    const L = 'BPD-64: ', q = await openPage(b, srv.url, { width: 1366, height: 768 }); await q.waitForTimeout(400);
+    await q.evaluate(() => { for (const id of ['topShape', 'bottom']) document.querySelector(`#${id} button[data-v="arc"]`).click(); });   // so Δh, p and Δp have their rows
+    await q.focus('#inputsPageBtn'); await q.keyboard.press('Enter'); await q.waitForTimeout(400);
+    // key: its row, its words in the chip's name, a range that all runs [from, to, step, how many], one that crosses a limit […, run, asked]
+    const ROWS64 = {
+      H: ['height', 'h', [10, 60, 10, 6], [-20, 80, 10, 9, 11]], T: ['topEnd', 'Δh', [0, 40, 10, 5], null], D: ['curve', 'p', [-20, 20, 10, 5], [-80, 20, 10, 9, 11]],
+      Q: ['botEnd', 'Δp', [-20, 20, 10, 5], null], R: ['ratio', 'Panel width taper', [1, 2, 0.5, 3], [-1, 1, 0.5, 2, 5]], A: ['sideAngle', 'Angle of the sides', [50, 90, 10, 5], [0, 100, 10, 8, 11]],
+      O: ['overlap', 'Overlap onto each desk', [10, 50, 10, 5], [0, 100, 10, 6, 11]], S: ['supportOffset', 'Support distance from the desk edge', [0, 50, 10, 6], [0, 100, 10, 6, 11]],
+      X: ['Load position', 'Load position', [50, 150, 50, 3], [0, 100, 0.1, 400, 1001]], M: ['mTotal', 'Total book mass (M)', [1, 3, 1, 3], [-1, 1, 0.5, 2, 5]],
+      F: ['focusChips', 'Focused members', [1, 4, 1, 4], [0, 6, 1, 4, 7]], Y: ['tilt3d', 'Tilt in y (°, + leans in)', [-20, 20, 10, 5], [-40, 40, 10, 7, 9]], W: ['width3d', 'Bridge width (mm)', [50, 75, 5, 6], [10, 130, 10, 11, 13]],
+    };
+    // T and Q move a value past a limit onto it, so as many run as were asked (UI-I5's 'run as'): their chip only shows fewer at the 400 cap
+    ROWS64.T[3] = [0, 100, 0.2, 400, 501]; ROWS64.Q[3] = [0, 100, 0.2, 400, 501];
+    const ask = async (k, [f, t, s], row) => {
+      await q.evaluate(([k, f, t, s]) => {
+        const $ = id => document.getElementById(id), fire = (e, n) => e.dispatchEvent(new Event(n, { bubbles: true }));
+        const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click();
+        document.querySelectorAll('.pg-sw input:checked').forEach(c => { c.checked = false; fire(c, 'change'); });
+        __dbg.S.anaMode = 'YW'.includes(k) ? '3d' : '2d'; __dbg.S.focus = k === 'F' ? ['0'] : [];
+        if (k === 'X') { $('swOnL').checked = true; fire($('swOnL'), 'change'); }
+        [['0', f], ['1', t], ['s', s]].forEach(([x, v]) => { const e = $('sw' + k + x); e.value = v; fire(e, 'input'); });
+        const cb = $(k === 'O' ? 'swVaryOv' : 'swOn' + k); cb.checked = true; fire(cb, 'change');
+      }, [k, f, t, s]);
+      await q.waitForTimeout(60);
+      return q.evaluate(row => { const c = document.querySelector(`.pgrow[data-for="${row}"] .pgchip`), l = TrussInputsPage.pop && TrussInputsPage.pop.querySelector('.pgrun'); return { chip: c.textContent, name: c.getAttribute('aria-label'), line: !l || l.hidden ? '' : l.textContent, n: parseInt(document.getElementById('sweepCount').textContent.replace(/,/g, ''), 10) }; }, row);
+    };
+    // the load position needs a point load and nothing else, so the page's 'N designs to test' is its own count
+    await q.evaluate(() => { for (let i = 0; i < document.querySelectorAll('#swLoad button').length; i++) { const c = document.querySelectorAll('#swLoad button')[i]; if ((c.getAttribute('aria-pressed') === 'true') !== (c.textContent === 'Point')) c.click(); } });
+    for (const [k, [row, name, all, some]] of Object.entries(ROWS64)) {
+      const a = await ask(k, all, row), wa = `${all[0]}→${all[1]} · ${all[3]}`;
+      check(L + `${k} ${all.slice(0, 3)}: all run, the chip and its name say '${wa}', no 'of', no asked → run line`, a.chip === wa && a.name === `${name} sweep range ${wa}. Change` && a.line === '' && a.n === all[3], JSON.stringify(a));
+      const c = await ask(k, some, row), wc = `${some[0]}→${some[1]} · ${some[3]} of ${some[4]}`, m = /^asked (\S+) · .* · (\d+ of \d+) values$/.exec(c.line);
+      check(L + `${k} ${some.slice(0, 3)}: fewer run, the chip and its name say '${wc}', the pop-up line's own numbers and the sweep's count`, c.chip === wc && c.name === `${name} sweep range ${wc}. Change` && !!m && `${m[1]} · ${m[2]}` === c.chip && c.n === some[3], JSON.stringify(c));
+    }
+    // a range no design reads, and a step of 0 (the sweep can't start)
+    await q.evaluate(() => { __dbg.S.anaMode = '2d'; });
+    const chipOf = row => q.evaluate(row => document.querySelector(`.pgrow[data-for="${row}"] .pgchip`).textContent, row);
+    await ask('S', [0, 50, 10], 'supportOffset');
+    const none = await q.evaluate(() => { const cb = document.getElementById('swOnY'); ['0', '1', 's'].forEach((x, i) => { document.getElementById('swY' + x).value = [-20, 20, 10][i]; }); cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); return [document.querySelector('.pgrow[data-for="tilt3d"] .pgchip').textContent, TrussInputsPage.pop.querySelector('.pgrun').textContent]; });
+    check(L + 'tilt swept in 2D, where no design reads it: \'-20→20 · 0 of 5\', as the line says', none[0] === '-20→20 · 0 of 5' && / · runs none · 0 of 5 values$/.test(none[1]), JSON.stringify(none));
+    const z = await ask('H', [10, 60, 0], 'height'); check(L + 'a step of 0: the chip keeps its ends and 1, as before', z.chip === '10→60 · 1' && z.line === '', JSON.stringify(z));
+    // what else decides how many run: taking Point out of the swept load shapes leaves the load position unread
+    const x0 = (await ask('X', [50, 150, 50], 'Load position')).chip;
+    const x1 = await q.evaluate(async () => { const row = document.querySelector('.pgrow[data-for="loadList"]'), wait = () => new Promise(r => setTimeout(r, 60)), chip = () => document.querySelector('.pgrow[data-for="Load position"] .pgchip').textContent;
+      document.querySelector('.pgrow[data-for="Load position"] .pgchip').click(); row.querySelector('.pgchip').click(); await wait();
+      const box = w => [...TrussInputsPage.pop.querySelectorAll('.pgcheck')].find(l => l.textContent.trim() === w).querySelector('input');
+      box('Book (uniform)').click(); box('Point').click(); await wait(); const off = chip(); box('Point').click(); box('Book (uniform)').click(); await wait(); return [off, chip()]; });
+    check(L + 'the chip follows another input\'s change: Point taken out of the load shapes, the load position reads \'0 of 3\'; put back, 3', x0 === '50→150 · 3' && x1[0] === '50→150 · 0 of 3' && x1[1] === x0, JSON.stringify([x0, x1]));
+    // an edit in the pop-up and its Undo, with real keys
+    await ask('S', [0, 50, 10], 'supportOffset');
+    await q.evaluate(() => { document.querySelectorAll('.te-toast').forEach(t => { t.hidden = true; }); });
+    await q.focus('#swS1'); await q.fill('#swS1', '100'); const e1 = await chipOf('supportOffset'); await q.press('#swS1', 'Tab'); await q.waitForTimeout(200); const e2 = await chipOf('supportOffset');
+    await q.click('.te-toast [data-undo]', { timeout: 5000 }).catch(() => {}); await q.waitForTimeout(200);
+    const e3 = await q.evaluate(() => { const c = document.querySelector('.pgrow[data-for="supportOffset"] .pgchip'); return [c.textContent, c.getAttribute('aria-label'), document.getElementById('swS1').value]; });
+    check(L + 'it follows an edit as it is typed (0→100 · 6 of 11) and its Undo (0→50 · 6), name too', e1 === '0→100 · 6 of 11' && e2 === e1 && e3[0] === '0→50 · 6' && / 0→50 · 6\. Change$/.test(e3[1]) && e3[2] === '50', JSON.stringify([e1, e2, e3]));
+    // a choice's chip, and By member type's (which member types are swept), read as before
+    const ch = await q.evaluate(() => { document.querySelectorAll('.pg-sw input').forEach(c => { if (!c.checked) { c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); } });
+      return [...document.querySelectorAll('#inputsPane .pgrow .pgchip')].map(c => c.textContent).filter(t => !t.includes('→')); });
+    check(L + 'the choices\' chips are unchanged: \'all N\' or \'K of N\', no range', ch.length >= 12 && ch.every(t => /^(all \d+|\d+ of \d+( types)?)$/.test(t)), JSON.stringify(ch));
+    // 'K of N types' on By member type only (the UI Designer's SHOULD on #826), so it can't be read as how many values run
+    const ty = await q.evaluate(() => { const row = document.querySelector('.pgrow[data-for="By member type"]'), bs = [...document.querySelectorAll('#swStick button')], on = x => x.classList.contains('on') || x.getAttribute('aria-pressed') === 'true';
+      const was = bs.map(on); bs.forEach((x, i) => { if (on(x) !== (i < 2)) x.click(); }); TrussInputsPage.paint(); const c = row.querySelector('.pgchip'), o = { t: c.textContent, name: c.getAttribute('aria-label'), n: bs.length, others: [...document.querySelectorAll('#inputsPane .pgchip')].filter(x => x !== c && / types/.test(x.textContent)).length };
+      [...document.querySelectorAll('#swStick button')].forEach((x, i) => { if (on(x) !== was[i]) x.click(); }); TrussInputsPage.paint(); return o; });
+    check(L + 'By member type\'s chip says what it counts, \'2 of N types\', in its name too, and no other chip does', ty.n > 2 && ty.t === `2 of ${ty.n} types` && ty.name.includes(ty.t) && ty.others === 0, JSON.stringify(ty));
+    // every ⇄ on and every range past a limit, at 1366 x 768: no chip is cut off, and every chip and ⇄ is inside its card
+    await q.evaluate(R => { const P = document.querySelector('.pgchip[aria-expanded="true"]'); if (P) P.click(); __dbg.S.anaMode = '3d'; __dbg.S.focus = ['0'];
+      for (const [k, r] of Object.entries(R)) r[3].slice(0, 3).forEach((v, i) => { const e = document.getElementById('sw' + k + ['0', '1', 's'][i]); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); }); TrussInputsPage.paint(); }, ROWS64);
+    for (const th of ['notebook-calc', 'notebook-calc-calc', 'wireframe', 'blueprint']) {
+      await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(350);
+      const o = await q.evaluate(() => { const bd = document.querySelector('#win-inputs .s-bd'), rows = [...document.querySelectorAll('#inputsPane .pgrow')].filter(r => r.getClientRects().length && r.querySelector('.pgchip')), bad = [];
+        for (const r of rows) { const c = r.querySelector('.pgchip'), w = r.querySelector('.pg-sw').getBoundingClientRect(), x = c.getBoundingClientRect(), k = r.closest('details.grp').getBoundingClientRect(), l = r.querySelector('.lbl').getBoundingClientRect();
+          if (c.scrollWidth > c.clientWidth + 1 || x.left < l.right - 1 || x.right > w.left + 1 || w.right > k.right || r.scrollWidth > r.clientWidth + 1) bad.push([r.dataset.for, c.textContent]); }
+        return { theme: document.getElementById('stage').dataset.theme, of: rows.filter(r => /→.* of /.test(r.querySelector('.pgchip').textContent)).length, bad, over: bd.scrollHeight - bd.clientHeight }; });
+      check(L + `1366x768 ${th}: with every range past a limit no chip is cut off, each is between its label and its ⇄ inside the card, and nothing scrolls`, o.theme === th && o.of === 13 && !o.bad.length && o.over <= 1, JSON.stringify(o));
+    }
+    // the UI Designer's MUST on #826 (UI-S3: a row shows label, value and chip): beside a long chip the value stays whole, the label
+    // gives way, and ⇄ stays inside its card with room for its focus ring (outline offset + width, 6 px)
+    const valueRow = row => q.evaluate(row => { const e = document.querySelector(`.pgrow[data-for="${row}"]`), R = x => x.getBoundingClientRect(), v = e.querySelector('.pgpick'), val = R(e.querySelector('.pgval')), b = R(v), l = R(e.querySelector('.lbl')), ch = e.querySelector('.pgchip');
+          return { v: v.textContent, need: v.scrollWidth, has: v.clientWidth, box: Math.round(val.width - b.width), gap: Math.round(R(e.closest('details.grp')).right - R(e.querySelector('.pg-sw')).right), order: l.right <= val.left + 1 && val.right <= R(ch).left + 1, chipCut: ch.scrollWidth > ch.clientWidth + 1, theme: document.getElementById('stage').dataset.theme }; }, row);
+    for (const th of ['notebook-calc', 'notebook-calc-calc', 'wireframe', 'blueprint']) {
+      await q.evaluate(t => __shell.applyTheme(t), th); await q.waitForTimeout(350);
+      for (const [k, row, r, words] of [['M', 'mTotal', [0, 10, 1], '0→10 · 10 of 11'], ['X', 'Load position', [-100, 300, 0.5], '-100→300 · 400 of 801']]) {
+        const c = await ask(k, r, row);
+        const o = await valueRow(row);
+        check(L + `1366x768 ${th}: ${row} at '${words}' shows its whole value, and its ⇄ and ring stay inside the card`, c.chip === words && o.theme === th && !!o.v && o.has > 20 && o.has >= o.need && o.box >= -1 && o.gap >= 6 && o.order && !o.chipCut, JSON.stringify({ chip: c.chip, ...o }));
+      }
+      // By member type (his SHOULD at b11ef63): 'as set' is whole beside '2 of 5 types', two types picked
+      await q.evaluate(() => { const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click(); const cb = document.getElementById('swOnK'); if (!cb.checked) { cb.checked = true; cb.dispatchEvent(new Event('change', { bubbles: true })); }
+        [...document.querySelectorAll('#swStick button')].forEach((x, i) => { if ((x.classList.contains('on') || x.getAttribute('aria-pressed') === 'true') !== (i < 2)) x.click(); }); TrussInputsPage.paint(); });
+      await q.waitForTimeout(60);
+      const y = await valueRow('By member type'), yc = await chipOf('By member type');
+      check(L + `1366x768 ${th}: By member type at '2 of N types' shows its whole value, and its ⇄ and ring stay inside the card`, /^2 of \d+ types$/.test(yc) && y.theme === th && y.v === 'as set' && y.has > 20 && y.has >= y.need && y.box >= -1 && y.gap >= 6 && y.order && !y.chipCut, JSON.stringify({ chip: yc, ...y }));
+    }
+    // the small view's copy of the page (picture(), #819) carries the same row names, which the rule above goes by, and the same chips
+    const names = () => q.evaluate(() => { const root = TrussInputsPage.on ? document.getElementById('inputsPane') : TrussInputsPage.picture(); return [...root.querySelectorAll('.pgrow')].filter(r => !r.hidden).map(r => { const c = r.querySelector('.pgchip'); return r.dataset.for + ': ' + (c && !c.hidden ? c.textContent : '-'); }); });
+    const n1 = await names(); await q.evaluate(() => { const o = document.querySelector('.pgchip[aria-expanded="true"]'); if (o) o.click(); }); await q.click('#inputsPageClose'); await q.waitForTimeout(300); const n2 = await names();
+    check(L + 'the small view\'s copy has the page\'s row names and chips', n1.length > 40 && n1.includes('By member type: 2 of 5 types') && n1.join() === n2.join(), JSON.stringify(n1.map((x, i) => [x, n2[i]]).filter(([x, y]) => x !== y).slice(0, 4)));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
+
   // ---------- BPD-59 (#792, #793, UI-S3; TE-B-2031): a card opened full size keeps every row on the page: its picture gives way first,
   // never under 72 px, and nothing scrolls. By mouse and by keyboard; closing gives back the eight cards as they were, focus on the
   // card's title. 'Book length (mm)' says its unit, as Book width and Book thickness do ----------
