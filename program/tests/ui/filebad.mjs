@@ -225,6 +225,68 @@ try {
     await opened(q, GOOD); const r2 = await seen(q); check('...and the next good file brings the results back', mine(r2) && r2.wood === r0.wood, JSON.stringify(r2));
     await q.close();
   }
+  // SEC-020, SEC-021 (TE-B-2046): a bridge's own numbers and pick lists, its loads and its gravity, from a file and from saved data. The page
+  // starts, the app has a value of the right kind in each, and no PASSES stands without a capacity in kg.
+  {
+    const F = createRequire(import.meta.url)('../../src/formats.js');
+    const NUMS = [...F.BRIDGE_TOP_NUM], PICKS = Object.keys(F.BRIDGE_CHOICE);
+    const right = q => q.evaluate(([nums, choice]) => { const S = __dbg.S, r = __dbg.res; return { bad: nums.filter(k => !(typeof S[k] === 'number' && isFinite(S[k]))).concat(Object.keys(choice).filter(k => !choice[k].includes(S[k])), S.panels >= 2 ? [] : ['panels'], S.load.g === 9.81 ? [] : ['g'],
+      [...Object.values(S.mat), ...Object.values(S.load), S.opts.width, S.opts.minOverlap, S.opts.deflLimit, S.d3.tilt].every(v => typeof v === 'number' && isFinite(v)) ? [] : ['groups']), kg: r.stable ? r.capKg.toFixed(3) : '', card: document.getElementById('resCard').textContent }; }, [NUMS, F.BRIDGE_CHOICE]);
+    const tabs = async q => { for (const t of ['mem', 'trade']) await q.evaluate(t => { const e = document.querySelector(`#tabs [data-t="${t}"], [data-tab="${t}"]`); if (e) e.click(); else __dbg.S.tab = t; }, t); await q.waitForTimeout(200); };
+    // a page that starts from this save: the state a good page wrote, changed by fn(state, v)
+    const key = 'se310-truss-v5', first = await openPage(b, srv.url, { width: 1366, height: 900 });
+    await opened(first, file('save.bridge.json', { name: 'Save', height: 60, panels: 4, anaMode: '2d' })); const SAVE = await first.evaluate(k => localStorage.getItem(k), key), kg0 = (await right(first)).kg; await first.close();
+    const saved = async change => { const S = JSON.parse(SAVE); change(S); const q = await b.newPage({ viewport: { width: 1366, height: 900 } }); q.errs = []; q.on('pageerror', e => q.errs.push(e.message));
+      await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' })); await q.addInitScript(([k, v]) => { if (!sessionStorage.getItem('put')) { sessionStorage.setItem('put', '1'); localStorage.setItem(k, v); } }, [key, JSON.stringify(S)]);
+      await q.goto(srv.url, { waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 30000 }).catch(() => {}); return q; };
+    const kinds = { 'other text': 'abc', 'a number as text': '2', empty: '', null: null, 'a list': [4], 'an object': { a: 1 }, 'an object with its own toString': { toString: 1, valueOf: 1 } };
+    const all = (o, v) => { NUMS.concat(PICKS).forEach(k => { o[k] = v; }); return o; };
+    const eachKind = async ([kind, v]) => {
+      const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+      await opened(q, GOOD); await opened(q, file(`top${Object.keys(kinds).indexOf(kind)}.bridge.json`, all({ name: 'Top', panels: 4, anaMode: '2d' }, v)));
+      const r = await right(q), m = await seen(q); check(`a file with ${kind} in every top-level number and pick list: values of the right kind, its own card`, !r.bad.length && mine(m), JSON.stringify({ r, m }));
+      check(`...and the note names them, in the plain toast (${kind})`, /standard one is used: truss family, diagonal pattern/.test(m.msg) && (kind === 'a number as text' || /standard value is used: height, taper/.test(m.msg)) && !m.err, m.msg);
+      await tabs(q); await settle(q); const r2 = await right(q); check(`...after a change of tab and a reload, no page error (${kind})`, !r2.bad.length && r2.kg === r.kg && !q.errs.length, JSON.stringify({ r2, errs: q.errs })); await q.close();
+      const s = await saved(S => { all(S, v); S.panels = v; ['mat', 'load'].forEach(g => Object.keys(S[g]).forEach(k => { S[g][k] = v; })); if (!v) S.panels = 4; });
+      const a = await right(s); await tabs(s); await settle(s); const c = await right(s);
+      check(`saved data with ${kind} in every number and pick list: the page starts, also after a change of tab and a reload`, !a.bad.length && !c.bad.length && a.kg === c.kg && !s.errs.length, JSON.stringify({ a, c, errs: s.errs })); await s.close();
+    };
+    const list = Object.entries(kinds); await Promise.all([0, 1].map(async n => { for (let i = n; i < list.length; i += 2) await eachKind(list[i]); }));
+    for (const part of ['load', 'opts', 'd3']) for (const v of ['abc', 7, [4]]) { const s = await saved(S => { S[part] = v; }), a = await right(s); check(`saved data whose ${part} is ${JSON.stringify(v)}: the page starts`, !a.bad.length && !s.errs.length, JSON.stringify({ a, errs: s.errs })); await s.close(); }
+    // gravity: the same kg as with 9.81, whatever the file or the save says, in 2D and in 3D; a file's other number gets a note
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 });
+    for (const anaMode of ['2d', '3d']) {
+      let want = null;
+      for (const g of [9.81, 4.905, 0, -9.81, 'abc', undefined]) {
+        await opened(q, file(`g${g}-${anaMode}.bridge.json`, { name: 'G', height: 60, panels: 4, anaMode, load: { mBook1: 1.5, mBook2: 1, g, nTruss: 2 } })); const r = await right(q), m = await seen(q); want = want || r.kg;
+        check(`a file with g ${g}, ${anaMode}: the same kg as with 9.81, and a note only for another number`, r.kg !== '' && r.kg === want && !r.bad.length && /different gravity/.test(m.msg) === (typeof g === 'number' && g !== 9.81), JSON.stringify({ r, want, msg: m.msg }));
+        const s = await saved(S => { S.anaMode = anaMode; if (g === undefined) delete S.load.g; else S.load.g = g; }), a = await right(s);
+        check(`saved data with g ${g}, ${anaMode}: 9.81, and a capacity in kg`, !a.bad.length && a.kg !== '' && (anaMode === '3d' || a.kg === kg0) && !s.errs.length, JSON.stringify({ a, errs: s.errs })); await s.close();
+      }
+    }
+    // loads, and a bridge that nothing loads
+    const card = () => q.evaluate(() => ({ loads: __dbg.S.loads, passes: __dbg.res.passes, stable: __dbg.res.stable, all: ['resCard', 'keyStrip', 'statusPill', 'stats'].map(i => document.getElementById(i).textContent) }));
+    const L = (name, loads, load) => file(name + '.bridge.json', Object.assign({ name, height: 60, panels: 4, anaMode: '2d', loads }, load ? { load } : {}));
+    await opened(q, L('some', [{ type: 'point', x: 100, w: 1 }, { type: 'point', x: 'abc', w: 1 }])); let c = await card(), m = await seen(q);
+    check('a load without its numbers is left out, the others stay, and the note says so', c.loads.length === 1 && c.loads[0].x === 100 && /Some of its loads could not be read/.test(m.msg) && mine(m), JSON.stringify({ c, m }));
+    await opened(q, L('none', [{ type: 'point', x: {}, w: 1 }])); c = await card(); m = await seen(q);
+    check('no load left: the books are used, and the note says so', c.loads === null && /so the books are used/.test(m.msg) && mine(m), JSON.stringify({ c, m }));
+    const s = await saved(S => { S.loads = [{ type: 'ramp', a: 1, b: null, w: 1 }, 7]; }); const a = await s.evaluate(() => __dbg.S.loads); check('the same in saved data', a === null && (await right(s)).kg === kg0 && !s.errs.length, JSON.stringify({ a, errs: s.errs })); await s.close();
+    for (const [what, f] of [['a load of weight 0', L('zero', [{ type: 'point', x: 100, w: 0 }])], ['weights below 0', L('minus', [{ type: 'uniform', a: 0, b: 200, w: -5 }])]]) {
+      await opened(q, f); c = await card();
+      check(`${what}: No result everywhere, never PASSES, and no kg`, c.stable && !c.passes && c.all.every(t => /No result/.test(t) && !/PASS|Passes|Infinity|NaN/.test(t)), JSON.stringify(c));
+      await settle(q); c = await card(); check(`...also after a reload (${what})`, !c.passes && c.all.every(t => /No result/.test(t)), JSON.stringify(c));
+    }
+    await opened(q, L('books', null)); m = await seen(q); check('...and the next good file brings the results back, with no page error', mine(m) && !/No result/.test(m.card) && !q.errs.length, JSON.stringify({ m, errs: q.errs })); await q.close();
+    // a bridge kept in this browser goes the same way in
+    const k = await openPage(b, srv.url, { width: 1366, height: 900 });
+    await k.evaluate(([nums]) => { const l = JSON.parse(localStorage.getItem('se310-truss-backups') || '[]'), br = JSON.parse(JSON.stringify(__dbg.S)); nums.forEach(n => { br[n] = 'abc'; }); br.pattern = 7; br.load.g = 1; l.unshift({ when: '2026-12-01T00:00:00.000Z', why: 'test', name: 'Kept', sum: {}, bridge: br }); localStorage.setItem('se310-truss-backups', JSON.stringify(l)); }, [NUMS]);
+    await k.evaluate(() => { document.getElementById('dockBtn').click(); const e = document.getElementById('backupSel'); e.value = '2026-12-01T00:00:00.000Z'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await k.waitForTimeout(500);
+    const kr = await right(k); check('going back to a kept bridge with such values: the right kinds, no page error', !kr.bad.length && kr.kg !== '' && !k.errs.length, JSON.stringify({ kr, errs: k.errs })); await k.close();
+    // the 3D bow is rebuilt from the standard values, so the note says so (Architecture Lead on #802)
+    const d = await openPage(b, srv.url, { width: 1366, height: 900 }); await opened(d, file('bow.bridge.json', Object.assign({}, FULL, { d3: { tilt: 'abc', imperf: { alpha: 'abc' } } }))); m = await seen(d);
+    check('3D numbers in the note: the bow is the standard one, the tilt your own', /standard value is used: 3D bow\./.test(m.msg) && /your own value was kept: 3D tilt\./.test(m.msg), m.msg); await d.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} file-values checks pass`);

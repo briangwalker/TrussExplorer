@@ -65,7 +65,7 @@ const HOOKS = { setFs: k => setFsCore(k), renderKey: () => renderKeyCore(), rend
   moveAll(loadIn, ST);
   ['g-design', 'g-geom', 'supGrp', 'diagGrp', 'vertGrp', 'stickGrp', 'loadGrp'].forEach(id => $(id).remove());
 })();
-const COURSE = { mat: Object.assign({}, C.DEFAULT_MAT), load: { mBook1: 1.5, mBook2: 1.0, g: 9.81, nTruss: 2 }, opts: { deflLimit: 2.0, width: 60, crossTies: true, minOverlap: 5, tieJoint: 'ontop' } };
+const COURSE = { mat: Object.assign({}, C.DEFAULT_MAT), load: { mBook1: 1.5, mBook2: 1.0, g: TrussFormats.G_STD, nTruss: 2 }, opts: { deflLimit: 2.0, width: 60, crossTies: true, minOverlap: 5, tieJoint: 'ontop' } };
 // NEVER rename this key: everyone's saved work lives under it. When the saved format changes, convert old data on load instead.
 const KEY = 'se310-truss-v5';
 const APP_VER = 35;   // bumped whenever the solver or the saved data changes
@@ -96,7 +96,7 @@ try { const saved = cleanData(JSON.parse(localStorage.getItem(KEY) || 'null')); 
 // A wrong kind gets DEFAULT's value (a copy), or is dropped when DEFAULT has none, so the code that fills it in does so.
 // A right-kind value passes as it is; what is inside it is not checked here (#560 and update() do the numbers).
 const SAVED_KINDS = { openMap: ['object'], mat: ['object'], diagLeft: ['array'], vertLeft: ['array'], loads: ['array', true],
-  keys: ['object'], hideG: ['object'], swVals: ['object'] };
+  keys: ['object'], hideG: ['object'], swVals: ['object'], load: ['object'], opts: ['object'], d3: ['object'] };
 function savedKinds(s) {
   Object.keys(SAVED_KINDS).forEach(k => {
     if (!(k in s)) return;
@@ -106,6 +106,23 @@ function savedKinds(s) {
   });
 }
 savedKinds(S);
+// SEC-020, SEC-021: the values inside a save (or a bridge kept in this browser, setBridge) follow the rules of a file's bridge: a number is a
+// number, a pick list holds one of its choices, a load has its numbers. What fails gets DEFAULT's value, so the page always starts.
+function savedValues(s) {
+  const bad = TrussFormats.badBridge(s);
+  TrussFormats.fixBridge(s);
+  standardValues(bad, s);
+  if (!TrussFormats.numVal(s.panels)) s.panels = DEFAULT.panels;
+}
+// gives s DEFAULT's value for each field these warnings name (formats.js); d3 isn't in DEFAULT: 80-view3d.js fills it in
+function standardValues(codes, s) {
+  codes.forEach(c => {
+    const m = /^bad-(?:number|value):bridge\.(\w+)(?:\.(\w+))?$/.exec(c); if (!m || m[1] === 'loads' || m[1] === 'panels' || !(m[1] in DEFAULT)) return;
+    if (!m[2]) s[m[1]] = DEFAULT[m[1]];
+    else if (s[m[1]] && m[2] in DEFAULT[m[1]]) s[m[1]][m[2]] = DEFAULT[m[1]][m[2]];
+  });
+}
+savedValues(S);
 // BPD-57 (#767, UI-C10): has the person picked a Group by? 1 = yes, keep it; 0 = no, the charts work out a start (groupStart, 70-charts.js).
 // It sits in S.c3, the charts' own saved settings, because that is already saved in this browser and never in a bridge code or file (UI_ONLY,
 // 50-files.js). A save from before this change has no flag: there 'none' was only the default, so it counts as not picked, and any other
