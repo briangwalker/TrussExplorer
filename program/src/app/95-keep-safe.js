@@ -16,7 +16,7 @@ function queueSweepSave() {
     const n = SweepState.set(v.rows, { top: v.top || [], ctx: v.ctx || SweepState.ctx(), mode: v.mode === 'pilot' ? 'sweep' : (v.mode || 'sweep') }); lastSig = sigNow(v.sig);
     queueSweepSave.ref = SweepState.rows(); queueSweepSave.len = SweepState.rows().length;
     const old = v.ver !== APP_VER;
-    $('sweepMsg').innerHTML = `<b>Restored</b> the sweep from ${new Date(v.when).toLocaleString()}${old ? ` (made with an older version of the Explorer${v.ver ? ` (v${v.ver})` : ''}; the solver may have changed since, so <button type="button" class="btn ghost sm" id="rerunOld">re-run it</button> to be sure)` : ''}. ` + escH(savedMsg(v.msg, n));
+    $('sweepMsg').innerHTML = `<b>Restored</b> the sweep from ${new Date(v.when).toLocaleString()}${old ? ` (made with an older version of the Explorer${v.ver ? ` (v${v.ver})` : ''}; the solver may have changed since, so <button type="button" class="btn ghost sm" id="rerunOld">re-run it</button> to be sure)` : ''}. ` + escH(savedMsg(v.msg, n, v.mode));
     if ($('rerunOld')) $('rerunOld').addEventListener('click', () => $('runSweep').click());
     renderSweep(); drawTrackers(); paintBigMode(); checkStale();
   } else if (!SweepState.rows().length) starterSweep();
@@ -26,8 +26,8 @@ function queueSweepSave() {
     $('bigMsg').innerHTML = `A large search stopped at ${ck.k.toLocaleString()} of ${ck.n.toLocaleString()} designs (${new Date(ck.when).toLocaleString()}). <button type="button" class="btn acc sm" data-level="main" id="ckResume">Resume it</button> <button type="button" class="btn ghost sm" data-level="quiet" id="ckDrop">Discard</button>`;
     $('ckResume').addEventListener('click', () => {
       if (sweepSig() !== sigNow(ck.sig) || sweepDims().total !== ck.total) { $('bigMsg').textContent = 'The inputs or sweep ranges have changed since that search, so resuming would mix two different searches. Set them back, or start a new search.'; return; }
-      // SEC-020: saved before designs that nothing loads stopped passing, so its counts can't be carried on
-      if ([].concat(ck.top || [], ck.sample || []).some(r => r && r.passes && !Number.isFinite(r.capKg))) { $('bigMsg').textContent = 'That search counted designs that nothing loads as passing, so it can\'t carry on. Start a new search.'; return; }
+      // SEC-020: saved before designs in which no stick carries a load had no result, so its counts can't be carried on
+      if ([].concat(ck.top || [], ck.sample || []).some(r => r && !r.noResult && !Number.isFinite(r.capKg))) { $('bigMsg').textContent = 'That search gave a pass or a fail to designs in which no stick carries a load, so it can\'t carry on. Start a new search.'; return; }
       if (!ck.wv && ck.total > WALK_SPLIT_MAX && typeof ck.m === 'number') toast(`That search started before v59. For spaces past 137 billion designs its sampler favoured some designs and repeated others, so it carries on the same way. For a fair sample, start a new search.`, true);
       else if (ck.ver !== APP_VER) toast('That search was started in an older version; the rest will use the new solver.');
       $('s-sweep') && ($('s-sweep').open = true);

@@ -50,9 +50,9 @@ const okRow = r => r.envOK && r.edgeOK !== false && r.slipOK !== false;
 const frontOK = r => okRow(r) && (!(r.D > 0) || !SweepState.ctx() || r.D <= SweepState.ctx().defl);
 // RMA-21 (TE-B-705, UI-I10): a design the limits refuse (?limits=1: the sweep gives it noResult, its first rule) has no
 // result, so it is never on a best-trade line, never a 'Least wood' or 'Strongest' pick and never shows a kg. Without the
-// flag only a design that nothing loads has noResult ('load', SEC-020); any other sweep's charts, tables and texts are as before.
+// flag only a design in which no stick carries a load has noResult ('load', SEC-020); any other sweep's charts, tables and texts are as before.
 const hasResult = r => !r.noResult;
-const noResText = r => r.noResult === 'error' ? 'no result (the limits check failed)' : r.noResult === 'load' ? 'no result (nothing loads it)' : `no result (breaks the limits: ${r.noResult})`;
+const noResText = r => r.noResult === 'error' ? 'no result (the limits check failed)' : r.noResult === 'load' ? 'no result (no stick carries a load)' : `no result (breaks the limits: ${r.noResult})`;
 function gcolor(i) { return cssv('--g' + ((i % 8) + 1)); }
 function groupsOf(rows) {
   const g = S.groupBy || 'none';
@@ -390,7 +390,7 @@ function nrMark(ctx, x, y, d) {
 }
 const orList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1] : a.join('');
 const nrLeftOut = (n, keys) => n ? `<span class="nrcount">${n.toLocaleString()} no result, not drawn (no ${orList([...new Set(keys.filter(k => RESULT_AXES.includes(k)).map(k => RES_WORD[k]))])})</span>` : '';
-const nrEntry = n => n ? `<span class="lg${nrHidden() ? ' off' : ''}" data-nr="1" title="Designs the limits refuse, or that nothing loads, have no result. Click to ${nrHidden() ? 'show' : 'hide'} them."><svg class="nrmark" width="10" height="10" viewBox="0 0 6 6" role="img" aria-label="⟂" style="margin-right:4px;vertical-align:-1px"><path d="M0 5.25H6M3 5.25V0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>no result (${n.toLocaleString()})</span>` : '';
+const nrEntry = n => n ? `<span class="lg${nrHidden() ? ' off' : ''}" data-nr="1" title="Designs the limits refuse, or in which no stick carries a load, have no result. Click to ${nrHidden() ? 'show' : 'hide'} them."><svg class="nrmark" width="10" height="10" viewBox="0 0 6 6" role="img" aria-label="⟂" style="margin-right:4px;vertical-align:-1px"><path d="M0 5.25H6M3 5.25V0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>no result (${n.toLocaleString()})</span>` : '';
 function nrCount(cv, drawn, left) {
   if (drawn) cv.dataset.noRes = String(drawn); else cv.removeAttribute('data-no-res');
   if (left) cv.dataset.noResLeft = String(left); else cv.removeAttribute('data-no-res-left');
@@ -528,9 +528,10 @@ function paintTrade(cv, opts) {
   ctx.restore();
   if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot
   if (!small && !swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
-    ctx.save(); ctx.font = '600 14px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = cssv('--bad');
-    ctx.fillText('No design in the last sweep passes every check: every dot here fails something.', w / 2, A.P.t + 44);
-    ctx.font = '13px Barlow, sans-serif'; ctx.fillText('Try taller trusses, more panels, or turning verticals on, then run the sweep again.', w / 2, A.P.t + 62); ctx.restore();
+    const noLoad = allUnloaded(SweepState.rows());   // nothing failed: the theme's ink, and what does help (UI-I10, UI-A18)
+    ctx.save(); ctx.font = '600 14px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = cssv(noLoad ? '--ink' : '--bad');
+    ctx.fillText(noLoad ? NO_LOAD_NOTE[0] : 'No design in the last sweep passes every check: every dot here fails something.', w / 2, A.P.t + 44);
+    ctx.font = '13px Barlow, sans-serif'; (noLoad ? NO_LOAD_NOTE.slice(1) : ['Try taller trusses, more panels, or turning verticals on, then run the sweep again.']).forEach((s, i) => ctx.fillText(s, w / 2, A.P.t + 62 + 18 * i)); ctx.restore();
   }
   return { kind, swp, A, ctx, w, h, xr, yr, dots: pts.length, pts: drawn, all: pts, groups, leg, nrShown, nrLeft, resAx, classic, sv };
 }

@@ -263,7 +263,7 @@ const SweepState = (() => {
     rows: () => sweepAll, top: () => sweepRows, ctx: () => sweepCtx, mode: () => sweepMode,
     get version() { return version; },
     // replace the results; o may carry top (best rows), ctx (the rules they were judged by) and mode
-    // every row set here follows unloaded(): one saved by an older version may still say it passes. Returns how many rows that changed
+    // every row set here follows unloaded(): one saved by an older version may still say it passes. Returns how many rows are new to it
     set(rows, o) { o = o || {}; const n = rows.filter(unloaded).length; sweepAll = rows; if ('top' in o) sweepRows = o.top && o.top.filter(r => { unloaded(r); return r.noResult !== 'load'; }); if ('ctx' in o) sweepCtx = o.ctx; if ('mode' in o) sweepMode = o.mode; fire(); return n; },
     add(rows) { rows.forEach(r => sweepAll.push(r)); if (rows.length) fire(); },   // refined designs join the sweep (call once per batch)
     // the rows were edited in place (Re-check changes D, util and passes): say so, so caches keyed on version rebuild
@@ -392,19 +392,24 @@ function makeRow(c, t2, r2) {
     capKg: r2.capKg, side: t2.info.sideAngleActual, passes: r2.passes, slipOK: !(r2.slips && r2.slips.length), envOK: r2.envelope.length === 0, topShape: t2.info.topShape, topEnd: t2.info.topEnd, botEnd: t2.info.botEnd });
   unloaded(row); return row;
 }
-// SEC-020 (TE-B-2090, UI-I10): a design that nothing loads has no finite capacity, so it has no result: it never passes. Its row says so with
-// noResult 'load', with the limits flag off too. A row the limits refuse keeps its own rule. Returns true when it changed a passing row.
+// SEC-020 (TE-B-2090, UI-I10): a design in which no stick carries a load (weight 0, or a load right over a support) has no finite capacity, so
+// it has no result: it never passes. Its row says so with noResult 'load', with the limits flag off too. A row the limits refuse keeps its own
+// rule. Returns true when it marks the row for the first time, whether the row passed or failed before (Math, #852): an old count has it wrong.
 function unloaded(r) {
   if (!r || typeof r !== 'object' || Number.isFinite(r.capKg)) return false;
-  const was = !!r.passes; r.passes = false; if (!r.noResult) r.noResult = 'load';
-  return was;
+  r.passes = false; if (r.noResult) return false;
+  r.noResult = 'load'; return true;
 }
-// why a stable design has no result: the limits rule it breaks (flag on), 'load' when nothing loads it, or null when it has one
+// true when that is so for every design of the sweep: then none fails a check, and taller trusses wouldn't help (UI Designer, #852)
+const allUnloaded = rows => rows.length > 0 && rows.every(r => r.noResult === 'load');
+const NONE_PASS = 'No design in this range passes every check. Try taller trusses, more panels, or turning verticals on.';
+const NO_LOAD_NOTE = ['No stick in these designs carries a load, so none has a result.', 'Check the load in Inputs: its weight must be above 0, and it can\'t sit right over a support.', 'Then run the sweep again.'];
+// why a stable design has no result: the limits rule it breaks (flag on), 'load' when no stick carries a load, or null when it has one
 const noResultFor = (lims, c, t2, r2) => (lims ? sweepNoResult(lims, c, t2, r2) : null) || (Number.isFinite(r2.capKg) ? null : 'load');
 // the words for a run's no-result count: they name the reason when there is only one
 function noResWords(why) {
   const load = (why.noResBy && why.noResBy.load) || 0;
-  return !load ? 'no result (break the limits)' : load === why.noRes ? 'no result (nothing loads them)' : 'no result';
+  return !load ? 'no result (break the limits)' : load === why.noRes ? 'no result (no stick carries a load)' : 'no result';
 }
 // noRes: the design has no result, so it is counted per rule in why.noResBy and never as a fail (UI-I10, TE-B-717)
 function countWhy(why, r2, noRes) {
@@ -415,14 +420,15 @@ function countWhy(why, r2, noRes) {
   if (r2.maxUtil > 1) why.strength++;
 }
 function whyText(why, nStable) {
-  const lim = 'noRes' in why;   // only a sweep with ?limits=1, or one with designs that nothing loads, counts it (RMA-18, RMA-19); without it the text is as before
+  const lim = 'noRes' in why;   // only a sweep with ?limits=1, or one with designs in which no stick carries a load, counts it (RMA-18, RMA-19); without it the text is as before
   // 'Most common' and the Breakdown are the four fail reasons only: no result is never a fail (UI-I10, TE-B-717)
   const fails = [['overlap under the minimum', why.edge], ['deflection over the limit', why.defl], ['a member over its strength limit', why.strength], ['outside the envelope', why.env]].sort((x, y) => y[1] - x[1]);
   const nRes = nStable - (lim ? why.noRes || 0 : 0);   // the stable designs with a result
   const by = lim ? Object.entries(why.noResBy || {}).filter(e => e[1] > 0).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)) : [];
+  if (lim && !nRes && by.every(e => e[0] === 'load')) return '';   // no design has a result, so there is nothing to break down
   return (fails[0][1] > 0 ? ` Most common: ${fails[0][0]} (${fails[0][1].toLocaleString()} designs).` : '') + (nRes && why.edge === nRes ? overlapWarning() : '') +
     ` Breakdown (a design can fail several): overlap ${why.edge.toLocaleString()}, deflection ${why.defl.toLocaleString()}, strength ${why.strength.toLocaleString()}, envelope ${why.env.toLocaleString()}.` +
-    (lim && why.noRes && by.some(e => e[0] !== 'load') ? ` ${noResWords(why).replace('no', 'No')}: ${why.noRes.toLocaleString()}, by rule: ${by.map(e => `${e[0] === 'load' ? 'nothing loads it' : e[0]} ${e[1].toLocaleString()}`).join(', ')}.` : '');
+    (lim && why.noRes && by.some(e => e[0] !== 'load') ? ` ${noResWords(why).replace('no', 'No')}: ${why.noRes.toLocaleString()}, by rule: ${by.map(e => `${e[0] === 'load' ? 'no stick carries a load' : e[0]} ${e[1].toLocaleString()}`).join(', ')}.` : '');
 }
 // UI-I10 in the normal sweep (RMA-18, TE-B-650b), behind TE_FLAGS.limitsBoxes (?limits=1) only: a design the limits refuse
 // (checkGeometry G1-G10, checkResult M2) has no result, so it never passes and never gets a kg in the top 30. Its row stays in
@@ -881,14 +887,15 @@ function runFull(ck) {
 function idb() { return new Promise((res, rej) => { try { const r = indexedDB.open('se310-truss', 1); r.onupgradeneeded = () => r.result.createObjectStore('big'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } }); }
 async function idbPut(key, val) { const db = await idb(); return new Promise((res, rej) => { const tx = db.transaction('big', 'readwrite'); tx.objectStore('big').put(val, key); tx.oncomplete = () => res(); tx.onerror = () => rej(tx.error); }); }
 async function idbGet(key) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('big').objectStore('big').get(key); q.onsuccess = () => res(cleanData(q.result)); q.onerror = () => rej(q.error); }); }
-// the line saved with a sweep, unless n of its rows no longer pass (SweepState.set): then its counts are wrong, so a line of its own
-function savedMsg(msg, n) { return n ? `${n.toLocaleString()} of its designs have no result, because nothing loads them. Run the sweep again to get new counts.` : msg || ''; }
+// the line saved with a sweep, unless n of its rows turn out to have no result (SweepState.set): then its counts are wrong, so a line of its
+// own. A large search keeps only a sample of its designs, so there n isn't the count for the whole search and is left out (Math, #852).
+function savedMsg(msg, n, mode) { return n ? `${mode === 'full' ? 'Some' : n.toLocaleString()} of its designs have no result, because no stick carries a load. Run the sweep again to get new counts.` : msg || ''; }
 $('bigRestore').addEventListener('click', async () => {
   if (big.running || sweepBusy) return;
   let v = null; try { v = await idbGet('last'); } catch (e) { v = null; }
   if (!v) { $('bigMsg').textContent = 'No large search is saved in this browser yet.'; return; }
   const n = SweepState.set(v.rows, { top: v.top, ctx: v.ctx, mode: 'full' }); lastSig = sigNow(v.sig);
-  $('sweepMsg').textContent = `Loaded the large search from ${new Date(v.when).toLocaleString()}. ${savedMsg(v.msg, n)}`;
+  $('sweepMsg').textContent = `Loaded the large search from ${new Date(v.when).toLocaleString()}. ${savedMsg(v.msg, n, 'full')}`;
   renderSweep(); drawTrackers(); paintBigMode(); checkStale();
 });
 // BPD-36 part 1b (TE-B-1284, the Dev Lead's answer): a sweep row's settings, worked out on a deep copy of base; S is never written.
@@ -951,9 +958,10 @@ function renderSweep() { return HOOKS.renderSweep(); }
 function renderSweepCore() {
   const tb = $('sweepTbl');
   const none = sweepAll.length > 0 && !sweepAll.some(r => r.passes);
-  $('nonePass').hidden = !none;
-  const m = $('sweepMsg'); m.classList.toggle('nonepass', none);
-  if (none && !m.querySelector('.np')) m.innerHTML = '<span class="np">NONE PASS.</span> ' + escH(m.textContent);
+  const noLoad = none && allUnloaded(sweepAll), np = $('nonePass');
+  np.hidden = !none; np.classList.toggle('noload', noLoad); np.textContent = noLoad ? NO_LOAD_NOTE.join(' ') : NONE_PASS;
+  const m = $('sweepMsg'); m.classList.toggle('nonepass', none && !noLoad);
+  if (none && !noLoad && !m.querySelector('.np')) m.innerHTML = '<span class="np">NONE PASS.</span> ' + escH(m.textContent);
   if (!sweepRows.length) { tb.innerHTML = sweepAll.length ? '' : '<tbody><tr><td class="l">Run a sweep to list the best designs here.</td></tr></tbody>'; return; }
   let h = `<thead><tr><th>#</th><th class="l">Pattern</th><th>Panels</th><th>Height</th><th>Curve</th><th>Length</th><th>Support (mm)</th><th>Taper</th><th>Side°</th><th class="l">Verticals</th><th>Members</th><th>Wood (mm)</th><th>M (g)</th><th>D (mm)</th><th>Capacity</th><th></th></tr></thead><tbody>`;
   sweepRows.slice(0, S.bestN || 5).forEach((r, k) => {
