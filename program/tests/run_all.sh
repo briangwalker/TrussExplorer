@@ -24,9 +24,9 @@ parts() { case "$1" in
        ui/drawing.mjs ui/filebad.mjs ui/gallery.mjs ui/gridedit.mjs ui/inputs.mjs ui/keylevels.mjs ui/limitsboxes.mjs \
        ui/lookfrom.mjs ui/members.mjs ui/memberstab.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs \
        ui/ogunlock.mjs ui/pickload.mjs ui/pieces.mjs ui/pip.mjs ui/reloadstate.mjs ui/reportbug.mjs ui/resdraw.mjs \
-       ui/savedclamp.mjs ui/sheets.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/sweeplimits.mjs ui/tabicon.mjs \
+       ui/savedclamp.mjs ui/scene.mjs ui/sheets.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/sweeplimits.mjs ui/tabicon.mjs \
        ui/theme-meaning.mjs ui/undotoast.mjs ui/valueeditor.mjs ui/viewswitch.mjs";;
-  1/3) echo "node cmp ui/smoke.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/memberstab.mjs ui/restless.mjs";;
+  1/3) echo "node cmp ui/smoke.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/memberstab.mjs ui/restless.mjs ui/scene.mjs";;
   2/3) echo "ui/saving.mjs ui/files.mjs ui/regressions.mjs ui/reloadstate.mjs ui/sweepbar.mjs";;
   3/3) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/chartstates.mjs ui/csp.mjs ui/darkmode.mjs ui/docsdialog.mjs \
        ui/drawing.mjs ui/filebad.mjs ui/gallery.mjs ui/gridedit.mjs ui/keylevels.mjs ui/limitsboxes.mjs \

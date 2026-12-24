@@ -442,6 +442,9 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage .te-pip-overtape{position:absolute;z-index:var(--te-z-pip);pointer-events:none;padding:2px 10px;transform:rotate(-4deg);
   font:600 13px var(--te-font-ui);letter-spacing:.06em;color:var(--te-ink);background:var(--te-hot);border:1px dashed var(--te-strong)}
 #stage .te-pip-overtape[hidden]{display:none}
+/* UIE-27 (#143; UI-M5): a scene transition's layer, the place just left on the page's own ground, under the small view and every window.
+   It takes no pointer. src/scenepaint.js paints it */
+#stage .te-scene{position:absolute;inset:0;z-index:var(--te-z-pip);pointer-events:none;overflow:hidden;background:inherit}
 /* UIE-25 (UI-H9): the slide from the stage's centre to the corner, its first times only. 600 ms ease-out (ART-M5);
    reduced motion never starts it (shell.js) */
 #stage #win-pip .te-pip-pick option{text-indent:0}

@@ -120,6 +120,8 @@ const TEXT = Object.freeze({
   'restless.said.panels': 'The restless bridge changed the panels to {v}.',
   'restless.said.topShape': 'The restless bridge changed the top chord to {v}.',
   'restless.said.bottom': 'The restless bridge changed the bottom chord to {v}.',
+  // the Truss <-> Analysis transition's switch in ☰ > View and display (shell.js; UI-M6; UIE-27)
+  'scene.menu.switch': 'Scene transitions',
   // why a swept range runs other values than it asks for (app/20-inputs.js, the ⓘ beside the range pop-up's asked → run line; UI-I5,
   // #131). {n} = how many values, {at} = the limit with its unit, {to} = the far end asked for. Plain text only.
   'inputs.run.info': 'Why the sweep runs other values than asked',
