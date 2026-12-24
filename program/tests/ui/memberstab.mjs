@@ -344,9 +344,10 @@ try {
         scrolls: !!box.dataset.short && getComputedStyle(box).overflowY === 'auto' && box.scrollHeight > box.clientHeight, facts: box.querySelector('.mv-facts').open,
         focus: a ? a.id : '', seen: !!r && r.top >= B.top && r.bottom <= B.top + box.clientHeight, page: document.scrollingElement.scrollHeight - innerHeight + document.scrollingElement.scrollTop };
     });
-    const go = async vp => {
+    const go = async (vp, swept = false) => {
       const p = await openPage(b, srv.url, vp);
       await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(300);
+      if (swept) await p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.rows.length > 0, null, { timeout: 120000 });   // the starter sweep, and its own re-draw, are over
       await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="3d"]').click()); await p.waitForTimeout(300);
       await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(300);
       await table(p, 'whole'); return p;
@@ -393,7 +394,7 @@ try {
     await big.close();
     // BPD-66 (TE-B-2085, WCAG 4.1.2; QA's SHOULD on #828): Chromium gives the Whole bridge table's box a Tab stop because it scrolls, so it is a region
     // with a name. Read from the accessibility tree and by real Tab presses; the ring is read on the pixels, focused against not focused.
-    const q = await go({ width: 1024, height: 600 }), W = 'BPD-66 1024x600 3d Whole bridge', NAME = 'Whole bridge members';
+    const q = await go({ width: 1024, height: 600 }, true), W = 'BPD-66 1024x600 3d Whole bridge', NAME = 'Whole bridge members';
     const region = () => q.getByRole('region', { name: NAME, exact: true });   // only what a screen reader can find: a hidden box doesn't count
     const named = async () => { const r = region(), n = await r.count(); return { n, id: n === 1 ? await r.evaluate(e => e.id) : '', aria: n === 1 ? (await r.ariaSnapshot()).split('\n')[0] : '' }; };
     const isIt = x => x.n === 1 && x.id === 'tbl3Wrap' && x.aria === `- region "${NAME}":`;
@@ -406,33 +407,65 @@ try {
     await q.focus('#memPanel .mv-facts > summary'); const trip = [];
     for (const key of ['Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) { await q.keyboard.press(key); trip.push(await at()); }
     check(`${W}: Tab reaches the box once, after Design facts, and Shift+Tab goes back the same way`, trip.join() === 'box,out,box,facts', trip.join());
-    for (const theme of ['notebook-calc', 'blueprint']) {   // the browser's own ring, no theme's css: one light ground and one dark
+    // the ring on the pixels, focused against not focused (BPD-67: one picture is enough, a re-draw keeps the box's focus). Per side, the pixel lines within
+    // 6 px of the box's edge that changed: along 90 % of the side or more for a solid ring; a dashed one along half of it, with no gap over 8 px
+    const ring = async (q, theme) => {
       await q.evaluate(t => __shell.applyTheme(t), theme); await q.waitForTimeout(300);
-      // a re-draw (the new theme's, or the start-up sweep's end) makes a new box and drops its focus, on the base too (reported in the pull request,
-      // not this check's subject): so the picture counts only if the same box had focus before and after it; else it is taken again, 5 times at most
-      let g, A, clip; const m = 6;
-      for (let n = 1; n <= 5; n++) {
-        await q.focus('#memPanel .mv-facts > summary'); await q.keyboard.press('Tab'); await q.waitForTimeout(150);
-        g = await q.evaluate(() => { const e = document.getElementById('tbl3Wrap'), r = e.getBoundingClientRect(); e.__bpd66 = 1; return { on: document.activeElement === e && e.matches(':focus-visible'), x: r.left, y: r.top, r: r.right, b: r.bottom }; });
-        const X = Math.floor(g.x) - m, Y = Math.floor(g.y) - m; clip = { x: X, y: Y, width: Math.ceil(g.r) + m - X, height: Math.ceil(g.b) + m - Y };
-        A = await q.screenshot({ clip }); g.shots = n;
-        g.on = g.on && await q.evaluate(() => { const e = document.getElementById('tbl3Wrap'); return document.activeElement === e && !!e.__bpd66; });
-        if (g.on) break;
-      }
+      const m = 6; await q.focus('#memPanel .mv-facts > summary'); await q.keyboard.press('Tab'); await q.waitForTimeout(150);
+      const g = await q.evaluate(() => { const e = document.getElementById('tbl3Wrap'), r = e.getBoundingClientRect(), c = getComputedStyle(e); return { on: document.activeElement === e && e.matches(':focus-visible'), css: [c.outlineStyle, c.outlineWidth, c.outlineOffset].join(' '), x: r.left, y: r.top, r: r.right, b: r.bottom }; });
+      const X = Math.floor(g.x) - m, Y = Math.floor(g.y) - m, clip = { x: X, y: Y, width: Math.ceil(g.r) + m - X, height: Math.ceil(g.b) + m - Y };
+      const A = await q.screenshot({ clip }); g.on = g.on && await q.evaluate(() => document.activeElement === document.getElementById('tbl3Wrap'));
       await q.evaluate(() => document.activeElement.blur()); await q.waitForTimeout(150); const B = await q.screenshot({ clip });
-      // per side: how many pixel lines within 6 px of the box's edge changed along 90 % of the side or more
-      g.px = await q.evaluate(async ([a, b, m]) => {
+      g.px = await q.evaluate(async ([a, b, m, dashed]) => {
         const read = async s => { const i = new Image(); i.src = 'data:image/png;base64,' + s; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, i.width, i.height); };
         const P = await read(a), Q = await read(b), w = P.width, h = P.height, diff = (x, y) => { const k = (y * w + x) * 4; return Math.abs(P.data[k] - Q.data[k]) + Math.abs(P.data[k + 1] - Q.data[k + 1]) + Math.abs(P.data[k + 2] - Q.data[k + 2]) > 60; };
-        const side = (len, px) => { let n = 0; for (let d = 0; d < 2 * m; d++) { let c = 0; for (let t = 2 * m; t < len - 2 * m; t++) if (diff(...px(d, t))) c++; if (c >= .9 * (len - 4 * m)) n++; } return n; };
+        const side = (len, px) => { let n = 0; for (let d = 0; d < 2 * m; d++) { let c = 0, gap = 0, most = 0; for (let t = 2 * m; t < len - 2 * m; t++) if (diff(...px(d, t))) { c++; gap = 0; } else most = Math.max(most, ++gap); if (dashed ? c >= .5 * (len - 4 * m) && most <= 8 : c >= .9 * (len - 4 * m)) n++; } return n; };
         return { top: side(w, (d, t) => [t, d]), bottom: side(w, (d, t) => [t, h - 1 - d]), left: side(h, (d, t) => [d, t]), right: side(h, (d, t) => [w - 1 - d, t]) };
-      }, [A.toString('base64'), B.toString('base64'), m]);
-      check(`${W}, ${theme}: the box's focus ring shows on all four sides (UI-K4)`, g.on && Object.values(g.px).every(n => n >= 1), JSON.stringify(g));
+      }, [A.toString('base64'), B.toString('base64'), m, /^dashed/.test(g.css)]);
+      return g;
+    };
+    const THEMES = [['notebook-calc', 'dashed', '-3px'], ['blueprint', 'solid', '3px']];   // one light ground and one dark; Notebook's ring is inside the box's edge, clear of its window frames
+    for (const [theme, line, off] of THEMES) {
+      const g = await ring(q, theme);
+      check(`${W}, ${theme}: the box's focus ring is 3 px ${line}, whole on all four sides (UI-K4)`, g.on && g.css === `${line} 3px ${off}` && Object.values(g.px).every(n => n >= 3), JSON.stringify(g));
     }
     await table(q, 'side'); const s3 = await region().count(); await table(q, 'whole'); const back = await named();
     await table(q, 'side'); await q.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click()); await q.waitForTimeout(400); const s2 = await region().count();
     check('BPD-66 1024x600: no such region in Side truss (2D), in 3D or in 2D; back in Whole bridge it is there', s3 === 0 && s2 === 0 && isIt(back), JSON.stringify({ s3, s2, back }));
     check(`${W}: no script errors`, q.errs.length === 0, q.errs.slice(0, 2).join(' | ')); await q.close();
+    // BPD-67 (TE-B-2088, WCAG 2.4.3, UI-K2; the two SHOULDs on #830): a re-draw keeps each list where it was scrolled (80 px down, and at its end), and
+    // focus on the Whole bridge box. The two tables' boxes don't share their scroll.
+    for (const vp of [{ width: 1024, height: 600 }, { width: 1440, height: 900 }]) {
+      const p = await go(vp, true), S = `${vp.width}x${vp.height}`;
+      const at = id => p.evaluate(id => { const w = document.getElementById(id); return { y: w.scrollTop, max: w.scrollHeight - w.clientHeight, on: w.getClientRects().length > 0, focus: document.activeElement === w, fresh: !w.__bpd67 }; }, id);
+      const to = (id, y) => p.evaluate(([id, y]) => { const w = document.getElementById(id); w.scrollTop = y; w.__bpd67 = 1; }, [id, y]);
+      const acts = [['a re-draw', () => p.evaluate(() => __dbg.drawTrackers())], ['a 1 px resize', () => p.setViewportSize({ width: vp.width, height: vp.height - 1 })]];
+      const keeps = async (L, id, focus) => {
+        for (const y of [80, 1e6]) for (const [an, act] of acts) {
+          await p.setViewportSize(vp); await p.waitForTimeout(400);
+          if (focus) { await p.focus('#memPanel .mv-facts > summary'); await p.keyboard.press('Tab'); }
+          await to(id, y); await p.waitForTimeout(100); const was = await at(id); await act(); await p.waitForTimeout(500); const now = await at(id);
+          check(`BPD-67 ${S} ${L}, ${y === 80 ? '80 px down' : 'at its end'}: ${an} keeps the scroll${focus ? ' and the focus' : ''}`, was.on && now.on && now.fresh && was.max > 80 && was.y === Math.min(y, was.max) && now.y === Math.min(was.y, now.max) && (!focus || (was.focus && now.focus)), JSON.stringify({ was, now }));
+        }
+        await p.setViewportSize(vp); await p.waitForTimeout(400);
+      };
+      await keeps('Whole bridge (3D)', 'tbl3Wrap', false);
+      await keeps('Whole bridge (3D), focus on the box', 'tbl3Wrap', true);
+      await p.evaluate(() => document.activeElement.blur());
+      await to('tbl3Wrap', 80); await table(p, 'side'); const s1 = await at('memWrap');
+      await to('memWrap', 120); await table(p, 'whole'); const w1 = await at('tbl3Wrap');
+      check(`BPD-67 ${S}: switching between the two tables doesn't carry one's scroll to the other`, s1.on && s1.y === 0 && w1.on && w1.y === 0, JSON.stringify({ s1, w1 }));
+      for (const [theme, line, off] of THEMES) {
+        const g = await ring(p, theme);
+        check(`BPD-67 ${S} Whole bridge (3D), ${theme}: the box's ring is whole on all four sides, 3 px ${line} (UI-K4)`, g.on && g.css === `${line} 3px ${off}` && Object.values(g.px).every(n => n >= 3), JSON.stringify(g));
+        await to('tbl3Wrap', 1e6); const was = await at('tbl3Wrap'); await p.evaluate(() => __dbg.drawTrackers()); await p.waitForTimeout(300); const now = await at('tbl3Wrap');
+        check(`BPD-67 ${S} Whole bridge (3D), ${theme}: a re-draw keeps the list at its end`, was.max > 80 && now.fresh && now.y === was.y, JSON.stringify({ was, now }));
+      }
+      await table(p, 'side'); await keeps('Side truss (2D)', 'memWrap', false);
+      await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click()); await p.waitForTimeout(400); await settled(p);
+      await keeps('Analysis 2D', 'memWrap', false);
+      check(`BPD-67 ${S}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+    }
   }
   // RMA-81 (TE-B-1911; #735, Chaos Tester, WCAG 2.4.3, UI-K3): a window resize (1 px; 1366x768 -> 1024x600 -> back; a browser
   // zoom, emulated as device metrics at 110, 125, 150 and 90 %) and a sweep Run re-draw the Members panel; keyboard focus stays on the same control

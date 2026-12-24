@@ -47,6 +47,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    keeps its dashed ring shape, 3 px, in its own --te-focus. */
 #stage :is(#drawWrap,#c3d,#c3Canvas):focus-visible{outline:3px solid var(--te-focus);outline-offset:-3px}
 #stage[data-theme^="notebook-calc"] :is(#drawWrap,#c3d,#c3Canvas):focus-visible{outline-style:dashed}
+/* BPD-67 (TE-B-2088, UI-K4): the Whole bridge (3D) table's box is a Tab stop because it scrolls; without this it wore the browser's own thin ring.
+   3 px, 3 px out, as '#stage button:focus-visible': 6 px, inside #memPanel's 8 px padding. Notebook + Calculator draws it dashed in its own
+   --te-focus, INSIDE the box's edge (-3 px, as the pictures above): that theme's window frame is drawn about 6 px past the Inputs window's
+   box, so 3 px out the ring's left side was under it */
+#stage #tbl3Wrap:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
+#stage[data-theme^="notebook-calc"] #tbl3Wrap:focus-visible{outline-style:dashed;outline-offset:-3px}
 /* UI-K4 (the UI Designer's MUST on #593): when focusBack (60-sweep.js) scrolls the control it hands focus to back into view, the control stops short of its
    scroll box's edge by at least the ring's outset plus its width (3 + 3 px; Notebook + Calculator's dashed ring 4 + 3 px), so the edge never clips the ring.
    Nothing moves when the control is already shown with that room. The sweep section's controls, in both layouts (the ⋯ panel's body scrolls at 1366x900) */
