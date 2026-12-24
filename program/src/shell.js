@@ -329,13 +329,13 @@ if (!SH_CLASSIC) {
     let copy = null; try { copy = window.TrussInputsPage.picture(); } catch (e) { console.error(e); }
     if (!copy) return;
     const sheet = pipSheet(), w = innerWidth - 2 * M;
-    const sig = [copy.outerHTML, stage.className, stage.dataset.theme, stage.style.cssText, document.documentElement.dataset.theme, w, innerHeight, host.clientWidth, host.clientHeight].join('|');
+    const sig = [copy.outerHTML, stage.className, stage.dataset.theme, stage.style.cssText, document.documentElement.dataset.theme, matchMedia('(prefers-color-scheme: dark)').matches, w, innerHeight, host.clientWidth, host.clientHeight].join('|');
     const root = host.shadowRoot || host.attachShadow({ mode: 'open' });
     if (sig === pipInSig && root.adoptedStyleSheets[0] === sheet) return;
     root.adoptedStyleSheets = [sheet];
     const st = el('div', stage.className), win = el('section', 's-pan page'), bd = el('div', 's-bd');
     st.id = 'stage'; st.dataset.theme = stage.dataset.theme; st.style.cssText = stage.style.cssText; st.style.width = w + 'px'; st.inert = true; st.setAttribute('aria-hidden', 'true');
-    win.dataset.win = 'inputs'; win.dataset.state = 'W'; bd.appendChild(copy); win.appendChild(bd); st.appendChild(win); tagIn(st); root.replaceChildren(st);
+    win.dataset.win = 'inputs'; win.dataset.state = 'W'; bd.appendChild(copy); win.appendChild(bd); st.appendChild(win); tagIn(st); root.replaceChildren(st); rulesGround(root.getElementById('g-rules'));
     const k = Math.min(host.clientWidth / w, host.clientHeight / Math.max(1, st.offsetHeight));
     st.style.transform = `translate(${(host.clientWidth - w * k) / 2}px, ${(host.clientHeight - st.offsetHeight * k) / 2}px) scale(${k})`;
     pipInSig = sig;
@@ -565,13 +565,13 @@ if (!SH_CLASSIC) {
     if (inPage) return;
     inPage = true; wins.inputs.classList.remove('peek'); wins.inputs.classList.add('page'); coverUnder(true);
     if (window.TrussInputsPage) window.TrussInputsPage.open();   // BPD-53: one row per input on the eight cards (20-inputs.js)
-    paintPageBtn(); paintWins(); rulesGround();   // Pass rules' ground (below)
+    paintPageBtn(); paintWins(); pageGround();   // Pass rules' ground (below)
     pageBtn.focus({ preventScroll: true });
   }
   function closePage(focus) {
     if (!inPage) return;
     if (window.TrussInputsPage) window.TrussInputsPage.close();   // BPD-53: every borrowed control back in the Inputs window
-    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); rulesGround();
+    inPage = false; wins.inputs.classList.remove('page'); coverUnder(false); paintPageBtn(); paintWins(); pageGround();
     const swapped = pipPage; pipPage = false;
     if (!focus) return;
     if (swapped) { paintPip(); const f = place() === 'truss' ? pipPic() : pipFull, g = onScreen(f) ? f : pipTab; if (onScreen(g)) { g.focus({ preventScroll: true }); return; } }   // UI-K2: back on the control that swapped
@@ -593,12 +593,13 @@ if (!SH_CLASSIC) {
   // and 1.4.11): where the course-rule pink is under 4.5:1 against the ground under the card, the card gets data-ground="dark" and its
   // 'can stop a pass' chip and its stripe strip get a white ground (5.07:1). Checked again on page open and close, on every theme change
   // and on a light/dark change. The pink itself never changes (a meaning colour, ART-K16).
-  function rulesGround() {
-    const g = document.getElementById('g-rules'), chip = g && g.querySelector('summary .rulechip');
+  // The small Inputs picture's copy of the card is worked out the same way, on its own ground (UIE-28, Graphics on #819)
+  function rulesGround(g) {
+    const chip = g && g.querySelector('summary .rulechip');
     if (!chip) return;
     const rgb = s => { const m = String(s).match(/[\d.]+/g); return m && m.length >= 3 ? { r: +m[0], g: +m[1], b: +m[2], a: m[3] != null ? +m[3] : 1 } : null; };
     const st = [];
-    for (let e = g; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c.a > 0) st.push(c); if (c && c.a >= 1) break; }
+    for (let e = g; e; e = e.parentElement || e.getRootNode().host) { const c = rgb(getComputedStyle(e).backgroundColor); if (c && c.a > 0) st.push(c); if (c && c.a >= 1) break; }
     const bg = st.reverse().reduce((u, c) => ({ r: c.r * c.a + u.r * (1 - c.a), g: c.g * c.a + u.g * (1 - c.a), b: c.b * c.a + u.b * (1 - c.a) }), { r: 255, g: 255, b: 255 });
     const lum = c => [c.r, c.g, c.b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
     delete g.dataset.ground;
@@ -606,9 +607,10 @@ if (!SH_CLASSIC) {
     const a = lum(pink), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
     if (ratio < 4.5) g.dataset.ground = 'dark';
   }
-  new MutationObserver(rulesGround).observe(stage, { attributes: true, attributeFilter: ['data-theme'] });
-  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', rulesGround); } catch (e) {}
-  setTimeout(rulesGround, 0);
+  const pageGround = () => rulesGround(document.getElementById('g-rules'));
+  new MutationObserver(pageGround).observe(stage, { attributes: true, attributeFilter: ['data-theme'] });
+  try { matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { pageGround(); pipSoon(); }); } catch (e) {}
+  setTimeout(pageGround, 0);
   // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
   const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
   let lastIn = null;

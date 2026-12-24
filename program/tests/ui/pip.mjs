@@ -1063,6 +1063,29 @@ await Promise.all([[1024, 600, 'notebook-calc'], [1024, 600, 'notebook-calc-calc
   await p.close();
 }
 
+// UIE-28 (Graphics 1 and 2 on #819): in every theme, light and dark, the copy's pass-rules card has the page's ground, and its pickers are greyed as the page's
+await Promise.all(['light', 'dark'].map(async scheme => {
+  const p = await openPage(b, srv.url, { width: 1440, height: 900 });
+  await p.emulateMedia({ colorScheme: scheme }); await p.evaluate(() => __shell.setState('pip', 'W'));
+  const look = open => p.evaluate(open => { const r = open ? document.getElementById('inputsPane') : document.getElementById('pipInputs').shadowRoot, g = r.querySelector('#g-rules'), c = getComputedStyle(g.querySelector('.rulechip'));
+    return JSON.stringify({ ground: g.dataset.ground || '', chip: c.backgroundColor, ink: c.color, stripe: getComputedStyle(g, '::before').backgroundImage,
+      picks: [...r.querySelectorAll('.pgrow:not([hidden]) .pgpick')].map(e => [e.closest('.pgrow').querySelector('.lbl').textContent, e.disabled, getComputedStyle(e).color].join(' ')) }); }, open);
+  const themes = await p.evaluate(() => __shell.themes.map(t => t.id || t));
+  await p.selectOption('.te-pip-pick', 'inputs');
+  for (const t of themes) {
+    await p.evaluate(t => __shell.applyTheme(t), t); await settle(p); const copy = await look(false);
+    await p.evaluate(() => document.getElementById('inputsPageBtn').click()); await settle(p); const page = await look(true);
+    check(`UIE-28 ${t} ${scheme}: the small Inputs picture has the page's pass-rules ground and greyed pickers`, copy === page && / true /.test(page), copy + ' / ' + page);
+    await p.keyboard.press('Escape'); await settle(p);
+  }
+  check(`UIE-28 ${scheme}: every theme looked at (${themes.length}), no page errors`, themes.length >= 6 && p.errs.length === 0, p.errs.join(' | '));
+  // a light/dark change by the system alone repaints it
+  await p.evaluate(() => __shell.applyTheme('og')); await p.emulateMedia({ colorScheme: scheme === 'dark' ? 'light' : 'dark' }); await settle(p); const copy = await look(false);
+  await p.evaluate(() => document.getElementById('inputsPageBtn').click()); await settle(p);
+  check(`UIE-28 og, ${scheme} changed while it shows: the same`, copy === await look(true), copy);
+  await p.close();
+}));
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);
