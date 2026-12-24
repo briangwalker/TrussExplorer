@@ -50,9 +50,9 @@ const okRow = r => r.envOK && r.edgeOK !== false && r.slipOK !== false;
 const frontOK = r => okRow(r) && (!(r.D > 0) || !SweepState.ctx() || r.D <= SweepState.ctx().defl);
 // RMA-21 (TE-B-705, UI-I10): a design the limits refuse (?limits=1: the sweep gives it noResult, its first rule) has no
 // result, so it is never on a best-trade line, never a 'Least wood' or 'Strongest' pick and never shows a kg. Without the
-// flag no row has noResult, so every chart, table and text is as before.
+// flag only a design that nothing loads has noResult ('load', SEC-020); any other sweep's charts, tables and texts are as before.
 const hasResult = r => !r.noResult;
-const noResText = r => r.noResult === 'error' ? 'no result (the limits check failed)' : `no result (breaks the limits: ${r.noResult})`;
+const noResText = r => r.noResult === 'error' ? 'no result (the limits check failed)' : r.noResult === 'load' ? 'no result (nothing loads it)' : `no result (breaks the limits: ${r.noResult})`;
 function gcolor(i) { return cssv('--g' + ((i % 8) + 1)); }
 function groupsOf(rows) {
   const g = S.groupBy || 'none';
@@ -390,7 +390,7 @@ function nrMark(ctx, x, y, d) {
 }
 const orList = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' or ' + a[a.length - 1] : a.join('');
 const nrLeftOut = (n, keys) => n ? `<span class="nrcount">${n.toLocaleString()} no result, not drawn (no ${orList([...new Set(keys.filter(k => RESULT_AXES.includes(k)).map(k => RES_WORD[k]))])})</span>` : '';
-const nrEntry = n => n ? `<span class="lg${nrHidden() ? ' off' : ''}" data-nr="1" title="Designs the limits refuse have no result. Click to ${nrHidden() ? 'show' : 'hide'} them."><svg class="nrmark" width="10" height="10" viewBox="0 0 6 6" role="img" aria-label="⟂" style="margin-right:4px;vertical-align:-1px"><path d="M0 5.25H6M3 5.25V0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>no result (${n.toLocaleString()})</span>` : '';
+const nrEntry = n => n ? `<span class="lg${nrHidden() ? ' off' : ''}" data-nr="1" title="Designs the limits refuse, or that nothing loads, have no result. Click to ${nrHidden() ? 'show' : 'hide'} them."><svg class="nrmark" width="10" height="10" viewBox="0 0 6 6" role="img" aria-label="⟂" style="margin-right:4px;vertical-align:-1px"><path d="M0 5.25H6M3 5.25V0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>no result (${n.toLocaleString()})</span>` : '';
 function nrCount(cv, drawn, left) {
   if (drawn) cv.dataset.noRes = String(drawn); else cv.removeAttribute('data-no-res');
   if (left) cv.dataset.noResLeft = String(left); else cv.removeAttribute('data-no-res-left');

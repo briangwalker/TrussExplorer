@@ -56,7 +56,7 @@ $('rcGo').addEventListener('click', () => {
   sweepAll.forEach(r => {
     if (r.D0 == null) { r.D0 = r.D; r.util0 = r.util; }
     r.D = r.D0 * k; r.util = r.util0 * k; r.edgeOK = r.overlap >= ov - 1e-9;
-    r.passes = r.envOK && r.edgeOK && r.slipOK !== false && r.capKg >= need - 1e-9 && r.D <= defl + 1e-12;
+    r.passes = !r.noResult && Number.isFinite(r.capKg) && r.envOK && r.edgeOK && r.slipOK !== false && r.capKg >= need - 1e-9 && r.D <= defl + 1e-12;
     if (r.passes) pass++;
   });
   Object.assign(c, { FS, bookKg: bk, defl, minOv: ov });
