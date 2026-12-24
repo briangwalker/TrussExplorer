@@ -69,6 +69,13 @@ try {
     await p.waitForFunction(() => !document.getElementById('abRun').disabled, null, { timeout: 10000 });
     const r = await run(p, () => document.getElementById('abRun').click()); check('Sweep between two bridges: none passes, counted as no result', none(r) && words(r), show(r)); check('no page error there', !p.errs.length, p.errs.join(' | ')); await p.close();
   }
+  // both book masses 0 and no other load (#836)
+  {
+    const p = await openPage(b, srv.url, VIEW); await idle(p); await open(p, file('NoBooks', 0, { loads: null, load: { mBook1: 0, mBook2: 0, g: 9.81, nTruss: 2 } })); await small(p); let r = await run(p);
+    check('both book masses 0: none passes, counted as no result', none(r) && words(r), show(r));
+    await p.evaluate(() => { document.getElementById('rcBook').value = 2.5; document.getElementById('rcInputs').checked = false; }); r = await run(p, () => document.getElementById('rcGo').click());
+    check('...also after Re-check with a book mass', none(r) && !p.errs.length, show(r) + p.errs.join(' | ')); await p.close();
+  }
   // with the limits on, a design they refuse keeps its rule, and nothing without a capacity passes
   {
     const p = await openPage(b, srv.url + '?limits=1', VIEW); await idle(p); await open(p, file('ZeroL', 0)); await small(p); const r = await run(p);
