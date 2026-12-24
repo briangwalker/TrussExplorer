@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.8 · 2026-12-22 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff · art-spec 1.0.23**
+**Version 1.9 · 2026-12-24 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.24**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -14,7 +14,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 - **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target alpha has passed, is a gate finding: a SHOULD, not a HOLD unless Brian has scheduled it.
 - **Changing it:** Graphics updates the map on an `art/` PR whenever a rule is built, changed or added, in the same PR as the art-spec change when there is one. It needs the FVL's creative A2.
 
-**Count on 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
+**Count (1.9):** 99 rules. 62 built, 20 partly, 16 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9 change-log line were re-checked. **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
 
 ## ART-P · Principles
 
@@ -26,7 +26,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-P4 | Meaning is never colour alone | built | — | — | C/T/0, ✕, dashes |
 | ART-P5 | Real objects behave like real objects | partly | #221 | to set (PM) | sticks sink and lose the front face; paper tearing and ink wobble not built |
 | ART-P6 | Original art only | built | — | — |  |
-| ART-P7 | Pixel art sits only on calculator ground | not built | #215 | beta.2 | slider B draws straight on the wood and paper in the two Notebook wood looks; fixed with the Inputs page rebuild (TE-B-1868) |
+| ART-P7 | Pixel art sits only on calculator ground | partly | #215 | beta.2 | the calculator range pop-up on the Inputs page is done; slider B in the Inputs window still sits straight on the wood in Notebook (2a04211) |
 | ART-P8 | Everything looks real, not like something on a screen | partly | #221 | beta.2 | photo wood, paper and books.svg are real; the category pictures are still flat (TE-B-1876) |
 
 ## ART-K · Tokens
@@ -34,7 +34,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | ART-K1 | `page`, `grid` | built | — | — | shell.css #stage tokens; themes override |
-| ART-K2 | `panel`, `panel-peek` | built | — | — |  |
+| ART-K2 | `panel`, `panel-peek` | partly | — | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek` (116cc14) |
 | ART-K3 | `surface`, `surface-2` | built | — | — |  |
 | ART-K4 | `line`, `line-soft` | built | — | — |  |
 | ART-K5 | `ink`, `muted` | built | — | — |  |
@@ -91,21 +91,21 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-W1 | Wood tray (default) | partly | #215 | beta.1 | tray look for the sweep bar; the Inputs tray waits on #215. Slider A was rewritten in 1.0.17 (the stick is the range, D43.1 b) and is **not built**: the gallery shows the three-handle groove. UIE-22 builds it |
+| ART-W1 | Wood tray (default) | built | — | — | the stick in a tray is slider A, in the Inputs window and the range pop-up (2a04211) |
 | ART-W2 | Paper labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider C left the setting (D48.1 b) |
 | ART-W3 | Calculator | partly | #210 | to set (PM) | Calculator screen look in Notebook; calculator window look (ART-O2) not built; slider B's LCD-ink value key (no wood, D48.1 b) not built, goes with UIE-22 |
 | ART-W4 | Tape labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider D left the setting (D48.1 b) |
-| ART-W5 | Handles per option: A two sawn ends, B three handle shapes; zones on every option | partly | #215 | beta.1 | B's handles and zones are in the gallery; A's two-end stick is not built; the Inputs sliders wait on #215. the conflict with ui-spec UI-I1 (single value while swept, the ⇄ chip, the keys) is settled by UI-I11 (ui-spec 1.5.32, rule 3f, TE-B-1617, TE-B-1640); UIE-22 builds it |
-| ART-W6 | The slider look is its own setting, picked by the person and not tied … | not built | #215 | beta.1 | slider look setting not built; two choices only, A and B (D48.1 b) |
+| ART-W5 | Handles per option: A two sawn ends, B three handle shapes; zones on every option | built | — | — | A's two sawn ends and B's three handles, with the limit zones (2a04211) |
+| ART-W6 | The slider look is its own setting, picked by the person and not tied … | built | — | — | two looks, A and B, picked by the person (2a04211) |
 | ART-W7 | Sweep window, icons state: a square ▶ key (36 px), the count, and the … | built | — | — | sweep bar icons state |
 | ART-W8 | Re-check sheet: a thick paper block; both choices on one torn scrap wi… | not built | #210 | to set (PM) | re-check sheet look exists only in the Motion Lab kit |
-| ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | #215 | beta.1 | the ✎ value editor (UI-I8, inputs.js editorHTML, with the joystick) is built and Notebook styles `.te-editor`; the calculator pop-up look is not re-checked yet: confirm on the next gate walk (FVL SHOULD 1, #649) |
+| ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | #215 | to set (PM) | the ✎ value editor has the joystick and the move bar, but it is paper in every Notebook look, not the calculator pop-up; the theme's `.te-editor` look reaches nothing in the app (2a04211). beta.1 has passed |
 | ART-W10 | Walkthrough card (UI-K6) | not built | #220 | to set (PM) | tour not built |
 | ART-W11 | ⓘ help button (UI-K6 says where it goes): the round end of a balsa dow… | built | — | — | dowel end in notebook-calc.css |
-| ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | partly | #215 | beta.2 | paper pop-ups built; the range pop-up as a calculator pop-up with slider B (ART-P7) is not |
+| ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | built | — | — | paper pop-ups, and the range pop-up as a calculator pop-up (2a04211) |
 | ART-W13 | Tabs (UI-S6) | built | — | — |  |
 | ART-W14 | Data table (the Members tab, UI-S6 / UI-W21; any later table) | built | — | — |  |
-| ART-W15 | Model-values note (UI-W24, beside the Material inputs) | not built | #215 | beta.1 | model-values note (UI-W24) not found in the app |
+| ART-W15 | Model-values note (UI-W24, beside the Material inputs) | built | — | — | the note beside the Material inputs (2a04211) |
 
 ## ART-D · The drawing
 
@@ -122,10 +122,10 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-H1 | Each category picture is `pictures/<category id>.svg`, viewBox `0 0 30… | partly | #215 | beta.1 | the Notebook pictures are in `themes/notebook-calc/pictures/` (#703, merged 12-12); the page reads them with #708 (RMA-61, open), and the Inputs cards that show them are step 8a |
-| ART-H2 | Every part that belongs to an input is a group `<g data-in="key …">` h… | partly | #215 | beta.1 | the Notebook pictures are in `themes/notebook-calc/pictures/` (#703, merged 12-12) with `data-in` groups keyed by the Inputs ids; lighting them (`TrussPictures.light`) comes with #708 and step 8a |
-| ART-H3 | Books in `load.svg` are groups `book1`, `book2`; for more books the pa… | partly | #215 | beta.1 | the Notebook pictures are in `themes/notebook-calc/pictures/` (#703, merged 12-12) with `book1`/`book2` in `load.svg`; stacking copies (`TrussPictures.books`) comes with #708 and step 8a |
-| ART-H4 | Tilt in `d3.svg` is a shear, not a rotation | partly | #215 | beta.1 | the Notebook pictures are in `themes/notebook-calc/pictures/` (#703, merged 12-12) with `d3.svg` set up for the shear; the tilt (`TrussPictures.tilt`) comes with #708 and step 8a |
+| ART-H1 | Each category picture is `pictures/<category id>.svg`, viewBox `0 0 30… | built | — | — | the page reads the pictures (#708) and the Inputs cards show them (2a04211) |
+| ART-H2 | Every part that belongs to an input is a group `<g data-in="key …">` h… | built | — | — | an input lights its part of the picture (2a04211) |
+| ART-H3 | Books in `load.svg` are groups `book1`, `book2`; for more books the pa… | built | — | — | more books are stacked copies (2a04211) |
+| ART-H4 | Tilt in `d3.svg` is a shear, not a rotation | built | — | — | the tilt is a shear (2a04211) |
 | ART-H5 | Drawing pictures: `pictures/woodpile.svg` and `pictures/books.svg`, cl… | built | — | — | the page reads both (#708); the books stretch to their slot (TE-B-1846) and `books.svg` fills it since art-spec 1.0.22, checked in the three Notebook themes |
 | ART-H6 | SVG pictures contain no script, no `on*` attributes, no `foreignObject… | built | — | — | build.py refuses script and outside loads |
 
@@ -155,10 +155,10 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built; the full timeline is in art-spec 1.0.23 |
-| ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | not built | #143 | to set (PM) | after the PIP (decision 210) |
-| ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | not built | #144 | beta.4 | the half-day toy is beta.3, the full restless bridge (with the tour) beta.4 (PM, TE-B-1940; when it stops is D63.4); the full numbers are in art-spec 1.0.22 |
+| ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | partly | #143 | beta.4 | the spring is built and the restless bridge uses it (#810); the scene transition (ART-M1, beta.4) is the other user |
+| ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | partly | #144 | beta.4 | built by #810 (116cc14). Left: the stained tag keeps the theme's own edge (`shell.css` still sets a dark one); `books.svg` needs its `book2` group, so the top book doesn't bob in the Notebook looks; and it starts by itself only from beta.4 (#844, still open when this line was written) |
 | ART-M4 | Value tags put away (when the view changes): tags fly to the Drawing w… | not built | #143 | to set (PM) |  |
-| ART-M5 | Press: 120 ms ease-out | partly | #143 | to set (PM) | press timing in pieces.js; panel open/fold not checked in this pass; the PIP's first-time slide is in #799, still open when this line was written |
+| ART-M5 | Press: 120 ms ease-out | partly | #143 | to set (PM) | press timing in pieces.js; panel open/fold not checked in this pass; the PIP's first-time slide is built (#799) |
 | ART-M6 | Chart dots plot right to left like a TI-84, in LCD cells; the dot size… | partly | #211 | beta.3 | Analysis on the calculator, beta.3 (PM, TE-B-1940); LCD cells in Notebook; right-to-left plotting not built. Was alpha.12, which had passed |
 | ART-M7 | Undo mark: a hand-drawn red circle, redrawn with a new random wobble o… | not built | #209 | to set (PM) | undo mark not built |
 | ART-M8 | Settled: the scene transition lasts 1000 ms in both directions (ART-M1) | settled (record) | — | — | decision record |
@@ -172,11 +172,12 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-O3 | Favicon | built | — | — | build.py favicon(), four icons at random |
 | ART-O4 | LCD pixel size; chart dot size | not built | #211 | to set (PM) | LCD pixel and dot size settings not built |
 | ART-O5 | Motion tuning (ART-M1–M4 numbers), with Reset to defaults; hidden behind a special link (1.0.21) | not built | #143 | beta.4 | comes with ART-M1 and the full ART-M3 (TE-B-1940); hidden, not in the menu (TE-B-1937) |
-| ART-O6 | Slider look (ART-W6) | not built | #215 | beta.1 | slider look setting not built |
+| ART-O6 | Slider look (ART-W6) | built | — | — | the setting for ART-W6 (2a04211) |
 | ART-O7 | Member stroke (ART-D6), Notebook looks only | not built | #221 | beta.3 | the choice between the two pencil strokes comes with ART-D6 (TE-B-1306, TE-B-1940); the switch's place is UI's rule |
 
 ## Change log
 
+- **1.9 · 2026-12-24** The re-check after beta.1 (TE-B-1883, rule 3e), on a build of 2a04211: ART-W1, W5, W6, W12, W15, H1 to H4 and O6 → built; ART-P7 not built → partly; ART-W9 stays partly, and its passed target goes to `to set (PM)`. Read in the code at 116cc14: ART-M2 and ART-M3 not built → partly (#810); ART-K2 built → partly, for its new part in art-spec 1.0.24; ART-M5's note. ART-M2's target follows ART-M1 (beta.4); the PM can change it. Graphics Designer II.
 - **1.8 · 2026-12-22** art-spec 1.0.23: the notes of ART-M1 and ART-M5. No status or count changes; the full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.7 · 2026-12-22** art-spec 1.0.22: ART-H5 partly → built (the books fill their slot, TE-B-1876); ART-P8 stays partly (the category pictures are left); ART-M3's note points to its full numbers. Only these rows were re-checked, so the count line above is not updated; the full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.6 · 2026-12-20** Targets from the Project Manager's order of work (TE-B-1940): ART-M6 and ART-D6 beta.3; ART-M1 beta.4; ART-M3 toy beta.3, full beta.4. I also set ART-O7 (the D/C pencil choice, part of ART-D6's build) to beta.3 and ART-O5 (the tuning, which needs M1 and M3) to beta.4; the PM can change either on the board. ART-O5's row says it is hidden (art-spec 1.0.21, TE-B-1937). Counts unchanged. The full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
