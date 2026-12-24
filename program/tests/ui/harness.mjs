@@ -23,7 +23,16 @@ export function serve(file = path.join(ROOT, 'index.html'), { charset = true, sh
   });
 }
 
-export async function browser() { return chromium.launch(); }
+// The restless bridge (#144, BPD-62) changes a new visitor's bridge once the page has been left alone for 6 s, and every suite is a new visitor.
+// So every page of this browser starts with its stop stored, as if the person had stopped it before. {restless:true} leaves the real default.
+export const restlessOff = () => { try { if (!localStorage.getItem('se310-truss-restless')) localStorage.setItem('se310-truss-restless', '{"stopped":true}'); } catch (e) {} };
+export async function browser({ restless = false } = {}) {
+  const b = await chromium.launch(); if (restless) return b;
+  const ctx = b.newContext.bind(b), page = b.newPage.bind(b);
+  b.newContext = async o => { const c = await ctx(o); await c.addInitScript(restlessOff); return c; };
+  b.newPage = async o => { const p = await page(o); await p.addInitScript(restlessOff); return p; };
+  return b;
+}
 
 // A page with Google Fonts answered empty (no network here) and errors collected
 export async function openPage(b, url, viewport = { width: 1440, height: 900 }) {

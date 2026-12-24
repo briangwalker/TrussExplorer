@@ -38,6 +38,7 @@ const b = await chromium.launch(launch);
 async function open(scheme) {
   const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: scheme })).newPage();
   p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+  await p.addInitScript(() => { try { localStorage.setItem('se310-truss-restless', '{"stopped":true}'); } catch (e) {} });   // no restless bridge (#144) changing the page under the checks
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
   await p.goto(url); await p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 30000 });
   await p.waitForTimeout(1500); await p.addScriptTag({ content: axeSrc });
