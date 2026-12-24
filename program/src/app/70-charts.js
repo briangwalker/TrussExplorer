@@ -13,10 +13,13 @@ function paintTabs() {
   document.querySelectorAll('#chartDimDock [data-cd]').forEach(b => b.setAttribute('aria-checked', String(b.dataset.cd === (S.tab === 'c3' ? 'c3' : (S.tab === 'trade' ? 'trade' : (S.tradeDim || 'trade'))))));
   document.querySelectorAll('#s-track [data-panel]').forEach(p => { p.hidden = p.dataset.panel !== S.tab; });
 }
+// The marks of an axis from lo to hi, about n of them. Always a short list, whatever the range (BPD-69): the end margin follows the step, there are
+// never more than n + 2, and a mark that isn't a number or reads the same as the last one (a step too small for the numbers) is left out.
 function niceTicks(lo, hi, n) {
   const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0)));
   const step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0) || mag * 10;
-  const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+  const out = [], end = hi + Math.min(1e-9, step * 1e-6);
+  for (let v = Math.ceil(lo / step) * step, i = 0; i < n + 2 && v <= end; v += step, i++) { const t = +v.toFixed(6); if (Number.isFinite(t) && t !== out[out.length - 1]) out.push(t); }
   return out;
 }
 function setupCanvas(cv) {

@@ -6,6 +6,7 @@ import { serve, browser, openPage, checker } from './harness.mjs';
 import fs from 'fs';
 import { createRequire } from 'module';
 import os from 'os';
+import vm from 'vm';
 import path from 'path';
 
 const srv = await serve(undefined, { shell: true });
@@ -286,6 +287,36 @@ try {
     // the 3D bow is rebuilt from the standard values, so the note says so (Architecture Lead on #802)
     const d = await openPage(b, srv.url, { width: 1366, height: 900 }); await opened(d, file('bow.bridge.json', Object.assign({}, FULL, { d3: { tilt: 'abc', imperf: { alpha: 'abc' } } }))); m = await seen(d);
     check('3D numbers in the note: the bow is the standard one, the tilt your own', /standard value is used: 3D bow\./.test(m.msg) && /your own value was kept: 3D tilt\./.test(m.msg), m.msg); await d.close();
+    // BPD-69 (SEC-022): the column factor K is kept inside its row of the limits table, as the safety factor beside it is, from a file and from saved
+    // data, and the charts then draw with a short list of axis marks
+    const e = await openPage(b, srv.url, { width: 1366, height: 900 });
+    const factors = q => q.evaluate(() => { const S = __dbg.S, P = CanvasRenderingContext2D.prototype, f = P.fillText; let texts = 0; P.fillText = function (...a) { texts++; return f.apply(this, a); };
+      try { S.tab = 'trade'; __dbg.drawTrackers(); } finally { P.fillText = f; } return { K: S.mat.K, FS: S.mat.FS, kg: __dbg.res.stable && isFinite(__dbg.res.capKg), texts, card: document.getElementById('resCard').textContent }; });
+    for (const [v, K, FS] of [[0, 0.5, 1], [-1, 0.5, 1], [0.4, 0.5, 1], [3, 2, 3], [1e9, 2, 10], [0.5, 0.5, 1], [1, 1, 1], [2, 2, 2]]) {
+      await opened(e, file(`k${v}.bridge.json`, { name: 'K', height: 60, panels: 4, anaMode: '2d', mat: { K: v, FS: v } })); const r = await factors(e), m = await seen(e);
+      check(`a file with column factor and safety factor ${v}: ${K} and ${FS}, a capacity in kg, its own card, a short list of marks`, r.K === K && r.FS === FS && r.kg && mine(m) && r.texts > 0 && r.texts < 60, JSON.stringify({ r, m }));
+      const s = await saved(S => { S.mat.K = v; S.mat.FS = v; }), c = await factors(s); check(`...the same in saved data (${v})`, c.K === K && c.FS === FS && c.kg && c.texts > 0 && c.texts < 60 && !s.errs.length, JSON.stringify({ c, errs: s.errs })); await s.close();
+    }
+    check('...with no page error', !e.errs.length, e.errs.join(' | ')); await e.close();
+  }
+  // BPD-69: a chart's axis marks. niceTicks() as the app has it, taken from its file, beside the rule it had before.
+  {
+    const src = fs.readFileSync(new URL('../../src/app/70-charts.js', import.meta.url), 'utf8'), code = (src.match(/^function niceTicks\([\s\S]*?^}/m) || [''])[0];
+    const ticks = new Function(code + '\nreturn niceTicks;')();
+    const before = (lo, hi, n) => { const span = hi - lo || 1, step0 = span / n, mag = Math.pow(10, Math.floor(Math.log10(step0))), step = [1, 2, 2.5, 5, 10].map(m => m * mag).find(s => s >= step0) || mag * 10;
+      const out = []; for (let v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6)); return out; };
+    let seed = 69; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647, off = [];
+    for (let i = 0; i < 40000; i++) { const lo = (rnd() < 0.3 ? 0 : (rnd() - 0.3) * Math.pow(10, rnd() * 5 - 1)), hi = lo + Math.pow(10, rnd() * 6 - 2), r = i % 2 ? v => +v.toFixed(2) : v => v, a = r(lo), c = r(hi), n = 5 + (i % 4 > 1);
+      if (c > a && JSON.stringify(ticks(a, c, n)) !== JSON.stringify(before(a, c, n))) off.push([a, c, n]); }
+    check('axis marks: 40,000 ordinary ranges (0.01 to 10,000 wide) have exactly the marks they had', !off.length, JSON.stringify(off.slice(0, 5)));
+    // each of these runs with a time limit, so a list that never ends fails here instead of stopping the suite
+    const box = vm.createContext({}); vm.runInContext(code, box);
+    const timed = (...a) => { box.a = a; try { return vm.runInContext('niceTicks(...a)', box, { timeout: 200 }); } catch (e) { return { length: Infinity }; } };
+    const long = [], ends = [0, 1e-300, 5e-324, 1e-30, 1e-12, 1e-7, 0.3, 1, 90, 1e6, 1e12, 1e16, 1e20, 1e100, 1e308, 1.7e308, Infinity, NaN];
+    for (const n of [5, 6]) for (const x of ends) for (const y of ends) for (const [lo, hi] of [[x, y], [-x, y], [-x, -y], [x, x + y], [x, x * (1 + 1e-15)]]) {
+      if (long.length > 4) break; const t = timed(lo, hi, n); if (t.length > n + 2 || new Set(t).size !== t.length || !t.every(Number.isFinite)) long.push([lo, hi, n, t.length].map(String)); }
+    check('axis marks: very small, very large and equal ends give a short list, no mark twice', !long.length, JSON.stringify(long.slice(0, 5)));
+    check('axis marks: 0 to 10 and an equal pair read as before', ticks(0, 10, 5).join() === '0,2,4,6,8,10' && ticks(3, 3, 5).join() === before(3, 3, 5).join(), ticks(0, 10, 5).join() + ' | ' + ticks(3, 3, 5).join());
   }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
