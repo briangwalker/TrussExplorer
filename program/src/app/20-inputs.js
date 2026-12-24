@@ -223,6 +223,7 @@ function normalize(s = S) {
   // before anything is computed or saved, so an out-of-table count can't reach the results, the drawings or the saved state
   if (!s.load || typeof s.load !== 'object') s.load = Object.assign({}, COURSE.load);
   { const n = numOrNull(s.load.nTruss); s.load.nTruss = n === null ? 2 : Math.max(1, Math.min(4, Math.round(n))); }   // under 1 is 1; 2 only for a non-number (Physics, TE-B-755)
+  s.load.g = TrussFormats.G_STD; s.loads = TrussFormats.cleanLoads(s.loads);   // SEC-020: always 9.81, also when missing; every load has its numbers
   s.deskPanels = Math.max(0, Math.min(6, Math.round(+s.deskPanels || 0))); s.supportOffset = Math.max(0, Math.min(50, +s.supportOffset || 0)); s.overlap = Math.max(0, Math.min(50, +s.overlap || 0));
 }
 // SEC-017: if any step below stops on an error, no earlier result may stay on screen: the results show 'No result' until an update
@@ -232,6 +233,9 @@ function update() {
   try { updateAll(); } catch (e) { update.failed = true; showNoResult(); throw e; }
 }
 const NO_RESULT = { noResult: true, bad: [], geometry: [], result: [], warnings: [], summary: 'This design could not be worked out. Change the last input back, or open another bridge.' };
+// SEC-020: a stable bridge that nothing loads has no capacity in kg, so there is no result to pass (UI-I10)
+const NO_LOAD = Object.assign({}, NO_RESULT, { summary: 'Nothing loads this bridge, so it has no capacity. Give a book mass or a load weight above 0.' });
+const noCapacity = () => !!(res && res.stable && !Number.isFinite(res.capKg));
 function showNoResult() {
   const each = (...fns) => fns.forEach(f => { try { f(); } catch (e) { /* the first error is the one thrown on */ } });
   res = res2d = { stable: false, passes: false, members: [], failing: [], envelope: [], activeSupports: [], m: 0, r: 0, j: 0 };
@@ -247,6 +251,7 @@ function updateAll() {
   tr = C.buildTruss(design());
   res2d = C.analyze(tr, S.mat, S.load, anaOpts());
   res = S.anaMode === '3d' ? apply3D(tr, res2d, S.load, d3opts(null)) : res2d;
+  if (noCapacity()) res.passes = false;   // what is kept with the design (its file, the history) never says it passes either
   clearTimeout(update.bk); update.bk = setTimeout(() => { try { if (res && res.stable) backupBridge('after your changes'); } catch (e) {} }, 15000);
   paintInputs(); if (typeof sizeName === 'function') sizeName(); renderDiagChips(); renderVertChips(); renderDrawing(); renderStats(); renderTable(); renderExport(); updateSweepCount(); renderHistory(); render3D(); if (S.tab === 'mem') renderMembers();
   if (window.TrussInputsPage && window.TrussInputsPage.on) window.TrussInputsPage.paint();   // BPD-53: the page's rule results follow every change (Undo, a sweep's Load)
@@ -282,9 +287,11 @@ if (window.TE_FLAGS.limitsBoxes && window.TrussLimitRows && window.TrussInputs &
 }
 // UI-I10, the results card's half (TE-B-590): while the values or the shape break the limits table (a bad file, F1-F5),
 // there is no result: never PASS, never a capacity in kg. Asked live, so fixing the last value (F5) brings the kg back.
-// Returns fileReport's object when there is no result, else null. Only with the flag on (limitRows); off, it is always null.
+// Returns fileReport's object when there is no result, else null. The limits table's part needs the flag (limitRows); an update that
+// stopped and a bridge with no finite capacity give no result with the flag off too.
 function noResultNow() {
   if (update.failed) return NO_RESULT;   // SEC-017
+  if (noCapacity()) return NO_LOAD;
   try {   // a render before the rows are mounted (limitRows not set up yet) is simply 'a result'
     if (!limitRows || !window.TrussLimits || !TrussLimits.fileReport) return null;
     const v = limitRows.values(), r = TrussLimits.fileReport(v, tr); if (r && r.noResult) return r;
@@ -1020,7 +1027,7 @@ const InputsPage = (function () {
         const src = spec.row ? $(spec.row) : null; if (src && (src.hidden || src.closest('[hidden]'))) continue;
         const r = el('div', 'row pgrow'), val = el('span', 'pgval'); r.dataset.for = id || spec.key || spec.label; r.append(el('span', 'lbl', SHORT(id) || spec.label || labelOf(id)), val);
         if (spec.num) val.appendChild(copyOf(e.closest('.te-num') || e)); else if (spec.check) val.appendChild(copyOf(e));
-        else if (spec.choice || spec.sum) val.appendChild(el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()));
+        else if (spec.choice || spec.sum) { const b = el('button', 'pgpick', spec.choice ? choiceText(spec) : spec.sum()); b.disabled = !spec.choice && !spec.pop; val.appendChild(b); }   // greyed where the page's own is (makeRow)
         const sw = spec.sw && spec.sw();
         if (sw && sw.cb) {
           const body = typeof sw.body === 'function' ? sw.body() : sw.body, k = copyOf(sw.cb.closest('label') || sw.cb); k.classList.add('pg-sw');

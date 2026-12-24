@@ -4,7 +4,7 @@
 // nothing else covers it), UI-W20 (the ⋮⋮ grip on the PIP, which moves; on no other window), UI-K1 / UI-K2 (F6 reaches it), UI-H8 (a
 // constant height when its content changes).
 // Run: python3 build.py && node tests/ui/pip.mjs
-import { serve, browser, openPage, checker } from './harness.mjs';
+import { serve, browser, openPage, checker, waitRows } from './harness.mjs';
 
 const check = checker();
 const srv = await serve(undefined, { shell: true });
@@ -25,6 +25,9 @@ const measure = () => {
 const ov = (a, c) => !!a && !!c && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.t < c.b - 0.5 && c.t < a.b - 0.5;
 const inside = (a, c) => !!a && a.l >= c.l - 0.5 && a.r <= c.r + 0.5 && a.t >= c.t - 0.5 && a.b <= c.b + 0.5;
 const settle = p => p.waitForTimeout(350);
+// UIE-28: the storage keys that differ between two snapshots (JSON of [key, value] pairs). se310-truss-backups is left out: the app copies the
+// design there on a timer about 15 s after a change (update() in the app), so it can land between any two snapshots (#819). Every other key counts.
+const lsDiff = (a, c) => { const A = new Map(JSON.parse(a)), C = new Map(JSON.parse(c)); return [...new Set([...A.keys(), ...C.keys()])].filter(k => k !== 'se310-truss-backups' && A.get(k) !== C.get(k)); };
 
 for (const [w, h] of SIZES) {
   const tag0 = `${w}x${h}`;
@@ -554,7 +557,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
         return { top: top === t, at: t.dataset.at, inputs: !!I && !I.hidden && I.getClientRects().length > 0, under: top && top !== t ? (top.id || top.className || top.tagName) : '' }; })());
       check(`${tag}: #751 UI-A11: the NOT LOADED tape is the top element at its own centre, with Inputs open (never under a window)`, tp1.top && tp1.inputs && tp1.at === 'free', JSON.stringify(tp1));
       const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])), vb: document.getElementById('draw').getAttribute('viewBox') }));
-      check(`${tag}: UI-A11: the preview changes nothing: S, storage and the main drawing's view byte-identical`, mid.S === before.S && mid.ls === before.ls && mid.vb === before.vb);
+      check(`${tag}: UI-A11: the preview changes nothing: S, storage and the main drawing's view byte-identical`, mid.S === before.S && lsDiff(before.ls, mid.ls).length === 0 && mid.vb === before.vb, JSON.stringify({ S: mid.S === before.S, view: mid.vb === before.vb, keysChanged: lsDiff(before.ls, mid.ls) }));
       check(`${tag}: the PIP still shows the chart while it previews`, await p.evaluate(() => !document.getElementById('pipChart').hidden));
       await p.keyboard.press('Escape'); await p.waitForTimeout(100);
       check(`${tag}: Esc clears the preview`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
@@ -616,7 +619,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     const ov = await p.evaluate(() => { const o = document.getElementById('pipOver'), t = document.getElementById('pipOverTape'); return { shown: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length, tape: !t.hidden && t.textContent, from: (TrussPreview.current() || {}).from }; });
     check(`${tag}: UI-H6: pointing at a PIP curve dot previews it in the main view (taped NOT LOADED, sender 'pip')`, ov.shown && ov.mem > 0 && ov.tape === 'NOT LOADED' && ov.from === 'pip', JSON.stringify(ov));
     const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) }));
-    check(`${tag}: UI-A11: the curve preview changes nothing (S and storage byte-identical)`, mid.S === before.S && mid.ls === before.ls);
+    check(`${tag}: UI-A11: the curve preview changes nothing (S and storage byte-identical)`, mid.S === before.S && lsDiff(before.ls, mid.ls).length === 0, JSON.stringify({ S: mid.S === before.S, keysChanged: lsDiff(before.ls, mid.ls) }));
     const tp2 = await p.evaluate(() => (() => { const t = document.getElementById('pipOverTape'), I = document.getElementById('win-inputs'), r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto';
         const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); t.style.pointerEvents = '';
         return { top: top === t, at: t.dataset.at, inputs: !!I && !I.hidden && I.getClientRects().length > 0, under: top && top !== t ? (top.id || top.className || top.tagName) : '' }; })());
@@ -881,10 +884,10 @@ await Promise.all([[1024, 600], [1440, 900]].map(async ([w, h]) => {
     const m = await p.evaluate(() => { const W = document.getElementById('win-pip'), on = e => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x && W.contains(x); };
       return { title: on(W.querySelector('.s-ph .wt')), keys: [...W.querySelectorAll('.s-ph :is(button, select)')].filter(e => e.getClientRects().length).map(on), pic: [...W.querySelectorAll('.s-bd > *')].filter(e => e.getClientRects().length).map(on) }; });
     check(`${tag}: #818: its title, its keys and its picture are on top (UI-W16)`, m.title && m.keys.length >= 3 && m.keys.concat(m.pic).every(Boolean), JSON.stringify(m));
-    if (t === 'trade') {   // the Chart key has no room under View options at 1024 x 600: out of the way, and back when the small view folds
-      const key = () => p.evaluate(() => getComputedStyle(document.getElementById('win-drawing')).visibility), k1 = await key();
+    if (t === 'trade') {   // the Chart key has no room under View options at 1024 x 600: its tab instead (UIE-28), and back when the small view folds
+      const key = () => p.evaluate(() => { const s = q => { const e = document.querySelector(q); return e.getClientRects().length > 0 && getComputedStyle(e).visibility === 'visible'; }; return (s('#win-drawing') ? 'window' : '') + (s('.tabE[data-tab="drawing"]') ? 'tab' : ''); }), k1 = await key();
       await p.evaluate(() => __shell.setState('pip', 'T')); await settle(p); const k2 = await key();
-      check(`${tag}: the Chart key gives way only where it has no room, and comes back`, k1 === (w === 1024 ? 'hidden' : 'visible') && k2 === 'visible', k1 + ' > ' + k2);
+      check(`${tag}: the Chart key gives way only where it has no room, and comes back`, k1 === (w === 1024 ? 'tab' : 'window') && k2 === 'window', k1 + ' > ' + k2);
       await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p);
     }
     if (w === 1440) check(`${tag}: View options doesn't move`, await view() === v0, v0 + ' > ' + await view());
@@ -998,6 +1001,89 @@ await Promise.all(['as it starts', '3D, every sweep switch on'].map(async state 
   check(`${tag}: the same headings, labels, values, choices, chips, results and switches`, page.length > 50 && diff.length === 0, `${copy.length} and ${page.length} lines; ` + JSON.stringify(diff.slice(0, 4)));
   check(`${tag}: no copy while the page is open`, await p.evaluate(() => TrussInputsPage.picture() === null));
   check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}));
+
+// ---------- UIE-28 (TE-B-2086; UI-W16, UI-K2, WCAG 2.4.3): with no room the Chart key opens as its tab, and the two tabs stack ----------
+const KEY = () => { const box = q => { const e = document.querySelector(q); if (!e || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  const T = document.querySelector('.tabE[data-tab="drawing"]'), t = box('.tabE[data-tab="drawing"]'), a = document.activeElement;
+  // on top at its middle and near both ends, and its words fit in it
+  const top = !!t && [[.5, .5], [.1, .5], [.9, .5], [.5, .15], [.5, .85]].every(([x, y]) => document.elementFromPoint(t.l + (t.r - t.l) * x, t.t + (t.b - t.t) * y) === T);
+  return { key: box('#win-drawing'), tab: t, top, whole: !!t && T.scrollWidth <= T.clientWidth + 1 && T.scrollHeight <= T.clientHeight + 1 && t.l >= 0 && t.r <= innerWidth + .5 && t.t >= 0 && t.b <= innerHeight + .5,
+    pip: box('#win-pip'), pipTab: box('.tabE[data-tab="pip"]'), view: box('#win-view'), viewTab: box('.tabE[data-tab="view"]'), viewBody: document.querySelector('#win-view .s-bd').clientHeight, sweep: box('#win-sweep'), bar: box('#shellNav'), card: box('#resCard'), pad: box('#tradeCanvas ~ .navpad'),
+    peek: document.getElementById('win-drawing').classList.contains('peek'), saved: __shell.state.w[__shell.state.place].drawing, body: a === document.body, onTab: a === T, inKey: document.getElementById('win-drawing').contains(a) }; };
+const gap8 = (a, c) => !a || !c || a.r <= c.l - 7.5 || c.r <= a.l - 7.5 || a.b <= c.t - 7.5 || c.b <= a.t - 7.5;
+await Promise.all([[1024, 600, 'notebook-calc'], [1024, 600, 'notebook-calc-calc'], [1024, 600, 'og'], [1024, 600, 'wireframe'], [1180, 600, 'blueprint'], [1440, 900, 'notebook-calc']].map(async ([w, h, theme]) => {
+  const p = await openPage(b, srv.url, { width: w, height: h }), short = h === 600;
+  await p.evaluate(t => { __shell.applyTheme(t); __shell.go('analysis'); __shell.setState('pip', 'W'); }, theme); await settle(p);
+  for (const t of ['trade', 'c3', 'curve']) for (const saved of ['I', 'W', 'T']) {
+    const tag = `UIE-28 ${w}x${h} ${theme} ${t}, the key saved as ${saved}`;
+    await p.evaluate(([t, s]) => { document.querySelector(t === 'c3' ? '[data-sw="a:3"]' : `#trackTabs [data-t="${t}"]`).click(); __shell.setState('drawing', s); }, [t, saved]); await settle(p);
+    if (short && saved === 'W') { await p.mouse.click(300, 90); await settle(p); }   // asking for the words there opens the peek (checked below): a press outside ends it
+    const m = await p.evaluate(KEY), want = short || saved === 'T';
+    check(`${tag}: ${want ? 'its tab is on screen, whole and on top (UI-W16)' : 'the window has its room, no tab'}`, want ? !!m.tab && m.whole && m.top && !m.key : !!m.key && !m.tab, JSON.stringify(m));
+    if (want) check(`${tag}: the tab is 8 px clear of the small view, its tab and View options`, [m.pip, m.pipTab, m.view, m.viewTab].every(q => gap8(m.tab, q)), JSON.stringify(m));
+    check(`${tag}: View options is clear of the small view with at least a row of it showing, and the saved state stays`, !ov(m.view, m.pip) && !!m.view && m.viewBody >= 40 && m.saved === saved, JSON.stringify(m));
+  }
+  check(`UIE-28 ${w}x${h} ${theme}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}));
+{
+  const p = await openPage(b, srv.url, { width: 1440, height: 900 }), tag = 'UIE-28 the Chart key, 1440x900 to 1024x600', K = () => p.evaluate(KEY), at = async (w, h) => { await p.setViewportSize({ width: w, height: h }); await settle(p); };
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });   // the key grows when the starter sweep ends: measure it after
+  await p.evaluate(() => { __shell.go('analysis'); __shell.setState('pip', 'W'); }); await settle(p);
+  const m0 = await K();
+  await p.focus('#win-drawing [data-step="shrink"]'); await at(1024, 600); let m = await K();
+  check(`${tag}: focus on its Shrink button goes to its tab, not the page body (UI-K2)`, !!m.tab && m.onTab && !m.body, JSON.stringify(m));
+  await at(1440, 900); m = await K();
+  check(`${tag}: ...and back in the key when the window has room again, the key where it was`, m.inKey && !m.tab && JSON.stringify(m.key) === JSON.stringify(m0.key), JSON.stringify([m0, m]));
+  await at(1024, 600); await p.keyboard.press('Enter'); await settle(p); m = await K();
+  const inStage = !!m.key && m.key.l >= 0 && m.key.r <= 1024 && m.key.b <= 600;
+  check(`${tag}: Enter on the tab opens the words as a peek, focus in it, covering no other window, tab or bar (UI-W15)`, m.peek && inStage && m.key.b - m.key.t > 100 && m.inKey && [m.pip, m.pipTab, m.view, m.sweep, m.bar, m.card, m.pad, m.tab].every(q => !ov(m.key, q)), JSON.stringify(m));
+  await p.keyboard.press('Escape'); await settle(p); m = await K();
+  check(`${tag}: Esc closes it, focus on the tab`, !m.key && m.onTab, JSON.stringify(m));
+  await p.hover('.tabE[data-tab="drawing"]', { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(600); m = await K();
+  check(`${tag}: pointing at the tab peeks too, clear of the other windows (UI-W9)`, m.peek && !!m.key && [m.pip, m.pipTab, m.view, m.sweep, m.tab].every(q => !ov(m.key, q)), JSON.stringify(m));
+  await p.mouse.move(300, 90); await p.waitForTimeout(700); m = await K();
+  check(`${tag}: ...and closes when the pointer leaves (UI-W17)`, !m.key && !m.peek && !!m.tab, JSON.stringify(m));
+  await p.click('.tabE[data-tab="drawing"]', { timeout: 3000 }).catch(() => {}); await p.mouse.move(300, 90); await p.waitForTimeout(900); m = await K();
+  check(`${tag}: pressed open, it stays when the pointer leaves`, m.peek && !!m.key, JSON.stringify(m));
+  await p.mouse.click(300, 90); await settle(p); m = await K();
+  check(`${tag}: a press outside closes it`, !m.key && !!m.tab, JSON.stringify(m));
+  await p.focus('.tabE[data-tab="drawing"]'); await p.evaluate(() => __shell.setState('pip', 'T')); await settle(p); m = await K();
+  check(`${tag}: folding the small view gives the key its room back, with the focus its tab had`, !!m.key && !m.tab && m.inKey && m.key.b - m.key.t > 60, JSON.stringify(m));
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+{   // the Architecture Lead's SHOULD on #819: a browser that refuses the picture's style sheet loses only that picture
+  const p = await openPage(b, srv.url, { width: 1440, height: 900 });
+  await p.evaluate(() => { __shell.setState('pip', 'W'); window.CSSStyleSheet = class { constructor() { throw new Error('refused'); } }; }); await settle(p);
+  await p.selectOption('.te-pip-pick', 'inputs'); await settle(p);
+  const inp = await p.evaluate(() => document.querySelector('#win-pip .wt').textContent);
+  await p.selectOption('.te-pip-pick', 'trade'); await settle(p);
+  const c = await p.evaluate(() => ({ title: document.querySelector('#win-pip .wt').textContent, shown: !document.getElementById('pipChart').hidden }));
+  check('UIE-28: a refused style sheet for the Inputs picture throws no page error, and the next picture is drawn', p.errs.length === 0 && inp === 'Inputs' && c.shown && c.title !== 'Inputs', JSON.stringify([inp, c, p.errs]));
+  await p.close();
+}
+
+// UIE-28 (Graphics 1 and 2 on #819): in every theme, light and dark, the copy's pass-rules card has the page's ground, and its pickers are greyed as the page's
+await Promise.all(['light', 'dark'].map(async scheme => {
+  const p = await openPage(b, srv.url, { width: 1440, height: 900 });
+  await p.emulateMedia({ colorScheme: scheme }); await p.evaluate(() => __shell.setState('pip', 'W'));
+  const look = open => p.evaluate(open => { const r = open ? document.getElementById('inputsPane') : document.getElementById('pipInputs').shadowRoot, g = r.querySelector('#g-rules'), c = getComputedStyle(g.querySelector('.rulechip'));
+    return JSON.stringify({ ground: g.dataset.ground || '', chip: c.backgroundColor, ink: c.color, stripe: getComputedStyle(g, '::before').backgroundImage,
+      picks: [...r.querySelectorAll('.pgrow:not([hidden]) .pgpick')].map(e => [e.closest('.pgrow').querySelector('.lbl').textContent, e.disabled, getComputedStyle(e).color].join(' ')) }); }, open);
+  const themes = await p.evaluate(() => __shell.themes.map(t => t.id || t));
+  await p.selectOption('.te-pip-pick', 'inputs');
+  for (const t of themes) {
+    await p.evaluate(t => __shell.applyTheme(t), t); await settle(p); const copy = await look(false);
+    await p.evaluate(() => document.getElementById('inputsPageBtn').click()); await settle(p); const page = await look(true);
+    check(`UIE-28 ${t} ${scheme}: the small Inputs picture has the page's pass-rules ground and greyed pickers`, copy === page && / true /.test(page), copy + ' / ' + page);
+    await p.keyboard.press('Escape'); await settle(p);
+  }
+  check(`UIE-28 ${scheme}: every theme looked at (${themes.length}), no page errors`, themes.length >= 6 && p.errs.length === 0, p.errs.join(' | '));
+  // a light/dark change by the system alone repaints it
+  await p.evaluate(() => __shell.applyTheme('og')); await p.emulateMedia({ colorScheme: scheme === 'dark' ? 'light' : 'dark' }); await settle(p); const copy = await look(false);
+  await p.evaluate(() => document.getElementById('inputsPageBtn').click()); await settle(p);
+  check(`UIE-28 og, ${scheme} changed while it shows: the same`, copy === await look(true), copy);
   await p.close();
 }));
 

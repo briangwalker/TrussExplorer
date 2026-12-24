@@ -293,27 +293,34 @@ try {
     // dark ring on a dark bezel still reads as changed pixels; its width, offset, style and everything that clips or covers it stay the
     // theme's. Each side must reach within 1 px of outline-width + outline-offset (Notebook + Calculator 3 + 4 = 7, the others 3 + 3 = 6).
     // BPD-32 measures abOpen the same way, with the settings open.
-    const ring = async (p, id) => {
-      await p.evaluate(() => { document.activeElement && document.activeElement.blur(); const st = document.createElement('style'); st.id = 'bpd30probe';
-        st.textContent = '#stage #win-sweep button:focus-visible{outline-color:#f0f!important}'; document.head.appendChild(st); });
+    // RMA-102 (TE-B-2095): only the ring's own pixels count. The ring is #f0f, so a changed pixel that didn't turn pinker (red and blue up
+    // against green) is something else that repainted beside the key between the two screenshots, and is left out. `any` is the same reach
+    // counted the old way, over every changed pixel; it decides nothing, but shows in a red line whether something else repainted.
+    // between (a function run in the page after the first screenshot) and css (added to the probe) are for the two self-checks below.
+    const ring = async (p, id, { between, css = '' } = {}) => {
+      await p.evaluate(css => { document.activeElement && document.activeElement.blur(); const st = document.createElement('style'); st.id = 'bpd30probe';
+        st.textContent = '#stage #win-sweep button:focus-visible{outline-color:#f0f!important}' + css; document.head.appendChild(st); }, css);
       await p.waitForTimeout(80);
       const r = await p.evaluate(id => { const q = document.getElementById(id).getBoundingClientRect(); return { l: q.left, t: q.top, w: q.width, h: q.height }; }, id);
       const M = 12, clip = { x: Math.max(0, Math.floor(r.l) - M), y: Math.max(0, Math.floor(r.t) - M), width: Math.ceil(r.w) + 2 * M, height: Math.ceil(r.h) + 2 * M };
       const shot = async () => (await p.screenshot({ clip, animations: 'disabled', caret: 'hide' })).toString('base64');
       const off = await shot();
+      if (between) await p.evaluate(between);
       await p.keyboard.press('Shift'); await p.evaluate(id => document.getElementById(id).focus(), id); await p.waitForTimeout(80);
       const ex = await p.evaluate(id => { const e = document.getElementById(id), cs = getComputedStyle(e); return { want: parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset), fv: e.matches(':focus-visible') }; }, id);
       const on = await shot();
       const o = await p.evaluate(async ([a, b2, r, clip]) => {
         const dec = async s => { const bm = await createImageBitmap(new Blob([Uint8Array.from(atob(s), c => c.charCodeAt(0))], { type: 'image/png' }));
           const c = new OffscreenCanvas(bm.width, bm.height), x = c.getContext('2d'); x.drawImage(bm, 0, 0); return { d: x.getImageData(0, 0, bm.width, bm.height).data, w: bm.width, h: bm.height }; };
-        const A = await dec(a), B = await dec(b2), L = r.l - clip.x, T = r.t - clip.y, R = L + r.w, Bo = T + r.h, o = { top: 0, bottom: 0, left: 0, right: 0 };
+        const A = await dec(a), B = await dec(b2), L = r.l - clip.x, T = r.t - clip.y, R = L + r.w, Bo = T + r.h, o = { top: 0, bottom: 0, left: 0, right: 0 }, any = { ...o };
+        const pink = (d, k) => (d[k] + d[k + 2]) / 2 - d[k + 1];
         for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) { const k = (y * A.w + x) * 4;
           if (Math.abs(A.d[k] - B.d[k]) + Math.abs(A.d[k + 1] - B.d[k + 1]) + Math.abs(A.d[k + 2] - B.d[k + 2]) < 24) continue;
           const cx = x + .5, cy = y + .5, inX = cx > L && cx < R, inY = cy > T && cy < Bo;
-          if (inX && cy < T) o.top = Math.max(o.top, T - y); if (inX && cy > Bo) o.bottom = Math.max(o.bottom, y + 1 - Bo);
-          if (inY && cx < L) o.left = Math.max(o.left, L - x); if (inY && cx > R) o.right = Math.max(o.right, x + 1 - R); }
-        for (const k in o) o[k] = +o[k].toFixed(1); return o; }, [off, on, r, clip]);
+          for (const s of pink(B.d, k) < pink(A.d, k) + 12 ? [any] : [any, o]) {
+            if (inX && cy < T) s.top = Math.max(s.top, T - y); if (inX && cy > Bo) s.bottom = Math.max(s.bottom, y + 1 - Bo);
+            if (inY && cx < L) s.left = Math.max(s.left, L - x); if (inY && cx > R) s.right = Math.max(s.right, x + 1 - R); } }
+        for (const s of [o, any]) for (const k in s) s[k] = +s[k].toFixed(1); return { ...o, any }; }, [off, on, r, clip]);
       await p.evaluate(() => { document.activeElement && document.activeElement.blur(); document.getElementById('bpd30probe').remove(); });
       return { ...o, ...ex, ok: ex.fv && ['top', 'bottom', 'left', 'right'].every(k => Math.abs(o[k] - ex.want) <= 1) };
     };
@@ -346,6 +353,16 @@ try {
               // body, a scroll box; its ring must read whole there too (the Notebook looks showed 0 px of 7 at the top)
               if (open) { const g = await ring(p, 'abOpen');
                 check(`BPD-32 ${th} ${scheme} ${w}x${h} settings open: abOpen's focus ring reads whole on all four sides, top included (UI-K4)`, g.ok, JSON.stringify(g)); }
+              // RMA-102 (TE-B-2095): the measurement checks itself, once. (a) The bar's top edge turns green between the two screenshots: the
+              // old count reads it as ring (that proves the repaint is inside the clip), and the ring still reads whole. (b) The ring is cut
+              // off along the key's top edge: 0 px there, whole on the other three sides, and the check says not whole.
+              if (th === 'wireframe' && scheme === 'light' && w === 1366 && open) {
+                const a = await ring(p, 'sweepMore', { between: () => { document.getElementById('win-sweep').style.setProperty('border-top-color', '#0f0', 'important'); } });
+                await p.evaluate(() => document.getElementById('win-sweep').style.removeProperty('border-top-color'));
+                check('RMA-102 (a): the bar\'s edge repaints beside Sweep settings while its ring is measured, and the ring still reads whole', a.ok && a.any.top > a.want + 1, JSON.stringify(a));
+                const c = await ring(p, 'sweepMore', { css: '#stage #win-sweep #sweepMore:focus-visible{clip-path:inset(0 -20px -20px -20px)!important}' });
+                check('RMA-102 (b): a ring cut off at the top reads 0 px there and not whole', !c.ok && c.fv && c.top === 0 && ['bottom', 'left', 'right'].every(k => Math.abs(c[k] - c.want) <= 1), JSON.stringify(c));
+              }
               if (w === 1024) { const n = await noteCut(p);
                 check(`${t30}: the note still ends in an ellipsis inside a one-line row that is no scroll box (UI-W15)`, n.ell && n.cut && n.inRow && n.oneLine && !n.scrollBox, JSON.stringify(n)); }
             }
@@ -416,6 +433,28 @@ try {
     const i1 = await at(); await p.click('#win-sweep .stp [data-step="grow"]'); await p.waitForTimeout(400); const w1 = await at();
     check(`#766 ${w}x${h}: the state key gives the icons by keyboard with focus kept in the bar, and the words come back`, i1.st === 'I' && i1.inBar && w1.st === 'W' && w1.inBar, JSON.stringify({ i1, w1 }));
     check(`#766 ${w}x${h}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
+  // TE-B-2102 (UI-W16): the bar's own fit gives icons (data-fit="I"), not a tab. Since #833 its 'Sweep' tab showed too, over Run sweep
+  for (const [w, h] of [[1024, 768], [1024, 680], [1100, 700]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(500);
+    const at = () => p.evaluate(() => {
+      const W = document.getElementById('win-sweep'), T = document.querySelector('#stage .tabE[data-tab="sweep"]');
+      const run = [...W.querySelectorAll('#runSweep, [data-ic="run"]')].find(e => e.getClientRects().length && e.getBoundingClientRect().width > 0), r = run && run.getBoundingClientRect();
+      const over = []; if (r) for (const x of [.1, .3, .5, .7, .9]) for (const y of [.15, .5, .85]) { const e = document.elementFromPoint(r.left + r.width * x, r.top + r.height * y); if (!e || !run.contains(e)) over.push(e ? e.dataset.tab || e.id || e.tagName : 'none'); }
+      return { fit: W.dataset.fit || '', st: W.dataset.state, tab: T.getClientRects().length > 0, run: !!r, over };
+    });
+    for (const place of ['truss', 'analysis', 'truss again']) {
+      if (place !== 'truss') { await p.evaluate(g => __shell.go(g), place === 'analysis' ? 'analysis' : 'truss'); await p.waitForTimeout(500); }
+      const a = await at();
+      check(`TE-B-2102 ${w}x${h}, first visit, ${place}: nothing lies over Run sweep, and the bar has no tab beside it`, a.run && !a.over.length && !a.tab, JSON.stringify(a));
+      // at 1024 wide the bar is back in words by then: there the tab was left over from an earlier fit
+      if (w === 1100 && place === 'truss') check(`TE-B-2102 ${w}x${h}: the bar is in its fitted icons there, the case the tab was wrongly shown for`, a.fit === 'I', JSON.stringify(a));
+    }
+    // folded to its tab by the person, the tab is still there, and gives the bar back
+    await p.evaluate(() => __shell.setState('sweep', 'T')); await p.waitForTimeout(300);
+    const t = await at(); check(`TE-B-2102 ${w}x${h}: folded away, its tab shows`, t.st === 'T' && t.tab, JSON.stringify(t));
+    check(`TE-B-2102 ${w}x${h}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
 } finally { await b.close(); srv.close(); }

@@ -804,7 +804,8 @@ function refineAround(r) {
     const dx = (maxOf(xs) - minOf(xs)) || 1, dy = (maxOf(ys) - minOf(ys)) || 1;
     tradeView = { x: [minOf(xs) - 0.3 * dx, maxOf(xs) + 0.3 * dx], y: [minOf(ys) - 0.3 * dy, maxOf(ys) + 0.3 * dy] };
   }
-  say(added ? `Added ${added} designs within ±${(half * step).toFixed(2)} mm (${vars.map(v => v[0]).join(', ')}) in ${step} mm steps. Blue diamonds pass. Click one to load it.`
+  const NAME = { height: 'h', curve: 'p', overlap: 'overlap', supportOffset: 'support from edge' };   // the names Inputs shows, not the code's (UI Designer's SHOULD on #816)
+  say(added ? `Added ${added} design${added === 1 ? '' : 's'} within ±${(half * step).toFixed(2)} mm (${vars.map(v => NAME[v[0]]).join(', ')}) in ${step} mm steps. Blue diamonds pass. Click one to load it.`
     : fresh.length ? 'Nothing to add around this design: the ones near it are unstable.' : 'Nothing new to add around this design.');
   drawTrackers();
 }
