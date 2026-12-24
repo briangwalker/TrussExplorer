@@ -21,7 +21,7 @@ const SHAPED = ['parabola', 'arc', 'catenary'];
 // Plain names of the inputs, for a line a person reads (fileReport's summary). The page may use its own box labels, and Marketing may reword these.
 const LABELS = Object.freeze({ height: 'Height', curve: 'Curve', topEnd: 'Top end', botEnd: 'Bottom end', panels: 'Panels', ratio: 'Panel ratio', sideAngle: 'Side angle',
   deskPanels: 'Desk panels', overlap: 'Desk overlap', supportOffset: 'Support offset', bookLen: 'Book length', bookWidth: 'Book width', bookThick: 'Book thickness',
-  mBook1: 'Book mass 1', mBook2: 'Book mass 2', FS: 'Safety factor', nTruss: 'Trusses', width: 'Width', tilt3d: 'Tilt', deflLimit: 'Deflection limit', minOverlap: 'Minimum overlap',
+  mBook1: 'Book mass 1', mBook2: 'Book mass 2', FS: 'Safety factor', K: 'Column factor (K)', nTruss: 'Trusses', width: 'Width', tilt3d: 'Tilt', deflLimit: 'Deflection limit', minOverlap: 'Minimum overlap',
   E: 'Stiffness (E)', rho: 'Density', sigT: 'Tension strength', sigC: 'Compression strength', bS: 'Stick width', hS: 'Stick depth', fricMu: 'Friction', fricK: 'Friction stiffness',
   tableThick: 'Table thickness', braceDepth: 'Brace depth', impAlpha: 'Imperfection alpha', impBeta: 'Imperfection beta', width3d: '3D width', docBendN: 'Bend count',
   docStock: 'Stick length', docKerf: 'Saw cut', autoLimit: 'Auto limit', bigCap: 'Sweep cap', rcFS: 'Check safety factor', rcBook: 'Check book mass', rcDefl: 'Check deflection',
@@ -52,6 +52,7 @@ const TABLE = Object.freeze([
   R('mBook1', 'kg', 0, 20, 'Book mass must be 0 to 20 kg.', 'math', { warnMax: 10, warnMsg: 'Above 10 kg is far beyond the course test (2.5 kg per book).' }),
   R('mBook2', 'kg', 0, 20, 'Book mass must be 0 to 20 kg.', 'math', { warnMax: 10, warnMsg: 'Above 10 kg is far beyond the course test (2.5 kg per book).' }),
   R('FS', '-', 1, 10, 'Factor of safety must be 1 to 10.', 'math', { warnMin: 1.5, warnMsg: 'Below 1.5 leaves little margin; the course uses 2.' }),
+  R('K', '-', 0.5, 2, 'Column factor (K) must be 0.5 to 2.', 'confirmed', { warnMin: 1, warnMax: 1, warnMsg: 'Not the course column factor. The course uses 1 (pinned ends).' }),
   R('nTruss', 'count', 1, 4, 'Number of trusses must be 1 to 4.', 'confirmed', { step: 1, warnRule: 'N3D', warnMsg: 'The 3D result models two trusses only.' }),
   R('width', 'mm', 20, 120, 'Truss width must be 20 to 120 mm.', 'measured'),
   R('tilt3d', 'deg', -30, 30, 'Tilt must be -30 to 30 degrees.', 'measured'),

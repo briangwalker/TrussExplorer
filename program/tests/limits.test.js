@@ -9,7 +9,7 @@ const L = require(path.join(__dirname, '..', 'src', 'limits.js'));
 
 // A good set of values: every id at its app default (Dev Lead's CSV, TE-B-370b), so expressions resolve.
 const DEF = { height: 70, topEnd: 0, curve: -30, botEnd: 0, panels: 4, ratio: 1, sideAngle: 90, deskPanels: 1, overlap: 48.4, tableThick: 30,
-  braceDepth: 20, fricK: 2, fricMu: 0.4, supportOffset: 0, bookLen: 242, bookWidth: 209, bookThick: 32, FS: 2, deflLimit: 2, minOverlap: 5,
+  braceDepth: 20, fricK: 2, fricMu: 0.4, supportOffset: 0, bookLen: 242, bookWidth: 209, bookThick: 32, FS: 2, K: 1, deflLimit: 2, minOverlap: 5,
   width: 60, mBook1: 1.5, mBook2: 1, nTruss: 2, E: 3000, rho: 160, sigT: 7.5, sigC: 4.5, bS: 3.18, hS: 3.18, tilt3d: 0, width3d: 60,
   impAlpha: 0.02, impBeta: 0.005, autoLimit: 500, bigCap: 10000, rcFS: 2, rcBook: 2.5, rcDefl: 2, rcOv: 5, refStep: 0.5, woodBudget: 100,
   loadTarget: 1, docBendN: 3, docStock: 240, docKerf: 1, abSteps: 10, abExt: 0, model: '2D', bottom: 'parabola', topShape: 'parabola' };
@@ -19,8 +19,8 @@ const EPS = 0.001;
 
 test('every id in DEF has a row, and every row has a default to test with', () => {
   for (const r of L.TABLE) assert.ok(r.id in DEF, 'default for ' + r.id);
-  assert.strictEqual(L.TABLE.length, 48);
-  assert.strictEqual(new Set(L.TABLE.map(r => r.id)).size, 48, 'no id twice');
+  assert.strictEqual(L.TABLE.length, 49);
+  assert.strictEqual(new Set(L.TABLE.map(r => r.id)).size, 49, 'no id twice');
   assert.deepStrictEqual(L.checkInputs(DEF), [], 'the defaults are all allowed');
   assert.deepStrictEqual(L.warnInputs(DEF), [], 'and raise no warning');
 });
@@ -156,6 +156,11 @@ test('warnings are separate: allowed but unusual values', () => {
   assert.strictEqual(w('curve', 55, { height: 70 })[0].why, 'warnMax', 'curve above height-20');
   assert.deepStrictEqual(w('E', 100), [], 'an error gets no warning');
   assert.strictEqual(only('E', 100)[0].why, 'min');
+  // the column factor (BPD-69; Physics, TE-B-2096): 0.5 to 2, and a warning for anything other than the course's 1
+  for (const v of [0, -1, 0.4, 3, 1e9]) assert.strictEqual(only('K', v)[0].msg, 'Column factor (K) must be 0.5 to 2.', 'K ' + v);
+  for (const v of [0.5, 1, 2]) assert.deepStrictEqual(only('K', v), [], 'K ' + v);
+  assert.deepStrictEqual(w('K', 1), []); assert.strictEqual(w('K', 0.5)[0].why, 'warnMin'); assert.strictEqual(w('K', 2)[0].why, 'warnMax');
+  for (const v of [0.5, 0.65, 1.2, 2]) assert.strictEqual(w('K', v)[0].msg, 'Not the course column factor. The course uses 1 (pinned ends).');
   // course stick
   assert.deepStrictEqual(w('bS', 3.18), []); assert.strictEqual(w('bS', 4)[0].why, 'STICK'); assert.match(w('hS', 2.5)[0].msg, /Not the course stick/);
   // 3D: nTruss other than 2
