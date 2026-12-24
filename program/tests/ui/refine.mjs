@@ -48,6 +48,7 @@ const runs = {
     const a = await refine(ARC(30)), a2 = await refine(ARC(30));
     check('an Arc dot adds the four depths around it', a.found && a.add.map(r => Math.abs(r.p)).sort().join() === '28,29,31,32' && a.add.every(r => r.s === 'arc'), say(a));
     check('...and says how many, where you can see it', /^Added 4 designs/.test(a.msg) && shown(a), say(a));
+    check('...naming what changed as Inputs does: p', / mm \(p\) in /.test(a.msg), say(a));
     check('...and a second time adds nothing, and says so', a2.found && a2.add.length === 0 && /^Nothing new to add/.test(a2.msg) && shown(a2), say(a2));
     // the switches changed after the sweep: p off, overlap on. Nothing can be varied on a curved dot, but its bottom isn't flat
     await p.evaluate(() => { const o = __dbg.S.swOn; o.D = false; o.O = true; });
@@ -61,6 +62,7 @@ const runs = {
     const f = await refine(at70), f2 = await refine(at70), a = await refine(sag70), a2 = await refine(sag70);   // the three curved dots lie almost on each other: whichever is seen first
     const four = r => r.add.map(x => x.h).sort().join() === '68,69,71,72';
     check('a Flat dot adds the four heights around it, all flat', f.found && four(f) && f.add.every(r => r.s === 'flat' && r.p === 0), say(f));
+    check('...naming what changed as Inputs does: h', / mm \(h\) in /.test(f.msg), say(f));
     check('...and a second time adds nothing', f2.found && f2.add.length === 0, say(f2));
     check('a curved dot at the same height still gets its own four', a.found && four(a) && a.add.every(r => r.s !== 'flat' && r.s === a.add[0].s && r.p === -30), say(a));
     check('...and a second time adds nothing (curved)', a2.found && a2.add.length === 0, say(a2));
@@ -76,6 +78,12 @@ const runs = {
     await p.evaluate(([x, y]) => Object.assign(__dbg.S, { axX: x, axY: y }), ax);
     const w = got.map(x => x.add.map(r => r.w).join());
     check('two dots that differ only in 3D width each get their own four heights', w[0] === '60,60,60,60' && w[1] === '80,80,80,80', say(...got));
+  },
+  'support and overlap swept': async () => {
+    await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click());
+    await start({ S: true, O: true }, { swS0: 10, swS1: 14, swSs: 2, swO0: 25, swO1: 30, swOs: 5 }, false);
+    const r = await refine(/ h [\d.]+ /);
+    check('support and overlap are named in words, with no name from the code', r.found && r.add.length > 0 && / mm \(overlap, support from edge\) in /.test(r.msg) && shown(r), say({ ...r, add: r.add.length }));
   },
   'p next to 0': async () => {
     await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click());
