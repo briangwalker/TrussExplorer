@@ -1040,7 +1040,9 @@ if (!SH_CLASSIC) {
     // focus follows it to its tab, and back to the window when there is room again: never <body> (UI-K2, WCAG 2.4.3)
     if (dFit && D.hidden && D.contains(dFoc)) dT.focus({ preventScroll: true });
     else if (dFitWas && dT.hidden && dFoc === dT) { const f = [...D.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
-    const dShown = shown('drawing') && !dFit, rightUsed = dShown ? dW + 2 * M : 0;
+    // its width still counts as used while it is fitted to its tab: else the sweep bar's own peek (UI-W15), which can push it there, would find
+    // that room, close, and give the window back, over and over
+    const dShown = shown('drawing') && !dFit, rightUsed = shown('drawing') ? dW + 2 * M : 0;
     // view options under the bar on the left (on every Analysis screen it is on the right, placed above)
     // BPD-22 (UI-W19, QA's 'the view control's + and − on top'): while a 2D pad (or, BPD-27, the cube) is on screen, View options also
     // stops 8 px left of it
