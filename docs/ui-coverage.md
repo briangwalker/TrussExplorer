@@ -156,7 +156,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-I7 | Inputs content | built | — | — | not re-checked in this pass |
 | UI-I8 | Value editor | built | — | — |  |
 | UI-I9 | An input box is only as wide as it needs: | partly | #215 | beta.2 | boxes that grow with their value and the Inputs window's newspaper columns are built; the Inputs page's compact rows are UI-S3 (1.5.38) |
-| UI-I10 | Invalid geometry | partly | #862 | to set (PM) | 1.5.47: a bridge that nothing loads is No result on the card by #834 (932cbf8); the sweep's count and its words are built by #852 (0b17a95). 1.5.49: *Closest stable bridge* (#861) and the drawing (#859) are merged. 1.5.50: the lines that name the fix that works, and a load right over a support, are in #867, open when this line was written; the *Best first* line is in #870, open too. 1.5.44 adds the case where working out the design stops on an error: in #802, still open when this line was written |
+| UI-I10 | Invalid geometry | partly | #862 | to set (PM) | 1.5.47: a bridge that nothing loads is No result on the card by #834 (932cbf8); the sweep's count and its words are built by #852 (0b17a95). 1.5.49: *Closest stable bridge* (#861) and the drawing (#859) are merged. 1.5.50: the lines that name the fix that works, and a load right over a support, are in #867, open when this line was written; the *Best first* line is in #870, open too. 1.5.44 adds the case where working out the design stops on an error: built by #802 |
 
 ## UI-C · Charts
 
