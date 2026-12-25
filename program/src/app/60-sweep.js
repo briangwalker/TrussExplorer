@@ -235,6 +235,7 @@ function updateSweepCount() {
   const pr = sweepProblems();
   renderSwSummary(); if (typeof checkStale === 'function' && lastSigReady()) checkStale();
   $('sweepCount').textContent = pr.length ? `Step is 0 for ${pr.join(', ')}: set a step above 0 (or make from and to equal)` : sweepDims().total.toLocaleString() + ' designs to test' + overlapWarning();
+  refreshPop();   // #509: so do the sweep tick and range in an open ✎ editor
 }
 // when the overlap is not swept, every design gets the current overlap; say so if that is under the minimum
 function overlapWarning() {

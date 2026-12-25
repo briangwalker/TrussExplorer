@@ -231,6 +231,7 @@ function normalize(s = S) {
 function update() {
   update.failed = false;
   try { updateAll(); } catch (e) { update.failed = true; showNoResult(); throw e; }
+  refreshPop();   // #509: an open ✎ editor follows every change, an Undo or an opened bridge too
 }
 const NO_RESULT = { noResult: true, bad: [], geometry: [], result: [], warnings: [], summary: 'This design could not be worked out. Change the last input back, or open another bridge.' };
 // SEC-020: a stable bridge that nothing loads has no capacity in kg, so there is no result to pass (UI-I10)
