@@ -108,12 +108,19 @@ function paintAna() {
   sw.querySelectorAll('[data-ana]').forEach(b => { const on = b.dataset.ana === S.anaMode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
   $('brace3Sweep').style.opacity = S.anaMode === '3d' ? '' : '.5';
 }
+// #835 (UI-A7): the one way to change 2D/3D once the page is up. The stage holds either the 2D drawing or the 3D box, moved there by setFs(),
+// so the old one goes back before the mode changes and the new one comes in after it. Only when the mode does change and Truss is on the
+// stage: a bridge of the same mode, or one opened in Analysis, moves nothing. then(): what to work out before the new view comes in.
+function setAnaMode(mode, then) {
+  const change = mode !== S.anaMode, swap = change && fsEl === '#sideSheet';
+  if (change && adj) closeAdj();   // #408: a 2D<->3D switch closes an open ✎ value editor properly (UI-I8, UI-W8), so no input stays marked active
+  if (swap) setFs(null);
+  S.anaMode = mode; paintAna(); if (then) then();
+  if (swap) setFs('#sideSheet');
+}
 $('anaSwitch').addEventListener('click', ev => {
   const b = ev.target.closest('[data-ana]'); if (!b || b.dataset.ana === S.anaMode) return;
-  if (adj) closeAdj();   // #408: a 2D<->3D switch closes an open ✎ value editor properly (UI-I8, UI-W8), so no input stays marked active
-  const fsWas = fsEl; if (fsWas === '#sideSheet') setFs(null);
-  S.anaMode = b.dataset.ana; paintAna(); update(); checkStale(); updateSweepCount();
-  if (fsWas === '#sideSheet') setFs('#sideSheet');
+  setAnaMode(b.dataset.ana, () => { update(); checkStale(); updateSweepCount(); });
   toast(S.anaMode === '3d' ? '3D analysis: both trusses, ties and bracing. Bracing wood now counts. Set the bracing in the 3D section.' : '2D analysis: one side truss, half the load.');
 });
 toggleChips('swBrace3', SW.brace3, Object.fromEntries(Object.entries(BRACE_SETS).map(([k, v]) => [k, v.name])));
