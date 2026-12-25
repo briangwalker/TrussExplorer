@@ -1,6 +1,6 @@
 # Truss Explorer Art Standard (themes and art assets)
 
-**Version 1.0.29 · 2026-12-25 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
+**Version 1.0.30 · 2026-12-25 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel **looks and moves**: themes, tokens, materials, pictures, icons, textures and motion. Every rule has a number (`ART-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -213,6 +213,7 @@ UI owns **when** something moves (UI-M); this section owns **how**. Every motion
 
 - **The windows of the place you leave**, both directions: they fade out together over the first 160 ms (the anticipation, or the lift), at an even speed, from 100 % to 0. They don't move or change size. The two pieces that do move are not among them: the sweep bar (to Analysis: it squashes and grows) and the PIP (to Truss: it lifts as the slip). **In Truss 3D** the value tags on the bridge and *Look from* belong to these windows: they leave with them to Analysis, and to Truss they come in with them over the last 150 ms. The 3D picture itself doesn't carry them.
 - **The slip's tilt, to Truss:** the real PIP lies straight, so the slip's tilt comes in from 0 over the 160 ms lift. If the slip starts from the PIP's tab (below), it does the same.
+- **The bridge on the slip, to Truss 2D, is paler while it travels:** its opacity goes from 100 % to 30 % over the 160 ms lift, 1 − 0.7 · sin(πk / 2a), and stays at 30 % until the pen starts at 397 ms. So nothing jumps on the first picture, and the sheet reads as a faint sketch that is then inked at full strength. Only the bridge's picture gets paler: the paper, its edge, its shadow and the ghosts don't. The reason is flashing (WCAG 2.3.1): a dark bridge sweeping over the page at full strength is what made the numbers high (QA, TE-B-2147). The slip to Analysis and Truss 3D's picture stay at full strength.
 - **What the pen draws, to Truss:** the solid lines only. Words, dashed lines, fills, tags and the theme's pictures (the books) can't be drawn in one stroke; they fade in with the ink, on the same clock.
 - **The end, to Truss:** the other windows fade in over the last 150 ms. The view control (the round pad with + and −, or in Truss 3D the view cube with its keys) and the ⓘ count as windows here, as they do when they leave, so they come in with them and not only as the picture fades. The scene's own picture fades out over the last 50 ms, once the sheet has stopped rocking.
 - **The end, to Analysis, for now:** the scene fades into the real page over the last 150 ms, because Analysis still lies on paper. Once the whole Analysis page is on the calculator screen (#211; the dots of ART-M6 alone are not enough) the screen stays and this fade goes.
@@ -314,6 +315,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 
 ## Change log
 
+- **1.0.30 · 2026-12-25** ART-M1: on the way back to Truss 2D the bridge on the travelling slip goes to 30 % during the lift and stays there until the pen starts, to bring the flashing down (asked by QA, TE-B-2147). Brian's picks (length, spring, smear, ghosts) stay; this is a new number beside them. art-coverage 1.14. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.29 · 2026-12-25** ART-M1, a clarification from the review of #889 (asked by the UI Engineer): on the way back to Truss the view control and the ⓘ come in over the last 150 ms with the other windows, as they already leave with them; until now the page didn't say, and they appear only in the last 50 ms. Brian's picks stay, no number changes. art-coverage 1.13. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.28 · 2026-12-25** ART-M1: one older line still said that on the way back the sheet starts from the PIP's home box when only the PIP's tab shows; it now says what 1.0.27 decided, that the slip grows out of the tab. No rule changes. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.27 · 2026-12-25** ART-M1, from the reviews of #848: on the way back to Truss, when Analysis shows only the PIP's tab, the slip grows out of the tab instead of appearing at full size in the PIP's home box (asked by the Future Vision Lead); in Truss 3D the value tags and *Look from* leave and come in with the windows. Brian's picks stay. art-coverage 1.12. Spec rules met: ART-M1. Graphics Designer II.
