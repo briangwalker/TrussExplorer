@@ -2,6 +2,7 @@
 // (inside the canvas) and clear of the top bar, the results card, the edge tabs, the view pad and the open windows, for both sets of words
 // (a design fails something; no stick carries a load), at five sizes, in every built-in theme, and it moves when a window opens over it.
 // BPD-71 (ART-C1): at 320 x 568 too, and the dots never lie right behind the letters. It sits under the top row, never beside the results card.
+// The keyboard's ring (UI-K3, WCAG 2.4.7) is whole on a dot behind the note: it lies over the words, never under their ground.
 //   node tests/ui/nonepassnote.mjs
 import { serve, browser, openPage, checker, SHOTS } from './harness.mjs';
 import fs from 'fs';
@@ -48,6 +49,18 @@ const judge = (n, [col, words]) => { const why = [];
   if (n.box.length < 4) why.push('too few boxes to judge by'); return why.join('; '); };
 // wait until the note is right, or say what is wrong after 5 s (a window moves, then the chart is painted again)
 const settled = async (p, kind) => { let n, why; for (let i = 0; i < 25; i++) { await p.waitForTimeout(200); n = await read(p); why = judge(n, WORDS[kind]); if (!why) break; } return { n, why }; };
+// The keyboard goes to a dot, then the chart is dragged until that dot is behind the middle of the note's first line, so its ring crosses the words at
+// every size. How much of the ring is there: 120 points along the middle of its band, against the theme's focus colour. Then the chart goes back.
+const ringOver = p => p.evaluate(() => { const cv = document.getElementById('tradeCanvas'), S = __dbg.S, was = S.tradeDrag, c = cv.getBoundingClientRect(), spot = () => (cv.dataset.kbDot || '').split(',').map(Number);
+  cv.focus(); cv.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
+  const from = spot(), q = window.__note.tradeCanvas[0]; if (from.length < 2 || !q) return { off: 'no dot or no note', on: 0 };
+  const to = [(q.l + q.r) / 2, (q.t + q.b) / 2], ev = (t, el, [x, y]) => el.dispatchEvent(new MouseEvent(t, { clientX: c.left + x, clientY: c.top + y, bubbles: true }));
+  S.tradeDrag = 'pan'; ev('mousedown', cv, from); ev('mousemove', window, to); ev('mouseup', window, to); S.tradeDrag = was;
+  const at = spot(), n = window.__note.tradeCanvas[0], g = cv.getContext('2d'), d = cv.width / cv.clientWidth, v = getComputedStyle(cv), x = document.createElement('canvas').getContext('2d');
+  x.fillStyle = v.getPropertyValue('--te-focus').trim() || v.getPropertyValue('--accent').trim(); x.fillRect(0, 0, 1, 1); const F = x.getImageData(0, 0, 1, 1).data; let on = 0;
+  for (let i = 0; i < 120; i++) { const a = i * Math.PI / 60, z = g.getImageData(Math.floor((at[0] + 9 * Math.cos(a)) * d), Math.floor((at[1] + 9 * Math.sin(a)) * d), 1, 1).data; if ([0, 1, 2, 3].every(k => Math.abs(z[k] - F[k]) <= 3)) on++; }
+  return { on, off: Math.hypot(at[0] - (n.l + n.r) / 2, at[1] - (n.t + n.b) / 2) }; });
+const ringBack = p => p.evaluate(() => { document.getElementById('tradeCanvas').blur(); document.querySelector('#tradeCanvas ~ .navpad [data-d="home"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 const idle = p => p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.rows.length > 0, null, { timeout: 60000 });
 
 try {
@@ -74,6 +87,12 @@ try {
       const q = await p.evaluate(() => { window.__behind = []; window.__pixels = true; __dbg.drawTrackers(); window.__pixels = false; const b = window.__behind; return { n: b.length, all: b.reduce((s, x) => s + x.all, 0), off: b.reduce((s, x) => s + x.off, 0), ratio: Math.min(...b.map(x => x.ratio)) }; });
       check(`${at}, ${id}: only the chart's ground is behind the words`, q.n >= 2 && q.all > 1000 && q.off <= 0.002 * q.all, `${q.off} of ${q.all} px differ`);
       if (id !== 'blueprint' || kind !== 'fails') check(`${at}, ${id}: the words are at least 4.5 : 1 on it`, q.ratio >= 4.5, q.ratio.toFixed(2));
+      // 'no load' has no dots: nothing in that sweep has a result
+      if (kind === 'fails') {
+        const k = await ringOver(p); check(`${at}, ${id}: the keyboard's ring is whole on a dot behind the note`, k.off < 2 && k.on === 120, `${k.on} of 120 points, ${typeof k.off === 'number' ? k.off.toFixed(1) + ' px from the middle of the first line' : k.off}`);
+        if (id === 'notebook-calc') await p.screenshot({ path: path.join(SHOTS, `nonepassnote-ring-${width}.png`) });
+        await ringBack(p);
+      }
       if (id === 'notebook-calc') await p.screenshot({ path: path.join(SHOTS, `nonepassnote-${width}-${kind.replace(' ', '')}.png`) });
       if (id === 'notebook-calc' && width === 390) check(`${at}: the note wraps`, n.lines.length > 3, String(n.lines.length));
     }

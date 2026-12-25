@@ -586,7 +586,6 @@ function paintTrade(cv, opts) {
   const drag = small ? null : o.drag;
   if (drag) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1), Math.abs(drag.x1 - drag.x0), Math.abs(drag.y1 - drag.y0)); ctx.setLineDash([]); }
   ctx.restore();
-  if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot
   if (!small && !swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
     const noLoad = allUnloaded(SweepState.rows());   // nothing failed: the theme's ink, and what does help (UI-I10, UI-A18)
     const parts = noLoad ? NO_LOAD_NOTE : ['No design in the last sweep passes every check: every dot here fails something.', 'Try taller trusses, more panels, or turning verticals on, then run the sweep again.'];
@@ -598,6 +597,7 @@ function paintTrade(cv, opts) {
     each(q => ctx.strokeText(q.s, q.x, q.y)); each(q => ctx.fillText(q.s, q.x, q.y));
     ctx.restore(); noteWatch.on(cv, boxes);
   } else if (!small) noteWatch.off(cv);
+  if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot. After the note, whose ground would wipe it out (BPD-71)
   return { kind, swp, A, ctx, w, h, xr, yr, dots: pts.length, pts: drawn, all: pts, groups, leg, nrShown, nrLeft, resAx, classic, sv };
 }
 function drawTrade() {
