@@ -705,11 +705,25 @@ function freeSpot(cv, from, box) {
   }
   return best;
 }
+// #700 (UI-H1): the shell's windows lie over the chart, and over its details box. Where the box would go under one (noteBoxes), or within e px
+// of its dot, it moves the shortest way to a place on the chart that is clear of both. False, and nothing moves, when there is no such place.
+function tipFree(tip, cv, q, e) {
+  const GAP = 6, W = cv.clientWidth, H = cv.clientHeight, tw = tip.offsetWidth, th = tip.offsetHeight, l0 = parseFloat(tip.style.left) || 0, t0 = parseFloat(tip.style.top) || 0;
+  const over = (noteBoxes(cv) || []).concat({ l: q.x - e, t: q.y - e, r: q.x + e, b: q.y + e });
+  const clear = (l, t) => l >= 0 && t >= 0 && l + tw <= W && t + th <= H && !over.some(o => l < o.r && l + tw > o.l && t < o.b && t + th > o.t);
+  if (clear(l0, t0)) return true;
+  const ls = [l0, 0, W - tw].concat(over.flatMap(o => [o.r + GAP, o.l - GAP - tw])), ts = [t0, 0, H - th].concat(over.flatMap(o => [o.b + GAP, o.t - GAP - th]));
+  let best = null, bd = Infinity;
+  ls.forEach(l => ts.forEach(t => { const d = Math.abs(l - l0) + Math.abs(t - t0); if (d < bd && clear(l, t)) { bd = d; best = [l, t]; } }));
+  if (best) { tip.style.left = best[0] + 'px'; tip.style.top = best[1] + 'px'; }
+  return !!best;
+}
 // UI Designer MUST 2 / QA: the details box never covers the ring. Where it would, it moves to the first of: left of the dot,
 // below it, above it, then the chart's corners, that keeps clear of the ring and stays on the chart.
 function tipClear(tip, cv, q) {
   if (!tip || tip.hidden) return;
   const e = DOT_RING.r + DOT_RING.w / 2 + DOT_RING.halo + 2, W = cv.clientWidth, H = cv.clientHeight, tw = tip.offsetWidth, th = tip.offsetHeight;
+  if (tipFree(tip, cv, q, e)) return;
   const hit = (l, t) => l < q.x + e && l + tw > q.x - e && t < q.y + e && t + th > q.y - e;
   const l0 = parseFloat(tip.style.left) || 0, t0 = parseFloat(tip.style.top) || 0;
   if (!hit(l0, t0)) return;
@@ -793,9 +807,8 @@ function showTip(tip, cv, n, html) {
     // the 3D chart: park the details in the bottom corner on the far side from the pointer, so they never sit over the points
     const h = cv.clientHeight, left = n.q.x > w / 2;
     tip.style.left = (left ? 8 : w - tip.offsetWidth - 8) + 'px'; tip.style.top = Math.max(0, h - tip.offsetHeight - 8) + 'px';
-    return;
-  }
-  tip.style.left = Math.min(n.q.x + 12, w - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(0, n.q.y - 40) + 'px';
+  } else { tip.style.left = Math.min(n.q.x + 12, w - tip.offsetWidth - 4) + 'px'; tip.style.top = Math.max(0, n.q.y - 40) + 'px'; }
+  tipFree(tip, cv, n.q, 8);
 }
 // strongest bridge for a wood budget, and the least wood for a book load (both from the designs in the last sweep)
 function renderBest() {
