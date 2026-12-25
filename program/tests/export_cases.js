@@ -1,12 +1,20 @@
 // Writes one exported .py per test case plus the JS answers, for cmp.py.
 'use strict';
 const fs = require('fs'), path = require('path');
-const { SRC, C, cases, solve2D, design } = require('./lib.js');
+const { SRC, C, DEFAULT, cases, solve2D, design } = require('./lib.js');
 const X = require(path.join(SRC, 'export.js'));
 const tpl = require(path.join(SRC, 'template.js'));
 const out = process.argv[2]; fs.mkdirSync(out, { recursive: true });
 const list = [];
-cases().forEach(cs => {
+// Numbers that need more digits than the export used to write (#76).
+const mat = m => Object.assign({}, DEFAULT.mat, m), load = l => Object.assign({}, DEFAULT.load, l);
+const digits = [
+  { name: 'digits-FS-1.25', state: Object.assign({}, DEFAULT, { mat: mat({ FS: 1.25 }) }) },
+  { name: 'digits-book-1.256', state: Object.assign({}, DEFAULT, { load: load({ mBook1: 1.256 }) }) },
+  { name: 'digits-shallow-h17', state: Object.assign({}, DEFAULT, { height: 17, panels: 6, topShape: 'catenary', topEnd: 10, bottom: 'parabola', curve: 8,
+    diagLeft: ['P', 'P', 'P'], vertLeft: [true, true, true] }) },
+];
+cases().concat(digits).forEach(cs => {
   const { tr, res } = solve2D(cs.state);
   if (!res.stable) return;
   const py = X.exportPy(tpl, cs.name, design(cs.state), tr, res, Object.assign({}, C.DEFAULT_MAT, cs.state.mat), cs.state.load, cs.state.opts);
