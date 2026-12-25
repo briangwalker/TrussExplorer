@@ -44,6 +44,8 @@ Steps 1–6 of rule 4c come after this list and aren't repeated here: check out 
 | 15 | **Accessibility doesn't get worse** | Run `node tests/a11y/a11y.mjs` (it moves to `tests/ui/` once it passes). The pass count must be at least the last recorded baseline (6/28 on 647631e), and no check that passed before may now fail. New screens add no critical or serious axe finding. | n/a | ✓ |
 | 16 | **Every theme is readable** | In ☰ → Look and controls → Theme, try each built-in theme in light and dark. Pass/fail and C/T/0 must be readable and the focus ring visible (a11y.mjs check A measures the contrast). | n/a | ✓ |
 | 17 | **Review request sent** | The publish row goes To: UI Designer, Graphics Designer, QA and Accessibility, with the commit and the step numbers (rule 3, Spec first d). | n/a | ✓ |
+| 19 | **The test bench is green** | CI's bench job passes on the gate commit, and QA looks by hand at the pieces this release touched. | n/a | ✓ |
+| 20 | **Coverage maps checked** | docs/ui-coverage.md and docs/art-coverage.md are re-checked at the gate commit. A 'not built' rule with no issue, or whose target has passed, is a finding: a SHOULD, not a HOLD, unless Brian has scheduled it. | n/a | ✓ |
 
 ## After publishing
 
@@ -59,6 +61,7 @@ Release checklist (docs/release-checklist.md) — <line M or B> — <tag or comm
 7 claude.ai _  8 phone _  9 keyboard _
 10 MT-1 print _  11 ruler _  12 b/w _  13 MT-3 cut list _  14 course script _
 15 a11y (n/28) _  16 themes _  17 review row _  18 lines in step _
+19 bench _  20 coverage maps _
 Failed or n/a: <item: why>
 ```
 
