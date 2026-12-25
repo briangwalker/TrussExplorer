@@ -1,10 +1,11 @@
 // ===== The Truss <-> Analysis transition's motion: how it moves, as one pure unit (RMA-90, board TE-B-2042; #143, ART-M1, ART-M2, UI-M5) =====
-// Numbers: "ART-M1 in detail" in docs/art-spec.md 1.0.23. It only says HOW the parts move; painting, the click or key that skips
+// Numbers: "ART-M1 in detail" in docs/art-spec.md 1.0.27. It only says HOW the parts move; painting, the click or key that skips
 // to the end and the off switch are the caller's (UI-M5, UI-M6). The caller passes the time and the boxes in; nothing passed in is changed.
 //
 // frame(ms, dir, boxes, opts) -> one instant, ms after the start. dir = 'toAnalysis' | 'toTruss'.
-//   boxes = { stage: { w, h }, bar: { x, y, w, h }, slip: { x, y, w, h } or null }: px from the stage's top left corner, y down, as on screen.
-//     slip null = the PIP is closed or folded: no slip comes in. toTruss wants the PIP's home box then; with null the sheet starts on the bar.
+//   boxes = { stage: { w, h }, bar: { x, y, w, h }, slip: { x, y, w, h } or null, tab: { x, y, w, h } or null }: px from the stage's top left corner, y down, as on screen.
+//     slip null = neither the PIP nor its tab is on screen: no slip comes in. toTruss wants the PIP's home box then; with null the sheet starts on the bar.
+//     tab = the PIP's tab, when only that is on screen. slip is the PIP's home box then, for its size only: the slip shrinks into the tab, or grows out of it.
 //   opts = { length 1000 (ms, 100 to 6000), smear 1 (0 to 10), ghosts 3 (0 to 12), gap 0.06 (0 to 1), reduced false }; one outside its range is its default.
 //   Every box is { x, y, w, h } BEFORE its tilt; a tilt is in rad, clockwise above 0, about the box's own centre. A part that isn't drawn now is null.
 //   { phase: 'anticipate' | 'spring' | 'settle' | 'rest' | 'fade',
@@ -29,6 +30,7 @@
 'use strict';
 
 const A = .16, SLIP = .456, INK = .397, HIT = .985;   // shares of the length: anticipation's end, the slip's start, the ink's start; X at landing
+const SMALL = .394;                                   // toAnalysis: the share of the length in which the slip shrinks to its tab, from SLIP on (tab-sized at 850 ms)
 const REST = -.035, LIFTED = -.085;                   // rad: the slip's tilt lying down, and at the top of its lift
 const DOT_WAIT = 150, DOT_MS = 1800, FADE_MS = 150, BIG = 1e6;   // BIG: a coordinate past this isn't a place on a screen
 
@@ -42,6 +44,11 @@ const mix = (a, b, x) => x === 1 ? b : a + (b - a) * x;   // exactly b at 1, wha
 const mixBox = (a, b, x) => ({ x: mix(a.x, b.x, x), y: mix(a.y, b.y, x), w: mix(a.w, b.w, x), h: mix(a.h, b.h, x) });
 const about = (b, w, h) => ({ x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h });   // the same centre, another size
 const box = v => { const b = obj(v); return [b.x, b.y, b.w, b.h].every(n => num(n) && Math.abs(n) <= BIG) && b.w > 0 && b.h > 0 ? { x: b.x, y: b.y, w: b.w, h: b.h } : null; };
+
+// the PIP's tab: how far the slip shrinks to fit inside it, and the slip's box at full size about the tab's centre
+const fit = (slip, tab) => Math.min(1, tab.w / slip.w, tab.h / slip.h);
+const onTab = (slip, tab) => ({ x: tab.x + (tab.w - slip.w) / 2, y: tab.y + (tab.h - slip.h) / 2, w: slip.w, h: slip.h });
+const scaled = (b, k) => k === 1 ? { x: b.x, y: b.y, w: b.w, h: b.h } : about(b, b.w * k, b.h * k);   // exactly b at 1
 
 // from the spring itself, once: its slope, its steepest slope (3.41), and where it first reaches HIT (p = 0.40; 496 ms of 1000)
 const slope = p => (spring(p + 1e-5) - spring(p - 1e-5)) / 2e-5;
@@ -73,12 +80,12 @@ function sheetAt(p, slip, stage, smear) {
   return Object.assign(about(b, b.w * big + .05 * v * stage.w, b.h * big + .02 * v * stage.h), { tilt: LIFTED * (1 - X) });
 }
 
-function end(dir, bar, slip, stage) {
+function end(dir, bar, slip, stage, z) {
   const f = { phase: 'rest', bar: null, screen: null, sheet: null, recoil: null, ghosts: [], ink: 1,
     top: { scale: 1, material: dir === 'toAnalysis' ? 'pixel' : 'balsa' }, speed: 0, fade: 1, landed: true, done: true };
   if (dir === 'toAnalysis') {
     f.screen = stage && Object.assign({}, stage, { shows: 'chart' });
-    f.sheet = slip && Object.assign({}, slip, { tilt: REST, lift: 0 });
+    f.sheet = slip && Object.assign(scaled(slip, z), { tilt: REST, lift: 0 });
   } else if (dir === 'toTruss') {
     f.bar = bar; f.sheet = stage && Object.assign({}, stage, { tilt: 0, lift: 0 });
   }
@@ -87,9 +94,10 @@ function end(dir, bar, slip, stage) {
 
 function frame(ms, dir, boxes, opts) {
   const b = obj(boxes), o = obj(opts), s = obj(b.stage);
-  const stage = box({ x: 0, y: 0, w: s.w, h: s.h }), bar = box(b.bar), slip = box(b.slip), noSlip = b.slip === null || b.slip === undefined;
-  const f = end(dir, bar, slip, stage), ana = dir === 'toAnalysis';
-  if (!num(ms) || !(ana || dir === 'toTruss') || !stage || !bar || !(slip || noSlip)) return f;
+  const stage = box({ x: 0, y: 0, w: s.w, h: s.h }), bar = box(b.bar), home = box(b.slip), tab = box(b.tab), none = v => v === null || v === undefined;
+  const slip = home && tab ? onTab(home, tab) : home, z = home && tab ? fit(home, tab) : 1;   // z: the slip's scale at its tab
+  const f = end(dir, bar, slip, stage, z), ana = dir === 'toAnalysis';
+  if (!num(ms) || !(ana || dir === 'toTruss') || !stage || !bar || !(slip || none(b.slip)) || !(tab || none(b.tab))) return f;
   if (o.reduced) return ms >= FADE_MS ? f : Object.assign(f, { phase: 'fade', fade: Math.max(0, ms) / FADE_MS, done: false });
 
   const k = Math.max(0, ms) / lengthOf(o.length), land = facts().land;
@@ -118,8 +126,8 @@ function frame(ms, dir, boxes, opts) {
     }
     if (slip && k >= SLIP) {
       const t = (k - SLIP) / (1 - SLIP), left = Math.pow(1 - t, 3);   // left = 1 - e, the share of the way still to go
-      f.sheet = { x: slip.x + (stage.w + slip.w / 2 - slip.x) * left, y: slip.y + (stage.h + slip.h * .2 - (slip.y + slip.h / 2)) * left,
-        w: slip.w, h: slip.h, tilt: REST + .25 * left + .12 * (1 - t) * Math.sin(10 * t), lift: .2 * left };
+      const at = { x: slip.x + (stage.w + slip.w / 2 - slip.x) * left, y: slip.y + (stage.h + slip.h * .2 - (slip.y + slip.h / 2)) * left, w: slip.w, h: slip.h };
+      f.sheet = Object.assign(scaled(at, 1 + (z - 1) * Math.pow(unit((k - SLIP) / SMALL), 2)), { tilt: REST + .25 * left + .12 * (1 - t) * Math.sin(10 * t), lift: .2 * left });
     }
     return f;
   }
@@ -127,7 +135,7 @@ function frame(ms, dir, boxes, opts) {
   f.bar = null; f.recoil = landed ? null : stage; f.ink = k < INK ? 1 : unit((k - INK) / (1 - INK));
   if (k < A) {
     const q = Math.sin(Math.PI * k / (2 * A));
-    f.sheet = Object.assign(k === 0 ? from : about(from, from.w * (1 + .06 * q), from.h * (1 + .06 * q)), { tilt: REST + (LIFTED - REST) * q, lift: q });
+    f.sheet = Object.assign(scaled(from, (z + (1 - z) * q) * (1 + .06 * q)), { tilt: REST + (LIFTED - REST) * q, lift: q });
   } else if (!landed) {
     f.sheet = Object.assign(sheetAt(p, from, stage, smear), { lift: 1 - X });
     const q = .015 * Math.sin(Math.PI * (k - A) / (land - A));

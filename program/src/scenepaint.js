@@ -10,6 +10,7 @@
 //   create({ stage, before, nav, bar, home, app, motion }) -> { take(from, covered), play(leaving), end(), running }
 //     stage = #stage; before = the small view, which the layer goes under (stage < scene < PIP < windows); nav = the top bar; bar() = the sweep
 //     bar or its tab, whichever is on screen, or null; home() = the small view's home box { x, y, w, h }, for when it is closed; app = TrussApp; motion = TrussSceneMotion.
+//     With only the small view's tab on screen the slip shrinks into the tab, and on the way back it grows out of it (ART-M1).
 //   take(from, covered): call it BEFORE the place changes. from = 'truss' | 'analysis'. Gives { layer, bar, slip, gone }: the picture on screen now, as an
 //     element that isn't on the page yet, and for the full scene what it grows from: the sweep bar's box, picture and words, or the slip's box and
 //     pictures (both null: the plain fade). gone = the windows that leave with it, as a copy, or null.
@@ -17,7 +18,8 @@
 //   play(leaving): call it after the place has changed. Ends a scene that is still running first.
 //   end(): the end state at once. Safe to call at any time.
 // In the full scene the new place's windows, tabs and small view wait, see-through but there: they still take a press or a key, and one ends the
-// scene. The windows that leave fade out over the first 160 ms, as a copy, both ways (the Graphics and UI Designers on #848). That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
+// scene. The windows that leave fade out over the first 160 ms, as a copy, both ways (the Graphics and UI Designers on #848). In Truss 3D the value tags on the
+// bridge and Look from go with them, and on the way back they come in with the windows, as a copy too: the real ones lie under the layer. That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
 // It never touches the app's own drawings, S or storage. A picture that can't be drawn is left out, never a throw (CODE-N3).
 (function (root) {
 'use strict';
@@ -37,6 +39,7 @@ const LIE = 160;         // ms: the slip's tilt comes in over its lift, because 
 const UNSEEN = .001;     // not 0: the shell places a message (UI-W10) clear of every window it can see, and it reads 0 as not there
 const LAST = .95;        // the way back: the picture lies where the real page is, so only its last 50 ms fade, once it has stopped rocking (a longer fade shows two)
 const WORDS_MAX = 2;     // the sweep line's words grow with the screen, up to twice their size (a folded bar would make them giant)
+const TAGS = '.d3labs, .lookfrom';   // Truss 3D's value tags on the bridge, and Look from
 const DROP = ['id', 'name', 'for', 'title', 'tabindex', 'role', 'aria-label', 'aria-live', 'aria-controls', 'data-go', 'data-sw', 'data-ic', 'data-win', 'data-tab', 'data-act'];
 
 // left out of a copy's styles: those with a plain twin (inset-inline-start = left), which would win over it, and how a row shares its room out,
@@ -46,7 +49,7 @@ const SKIP = /(^|-)(inline|block)(-|$)|^flex-(grow|shrink|basis)$/;
 function create({ stage, before, nav, bar, home, app, motion }) {
   const doc = stage.ownerDocument, win = doc.defaultView;
   // while a scene is on: { layer, bar, slip (both null = the plain fade), gone, ms (the scene's own time), last (the last frame's time), t0 (the press), frames,
-  // raf, waits (the animations that hold the new windows back), and once the new place is laid out boxes, parts and flip }
+  // raf, waits (the animations that hold the new windows back), and once the new place is laid out boxes, parts, flip and tags (Truss 3D's, as they come in) }
   let run = null;
   const full = () => /^notebook-calc/.test(stage.dataset.theme || '') && typeof stage.animate === 'function' && !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const div = (cls, ...kids) => { const e = doc.createElement('div'); e.className = cls; e.append(...kids); return e; };
@@ -79,17 +82,18 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     const c = e.cloneNode(true), from = [e, ...e.querySelectorAll('*')], to = [c, ...c.querySelectorAll('*')], on = from.map(shown);
     to.forEach((x, i) => { DROP.forEach(a => x.removeAttribute(a)); if (i && !on[i]) x.remove(); else if (i) x.style.setProperty('flex', 'none', 'important'); });
     stage.append(c);
-    // again until nothing differs: a style written on one element can change what its children take from it. Written over the theme's !important rules
-    for (let again = true, n = 0; again && n < 3; n++) {
-      const diffs = to.map((x, i) => {
-        if (!on[i]) return [];
-        const a = win.getComputedStyle(from[i]), b = win.getComputedStyle(x);
-        return Array.from(a).filter(k => !SKIP.test(k)).map(k => [k, a.getPropertyValue(k)]).filter(([k, v]) => v !== b.getPropertyValue(k));
-      });
-      again = diffs.some(d => d.length);
-      diffs.forEach((d, i) => d.forEach(([k, v]) => to[i].style.setProperty(k, v, 'important')));
-    }
-    c.remove();
+    try {
+      // again until nothing differs: a style written on one element can change what its children take from it. Written over the theme's !important rules
+      for (let again = true, n = 0; again && n < 3; n++) {
+        const diffs = to.map((x, i) => {
+          if (!on[i]) return [];
+          const a = win.getComputedStyle(from[i]), b = win.getComputedStyle(x);
+          return Array.from(a).filter(k => !SKIP.test(k)).map(k => [k, a.getPropertyValue(k)]).filter(([k, v]) => v !== b.getPropertyValue(k));
+        });
+        again = diffs.some(d => d.length);
+        diffs.forEach((d, i) => d.forEach(([k, v]) => to[i].style.setProperty(k, v, 'important')));
+      }
+    } finally { c.remove(); }   // never left on the page, whatever happens
     Object.assign(c.style, { position: 'absolute', left: '0', top: '0', right: 'auto', bottom: 'auto', margin: '0' });
     return c;
   }
@@ -99,12 +103,13 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     const box = boxOf(e), w = e.querySelector('#sweepCount'), on = w && shown(w);
     return { box, pic: copyPiece(e), words: on ? w.textContent.trim() : '', at: on ? boxOf(w).x - box.x : 0 };
   }
-  // the windows, tabs, view control and ⓘ that leave with the picture, to fade as one, without the piece the scene grows from (own). There is too much in them to write every style in (copyPiece), so
+  // the windows, tabs, view control, ⓘ and Truss 3D's value tags and Look from that leave with the picture, to fade as one, without the piece the scene grows from (own)
+  const takeGone = own => copyAll([...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll(`:is(#drawWrap, #fsFill) :is(.navpad, .navcube, .infobtn, ${TAGS})`)).filter(shown));
+  // pieces of the page as one still copy: { host, late }, late = what is scrolled, or null. There is too much in them to write every style in (copyPiece), so
   // the copy goes in a shadow root with the page's own styles: ids and names there are its own, and nothing on the page can find them. Around each
   // piece stand its parents by name only, without a box, so the same rules reach it and it lies where it lay.
-  function takeGone(own) {
+  function copyAll(pieces) {
     const host = div('te-scene-gone'); if (!host.attachShadow) return null;
-    const pieces = [...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll(':is(#drawWrap, #fsFill) :is(.navpad, .navcube, .infobtn)')).filter(shown);
     if (!pieces.length) return null;
     const root = host.attachShadow({ mode: 'open' }), extra = doc.createElement('style'), twins = new Map(), late = [];
     extra.textContent = '*{animation:none!important;transition:none!important;pointer-events:none!important}';
@@ -149,11 +154,14 @@ function create({ stage, before, nav, bar, home, app, motion }) {
   const place = (e, b, more) => Object.assign(e.style, { left: b.x + 'px', top: b.y + 'px', width: b.w + 'px', height: b.h + 'px' }, more);
   // where the small view is laid out, whatever its slide from the stage's centre (UI-H9) still shows: the scene lands where it will be
   const homeOf = e => ({ x: e.offsetLeft, y: e.offsetTop, w: e.offsetWidth, h: e.offsetHeight });
+  // the small view's tab, when only that is on screen: its box, else null
+  const tabBox = () => { const t = stage.querySelector('.tabE[data-tab="pip"]'); return t && shown(t) && !shown(before) ? boxOf(t) : null; };
   const see = (e, on) => { e.style.display = on ? '' : 'none'; };
   // the slip: paper of the small view's size, with the picture the small view shows, where it shows it, so it doesn't move at the end
-  function makeSlip() {
-    const box = boxOf(before);
-    const slip = div('te-scene-slip'), pic = ['#pipDraw', '#pipView3'].map(q => before.querySelector(q)).find(e => e && shown(e));
+  function makeSlip(tabbed) {
+    const slip = div('te-scene-slip');
+    if (tabbed) { try { slip.append(bridge()); } catch (e) { slip.textContent = ''; } return slip; }
+    const box = boxOf(before), pic = ['#pipDraw', '#pipView3'].map(q => before.querySelector(q)).find(e => e && shown(e));
     if (pic) try {
       let c = null;
       if (pic.tagName === 'CANVAS') c = copyCanvas(pic);
@@ -162,14 +170,20 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     } catch (e) { slip.textContent = ''; }
     return slip;
   }
+  // the bridge on a slip whose small view is closed. In shares of the slip, so it shrinks and grows with it
+  function bridge() {
+    const c = doc.createElementNS(NS, 'svg'); app.drawInto(c, { plain: true }); c.removeAttribute('style');
+    Object.assign(c.style, { position: 'absolute', left: '6%', top: '6%', width: '88%', height: '88%' });
+    return c;
+  }
   // called once the new place is laid out: the boxes, and every part at rest and unseen
   function build() {
     Object.assign(run.bar.pic.style, { left: '0', top: '0' });   // from here on its box moves it
-    const b = run.bar, slip = shown(before) ? homeOf(before) : null, words = div('te-scene-words', b.words), plot = div('te-scene-plot');
-    run.boxes = { stage: { w: stage.clientWidth, h: stage.clientHeight }, bar: b.box, slip };
+    const b = run.bar, tab = tabBox(), slip = tab ? home() : shown(before) ? homeOf(before) : null, words = div('te-scene-words', b.words), plot = div('te-scene-plot');
+    run.boxes = { stage: { w: stage.clientWidth, h: stage.clientHeight }, bar: b.box, slip, tab };
     const chart = [...stage.querySelectorAll('#fsFill canvas')].find(shown);
     const p = run.parts = { ground: div('te-scene-ground'), ghosts: [0, 1, 2].map(() => div('te-scene-ghost')), bar: div('te-scene-bar', b.pic),
-      screen: div('te-scene-screen', words, plot), words, plot: chart && chart.id !== 'c3Canvas' ? plot : null, slip: slip && makeSlip(), top: null };
+      screen: div('te-scene-screen', words, plot), words, plot: chart && chart.id !== 'c3Canvas' ? plot : null, slip: slip && makeSlip(!!tab), top: null };
     if (!p.plot) plot.remove();   // a list or the 3D chart has no flat axes: the screen stays empty
     const all = [p.ground, ...p.ghosts, p.bar, p.screen]; if (p.slip) all.push(p.slip);
     p.top = makeTop(); if (p.top) all.push(p.top);
@@ -214,19 +228,21 @@ function create({ stage, before, nav, bar, home, app, motion }) {
   }
 
   // ---------- the full scene, Analysis to Truss ----------
-  // the slip as it leaves: its box, and the sheet it becomes, with the small view's bridge on it. Closed or folded, it starts from its home
-  // (ART-M1). Every part sits in shares of the sheet, so the bridge grows with it and keeps its shape.
+  // the slip as it leaves: its box, its tab's box if it grows out of that, and the sheet it becomes, with the small view's bridge on it. With neither the
+  // small view nor its tab on screen it starts from its home (ART-M1). Every part sits in shares of the sheet, so the bridge grows with it and keeps its shape.
   function takeSlip() {
-    const on = shown(before), box = on ? boxOf(before) : home();
+    const on = shown(before), box = on ? boxOf(before) : home(), tab = tabBox();
     if (!box || !(box.w > 0 && box.h > 0)) return null;
     const pic = on && ['#pipDraw', '#pipView3'].map(q => before.querySelector(q)).find(e => e && shown(e)), sheet = div('te-scene-sheet', div('te-scene-plain'));
-    let c = null, at = { x: box.w * .06, y: box.h * .06, w: box.w * .88, h: box.h * .88 };
+    let c = null, at = null;
     if (pic) { const p = boxOf(pic); at = { x: p.x - box.x, y: p.y - box.y, w: p.w, h: p.h }; }
     if (pic && pic.tagName === 'CANVAS') c = copyCanvas(pic);
-    else { c = doc.createElementNS(NS, 'svg'); app.drawInto(c, { plain: true }); }
-    if (c) { c.removeAttribute('style'); Object.assign(c.style, { position: 'absolute', objectFit: 'contain', left: 100 * at.x / box.w + '%', top: 100 * at.y / box.h + '%', width: 100 * at.w / box.w + '%', height: 100 * at.h / box.h + '%' }); sheet.append(c); }
-    place(sheet, box);
-    return { box, sheet, pic: c, back: null };
+    else if (pic) { c = doc.createElementNS(NS, 'svg'); app.drawInto(c, { plain: true }); }
+    else sheet.append(c = bridge());
+    if (c && at) { c.removeAttribute('style'); Object.assign(c.style, { position: 'absolute', objectFit: 'contain', left: 100 * at.x / box.w + '%', top: 100 * at.y / box.h + '%', width: 100 * at.w / box.w + '%', height: 100 * at.h / box.h + '%' }); sheet.append(c); }
+    // tab-sized from the first picture on, also while the page is awaited
+    place(sheet, tab ? motion.frame(0, 'toTruss', { stage: { w: stage.clientWidth, h: stage.clientHeight }, bar: box, slip: box, tab }).sheet : box);
+    return { box, tab, sheet, pic: c, back: null };
   }
   // the pen: each solid line gets its own length as 1 and is dashed by --ink, so all of them draw at once, each from its start to its end. What
   // no pen draws in one stroke (words, fills, dashed lines, the theme's pictures) comes in with the ink instead.
@@ -247,7 +263,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
   }
   // called once the new place is laid out and its bridge redrawn
   function buildBack() {
-    const { sheet, box } = run.slip, w = stage.clientWidth, h = stage.clientHeight, page = div('te-scene-page'), real = bar();
+    const { sheet, box, tab } = run.slip, w = stage.clientWidth, h = stage.clientHeight, page = div('te-scene-page'), real = bar();
     const c3 = doc.getElementById('c3d'), flat = doc.getElementById('draw'), solid = !!(c3 && shown(c3));
     const p = run.parts = { ghosts: [0, 1, 2].map(() => div('te-scene-ghost te-scene-paper')), page, ink: null, pop: null, at: { x: 0, y: h - 1, w: 1, h: 1 }, top: null };
     place(page, { x: 0, y: 0, w, h });
@@ -259,10 +275,12 @@ function create({ stage, before, nav, bar, home, app, motion }) {
       run.real = run.waits.find(a => a.of === real) || null;
       if (run.real && win.getComputedStyle(real).transform === 'none') run.waits.push(run.size = hold(real, [{ scale: '.9', transformOrigin: '0 100%' }, { scale: '1.1', transformOrigin: '0 100%' }])); }
     p.top = makeTop();
-    run.boxes = { stage: { w, h }, bar: p.at, slip: box };
+    run.boxes = { stage: { w, h }, bar: p.at, slip: box, tab };
     sheet.before(...p.ghosts); const over = [p.pop, p.top].filter(Boolean); run.layer.append(...over);
     if (!solid) p.flat = flat;
     p.solid = solid ? c3 : null;
+    // the real tags wait like the windows; under the layer they show only as it fades, so that a tag and its copy together are as clear as a window
+    if (solid) tagsOf().forEach(e => run.waits.push(hold(e, [{ opacity: UNSEEN }, {}])));
     [...p.ghosts, ...over].forEach(e => see(e, false));
   }
   // the page's picture is the real one, and keeps up with it: the app fits the bridge again once or twice after a move, when its windows have
@@ -274,6 +292,14 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     if (sig === p.sig && first === p.first && p.flat.getAttribute('viewBox') === p.view) return;
     p.sig = sig; p.first = first; p.view = p.flat.getAttribute('viewBox'); if (p.ink) p.ink.remove();
     see(p.page, true); p.ink = copyDrawing(p.flat); p.page.append(p.ink); penLines(p.ink);   // seen, so that its styles can be read
+  }
+  // Truss 3D's value tags and Look from, on this side of the layer: copied when they start to show, and again whenever the app has moved or changed them
+  const tagsOf = () => [...stage.querySelectorAll('#fsFill :is(' + TAGS + ')')].filter(shown);
+  function paintTags(over) {
+    if (!run.parts.solid || !(over > 0)) return;
+    const real = tagsOf(), sig = real.map(e => e.outerHTML).join();
+    if (!run.tags || run.tags.sig !== sig) { if (run.tags) run.tags.host.remove(); run.tags = Object.assign(copyAll(real) || { host: div('te-scene-gone') }, { sig }); run.slip.sheet.after(run.tags.host); }
+    run.tags.host.style.opacity = String(over);
   }
   function paintBack(ms) {
     const f = motion.frame(ms, 'toTruss', run.boxes, { length: LENGTH }), p = run.parts, s = f.sheet, { w, h } = run.boxes.stage, { sheet, box, pic, back } = run.slip;
@@ -288,7 +314,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     if (p.ink) { const inking = f.ink < 1 || f.landed; see(p.page, inking && f.ink > 0); if (pic) see(pic, !inking); p.ink.style.setProperty('--ink', String(f.ink)); }
     const over = Math.min(1, Math.max(0, (ms / LENGTH - HAND) / (1 - HAND)));
     if (p.pop) { see(p.pop, !!f.bar && f.bar.w > 0 && !(run.real && over > 0)); if (f.bar) p.pop.style.transform = `translate(${f.bar.x}px,${f.bar.y}px) scale(${f.bar.w / p.at.w},${f.bar.h / p.at.h})`; }
-    paintTop(p.top, f);
+    paintTop(p.top, f); paintTags(over);
     run.layer.style.opacity = String(Math.min(1, Math.max(0, (1 - ms / LENGTH) / (1 - LAST)))); run.waits.forEach(a => a.at(over));
     if (run.real && over > 0) run.real.at(1);
     if (run.size) run.size.at(f.bar && over > 0 ? Math.max(0, Math.min(1, (f.bar.w / p.at.w - .9) / .2)) : .5);
@@ -324,9 +350,15 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     end();
     if (!leaving || doc.hidden) return;
     const { layer, bar: b, slip, gone } = leaving;
+    // known before anything is put on the page, so that end() takes everything away again if a step here throws
+    run = { layer, bar: b, slip, gone, tags: null, ready: !slip, timer: 0, real: null, size: null, waits: [], ms: 0, last: null, t0: win.performance.now(), frames: 0, raf: 0 };
+    try { start(); } catch (e) { end(); }
+  }
+  function start() {
+    const { layer, bar: b, slip, gone } = run;
     layer.style.opacity = '1'; if (b) { place(b.pic, { x: b.box.x, y: b.box.y, w: b.box.w, h: b.box.h }); layer.append(b.pic); } stage.insertBefore(layer, before);
     if (gone) gone.late.forEach(([e, x, y]) => { e.scrollLeft = x; e.scrollTop = y; });   // only on the page can it scroll
-    run = { layer, bar: b, slip, gone, ready: !slip, timer: 0, real: null, size: null, waits: b || slip ? [...stage.children].filter(e => e.matches('.s-pan:not(.res), .tabE')).map(e => hold(e, [{ opacity: UNSEEN }, {}])) : [], ms: 0, last: null, t0: win.performance.now(), frames: 0, raf: 0 };
+    if (b || slip) [...stage.children].filter(e => e.matches('.s-pan:not(.res), .tabE')).forEach(e => run.waits.push(hold(e, [{ opacity: UNSEEN }, {}])));
     // UI-M5: a click or key ends it. Capture, and nothing is stopped, so the same press goes on to what it was meant for
     ['pointerdown', 'keydown', 'resize'].forEach(k => win.addEventListener(k, end, true));
     doc.addEventListener('visibilitychange', end, true);

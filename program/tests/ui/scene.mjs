@@ -12,6 +12,8 @@
 // (8) The way back: every part is where frame() says, the sheet ends as the real page, the lines ink themselves, 3D arrives whole, a closed small
 //     view starts from its home, and a message never lands on the sweep bar. (9) On Truss the charts are left undrawn, and what changed there is
 //     drawn before Analysis is painted again (TE-B-2108).
+// (10) UIE-29 (TE-B-2144): with only the small view's tab on screen the slip shrinks into the tab, and grows out of it from the very first picture;
+//     Truss 3D's value tags and Look from leave and come in with the windows; a fault in the set-up leaves nothing on the page.
 // Time is Playwright's clock, stopped, so every step is exact. Run: python3 build.py && node tests/ui/scene.mjs
 import { serve, browser, checker, waitRows } from './harness.mjs';
 const srv = await serve(undefined, { shell: true }), b = await browser(), check = checker();
@@ -264,17 +266,19 @@ try {
     const tag = `(8) ${size.join('x')} ${theme}${closed ? ', small view closed' : ''}`, p = await open(size, { theme });
     await p.evaluate(c => { __shell.go('analysis'); __shell.setState('pip', c ? 'T' : 'W'); }, closed); await p.clock.runFor(1500);
     const slip = await p.evaluate(c => { if (c) return { x: innerWidth - 360, y: innerHeight - 240, w: 324, h: 200 }; const r = document.getElementById('win-pip').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, closed);
+    // closed, it grows out of the small view's tab (ART-M1, 1.0.27)
+    const tab = closed ? await p.evaluate(() => { const r = document.querySelector('.tabE[data-tab="pip"]').getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }) : null;
     await press(p, GO.truss); const s0 = await see(p); await p.clock.runFor(48);
     // the scene's own time is read from the pen and the top bar: find the ms at which every part is where frame() has it
-    const at = () => p.evaluate(slip => {
+    const at = () => p.evaluate(([slip, tab]) => {
       const st = document.getElementById('stage').getBoundingClientRect(), L = document.querySelector('.te-scene'); if (!L) return null;
       const on = q => { const e = L.querySelector(q); return e && e.getClientRects().length ? e : null; }, n = v => parseFloat(v), S = on('.te-scene-sheet'), P = on('.te-scene-page'), B = on('.te-scene-back');
       const real = [document.getElementById('win-sweep')].find(e => e.getClientRects().length), bar = real ? { x: real.offsetLeft, y: real.offsetTop, w: real.offsetWidth, h: real.offsetHeight } : null;
       const got = { x: n(S.style.left), y: n(S.style.top), w: n(S.style.width), h: n(S.style.height), tilt: n((S.style.transform || 'rotate(0').slice(7)), ink: P ? n(P.querySelector('svg').style.getPropertyValue('--ink')) : 0, back: !!B, ghosts: [...L.querySelectorAll('.te-scene-ghost')].filter(e => e.getClientRects().length).length, pop: L.querySelector('.te-scene-bar') && L.querySelector('.te-scene-bar').style.display !== 'none' ? L.querySelector('.te-scene-bar').firstElementChild.getBoundingClientRect().width : 0, op: n(L.style.opacity) };
-      const boxes = { stage: { w: st.width, h: st.height }, bar, slip }; let best = null;
+      const boxes = { stage: { w: st.width, h: st.height }, bar, slip, tab }; let best = null;
       for (let ms = 0; ms <= 1000; ms++) { const f = TrussSceneMotion.frame(ms, 'toTruss', boxes), d = Math.max(...['x', 'y', 'w', 'h'].map(k => Math.abs(f.sheet[k] - got[k])), 1000 * Math.abs(f.sheet.tilt * Math.min(1, ms / 160) - got.tilt), f.ink < 1 ? 500 * Math.abs(f.ink - got.ink) : got.ink ? 99 : 0, !!f.recoil === got.back ? 0 : 99, f.ghosts.length === got.ghosts ? 0 : 99, f.bar && got.pop ? Math.abs(f.bar.w - got.pop) : 0); if (!best || d < best.d) best = { d, ms }; }
       return { ...best, got };
-    }, slip);
+    }, [slip, tab]);
     const seen = { ink: 0, back: 0, ghosts: 0, pop: 0 }, bad = []; let last = -1, end = null;
     for (let i = 0; i < 80; i++) {
       const s = await at(); if (!s) break; end = s;
@@ -323,6 +327,60 @@ try {
       const got = await p.evaluate(q => { const e = document.querySelector(q); return { on: e.getClientRects().length > 0, full: e.tagName === 'CANVAS' ? e.width > 300 : e.textContent.trim().length > 20 }; }, q); check(`(9) ${tab}: shown and filled again after a change on Truss`, got.on && got.full, JSON.stringify(got));
     }
     await close(p, '(9)');
+  }
+  for (const size of SIZES) for (const theme of size === SIZES[0] ? ['notebook-calc'] : ['notebook-calc-gen']) { // (10a) the slip and the small view's tab
+    const tag = `(10a) ${size.join('x')} ${theme}`, p = await open(size, { theme });
+    await p.evaluate(() => { __shell.go('analysis'); __shell.setState('pip', 'T'); }); await p.clock.runFor(1500); await still(p);
+    const tab = await p.evaluate(() => { const t = document.querySelector('.tabE[data-tab="pip"]'), r = t.getBoundingClientRect(); return { on: t.getClientRects().length > 0 && !document.getElementById('win-pip').getClientRects().length, x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width, h: r.height }; });
+    const HOME = { w: 324, h: 200 }, z = Math.min(tab.w / HOME.w, tab.h / HOME.h);
+    // the slip's box before its tilt, the drawing's size as a share of it, how far the windows that leave have gone, and the layer
+    const now = () => p.evaluate(() => { const L = document.querySelector('.te-scene'), e = L && [...L.querySelectorAll('.te-scene-slip, .te-scene-sheet')].find(e => e.getClientRects().length); if (!L) return null; const g = L.querySelector('.te-scene-gone'), n = parseFloat, c = e && e.querySelector('svg');
+      return { op: +L.style.opacity, gone: g && g.getClientRects().length ? +(g.style.opacity || 1) : 0, slip: e && { x: n(e.style.left) + n(e.style.width) / 2, y: n(e.style.top) + n(e.style.height) / 2, w: n(e.style.width), h: n(e.style.height), pic: c && c.getClientRects().length ? n(getComputedStyle(c).width) / n(e.style.width) : 0 } }; });
+    const is = (s, k) => !!s && Math.abs(s.w - HOME.w * k) <= .6 && Math.abs(s.h - HOME.h * k) <= .6, mid = s => !!s && Math.abs(s.x - tab.x) <= .6 && Math.abs(s.y - tab.y) <= .6;
+    check(`${tag}: only the small view's tab is on screen`, tab.on && z < .2, JSON.stringify([tab, z]));
+    await press(p, GO.truss); const first = await now(); check(`${tag} to Truss: tab-sized on the tab in the very first picture, with the bridge on it`, is(first.slip, z) && mid(first.slip) && first.slip.pic > .8, JSON.stringify([first, z]));
+    let s = first, held = 0, off = []; const lift = [];
+    for (let i = 0; i < 30 && s && s.gone > 0; i++) { if (s.gone === 1) { held++; if (!is(s.slip, z) || !mid(s.slip)) off.push(s); } else lift.push([Math.round(160 * (1 - s.gone)), s.slip]); await p.clock.runFor(16); s = await now(); }
+    check(`${tag} to Truss: ... and while the scene waits for the page`, held >= 2 && !off.length, JSON.stringify([held, off[0]]));
+    const lifted = lift.filter(([ms, b]) => { const q = Math.sin(Math.PI * ms / 320); return !is(b, (z + (1 - z) * q) * (1 + .06 * q)) || !mid(b); });
+    check(`${tag} to Truss: it grows about the tab's centre as it lifts`, lift.length >= 8 && !lifted.length, JSON.stringify([lift.length, lifted[0]]));
+    check(`${tag} to Truss: full size at 160 ms, with the lift's 6 %`, is(s && s.slip, 1.06) && mid(s.slip), JSON.stringify(s)); await play(p); await p.clock.runFor(3000); await still(p);
+    await press(p, GO.analysis); const all = []; for (let i = 0; i < 90; i++) { const s = await now(); if (!s) break; all.push(s); await p.clock.runFor(16); }
+    const come = all.filter(s => s.slip), full = all.filter(s => s.op === 1).pop(), late = all.filter(s => s.op < 1);
+    check(`${tag} to Analysis: it comes in nearly full size, with the bridge on it`, come.length > 25 && come[0].slip.w > HOME.w * .99 && come[0].slip.w <= HOME.w + .1 && come[0].slip.x > size[0] && come[0].slip.pic > .8, JSON.stringify(come[0]));
+    check(`${tag} to Analysis: it only shrinks, its shape kept`, come.every((s, i) => (!i || s.slip.w <= come[i - 1].slip.w + .01) && Math.abs(s.slip.w / s.slip.h - HOME.w / HOME.h) < .01));
+    check(`${tag} to Analysis: tab-sized at 850 ms, and it stays so`, full && full.slip && full.slip.w < HOME.w * (z + .02) && late.length >= 8 && late.every(s => is(s.slip, z)), JSON.stringify([full, z]));
+    check(`${tag} to Analysis: it ends on the tab`, late.length && late[late.length - 1].slip && Math.hypot(late[late.length - 1].slip.x - tab.x, late[late.length - 1].slip.y - tab.y) < 1.5, JSON.stringify([late[late.length - 1], tab]));
+    await close(p, tag);
+  }
+  for (const size of SIZES) { // (10b) Truss 3D's value tags and Look from
+    const tag = `(10b) ${size.join('x')}`, p = await open(size); await p.evaluate(() => document.querySelector('[data-sw="t:3"]').click()); await p.clock.runFor(6000); await still(p);
+    // each tag and Look from: words and box, on the page or in the scene's copies (which = the copy that leaves, or the one that comes in)
+    const tags = which => p.evaluate(which => { const hosts = [...document.querySelectorAll('.te-scene-gone')], sheet = document.querySelector('.te-scene-sheet'), h = which === 'page' ? null : hosts.find(e => which === 'in' ? sheet && (sheet.compareDocumentPosition(e) & 4) : !sheet || !(sheet.compareDocumentPosition(e) & 4)); if (which !== 'page' && !h) return { op: 0, list: [] };
+      const at = h ? h.shadowRoot : document, r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 2) / 2).join(); };
+      return { op: h ? (h.getClientRects().length ? +(h.style.opacity || 1) : 0) : +getComputedStyle(document.querySelector('.d3labs')).opacity, look: h ? 0 : +getComputedStyle(document.getElementById('lookFrom')).opacity, list: [...at.querySelectorAll('.d3lab, #lookBtn')].filter(e => e.getClientRects().length).map(e => e.textContent + ' ' + r(e)) }; }, which);
+    const was = await tags('page'); await press(p, GO.analysis); const a0 = await tags('out');
+    check(`${tag} to Analysis: the tags and Look from are there at the start, as they were`, was.list.length === 6 && was.list.some(t => /^Look from/.test(t)) && a0.op === 1 && JSON.stringify(a0.list) === JSON.stringify(was.list), JSON.stringify([was.list, a0]));
+    const out = []; for (let i = 0; i < 16; i++) { out.push((await tags('out')).op); await p.clock.runFor(16); }
+    check(`${tag} to Analysis: half gone in the middle of the lift, gone after 160 ms`, out.some(o => Math.abs(o - .5) <= .11) && out[15] === 0, out.join(' ')); await play(p); await p.clock.runFor(3000); await still(p);
+    await press(p, '#shellNav [data-sw="t:3"]'); const come = []; let gap = 0, end = null;
+    for (let i = 0; i < 90; i++) { const s = await see(p); if (!s.n) break; const c = await tags('in'), r = await tags('page'), win = await p.evaluate(() => +getComputedStyle(document.querySelector('#stage > .s-pan[data-state="W"]:not(.res):not(#win-sweep):not(#win-pip), #stage > .tabE:not([style*="none"])')).opacity);
+      come.push([c.op, win]); if (Math.max(Math.abs(c.op - win), c.op ? Math.max(Math.abs(r.op - win), Math.abs(r.look - win)) : 0) > .01) gap++; if (c.op) end = [c.list, r.list]; await p.clock.runFor(16); }
+    const on = come.filter(c => c[0] > 0);
+    check(`${tag} to Truss: no tag until the last 150 ms, then they come in as the windows do`, come.length > 55 && on.length >= 8 && on.length <= 10 && !gap && come.slice(0, 50).every(c => !c[0]) && on[on.length - 1][0] > .85, JSON.stringify([gap, come.length, on]));
+    await p.clock.runFor(100); const now = await tags('page'); check(`${tag} to Truss: they end as the page's own`, !!end && end[0].length === 6 && JSON.stringify(end[0]) === JSON.stringify(end[1]) && now.op === 1 && now.look === 1 && JSON.stringify(now.list) === JSON.stringify(end[1]), JSON.stringify([end, now]));
+    check(`${tag}: nothing of it is left`, await p.evaluate(() => !document.querySelector('[class*="te-scene"]') && ![...document.querySelectorAll('.d3labs, #lookFrom')].some(e => e.getAnimations().length))); await close(p, tag);
+  }
+  { // (10c) a fault in the set-up: the place changes, and no layer, no copy and no window held back is left
+    const p = await open();
+    for (const [to, n] of [['analysis', 0], ['truss', 0], ['analysis', 2], ['truss', 2]]) { // n = how many windows are held back before it throws
+      await p.evaluate(n => { const f = Element.prototype.animate; let k = 0; window.unbreak = () => { Element.prototype.animate = f; }; Element.prototype.animate = function (...a) { if (k++ >= n) throw new Error('a fault put in by the test'); return f.apply(this, a); }; }, n);
+      await press(p, GO[to]); const s = await see(p), left = await p.evaluate(() => { window.unbreak(); return [...document.querySelectorAll('#stage > *')].reduce((n, e) => n + e.getAnimations().filter(a => a.playState === 'paused').length, 0); });
+      check(`(10c) to ${to}, a fault after ${n} windows: the place changes and nothing is left`, s.place === to && !s.n && !left, JSON.stringify([s, left])); await p.clock.runFor(3000);
+    }
+    // a fault while the sweep bar is being copied: the copy goes from the page again
+    const kids = await p.evaluate(() => { const f = window.getComputedStyle; window.__kids = document.querySelectorAll('#stage > *').length; window.getComputedStyle = (e, ...a) => { if (e.isConnected && e.matches('#stage > section:not([id])')) { window.__hit = 1; throw new Error('a fault put in by the test'); } return f.call(window, e, ...a); }; document.querySelector('#shellNav [data-go="analysis"], #shellNav [data-sw="a:2"]').click(); window.getComputedStyle = f; const L = document.querySelectorAll('#stage > .te-scene').length; return { hit: window.__hit, more: document.querySelectorAll('#stage > *').length - L - window.__kids }; });
+    check('(10c) a fault while the sweep bar is copied leaves no copy on the page', kids.hit === 1 && kids.more === 0, JSON.stringify(kids)); await play(p); await close(p, '(10c)');
   }
 } catch (e) { check('the suite ran to its end', false, e.stack); }
 await b.close(); srv.close();
