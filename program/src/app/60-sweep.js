@@ -276,7 +276,7 @@ const SweepState = (() => {
     // the facts the sweep bar paints from (src/sweepbar.js, TrussSweepBar.state): plain numbers, booleans and strings, so the bar never names the locals above.
     // A saved full search to resume (UI-S9) is read from IndexedDB, which is async, so it is not a fact here; the caller adds `resumable: { done, total }` when it has one.
     facts: () => ({ mode: sweepMode, running: !!big.running, pilot: !!big.pilot, cancel: !!big.cancel, busy: !!sweepBusy,
-      stale: lastSig !== null && lastSig !== undefined && sweepSig() !== lastSig, rows: sweepAll.length }),
+      stale: lastSig !== undefined && sweepStale(), rows: sweepAll.length }),
   });
 })();
 function evalCandidate(c, mode) {
@@ -322,6 +322,10 @@ function candLoad(c) {
 }
 function lastSigReady() { try { return lastSig !== undefined; } catch (e) { return false; } }
 // ---------- stale results: the charts show the last sweep; flag it when any input that feeds the sweep has changed since
+// UI-M3 (BPD-68, #144): a change that only the restless bridge made never makes the sweep out of date for the person. rows: the results of
+// sweeps that ran by themselves (the starter sweep, and restlessRerun's). sig: the inputs as the bridge's own changes have left them since.
+// theirs: the person has changed an input since such a sweep (97-restless.js says so); then all is as without the bridge.
+const bySelf = { rows: new WeakSet(), sig: null, setting: false, theirs: false };
 let lastSig = null, autoTimer = null;
 S.autoRerun = !!S.autoRerun; S.autoLimit = +S.autoLimit || 500;
 // Two settings can differ and still give the same sweep, row for row, and loading one of the sweep's own dots sets them. The signature is
@@ -362,8 +366,28 @@ function sweepSig() {
   CHOICES.forEach(ch => { if (swOn('c_' + ch.key)) delete d[ch.key]; });
   return sigText({ ana: S.anaMode || '2d', d3: S.anaMode === '3d' ? [S.d3.topPat, S.d3.botPat, S.d3.framePat, S.d3.tilt, S.d3.botTies, swOn('Z') ? SW.brace3 : null].concat(S.d3.imperf && S.d3.imperf.on ? [S.d3.imperf] : []) : null, d, pat: swOn('P') ? null : S.pattern, vp: swOn('V') ? null : S.vertPreset, mat: S.mat, load: swOn('M') ? null : S.load, opts: S.opts, on: S.swOn, vals: SW_IDS.map(id => $(id).value), sel: SW, focus: swOn('F') ? S.focus : null });
 }
+function onlyRestless(sig) { return !bySelf.theirs && bySelf.rows.has(SweepState.rows()) && (bySelf.setting || sig === bySelf.sig); }
+function sweepStale() { if (lastSig === null) return false; const sig = sweepSig(); return sig !== lastSig && !onlyRestless(sig); }
+// said straight after the app itself has pressed Run sweep; false if no run started
+function ranBySelf() {
+  const run = SweepState.live(); if (run.kind !== 'sweep') return false;
+  bySelf.rows.add(run.rows); bySelf.theirs = false; return true;   // the run's own list, which SweepState.set gets when it ends
+}
+// one change of the restless bridge's own: fn sets the input
+function restlessSets(fn) {
+  const sig = sweepSig(), ok = sig === lastSig || sig === bySelf.sig;
+  bySelf.setting = ok;
+  try { fn(); } finally { bySelf.setting = false; bySelf.sig = ok ? sweepSig() : null; }
+}
+// Analysis has opened: if only the restless bridge has changed the design, the sweep runs again by itself
+function restlessRerun() {
+  if (lastSig === null || sweepBusy || big.running) return;
+  const sig = sweepSig(); if (sig === lastSig || !onlyRestless(sig)) return;
+  $('runSweep').click();
+  if (!ranBySelf()) { bySelf.sig = null; checkStale(); }   // it can't run (a step of 0, too many designs): then say it is out of date
+}
 function checkStale() {
-  const stale = lastSig !== null && sweepSig() !== lastSig;
+  const stale = sweepStale();
   // say plainly when the charts hold a sweep from the other analysis (a 2D sweep counts one truss pair, no ties or bracing)
   let ana = null; try { ana = lastSig ? JSON.parse(lastSig).ana : null; } catch (e) {}
   const other = stale && ana && ana !== (S.anaMode || '2d');
@@ -375,7 +399,7 @@ function checkStale() {
   });
   // UI-A22: the stale note's Re-run sweep is the main key only while the results are out of date; the code clears it otherwise
   document.querySelectorAll('.staleRun').forEach(b => { if (stale) b.dataset.level = 'main'; else delete b.dataset.level; });
-  if (!stale || sweepBusy || !S.autoRerun) return;
+  if (sweepBusy || !S.autoRerun || lastSig === null || sweepSig() === lastSig) return;   // the automatic re-run follows the restless bridge's changes too
   const n = sweepProblems().length ? Infinity : sweepDims().total;
   if (n > S.autoLimit) return;
   clearTimeout(autoTimer); autoTimer = setTimeout(() => { if (!sweepBusy) $('runSweep').click(); }, 700);
