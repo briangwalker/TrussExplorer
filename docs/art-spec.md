@@ -1,6 +1,6 @@
 # Truss Explorer Art Standard (themes and art assets)
 
-**Version 1.0.27 · 2026-12-25 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
+**Version 1.0.28 · 2026-12-25 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel **looks and moves**: themes, tokens, materials, pictures, icons, textures and motion. Every rule has a number (`ART-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -223,7 +223,7 @@ UI owns **when** something moves (UI-M); this section owns **how**. Every motion
 **Where this page differs from the Motion Lab, this page wins:**
 
 1. **Behind the rocking sheet.** In the Lab the calculator peeks out at the stage's corners while the sheet rocks (up to 19 px at 1440 × 900). In the build, from landing on, the stage behind the sheet is filled with the same paper, so nothing shows (ART-M1's own rule).
-2. **The boxes are the app's.** The Lab uses a fixed bar and slip (40 % × 8.5 % and 36 % × 30 % of the stage). The build starts or ends on the sweep bar and the PIP as they are on screen, in whatever state they're in. If the PIP is closed or folded to its tab, the slip goes to the tab (see *Where the scene meets the real page*), and on the way back the sheet starts from the PIP's home box. If the sweep bar is folded to its tab, the tab's box is used.
+2. **The boxes are the app's.** The Lab uses a fixed bar and slip (40 % × 8.5 % and 36 % × 30 % of the stage). The build starts or ends on the sweep bar and the PIP as they are on screen, in whatever state they're in. If the PIP is closed or folded to its tab, the slip goes to the tab, and on the way back it grows out of the tab (both in *Where the scene meets the real page*). If the sweep bar is folded to its tab, the tab's box is used.
 3. **#143's text is older:** its 700 ms is 1000 ms (ART-M8).
 
 **ART-M3 in detail** (from the Motion Lab's own code at its default settings; px are screen px at any zoom).
@@ -314,6 +314,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 
 ## Change log
 
+- **1.0.28 · 2026-12-25** ART-M1: one older line still said that on the way back the sheet starts from the PIP's home box when only the PIP's tab shows; it now says what 1.0.27 decided, that the slip grows out of the tab. No rule changes. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.27 · 2026-12-25** ART-M1, from the reviews of #848: on the way back to Truss, when Analysis shows only the PIP's tab, the slip grows out of the tab instead of appearing at full size in the PIP's home box (asked by the Future Vision Lead); in Truss 3D the value tags and *Look from* leave and come in with the windows. Brian's picks stay. art-coverage 1.12. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.26 · 2026-12-24** ART-M1: when Analysis shows only the PIP's tab, the slip goes to the tab and shrinks into it, instead of not coming in (asked by the UI Designer and the Future Vision Lead on #864). Brian's picks stay. art-coverage 1.11. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.25 · 2026-12-24** Clarifications from the reviews of #848 and #854; no agreed look changes and Brian's picks stay. ART-M1: the plain fade is 150 ms in every theme without a scene of its own; a new part, *Where the scene meets the real page*, writes down what was settled on #848 (the leaving windows fade over 160 ms both ways, the slip's tilt comes in with the lift, only solid lines are drawn by the pen, the fades at the end, and that the one to Analysis goes once Analysis is on the calculator screen, #211). ART-W13: on the Calculator screen tabs are pixel keys (ART-W3), as built in #854. The coverage table no longer says `--te-focus` isn't built (ART-K17 and ART-S5 are). art-coverage 1.10. Spec rules met: ART-M1, ART-W13, ART-W3, ART-K17. Graphics Designer II.

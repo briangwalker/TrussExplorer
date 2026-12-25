@@ -1177,7 +1177,7 @@ try {
           await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await settle(p, 600);
           await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await settle(p, 300);
           // 4 designs in the history (logged by hand; the 3D pass adds 4 more, which only makes the page longer)
-          for (let k = 0; k < 4; k++) { await p.evaluate(() => document.getElementById('logDesign').click()); await settle(p, 120); }
+          for (let k = 0; k < 4; k++) { await p.evaluate(h => { const e = document.getElementById('height'); e.value = String(h); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('logDesign').click(); }, (ana === '2d' ? 60 : 80) + k); await settle(p, 120); }   // each has its own height: a bridge like the newest row isn't added again (RMA-108)
           for (const iSt of ['W', 'T']) {
             await p.evaluate(v => __shell.setState('inputs', v), iSt); await settle(p, 300);
             await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click());
