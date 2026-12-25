@@ -451,10 +451,16 @@ function noteBoxes(cv) {
     .filter(r => r.width > 0 && r.height > 0 && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom)
     .map(r => ({ l: r.left - c.left, t: r.top - c.top, r: r.right - c.left, b: r.bottom - c.top }));
 }
+// noteTop: the note belongs on the chart, under the top row (UI-S5, BPD-71): the lower edge of the top bar or the results card, whichever is
+// lower, in the canvas's px. Beside the card it would read as part of the results.
+function noteTop(cv) {
+  const c = cv.getBoundingClientRect(), row = [$('shellNav'), $('resCard')].filter(e => e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden');
+  return Math.max(0, ...row.map(e => e.getBoundingClientRect().bottom - c.top));
+}
 // The note's lines ({ s, font, x, y }) for its parts (the first one in bold): in the free place where the note ends highest up, wrapped to that
-// place's width (a line more counts as two lines lower, so it wraps only when it must), as near to x = mid as it goes. With no free place, or no boxes to go by, it stays at the top of the plot as before.
-function placeNote(ctx, parts, boxes, P, mid) {
-  const FONT = i => i ? '13px Barlow, sans-serif' : '600 14px Barlow, sans-serif', LH = 18, UP = 14, DOWN = 5, GAP = 8, MIN = 120;
+// place's width (a line more counts as two lines lower, so it wraps only when it must), as near to x = mid as it goes. It starts below `under` (noteTop); only when nothing below fits may it go higher. With no free place, or no boxes to go by, it stays at the top of the plot as before.
+function placeNote(ctx, parts, boxes, P, mid, under = 0) {
+  const FONT = i => i ? '13px Barlow, sans-serif' : '600 14px Barlow, sans-serif', LH = 18, UP = 14, DOWN = 5, GAP = 8, MIN = 100;   // 100: at 320 x 568 the free column beside View options is 104 px (BPD-71)
   const len = (t, i) => { ctx.font = FONT(i); return ctx.measureText(t).width; };
   const wrap = max => parts.flatMap((t, i) => {
     const out = []; let cur = '';
@@ -464,9 +470,9 @@ function placeNote(ctx, parts, boxes, P, mid) {
   const set = (lines, x, top) => lines.map((q, k) => ({ s: q.s, font: q.font, x, y: top + UP + LH * k }));
   if (!boxes) return set(wrap(Infinity), mid, P.t + 30);
   const full = Math.ceil(Math.max(...parts.map(len))), memo = {}, at = w => memo[w] || (memo[w] = wrap(w));
-  const tops = [P.t].concat(boxes.map(q => q.b + GAP)).filter(t => t >= P.t), lefts = [P.l].concat(boxes.map(q => q.r + GAP)).filter(x => x >= P.l), rights = [P.r].concat(boxes.map(q => q.l - GAP)).filter(x => x <= P.r);
+  const lefts = [P.l].concat(boxes.map(q => q.r + GAP)).filter(x => x >= P.l), rights = [P.r].concat(boxes.map(q => q.l - GAP)).filter(x => x <= P.r);
   let best = null;
-  for (const t of tops) for (const l of lefts) for (const r of rights) {
+  for (const from of [Math.max(P.t, under + GAP), P.t]) if (!best) for (const t of [from].concat(boxes.map(q => q.b + GAP).filter(t => t > from))) for (const l of lefts) for (const r of rights) {
     if (r - l < MIN) continue;
     const lines = at(Math.min(full, Math.floor(r - l))), W = Math.max(...lines.map(q => q.w)), b = t + UP + LH * (lines.length - 1) + DOWN;
     if (W > r - l || b > P.b) continue;
@@ -580,15 +586,18 @@ function paintTrade(cv, opts) {
   const drag = small ? null : o.drag;
   if (drag) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1), Math.abs(drag.x1 - drag.x0), Math.abs(drag.y1 - drag.y0)); ctx.setLineDash([]); }
   ctx.restore();
-  if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot
   if (!small && !swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
     const noLoad = allUnloaded(SweepState.rows());   // nothing failed: the theme's ink, and what does help (UI-I10, UI-A18)
     const parts = noLoad ? NO_LOAD_NOTE : ['No design in the last sweep passes every check: every dot here fails something.', 'Try taller trusses, more panels, or turning verticals on, then run the sweep again.'];
     ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = cssv(noLoad ? '--ink' : '--bad');
     const boxes = noteBoxes(cv);
-    placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2).forEach(q => { ctx.font = q.font; ctx.fillText(q.s, q.x, q.y); });
+    const lines = placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2, boxes ? noteTop(cv) : 0), each = f => lines.forEach(q => { ctx.font = q.font; f(q); });
+    // BPD-71 (ART-C1): the words read over the dots: first the chart's ground around every line (2 px each side of the letters), then the words
+    ctx.strokeStyle = chartGround(cv); ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    each(q => ctx.strokeText(q.s, q.x, q.y)); each(q => ctx.fillText(q.s, q.x, q.y));
     ctx.restore(); noteWatch.on(cv, boxes);
   } else if (!small) noteWatch.off(cv);
+  if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot. After the note, whose ground would wipe it out (BPD-71)
   return { kind, swp, A, ctx, w, h, xr, yr, dots: pts.length, pts: drawn, all: pts, groups, leg, nrShown, nrLeft, resAx, classic, sv };
 }
 function drawTrade() {
