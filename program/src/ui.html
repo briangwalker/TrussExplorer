@@ -410,7 +410,7 @@ body.compact .controls .grp .in > .swblock:not(.inl):not(.on) { flex-basis: auto
 .lookview .lookki { white-space: nowrap; }
 .lookview .lookcode { font-family: var(--f-mono, monospace); }
 .lookview .lookchips { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
-#fixTbl td.l { white-space: normal; }
+#fixTbl td:is(.l, .fixr) { white-space: normal; }   /* the Result's words wrap too, so a long one doesn't squeeze the Change column (#861) */
 .resov { position: absolute; inset: 0; pointer-events: none; z-index: 2; font-family: var(--f-mono, monospace); }
 .resov[hidden] { display: none; }
 .resov > div { position: absolute; display: grid; text-align: center; line-height: 1.15; background: color-mix(in srgb, var(--sheet) 80%, transparent); border-radius: 6px; padding: 2px 6px; }
