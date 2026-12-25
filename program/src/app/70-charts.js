@@ -452,6 +452,57 @@ function curPoint() { return res.stable ? Object.assign({ wood: res.wood, capKg:
 // #751 MUST (Graphics, ART-C1): the small charts show tick numbers only, no axis titles (the ▾ names the chart), so the plot gets the
 // picture's height and no word is cut or drawn over a number
 const SMALL_P = { l: 40, r: 8, t: 8, b: 20 };
+// BPD-70 (#857, UI-S5): the 'no design passes' note is drawn on the chart, and the shell's windows lie over the chart. So it goes in the free part.
+// noteBoxes: what lies over this chart now (windows, top bar, results card, edge tabs, the view pad, the chart's own notices), in the
+// canvas's px; null while the chart has no place on screen.
+function noteBoxes(cv) {
+  if (!cv.getClientRects().length) return null;
+  const c = cv.getBoundingClientRect(), st = cv.closest('#stage');
+  const els = [...cv.parentElement.querySelectorAll(':scope > .navpad, :scope > .chartstate, :scope > .allhid')].concat(st ? [...st.querySelectorAll('.s-pan, .tabE, #shellNav')] : []);
+  return els.filter(e => !e.contains(cv) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => e.getBoundingClientRect())
+    .filter(r => r.width > 0 && r.height > 0 && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom)
+    .map(r => ({ l: r.left - c.left, t: r.top - c.top, r: r.right - c.left, b: r.bottom - c.top }));
+}
+// The note's lines ({ s, font, x, y }) for its parts (the first one in bold): in the free place where the note ends highest up, wrapped to that
+// place's width (a line more counts as two lines lower, so it wraps only when it must), as near to x = mid as it goes. With no free place, or no boxes to go by, it stays at the top of the plot as before.
+function placeNote(ctx, parts, boxes, P, mid) {
+  const FONT = i => i ? '13px Barlow, sans-serif' : '600 14px Barlow, sans-serif', LH = 18, UP = 14, DOWN = 5, GAP = 8, MIN = 120;
+  const len = (t, i) => { ctx.font = FONT(i); return ctx.measureText(t).width; };
+  const wrap = max => parts.flatMap((t, i) => {
+    const out = []; let cur = '';
+    t.split(' ').forEach(word => { const next = cur ? cur + ' ' + word : word; if (cur && len(next, i) > max) { out.push(cur); cur = word; } else cur = next; });
+    return out.concat(cur).map(s => ({ s, font: FONT(i), w: len(s, i) }));
+  });
+  const set = (lines, x, top) => lines.map((q, k) => ({ s: q.s, font: q.font, x, y: top + UP + LH * k }));
+  if (!boxes) return set(wrap(Infinity), mid, P.t + 30);
+  const full = Math.ceil(Math.max(...parts.map(len))), memo = {}, at = w => memo[w] || (memo[w] = wrap(w));
+  const tops = [P.t].concat(boxes.map(q => q.b + GAP)).filter(t => t >= P.t), lefts = [P.l].concat(boxes.map(q => q.r + GAP)).filter(x => x >= P.l), rights = [P.r].concat(boxes.map(q => q.l - GAP)).filter(x => x <= P.r);
+  let best = null;
+  for (const t of tops) for (const l of lefts) for (const r of rights) {
+    if (r - l < MIN) continue;
+    const lines = at(Math.min(full, Math.floor(r - l))), W = Math.max(...lines.map(q => q.w)), b = t + UP + LH * (lines.length - 1) + DOWN;
+    if (W > r - l || b > P.b) continue;
+    const x = Math.max(l + W / 2, Math.min(r - W / 2, mid)), off = Math.abs(x - mid), cost = b + 2 * LH * (lines.length - parts.length);
+    if (best && (cost > best.cost || (cost === best.cost && off >= best.off))) continue;
+    if (boxes.some(q => q.l < x + W / 2 + GAP && q.r > x - W / 2 - GAP && q.t < b + GAP && q.b > t - GAP)) continue;
+    best = { cost, off, x, t, lines };
+  }
+  return best ? set(best.lines, best.x, best.t) : set(at(Math.floor(P.r - P.l)), (P.l + P.r) / 2, P.t + 30);
+}
+// A window can open, fold or move without the chart being painted again. While the note is on the chart, look every 250 ms, and once what lies
+// over the chart has changed and come to rest, paint the chart again. Nothing runs once the note is gone.
+const noteWatch = (() => {
+  let cv = null, drawn = '', seen = '', timer = 0;
+  const sig = b => b.map(q => [q.l, q.t, q.r, q.b].map(Math.round).join()).join(';');
+  const tick = () => {
+    timer = 0; if (!cv || !SweepState.rows().length) { cv = null; return; }
+    const b = document.hidden ? null : noteBoxes(cv), now = b ? sig(b) : seen, rest = now === seen; seen = now;
+    if (b && rest && now !== drawn) drawTrade();
+    arm();
+  };
+  const arm = () => { if (cv && !timer) timer = setTimeout(tick, 250); };
+  return { on(c, b) { if (c.id !== 'tradeCanvas') return; cv = c; drawn = seen = b ? sig(b) : 'off'; arm(); }, off(c) { if (c === cv) cv = null; } };
+})();
 function paintTrade(cv, opts) {
   const o = opts || {}, small = !!o.small;
   const sv = shownSaved();
@@ -544,10 +595,12 @@ function paintTrade(cv, opts) {
   if (!small && o.ring) paintDotRing(cv, drawn);   // BPD-36 part 1b (UI-K3): the keyboard's dot
   if (!small && !swp && SweepState.rows().length && !SweepState.rows().some(r => r.passes)) {
     const noLoad = allUnloaded(SweepState.rows());   // nothing failed: the theme's ink, and what does help (UI-I10, UI-A18)
-    ctx.save(); ctx.font = '600 14px Barlow, sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = cssv(noLoad ? '--ink' : '--bad');
-    ctx.fillText(noLoad ? NO_LOAD_NOTE[0] : 'No design in the last sweep passes every check: every dot here fails something.', w / 2, A.P.t + 44);
-    ctx.font = '13px Barlow, sans-serif'; (noLoad ? NO_LOAD_NOTE.slice(1) : ['Try taller trusses, more panels, or turning verticals on, then run the sweep again.']).forEach((s, i) => ctx.fillText(s, w / 2, A.P.t + 62 + 18 * i)); ctx.restore();
-  }
+    const parts = noLoad ? NO_LOAD_NOTE : ['No design in the last sweep passes every check: every dot here fails something.', 'Try taller trusses, more panels, or turning verticals on, then run the sweep again.'];
+    ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = cssv(noLoad ? '--ink' : '--bad');
+    const boxes = noteBoxes(cv);
+    placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2).forEach(q => { ctx.font = q.font; ctx.fillText(q.s, q.x, q.y); });
+    ctx.restore(); noteWatch.on(cv, boxes);
+  } else if (!small) noteWatch.off(cv);
   return { kind, swp, A, ctx, w, h, xr, yr, dots: pts.length, pts: drawn, all: pts, groups, leg, nrShown, nrLeft, resAx, classic, sv };
 }
 function drawTrade() {

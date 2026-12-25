@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.9 · 2026-12-24 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.24**
+**Version 1.10 · 2026-12-24 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.25**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -103,7 +103,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-W10 | Walkthrough card (UI-K6) | not built | #220 | to set (PM) | tour not built |
 | ART-W11 | ⓘ help button (UI-K6 says where it goes): the round end of a balsa dow… | built | — | — | dowel end in notebook-calc.css |
 | ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | built | — | — | paper pop-ups, and the range pop-up as a calculator pop-up (2a04211) |
-| ART-W13 | Tabs (UI-S6) | built | — | — |  |
+| ART-W13 | Tabs (UI-S6) | built | — | — | on the Calculator screen they are pixel keys (#854) |
 | ART-W14 | Data table (the Members tab, UI-S6 / UI-W21; any later table) | built | — | — |  |
 | ART-W15 | Model-values note (UI-W24, beside the Material inputs) | built | — | — | the note beside the Material inputs (2a04211) |
 
@@ -154,7 +154,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built; the full timeline is in art-spec 1.0.23 |
+| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built, a draft is up in #848; the full timeline is in art-spec 1.0.23, and where it meets the real page in 1.0.25 |
 | ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | partly | #143 | beta.4 | the spring is built and the restless bridge uses it (#810); the scene transition (ART-M1, beta.4) is the other user |
 | ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | partly | #144 | beta.4 | built by #810 (116cc14). Left: the stained tag keeps the theme's own edge (`shell.css` still sets a dark one); `books.svg` needs its `book2` group, so the top book doesn't bob in the Notebook looks; and it starts by itself only from beta.4 (#844, still open when this line was written) |
 | ART-M4 | Value tags put away (when the view changes): tags fly to the Drawing w… | not built | #143 | to set (PM) |  |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.10 · 2026-12-24** art-spec 1.0.25: the notes of ART-M1 and ART-W13. No status, target or count changes. Graphics Designer II.
 - **1.9 · 2026-12-24** The re-check after beta.1 (TE-B-1883, rule 3e), on a build of 2a04211: ART-W1, W5, W6, W12, W15, H1 to H4 and O6 → built; ART-P7 not built → partly; ART-W9 stays partly, and its passed target goes to `to set (PM)`. Read in the code at 116cc14: ART-M2 and ART-M3 not built → partly (#810); ART-K2 built → partly, for its new part in art-spec 1.0.24; ART-M5's note. ART-M2's target follows ART-M1 (beta.4); the PM can change it. Graphics Designer II.
 - **1.8 · 2026-12-22** art-spec 1.0.23: the notes of ART-M1 and ART-M5. No status or count changes; the full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
 - **1.7 · 2026-12-22** art-spec 1.0.22: ART-H5 partly → built (the books fill their slot, TE-B-1876); ART-P8 stays partly (the category pictures are left); ART-M3's note points to its full numbers. Only these rows were re-checked, so the count line above is not updated; the full rule 3e re-check after beta.1 (TE-B-1883) is still owed. Graphics Designer I.
