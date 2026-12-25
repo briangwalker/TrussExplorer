@@ -252,6 +252,8 @@ const rnd = (v, r) => +(Math.round(v / r) * r).toFixed(4);
 let dragRaf = 0;
 $('drawWrap').addEventListener('pointerdown', ev => {
   if (!adj || ev.button !== 0 || ev.target.closest('.dimpop') || ev.target.closest('.dimlab') || ev.target.closest('.infobtn') || ev.target.closest('.infobox') || ev.target.closest('.navpad')) return;
+  // the cursor leaves the editor's box first (#509): a number typed there is entered, the drag starts from it, and the box follows the drag
+  if ($('dimPop').contains(document.activeElement)) document.activeElement.blur();
   const F = dimFields(adj.key);
   adj.drag = { x: ev.clientX, y: ev.clientY, v0: +F.inp.value, f0: F.f ? +F.f.value : 0, t0: F.t ? +F.t.value : 0, on0: F.on };
   $('drawWrap').setPointerCapture(ev.pointerId); ev.preventDefault();
@@ -266,10 +268,13 @@ $('drawWrap').addEventListener('pointermove', ev => {
   cancelAnimationFrame(dragRaf);
   dragRaf = requestAnimationFrame(() => applyDelta(d, F, Math.trunc(dy / PX_PER_UNIT) * unit, Math.trunc(dx / PX_PER_UNIT) * unit, unit));
 });
-// move the value by dv and the sweep range by ds (both already whole units), starting from the values when the drag began
+// move the value by dv and the sweep range by ds (both already whole units), starting from the values when the drag began.
+// A drag back to its start (#509) puts back exactly what it started from, unrounded: the value, or the range and whether the sweep
+// was on. Only a drag along one direction (d.axis) does that; the joystick sets none, and one of its two steps is always zero.
 function applyDelta(d, F, dv, ds, unit) {
   {
     if (dv) { const nv = rnd(d.v0 + dv, unit); if (+F.inp.value !== nv) setInput(F.inp, nv); }
+    else if (d.axis === 'v' && +F.inp.value !== d.v0) setInput(F.inp, d.v0);
     if (F.f && ds) {
       let f = d.f0, t = d.t0;
       if (!d.on0) { f = d.v0; t = d.v0; }   // starting a sweep: the range grows out of the current value
@@ -281,6 +286,10 @@ function applyDelta(d, F, dv, ds, unit) {
       if (box.checked !== want) { box.checked = want; box.dispatchEvent(new Event('change', { bubbles: true })); }
       if (want) { setInput(F.f, f, 'input'); setInput(F.t, t, 'input'); updateSweepCount(); }
       renderDrawing(); if (typeof draw3D === 'function') draw3D();
+    } else if (F.f && d.axis === 'h') {
+      const box = swBox(F.sw), was = [box.checked, +F.f.value, +F.t.value];
+      if (was[0] !== d.on0) { box.checked = d.on0; box.dispatchEvent(new Event('change', { bubbles: true })); }
+      if (was[0] !== d.on0 || was[1] !== d.f0 || was[2] !== d.t0) { setInput(F.f, d.f0, 'input'); setInput(F.t, d.t0, 'input'); updateSweepCount(); renderDrawing(); if (typeof draw3D === 'function') draw3D(); }
     }
     refreshPop();
   }
@@ -362,11 +371,13 @@ hlPics.push([$('drawWrap'), ev => !!ev.target.closest('.mem, ' + hlCtl)]);
   ['mousedown', 'pointermove', 'mousemove', 'pointerup', 'mouseup', 'click', 'dblclick'].forEach(t => window.addEventListener(t, ev => {
     if ((t === 'pointermove' || t === 'mousemove') && !ev.buttons) return; stop(ev); }, true));
 })();
-$('drawWrap').addEventListener('pointerup', ev => { if (adj && adj.drag) { adj.drag = null; try { $('drawWrap').releasePointerCapture(ev.pointerId); } catch (e) {} save(); } });
+// a drag ends when the pointer is up, and when the system takes the pointer away (pointercancel, e.g. a touch it cancels; #509)
+['pointerup', 'pointercancel'].forEach(n => $('drawWrap').addEventListener(n, ev => { if (adj && adj.drag) { adj.drag = null; try { $('drawWrap').releasePointerCapture(ev.pointerId); } catch (e) {} save(); } }));
 (function () {   // the same up/down and left/right drag on the 3D bridge, while a ✎ label is open
   const cv = $('c3d');
   cv.addEventListener('pointerdown', ev => {
     if (!adj || ev.button !== 0) return;
+    if ($('dimPop').contains(document.activeElement)) document.activeElement.blur();   // as on the drawing (#509)
     const F = dimFields(adj.key);
     adj.drag = { x: ev.clientX, y: ev.clientY, v0: +F.inp.value, f0: F.f ? +F.f.value : 0, t0: F.t ? +F.t.value : 0, on0: F.on };
     cv.setPointerCapture(ev.pointerId); ev.preventDefault();
@@ -380,7 +391,7 @@ $('drawWrap').addEventListener('pointerup', ev => { if (adj && adj.drag) { adj.d
     cancelAnimationFrame(dragRaf);
     dragRaf = requestAnimationFrame(() => applyDelta(d, F, Math.trunc(dy / PX_PER_UNIT) * unit, Math.trunc(dx / PX_PER_UNIT) * unit, unit));
   });
-  cv.addEventListener('pointerup', ev => { if (adj && adj.drag) { adj.drag = null; try { cv.releasePointerCapture(ev.pointerId); } catch (e) {} save(); } });
+  ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, ev => { if (adj && adj.drag) { adj.drag = null; try { cv.releasePointerCapture(ev.pointerId); } catch (e) {} save(); } }));
 })();
 function bridgeLive() { return typeof fsEl !== 'undefined' && fsEl === '#sideSheet'; }   // the bridge view only moves in full screen
 $('drawWrap').addEventListener('wheel', ev => {

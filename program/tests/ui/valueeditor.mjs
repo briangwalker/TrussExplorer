@@ -1,6 +1,6 @@
 // The ✎ value editor (TrussInputs.editorHTML / mountEditor) on the real built page (UI-I8, UI-W20, UI-W8, UI-I1, UI-I4).
 //   node tests/ui/valueeditor.mjs
-import { serve, browser, openPage, checker } from './harness.mjs';
+import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -86,7 +86,118 @@ try {
   check('the next click works as normal', st === 1, String(st));
   const errs = await p.evaluate(() => (window.__errors || []).length);
   check('no page errors', errs === 0, String(errs));
+  await p.close();
+  await dragBack();
 } finally { await b.close(); srv.close(); }
+
+// RMA-109 (#509, UI-I8): the ✎ editor's drag on the app's own drawing and on the 3D bridge. Back at its start it puts back exactly
+// what it started from: the value, or the sweep range and whether the sweep was on. A cancelled drag is over. A drag that starts
+// with the cursor in one of the editor's boxes enters what was typed first, and the box follows. A real mouse at 1366x900.
+async function dragBack() {
+  for (const mode of ['2D', '3D']) {
+    const p = await b.newPage({ viewport: { width: 1366, height: 900 }, hasTouch: true }); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await p.goto(srv.url, { waitUntil: 'load' }); await p.waitForFunction(() => window.__dbg && window.__dbg.res && window.__shell && window.__shell.toasts, null, { timeout: 15000 });
+    await waitRows(p); await p.waitForTimeout(1200);
+    const say = (what, ok, info) => check(`#509 Truss ${mode}: ${what}`, ok, typeof info === 'string' ? info : JSON.stringify(info));
+    if (mode === '3D') { await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="3d"]').click()); await p.waitForTimeout(800); }
+    // every change toast is written down
+    await p.evaluate(() => { window.__said = []; const T = __shell.toasts, s0 = T.show; T.show = function (m) { if (/^Changed/.test(m.text)) window.__said.push(m.text); return s0.call(this, m); }; });
+    const said = () => p.evaluate(() => window.__said.splice(0));
+    // two frames: a drag's step is written in the next one
+    const frames = () => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+    const at = (key = 'height', k = 'H') => p.evaluate(([key, k]) => { const g = id => document.getElementById(id), q = s => document.querySelector('#dimPop ' + s), S = window.__dbg.S, v = e => e ? e.value : null;
+      return { v: v(g(key)), on: g(k === 'O' ? 'swVaryOv' : 'swOn' + k).checked, from: v(g('sw' + k + '0')), to: v(g('sw' + k + '1')), S: S[key], son: !!S.swOn[k], box: v(q('#dpVal')), boxOn: q('#dpSw').checked, boxFrom: v(q('[data-t="0"]')), boxTo: v(q('[data-t="1"]')) }; }, [key, k]);
+    // set the editor's own boxes, as a person's typing does
+    const set = o => p.evaluate(o => { const q = s => document.querySelector('#dimPop ' + s), put = (e, v) => { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); };
+      if (o.mode) put(q('#dpMode'), o.mode);
+      if (o.v != null) put(q('#dpVal'), o.v);
+      if (o.on != null && q('#dpSw').checked !== o.on) q('#dpSw').click();
+      if (o.from != null) { put(q('[data-t="0"]'), o.from); put(q('[data-t="1"]'), o.to); } }, o);
+    const open = async key => {
+      const pt = await p.evaluate(key => { const g = [...document.querySelectorAll(`.dimlab[data-var="${key}"], .d3labs [data-var="${key}"]`)].find(e => e.getBoundingClientRect().width > 0); if (!g) return null; const r = g.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, key);
+      if (pt) await p.mouse.click(pt[0], pt[1]); await p.waitForTimeout(300);
+      say(`set-up: the ✎ editor is open on ${key}`, !!pt && await p.evaluate(() => !document.getElementById('dimPop').hidden && !!document.getElementById('dpVal')), '');
+    };
+    const spot = () => p.evaluate(() => { for (let y = 520; y > 300; y -= 20) for (let x = 683; x > 420; x -= 20) { const e = document.elementFromPoint(x, y); if (e && e.closest('#drawWrap, #c3d') && !e.closest('.dimpop, .dimlab, .infobtn, .infobox, .navpad, .navcube, .mem, button')) return [x, y]; } return null; });
+    // press, go through the offsets [right, up] one by one, and let go; `mid` is what the page holds at the farthest one
+    const drag = async (way, far, key, k) => { const [x, y] = await spot(); let mid = null; await p.mouse.move(x, y); await p.mouse.down();
+      for (const [i, [dx, up]] of way.entries()) { await p.mouse.move(x + dx, y - up); await frames(); if (i === far) mid = await at(key, k); }
+      await p.mouse.up(); await frames(); await frames(); return mid; };
+    const UP = [[0, 10], [0, 26], [0, 42], [0, 26], [0, 10], [0, 0]], SIDE = UP.map(([, d]) => [d, 0]), LEFT = UP.map(([, d]) => [-d, 0]);
+    const range = o => `${o.from} to ${o.to}, ${o.on ? 'on' : 'off'}`, held = o => +o.v === o.S && o.on === o.son && o.box === o.v && o.boxOn === o.on && o.boxFrom === o.from && o.boxTo === o.to;
+
+    await open('height');
+    for (const v of ['70', '72.5']) {
+      await set({ v, on: true, from: 10, to: 100, mode: 'widen' }); await p.waitForTimeout(1100); await said();
+      const mid = await drag(UP, 2), z = await at(), l = await said();
+      say(`up and back to the start leaves h at ${v}`, +mid.v > +v && z.v === v && held(z), { mid: mid.v, z });
+      say(`and shows no toast (${v})`, l.length === 0, l);
+      say(`and leaves the sweep range alone (${v})`, range(z) === '10 to 100, on', range(z));
+    }
+    // sideways and back: each drag mode, the sweep on and off, a range on whole steps and one that isn't (3D draws slowly: only that one).
+    // With the sweep off, "shift" has a single value to move and never turns the sweep on, so it has nothing to put back
+    for (const m of ['widen', 'to', 'shift']) for (const on of [true, false]) for (const [from, to] of [['20', '80'], ['20.5', '80.25']].slice(mode === '3D' ? 1 : 0)) {
+      await set({ v: 72.5, on, from, to, mode: m });
+      const mid = await drag(SIDE, 2), z = await at();
+      say(`sideways and back, "${m}": the range is ${from} to ${to}, ${on ? 'on' : 'off'}, as before`, (range(mid) !== range({ from, to, on }) || (m === 'shift' && !on)) && range(z) === range({ from, to, on }) && z.v === '72.5' && held(z), { mid: range(mid), z });
+    }
+    // a range narrowed to nothing turns the sweep off on the way; back at the start it is on again
+    await set({ v: 70, on: true, from: 68, to: 72, mode: 'widen' });
+    { const mid = await drag(LEFT, 2), z = await at(); say('narrowed to nothing and back: the sweep is on again, 68 to 72', mid.on === false && range(z) === '68 to 72, on' && held(z), { mid: range(mid), z }); }
+    // an ordinary drag, as before
+    await set({ v: 70, on: true, from: 10, to: 100, mode: 'widen' }); await p.waitForTimeout(1100); await said();
+    await drag(UP.slice(0, 3), 2);
+    { const z = await at(), l = await said(); say('a drag that ends 5 steps up changes h 70 → 75, with its toast', z.v === '75' && held(z) && l.join() === 'Changed h 70 → 75', { z, l }); }
+    await set({ v: 70, on: true, from: 20, to: 80 }); await drag(SIDE.slice(0, 3), 2);
+    { const z = await at(); say('a drag that ends 5 steps to the right widens 20 to 80 by 5 at each end', range(z) === '15 to 85, on' && z.v === '70', range(z)); }
+    // the joystick has no start to go back to: each push only moves its own half
+    await set({ v: 72.5, on: true, from: 20.5, to: 80.25 });
+    { const j = await p.locator('#dpJoy').boundingBox(), x = j.x + j.width / 2, y = j.y + j.height / 2;
+      const push = async (dx, dy) => { await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy); await p.waitForTimeout(700); await p.mouse.up(); await frames(); return at(); };
+      const u = await push(0, -9), s = await push(9, 0);
+      say('the joystick up changes h and leaves the range alone', +u.v > 72.5 && range(u) === '20.5 to 80.25, on', { v: u.v, r: range(u) });
+      say('the joystick sideways changes the range and leaves h alone', s.v === u.v && range(s) !== range(u) && s.on, { v: s.v, r: range(s) }); }
+
+    // a drag that starts with the cursor in one of the editor's boxes (QA, TE-B-2142)
+    const undo = async () => { await p.keyboard.press('Control+z'); await p.waitForTimeout(200); return at(); };
+    await set({ v: 70, on: true, from: 20, to: 80 }); await p.waitForTimeout(1100); await said();
+    await p.click('#dpVal'); await drag(UP.slice(0, 3), 2);
+    { const z = await at(), u = await undo(); say("the cursor in 'value', then a drag: the box follows and Ctrl+Z goes back to 70", z.v === '75' && held(z) && u.v === '70' && u.S === 70, { z, u: u.v }); }
+    await set({ v: 70 }); await p.waitForTimeout(1100); await said();
+    await p.fill('#dpVal', '75'); await drag(UP.slice(0, 3), 2);
+    { const z = await at(), u = await undo(); say("75 typed but not entered, then a drag: it starts from 75, and Ctrl+Z goes back to 70", z.v === '80' && held(z) && u.v === '70' && u.S === 70, { z, u: u.v }); }
+    await set({ v: 70, on: true, from: 20, to: 80 }); await p.click('#dimPop [data-t="0"]'); await drag(SIDE.slice(0, 3), 2);
+    { const z = await at(); say("the cursor in 'from', then a sideways drag: the box follows", range(z) === '15 to 85, on' && held(z), z); }
+    await p.fill('#dpUnit', '2'); await set({ v: 70 }); await drag(UP.slice(0, 3), 2);
+    { const z = await at(); say("2 typed in 'change by' but not entered, then a drag: it goes in steps of 2", z.v === '80' && held(z), z); }
+    await p.fill('#dpUnit', '1'); await p.press('#dpUnit', 'Enter');
+
+    // a touch the system cancels ends the drag: the mouse then moves over the picture with no button down
+    await set({ v: 70, on: true, from: 20, to: 80 });
+    { await p.evaluate(() => { window.__ends = []; ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, ev => window.__ends.push(n), true)); });
+      const cdp = await p.context().newCDPSession(p), [x, y] = await spot(), send = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts });
+      await send('touchStart', [{ x, y }]); for (const d of [10, 26, 50]) { await send('touchMove', [{ x, y: y - d }]); await frames(); }
+      await send('touchCancel', []); await frames(); await frames();
+      const c = await at(), ends = await p.evaluate(() => window.__ends.join());
+      for (const d of [60, 90, 120]) { await p.mouse.move(x, y - d); await frames(); }
+      const z = await at();
+      say('set-up: the touch moved h and ended in pointercancel only', ends === 'pointercancel' && +c.v > 70, { ends, v: c.v });
+      say('after a cancelled touch, moving the mouse with no button down changes nothing', z.v === c.v && range(z) === range(c), { c: c.v, z: z.v }); }
+
+    // the other ✎ tags this view shows (a length, an angle, a count ...), each from its own value: up and back, then sideways and back
+    const tags = { overlap: 'O', supportOffset: 'S', panels: 'N', ratio: 'R', sideAngle: 'A', curve: 'D', topEnd: 'T', botEnd: 'Q', width3d: 'W', tilt3d: 'Y' }, tried = [];
+    for (const [key, k] of Object.entries(tags)) {
+      if (!await p.evaluate(key => [...document.querySelectorAll(`.dimlab[data-var="${key}"], .d3labs [data-var="${key}"]`)].some(e => e.getBoundingClientRect().width > 0), key)) continue;
+      await p.click('#dpClose'); await open(key); tried.push(key);
+      const z0 = JSON.stringify(await at(key, k));
+      const mid = await drag(UP, 2, key, k), z1 = JSON.stringify(await at(key, k)); await drag(SIDE, 2, key, k); const z2 = JSON.stringify(await at(key, k));
+      say(`${key}: up and back, then sideways and back, leaves everything as it was`, z1 === z0 && z2 === z0, { z0, mid: mid.v, z1, z2 });
+    }
+    say('set-up: other ✎ tags were tried too', tried.length >= 2, tried.join(', '));
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+  }
+}
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} value editor checks pass`);
 process.exit(bad.length ? 1 : 0);
