@@ -404,7 +404,32 @@ try {
     await q.click('[data-go="truss"]'); await q.waitForTimeout(500); const back = await view(q);
     check('RMA-107: back in Truss, the view is the opened file\'s', shows(back, 2), J(back));
     check('RMA-107: no script errors', q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
-    await q.close(); srvS.close();
+    await q.close();
+    // Architecture Lead's MUST on #880: in Analysis the lit Truss key follows a file of the other mode at once, and nothing else in the top
+    // bar changes: its last button keeps its name in Members, and the results card and the table stay where they are (1024 x 600)
+    {
+      const m = await openPage(b, srvS.url, { width: 1024, height: 600 }); await waitRows(m);
+      const bar = () => m.evaluate(() => { const top = id => Math.round(document.getElementById(id).getBoundingClientRect().top), keys = [...document.querySelectorAll('[data-sw^="t:"]')];
+        return { tab: __dbg.S.tab, ana: __dbg.S.anaMode, key: keys.filter(k => k.getAttribute('aria-pressed') === 'true').map(k => k.dataset.sw.slice(2)).join(), pic: document.querySelector('[data-sw="t:2"]').parentElement.querySelector('svg').innerHTML,
+          last: document.getElementById('navLast').textContent, w: Math.round(document.getElementById('shellNav').getBoundingClientRect().width), card: top('resCard'), place: __dbg.S.shell.place }; });
+      const tab = async t => { await m.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), t); await m.waitForTimeout(500); };
+      const B = v => JSON.stringify(Object.assign({}, v, { pic: v.pic.length })), same = (x, y) => x.last === y.last && x.last !== '' && x.w === y.w && x.card === y.card && x.place === 'analysis';
+      await m.click('[data-sw="t:3"]'); await m.waitForTimeout(400); const pic3 = (await bar()).pic;
+      await m.click('[data-sw="t:2"]'); await m.waitForTimeout(400); const pic2 = (await bar()).pic;
+      await m.click('[data-go="analysis"]'); await m.evaluate(() => __shell.setState('inputs', 'W')); await m.waitForTimeout(500);
+      const m0 = await bar(); await tab('mem'); const m1 = await bar();
+      check('RMA-107: pressing the Members tab leaves the top bar as it was: its last button isn\'t blank and nothing under it moves', m1.tab === 'mem' && same(m1, m0), B(m0) + ' ' + B(m1));
+      for (const [f, k, pic] of [[f3, '3', pic3], [f2, '2', pic2]]) {
+        await open(m, 'bridge', f); const v = await bar();
+        check(`RMA-107: a ${k}D file opened in Analysis > Members lights the Truss ${k}D key at once, picture too`, pic2 !== pic3 && v.ana === k + 'd' && v.key === k && v.pic === pic, B(v));
+        check(`RMA-107: a ${k}D file opened in Analysis > Members leaves the rest of the top bar and the page as they were`, v.tab === 'mem' && same(v, m0), B(v));
+      }
+      await tab('trade'); await open(m, 'bridge', f3); const t3 = await bar();
+      check('RMA-107: the same on the Trade-off tab', t3.tab === 'trade' && t3.key === '3' && t3.pic === pic3 && same(t3, m0), B(t3));
+      check('RMA-107: the top bar in Analysis, no script errors', m.errs.length === 0, m.errs.slice(0, 2).join(' | '));
+      await m.close();
+    }
+    srvS.close();
     // the v61 layout: both ways, with its own switch
     const v = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(v);
     const one = async m => { const s = await v.evaluate(() => ({ ana: __dbg.S.anaMode, sw: document.getElementById('anaSwitch').dataset.v, on: document.querySelector('#anaSwitch [aria-checked="true"]').dataset.ana, d2: document.getElementById('drawWrap').checkVisibility(), d3: document.getElementById('topD3Slot').contains(document.getElementById('c3d')) && document.getElementById('c3d').checkVisibility(), fs: __dbg.fsEl || null }));

@@ -145,7 +145,9 @@ if (!SH_CLASSIC) {
   const place = () => S.shell.place;
   const sw = (which, d) => `<span class="swb">${SWP[which + (d === '3d' || d === 'c3' ? '3' : '2')]}<button type="button" style="left:0" data-sw="${which}:2" aria-label="${which === 't' ? 'Truss' : 'Analysis'} in 2D" aria-pressed="${!(d === '3d' || d === 'c3')}" title="${which === 't' ? 'Truss' : 'Analysis'} in 2D"></button><button type="button" style="right:0" data-sw="${which}:3" aria-label="${which === 't' ? 'Truss' : 'Analysis'} in 3D" aria-pressed="${d === '3d' || d === 'c3'}" title="${which === 't' ? 'Truss' : 'Analysis'} in 3D"></button></span>`;
   function passCount() { try { let n = 0; for (const r of A.rows) if (r.passes) n++; return n; } catch (e) { return 0; } }
+  let navAna = null;   // the 2D/3D mode the bar was last painted for (#835)
   function paintNav() {
+    navAna = S.anaMode;
     const P = place(), st = S.shell.bar, words = st === 'W', tOn = P === 'truss';
     // the innerHTML below replaces the view buttons: the one that had focus gets it back (#782, UI-K2, WCAG 2.4.3)
     const had = vpT.contains(document.activeElement) || vpA.contains(document.activeElement) ? document.activeElement : null;
@@ -198,7 +200,15 @@ if (!SH_CLASSIC) {
   card.addEventListener('click', () => { setState('results', S.shell.w[place()].results === 'W' ? 'T' : 'W'); });
   const H = A.hooks, keyCore = H.renderKey, sweepCore = H.renderSweep, fsCore = H.setFs;
   let togReady = false;   // the drawing toggles (below) follow every render once they exist
-  H.renderKey = () => { try { keyCore(); } finally { paintCard(); } if (togReady) paintToggles(); if (typeof pipSoon === 'function') pipSoon(); };
+  // #835 (UI-A7): the mode changed with no press on the bar (a file, a kept copy): its Truss key follows. In Analysis only that key is
+  // painted, in place: a whole paintNav() would also rename the last button after the open tab, and Members has no name there yet.
+  function litTruss() {
+    if (place() === 'truss') { paintNav(); return; }
+    navAna = S.anaMode; const k = navAna === '3d' ? '3' : '2', box = vpT.querySelector('.swb'); if (!box) return;
+    box.querySelector('svg').outerHTML = SWP['t' + k];
+    box.querySelectorAll('[data-sw]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.sw === 't:' + k)));
+  }
+  H.renderKey = () => { try { keyCore(); } finally { paintCard(); } if (navAna && navAna !== S.anaMode) litTruss(); if (togReady) paintToggles(); if (typeof pipSoon === 'function') pipSoon(); };
   H.renderSweep = () => { const r = sweepCore(); paintNav(); return r; };
 
   // ---------- windows: W (words and icons) → I (icons) → T (an edge tab) ----------
@@ -1339,7 +1349,7 @@ if (!SH_CLASSIC) {
     const lfEl = document.getElementById('lookFrom'); if (lfEl) ro.observe(lfEl); }
 
   // ---------- places ----------
-  H.setFs = key => { restore(); fsCore(key); if (key) { fill(); paintNav(); } };   // paintNav: the lit 2D/3D key follows the view, whoever changed it (#835, UI-A7)
+  H.setFs = key => { restore(); fsCore(key); if (key) fill(); };
   function go(p, fromBack) {
     if (!PLACES.includes(p)) return;
     const want = p === 'truss' ? '#sideSheet' : '#trackBody', was = place();
