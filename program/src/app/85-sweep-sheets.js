@@ -64,7 +64,7 @@ $('rcGo').addEventListener('click', () => {
   if ($('rcInputs').checked) {
     S.mat.FS = FS; S.opts.deflLimit = defl; S.opts.minOverlap = ov; const old = S.load.mBook1 + S.load.mBook2, f1 = old > 0 ? S.load.mBook1 / old : 0.6; S.load.mBook1 = +(bk * f1).toFixed(3); S.load.mBook2 = +(bk - S.load.mBook1).toFixed(3);
     update(); lastSig = sweepSig();
-  }
+  } else bySelf.rows.delete(SweepState.rows());   // UI-M3: scored by the person's own rules now, which Inputs doesn't have: opening Analysis must not run it again
   const note = `Re-checked ${sweepAll.length.toLocaleString()} designs with FS ${FS}, books ${bk} kg, deflection ≤ ${defl} mm, overlap ≥ ${ov} mm: ${pass.toLocaleString()} pass.` + (sweepMode === 'full' ? ' (Large search: only the designs it kept are re-checked, so a few new best designs could be missing until you re-run it.)' : '');
   $('rcMsg').textContent = note; $('sweepMsg').textContent = note + ' ' + $('sweepMsg').textContent.replace(/^Re-checked[^)]*?pass\.(\s*\(Large[^)]*\))?\s*/, '');
   queueSweepSave.ref = null; renderSweep(); drawTrackers(); checkStale(); toast(`Re-checked: ${pass.toLocaleString()} pass with the new rules.`);
