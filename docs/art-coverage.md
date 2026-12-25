@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.12 · 2026-12-25 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.27**
+**Version 1.13 · 2026-12-25 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.29**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -14,7 +14,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 - **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target alpha has passed, is a gate finding: a SHOULD, not a HOLD unless Brian has scheduled it.
 - **Changing it:** Graphics updates the map on an `art/` PR whenever a rule is built, changed or added, in the same PR as the art-spec change when there is one. It needs the FVL's creative A2.
 
-**Count (1.11, the same in 1.12):** 99 rules. 59 built, 23 partly, 16 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9 and 1.11 change-log lines were re-checked. **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
+**Count (1.13):** 99 rules. 59 built, 24 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11 and 1.13 change-log lines were re-checked. **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
 
 ## ART-P · Principles
 
@@ -154,7 +154,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | not built | #143 | beta.4 | the Truss to Analysis transition, beta.4 (PM, TE-B-1940); scene transition not built, a draft is up in #848; the full timeline is in art-spec 1.0.23, and where it meets the real page in 1.0.25 to 1.0.27 (1.0.26: the slip goes to the PIP's tab; 1.0.27: it comes out of it, and Truss 3D's tags) |
+| ART-M1 | Scene transition (Truss ↔ Analysis, Notebook + Calculator): the sweep … | partly | #143 | beta.4 | #848 built both directions in the three Notebook + Calculator looks, and the plain fade (3de1039). Off until beta.4 (PM, TE-B-1940) unless the ☰ switch is on. Left: the slip into and out of the PIP's tab, and Truss 3D's value tags and *Look from* with the windows (in #889, open when this line was written); the view control and the ⓘ coming in with the windows (1.0.29) |
 | ART-M2 | The spring is a damped step response: ζ from the overshoot, `ζ = −ln(o… | partly | #143 | beta.4 | the spring is built and the restless bridge uses it (#810); the scene transition (ART-M1, beta.4) is the other user |
 | ART-M3 | Restless bridge (how it moves; this rule holds the numbers, UI-M2 says… | partly | #144 | beta.4 | built by #810 (116cc14). Left: the stained tag keeps the theme's own edge (`shell.css` still sets a dark one); `books.svg` needs its `book2` group, so the top book doesn't bob in the Notebook looks; and it starts by itself only from beta.4 (#844, still open when this line was written) |
 | ART-M4 | Value tags put away (when the view changes): tags fly to the Drawing w… | not built | #143 | to set (PM) |  |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.13 · 2026-12-25** art-spec 1.0.29: ART-M1 not built → partly (#848 is merged), with what is left. Looked at on a build of #889 (c3afe2d). Only this row was re-checked. Graphics Designer II.
 - **1.12 · 2026-12-25** art-spec 1.0.27: ART-M1's note. No status, target or count changes. Graphics Designer II.
 - **1.11 · 2026-12-24** art-spec 1.0.26: ART-M1's note. Three rows said built and are partly, found while making the Motion Lab audit (TE-B-2123): ART-P1 and ART-T3 (the undo message in Notebook) and ART-S1 (no cut ends). Nothing is to be built for these three until Brian has answered that audit (D44.0 b). Graphics Designer II.
 - **1.10 · 2026-12-24** art-spec 1.0.25: the notes of ART-M1 and ART-W13. No status, target or count changes. Graphics Designer II.
