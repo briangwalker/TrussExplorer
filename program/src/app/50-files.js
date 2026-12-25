@@ -75,7 +75,7 @@ function setBridge(b) {
   // the 3D setup, the build-document settings and the analysis model travel with the bridge (#154)
   if (b.d3 && typeof b.d3 === 'object') { S.d3 = Object.assign({}, S.d3, b.d3); S.d3.imperf = Object.assign({ on: false, alpha: 0.02, beta: 0.005, dir: 1 }, b.d3.imperf || {}); }
   if (b.doc && typeof b.doc === 'object') { S.doc = Object.assign({}, S.doc, b.doc); S.doc.over = Object.assign({}, b.doc.over || {}); if (!b.doc.stock240 && +b.doc.stock === 914) S.doc.stock = 240; S.doc.stock240 = true; }
-  if (b.anaMode === '3d' || b.anaMode === '2d') { S.anaMode = b.anaMode; paintAna(); }
+  if (b.anaMode === '3d' || b.anaMode === '2d') setAnaMode(b.anaMode);   // #835: with its own view on the stage
   paintSwBlocks();
 }
 // SEC-017, UI-I10: what formats.js left out of a file's bridge because it was of the wrong kind, in plain words from these fixed lists,
@@ -229,9 +229,11 @@ $('filePick').addEventListener('change', async () => {
       // a file from before v61 doesn't say 2D or 3D: open it in whichever model gives the wood it was saved with
       const want = doc.summary && +doc.summary.wood, near = () => res && res.stable && Math.abs(res.wood - want) < 0.6;
       if (want > 0 && !near()) {
-        const was = S.anaMode; S.anaMode = was === '3d' ? '2d' : '3d'; paintAna(); update();
-        if (near()) note = ` It was saved before v61, which didn't record 2D or 3D; its wood (${want.toFixed(0)} mm) matches the ${S.anaMode === '3d' ? '3D' : '2D'} analysis, so it opened in ${S.anaMode === '3d' ? '3D' : '2D'}.`;
-        else { S.anaMode = was; paintAna(); update(); note = ` It was saved before v61 and doesn't say whether it was analysed in 2D or 3D; check the switch, and compare the wood with the file's ${want.toFixed(0)} mm.`; }
+        const was = S.anaMode, other = was === '3d' ? '2d' : '3d';
+        S.anaMode = other; update(); const hit = near(); S.anaMode = was;   // a try in the numbers only; the view changes once, if it fits (#835)
+        if (hit) setAnaMode(other); update();
+        if (hit) note = ` It was saved before v61, which didn't record 2D or 3D; its wood (${want.toFixed(0)} mm) matches the ${S.anaMode === '3d' ? '3D' : '2D'} analysis, so it opened in ${S.anaMode === '3d' ? '3D' : '2D'}.`;
+        else note = ` It was saved before v61 and doesn't say whether it was analysed in 2D or 3D; check the switch, and compare the wood with the file's ${want.toFixed(0)} mm.`;
       }
     }
     if (o.tooNew) note += ' It was made by a newer release of the Explorer, so some settings may be ignored.';

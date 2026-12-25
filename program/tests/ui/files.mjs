@@ -343,6 +343,77 @@ try {
     }
     srvS.close();
   }
+  // ---------- RMA-107 (#835, UI-A7): a bridge of the other mode (2D or 3D) opens in its own view, with its key lit and the results
+  // agreeing, with no other click: a file, a kept copy, a file saved before v61. The same mode, and Analysis, move nothing.
+  {
+    const srvS = await serve(undefined, { shell: true });
+    const fx = JSON.parse(fs.readFileSync(new URL('../formats/fixtures/v2-v61-course-sample-3d.bridge.json', import.meta.url), 'utf8'));
+    const file = (n, mode, more = {}) => { const d = JSON.parse(JSON.stringify(fx)); d.name = d.bridge.name = 'RMA107 ' + n; if (mode) d.bridge.anaMode = mode; else { delete d.bridge.anaMode; delete d.release; delete d.model; d.version = 1; } return write(`rma107-${n}.bridge.json`, Object.assign(d, more)); };
+    const f3 = file('3d', '3d'), f2 = file('2d', '2d');
+    // what is on screen: how much of each view can be seen, whether it has a picture in it, the lit key, the results card, the analysis
+    const view = q => q.evaluate(() => {
+      const area = e => { const r = e.getBoundingClientRect(); return e.checkVisibility() ? Math.round(Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0))) : 0; };
+      const cv = document.getElementById('c3d'), dw = document.getElementById('drawWrap');
+      let ink = 0; try { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data, seen = new Set(); for (let i = 0; i < d.length; i += 404) seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2] | (d[i + 3] << 24)); ink = seen.size; } catch (e) {}
+      const key = document.querySelector('[data-sw^="t:"][aria-pressed="true"]'), card = document.getElementById('resCard');
+      return { ana: __dbg.S.anaMode, wood: +__dbg.res.wood.toFixed(1), d2: area(dw) > 50000 && dw.querySelectorAll('svg line, svg path, svg polygon, svg rect').length > 10, d3: area(cv) > 50000 && ink > 5,
+        key: key ? key.dataset.sw.slice(2) : '', card3: !!card && /3D/.test(card.textContent), sw: document.getElementById('anaSwitch').dataset.v, place: window.__shell && __dbg.S.shell ? __dbg.S.shell.place : '', focus: document.activeElement.id, msg: document.getElementById('toast').textContent };
+    });
+    const shows = (v, m) => v.ana === m + 'd' && v.sw === m + 'd' && v.d2 === (m === 2) && v.d3 === (m === 3) && v.key === String(m) && v.card3 === (m === 3);
+    const J = v => JSON.stringify(v), key = (q, m) => q.click(`[data-sw="t:${m}"]`).then(() => q.waitForTimeout(400));
+    const from = async m => { await key(q, 5 - m); await key(q, m); return shows(await view(q), m); };   // a sound start in Truss 2D or 3D, whatever was opened before
+    const copy = async (q, re) => { await q.click('#dockBtn'); await q.waitForSelector('#dockMenu:not([hidden])');
+      const v = await q.evaluate(s => { const o = [...document.getElementById('backupSel').options].find(o => o.value && o.textContent.includes(s)); return o ? o.value : ''; }, re);
+      if (v) await q.selectOption('#backupSel', v); await q.waitForTimeout(500); return !!v; };
+    const q = await openPage(b, srvS.url, { width: 1366, height: 768 }); await waitRows(q);
+    const start = await view(q);
+    check('RMA-107: starts in Truss 2D with the drawing', shows(start, 2), J(start));
+    await open(q, 'bridge', f3); const a = await view(q);
+    check('RMA-107: a 3D file opened in Truss 2D shows the 3D view, lights 3D, and the results card says 3D', shows(a, 3), J(a));
+    check('RMA-107: focus after the open is on ☰, as before (#755)', a.focus === 'dockBtn', a.focus);
+    const c0 = await from(3); await open(q, 'bridge', f2); const c = await view(q);
+    check('RMA-107: a 2D file opened in Truss 3D shows the drawing, lights 2D, and the results card doesn\'t say 3D', c0 && shows(c, 2) && c.focus === 'dockBtn', J(c));
+    const d0 = await from(2), k3 = await copy(q, 'RMA107 3d'), d = await view(q);
+    check('RMA-107: a kept copy of a 3D bridge, picked in ☰ from Truss 2D, shows the 3D view', d0 && k3 && shows(d, 3) && d.focus === 'dockBtn', J(d));
+    const e0 = await from(3), k2 = await copy(q, 'RMA107 2d'), e = await view(q);
+    check('RMA-107: a kept copy of a 2D bridge, picked in ☰ from Truss 3D, shows the drawing', e0 && k2 && shows(e, 2) && e.focus === 'dockBtn', J(e));
+    // the ✎ value editor open on the drawing: the 3D file closes it, as the 2D/3D switch does (#408)
+    await from(2); await q.evaluate(() => document.querySelector('#draw .dimlab[data-var="height"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await q.waitForTimeout(200);
+    const ed = await q.evaluate(() => !document.getElementById('dimPop').hidden);
+    await open(q, 'bridge', f3); const ed2 = await q.evaluate(() => ({ hidden: document.getElementById('dimPop').hidden, act: document.querySelectorAll('.dimlab.act').length })), g = await view(q);
+    check('RMA-107: a 3D file closes an open ✎ value editor and shows the 3D view', ed && ed2.hidden && ed2.act === 0 && shows(g, 3), J([ed, ed2, g]));
+    // the same mode moves nothing: the view's own node is never taken out of its place
+    const watch = id => q.evaluate(id => { const n = document.getElementById(id); window.__moves = 0; window.__mo && window.__mo.disconnect(); window.__mo = new MutationObserver(l => l.forEach(r => [...r.addedNodes, ...r.removedNodes].forEach(x => { if (x.contains && x.contains(n)) window.__moves++; }))); window.__mo.observe(document.body, { childList: true, subtree: true }); }, id);
+    await watch('c3d'); await open(q, 'bridge', f3); const s3 = await view(q), m3 = await q.evaluate(() => __moves);
+    check('RMA-107: a 3D file opened in Truss 3D moves nothing', m3 === 0 && shows(s3, 3), m3 + ' ' + J(s3));
+    // a file saved before v61 doesn't say 2D or 3D: it opens in the mode its wood matches, with that view; one that matches neither moves nothing
+    const old2 = file('old2', null, { summary: Object.assign({}, fx.summary, { wood: c.wood }) }), old3 = file('old3', null, { summary: Object.assign({}, fx.summary, { wood: a.wood }) }), oldN = file('oldN', null, { summary: Object.assign({}, fx.summary, { wood: 12345 }) });
+    const p0 = await from(3); await open(q, 'bridge', old2); const o2 = await view(q);
+    check('RMA-107: a file from before v61 whose wood is the 2D one, opened in Truss 3D, shows the drawing and says so', p0 && Math.abs(a.wood - c.wood) > 1 && shows(o2, 2) && /matches the 2D analysis, so it opened in 2D/.test(o2.msg), J(o2));
+    const p1 = await from(2); await open(q, 'bridge', old3); const o3 = await view(q);
+    check('RMA-107: a file from before v61 whose wood is the 3D one, opened in Truss 2D, shows the 3D view and says so', p1 && shows(o3, 3) && /matches the 3D analysis, so it opened in 3D/.test(o3.msg), J(o3));
+    await watch('c3d'); await open(q, 'bridge', oldN); const oN = await view(q), mN = await q.evaluate(() => __moves);
+    check('RMA-107: a file from before v61 that matches neither stays in the mode it was, moves nothing, and says so', mN === 0 && shows(oN, 3) && oN.wood === a.wood && /check the switch/.test(oN.msg), mN + ' ' + J(oN));
+    // the switch itself still works both ways after all that
+    await key(q, 2); const z2 = await view(q); await key(q, 3); const z3 = await view(q);
+    check('RMA-107: the 2D/3D switch still changes the view both ways', shows(z2, 2) && shows(z3, 3), J([z2, z3]));
+    // opened in Analysis: stays in Analysis; Truss then has the file's own view
+    await q.click('[data-go="analysis"]'); await q.waitForTimeout(500); await watch('tradeCanvas');
+    await open(q, 'bridge', f2); const an = await view(q), mA = await q.evaluate(() => __moves);
+    check('RMA-107: a file opened in Analysis stays in Analysis and moves nothing', an.place === 'analysis' && an.ana === '2d' && mA === 0 && !an.d2 && !an.d3, mA + ' ' + J(an));
+    await q.click('[data-go="truss"]'); await q.waitForTimeout(500); const back = await view(q);
+    check('RMA-107: back in Truss, the view is the opened file\'s', shows(back, 2), J(back));
+    check('RMA-107: no script errors', q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
+    await q.close(); srvS.close();
+    // the v61 layout: both ways, with its own switch
+    const v = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(v);
+    const one = async m => { const s = await v.evaluate(() => ({ ana: __dbg.S.anaMode, sw: document.getElementById('anaSwitch').dataset.v, on: document.querySelector('#anaSwitch [aria-checked="true"]').dataset.ana, d2: document.getElementById('drawWrap').checkVisibility(), d3: document.getElementById('topD3Slot').contains(document.getElementById('c3d')) && document.getElementById('c3d').checkVisibility(), fs: __dbg.fsEl || null }));
+      return [s.ana === m + 'd' && s.sw === s.ana && s.on === s.ana && s.d2 === (m === 2) && s.d3 === (m === 3) && !s.fs, J(s)]; };
+    await open(v, 'bridge', f3); const v3 = await one(3); await open(v, 'bridge', f2); const v2 = await one(2);
+    check('RMA-107: the v61 layout shows the file\'s own view both ways', v3[0] && v2[0], v3[1] + ' ' + v2[1]);
+    check('RMA-107: the v61 layout, no script errors', v.errs.length === 0, v.errs.slice(0, 2).join(' | '));
+    await v.close();
+  }
 } finally {
   await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }

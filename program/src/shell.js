@@ -1339,7 +1339,7 @@ if (!SH_CLASSIC) {
     const lfEl = document.getElementById('lookFrom'); if (lfEl) ro.observe(lfEl); }
 
   // ---------- places ----------
-  H.setFs = key => { restore(); fsCore(key); if (key) fill(); };
+  H.setFs = key => { restore(); fsCore(key); if (key) { fill(); paintNav(); } };   // paintNav: the lit 2D/3D key follows the view, whoever changed it (#835, UI-A7)
   function go(p, fromBack) {
     if (!PLACES.includes(p)) return;
     const want = p === 'truss' ? '#sideSheet' : '#trackBody', was = place();
