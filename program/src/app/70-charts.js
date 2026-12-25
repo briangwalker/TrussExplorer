@@ -454,7 +454,7 @@ function noteBoxes(cv) {
 // The note's lines ({ s, font, x, y }) for its parts (the first one in bold): in the free place where the note ends highest up, wrapped to that
 // place's width (a line more counts as two lines lower, so it wraps only when it must), as near to x = mid as it goes. With no free place, or no boxes to go by, it stays at the top of the plot as before.
 function placeNote(ctx, parts, boxes, P, mid) {
-  const FONT = i => i ? '13px Barlow, sans-serif' : '600 14px Barlow, sans-serif', LH = 18, UP = 14, DOWN = 5, GAP = 8, MIN = 120;
+  const FONT = i => i ? '13px Barlow, sans-serif' : '600 14px Barlow, sans-serif', LH = 18, UP = 14, DOWN = 5, GAP = 8, MIN = 100;   // 100: at 320 x 568 the free column beside View options is 104 px (BPD-71)
   const len = (t, i) => { ctx.font = FONT(i); return ctx.measureText(t).width; };
   const wrap = max => parts.flatMap((t, i) => {
     const out = []; let cur = '';
@@ -586,7 +586,10 @@ function paintTrade(cv, opts) {
     const parts = noLoad ? NO_LOAD_NOTE : ['No design in the last sweep passes every check: every dot here fails something.', 'Try taller trusses, more panels, or turning verticals on, then run the sweep again.'];
     ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = cssv(noLoad ? '--ink' : '--bad');
     const boxes = noteBoxes(cv);
-    placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2).forEach(q => { ctx.font = q.font; ctx.fillText(q.s, q.x, q.y); });
+    const lines = placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2), each = f => lines.forEach(q => { ctx.font = q.font; f(q); });
+    // BPD-71 (ART-C1): the words read over the dots: first the chart's ground around every line (2 px each side of the letters), then the words
+    ctx.strokeStyle = chartGround(cv); ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    each(q => ctx.strokeText(q.s, q.x, q.y)); each(q => ctx.fillText(q.s, q.x, q.y));
     ctx.restore(); noteWatch.on(cv, boxes);
   } else if (!small) noteWatch.off(cv);
   return { kind, swp, A, ctx, w, h, xr, yr, dots: pts.length, pts: drawn, all: pts, groups, leg, nrShown, nrLeft, resAx, classic, sv };

@@ -1,6 +1,7 @@
 // BPD-70 (#857, UI-S5): when no design in the sweep passes, the Trade-off chart says so in a note drawn on the chart. Every line of it is whole
 // (inside the canvas) and clear of the top bar, the results card, the edge tabs, the view pad and the open windows, for both sets of words
-// (a design fails something; no stick carries a load), at three sizes, in every built-in theme, and it moves when a window opens over it.
+// (a design fails something; no stick carries a load), at four sizes, in every built-in theme, and it moves when a window opens over it.
+// BPD-71 (ART-C1): at 320 x 568 too, and the dots never lie right behind the letters.
 //   node tests/ui/nonepassnote.mjs
 import { serve, browser, openPage, checker, SHOTS } from './harness.mjs';
 import fs from 'fs';
@@ -20,7 +21,19 @@ const WORDS = {
 // keep the note's lines of the last paint of each chart: its two fonts are the only Barlow text drawn centred there
 const spy = () => { const P = CanvasRenderingContext2D.prototype, f = P.fillText, c = P.clearRect; window.__note = {};
   P.clearRect = function (x, y, w, h) { if (!x && !y) { window.__note[this.canvas.id || 'small'] = []; window.__paints = (window.__paints || 0) + 1; } return c.apply(this, arguments); };
+  // what lies behind a line's letters when they are drawn: every pixel of a letter or within 1 CSS px of one, against the chart's ground
+  const rgb = c => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+  const groundOf = cv => { for (let e = cv; e; e = e.parentElement) { const q = rgb(getComputedStyle(e).backgroundColor); if (q[3]) return q; } return [255, 255, 255, 255]; };
+  const lum = c => { const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  window.__ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
+  const behind = (g, x0, y0, w, h, draw) => { const cv = g.canvas, d = cv.width / cv.clientWidth, X = Math.max(0, Math.floor(x0 * d) - 3), Y = Math.max(0, Math.floor(y0 * d) - 3), W = Math.ceil(w * d) + 6, H = Math.ceil(h * d) + 6;
+    const a = g.getImageData(X, Y, W, H).data; draw(); const z = g.getImageData(X, Y, W, H).data, k = Math.ceil(d), G = groundOf(cv), on = new Uint8Array(W * H); let all = 0, off = 0;
+    for (let i = 0; i < W * H; i++) if ([0, 1, 2, 3].some(c => a[4 * i + c] !== z[4 * i + c])) for (let v = -k; v <= k; v++) for (let u = Math.abs(v) - k; u <= k - Math.abs(v); u++) { const xx = i % W + u, yy = (i / W | 0) + v; if (xx >= 0 && yy >= 0 && xx < W && yy < H) on[yy * W + xx] = 1; }
+    // an empty pixel shows the ground itself; a drawn one must be the ground's colour (3 of 255 for rounding)
+    for (let i = 0; i < W * H; i++) if (on[i]) { all++; if (a[4 * i + 3] && [0, 1, 2].some(c => Math.abs(a[4 * i + c] * a[4 * i + 3] / 255 + G[c] * (1 - a[4 * i + 3] / 255) - G[c]) > 3)) off++; }
+    return { all, off, ratio: window.__ratio(rgb(g.fillStyle), G) }; };
   P.fillText = function (t, x, y) { if (this.textAlign === 'center' && /Barlow/.test(this.font)) { const m = this.measureText(t);
+    if (window.__pixels && this.canvas.id === 'tradeCanvas') { const q = behind(this, x - m.actualBoundingBoxLeft, y - m.actualBoundingBoxAscent, m.width, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent, () => f.apply(this, arguments)); (window.__behind ||= []).push(q); }
     (window.__note[this.canvas.id || 'small'] ||= []).push({ s: String(t), color: this.fillStyle, font: this.font, l: x - m.actualBoundingBoxLeft, r: x + m.actualBoundingBoxRight, t: y - m.actualBoundingBoxAscent, b: y + m.actualBoundingBoxDescent }); } return f.apply(this, arguments); }; };
 const read = p => p.evaluate(() => { const cv = document.getElementById('tradeCanvas'), c = cv.getBoundingClientRect(), st = document.getElementById('stage');
   const els = [...st.querySelectorAll('#shellNav, #navTabBox, #resCard, [id^="win-"], .tabE'), ...cv.parentElement.querySelectorAll(':scope > .navpad, :scope > .chartstate')];
@@ -38,7 +51,7 @@ const settled = async (p, kind) => { let n, why; for (let i = 0; i < 25; i++) { 
 const idle = p => p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.rows.length > 0, null, { timeout: 60000 });
 
 try {
-  for (const [width, height] of [[1366, 768], [1024, 600], [390, 844]]) for (const kind of Object.keys(WORDS)) {
+  for (const [width, height] of [[1366, 768], [1024, 600], [390, 844], [320, 568]]) for (const kind of Object.keys(WORDS)) {
     const p = await openPage(b, srv.url, { width, height }), at = `${width}x${height}, ${kind}`; await idle(p);
     await p.evaluate(() => { __dbg.S.autoRerun = false; [['swH0', 40], ['swH1', 60], ['swHs', 10]].forEach(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); });
     if (kind === 'no load') { await p.setInputFiles('#filePick', zero); await p.waitForFunction(() => __dbg.S.name === 'Zero', null, { timeout: 10000 }); }
@@ -52,6 +65,11 @@ try {
     for (const id of themes) {
       await p.evaluate(id => __shell.applyTheme(id), id); await p.waitForTimeout(300);
       const { n, why } = await settled(p, kind); check(`${at}, ${id}: every line is whole and clear`, !why && n.theme === id, why || (n.theme === id ? `${n.lines.length} lines` : 'theme ' + n.theme));
+      // the words read over the dots (ART-C1): only the chart's ground lies behind them. Blueprint's own fail colour on its ground is #241.
+      // 0.2 %: at a few sharp corners the 2 px outline ends inside a pixel, which keeps a trace of the dot under it
+      const q = await p.evaluate(() => { window.__behind = []; window.__pixels = true; __dbg.drawTrackers(); window.__pixels = false; const b = window.__behind; return { n: b.length, all: b.reduce((s, x) => s + x.all, 0), off: b.reduce((s, x) => s + x.off, 0), ratio: Math.min(...b.map(x => x.ratio)) }; });
+      check(`${at}, ${id}: only the chart's ground is behind the words`, q.n >= 2 && q.all > 1000 && q.off <= 0.002 * q.all, `${q.off} of ${q.all} px differ`);
+      if (id !== 'blueprint' || kind !== 'fails') check(`${at}, ${id}: the words are at least 4.5 : 1 on it`, q.ratio >= 4.5, q.ratio.toFixed(2));
       if (id === 'notebook-calc') await p.screenshot({ path: path.join(SHOTS, `nonepassnote-${width}-${kind.replace(' ', '')}.png`) });
       if (id === 'notebook-calc' && width === 390) check(`${at}: the note wraps`, n.lines.length > 3, String(n.lines.length));
     }
