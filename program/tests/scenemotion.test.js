@@ -1,5 +1,5 @@
 // TrussSceneMotion (src/scenemotion.js; RMA-90, board TE-B-2042): how the Truss <-> Analysis transition moves, pure.
-// Spec: "ART-M1 in detail" and ART-M2 (docs/art-spec.md 1.0.23), UI-M5, UI-M6, CODE-F1, CODE-F5, CODE-N2.
+// Spec: "ART-M1 in detail" and ART-M2 (docs/art-spec.md 1.0.27), UI-M5, UI-M6, CODE-F1, CODE-F5, CODE-N2.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -165,6 +165,33 @@ test('the top bar flips at half-way in both directions, thinnest there, and only
     for (const ms of [0, 200, 375, 625, 900]) assert.strictEqual(top(ms).scale, 1, String(ms));
     near(top(437.5).scale, .5, 'half'); near(top(562.5).scale, .5, 'half'); assert.strictEqual(top(500).scale, .05);
     assert.strictEqual(top(499).material, from); assert.strictEqual(top(500).material, to);
+  }
+});
+
+test("the small view's tab: the slip shrinks into it and grows out of it, about its own centre, its shape kept (1.0.27)", () => {
+  const HOME = { x: 1080, y: 660, w: 324, h: 200 }, TAB = { x: 1200, y: 872, w: 158, h: 28 }, B = { ...BIG, slip: HOME, tab: TAB }, z = .14;
+  const centre = b => [b.x + b.w / 2, b.y + b.h / 2], size = (b, k, what) => { near(b.w, 324 * k, what + ' w', 1e-9); near(b.h, 200 * k, what + ' h', 1e-9); };
+  const on = (b, what) => { near(centre(b)[0], 1279, what + ' x', 1e-9); near(centre(b)[1], 886, what + ' y', 1e-9); };
+  // to Truss: tab-sized at 0, full size with the lift's 6 % at 160 ms, and from there on as if the PIP had stood there
+  const back = (ms, b = B) => M.frame(ms, 'toTruss', b).sheet;
+  size(back(0), z, '0 ms'); on(back(0), '0 ms'); near(back(0).tilt, -.035, 'tilt'); assert.strictEqual(back(0).lift, 0);
+  const q = Math.sin(Math.PI / 4); size(back(80), (z + (1 - z) * q) * (1 + .06 * q), '80 ms'); on(back(80), '80 ms');
+  size(back(160), 1.06, '160 ms'); on(back(160), '160 ms'); size(back(160 - 1e-6), 1.06, 'just before 160 ms');
+  const there = { ...BIG, slip: { x: 1279 - 162, y: 886 - 100, w: 324, h: 200 } };
+  for (let ms = 160; ms <= 1000; ms += 7) assert.deepStrictEqual(M.frame(ms, 'toTruss', B), M.frame(ms, 'toTruss', there), String(ms));
+  // to Analysis: the same path, clock and tilt; only the size differs
+  const come = (ms, b = B) => M.frame(ms, 'toAnalysis', b).sheet;
+  assert.strictEqual(come(455), null); size(come(456), 1, '456 ms'); size(come(653), 1 - .86 / 4, 'half way'); size(come(850), z, '850 ms'); size(come(930), z, '930 ms'); size(come(1000), z, '1000 ms'); on(come(1000), '1000 ms');
+  for (let ms = 456; ms <= 1000; ms += 8) { const a = come(ms), b = come(ms, there); near(centre(a)[0], centre(b)[0], 'path x', 1e-9); near(centre(a)[1], centre(b)[1], 'path y', 1e-9); near(a.tilt, b.tilt, 'tilt'); near(a.lift, b.lift, 'lift'); near(a.w / a.h, 1.62, 'shape', 1e-9); }
+  // a tab as tall as it is narrow, one bigger than the slip (never grown), another length, reduced motion
+  size(back(0, { ...B, tab: { x: 1412, y: 680, w: 28, h: 180 } }), 28 / 324, 'a tall tab'); size(back(0, { ...B, tab: { x: 0, y: 0, w: 900, h: 900 } }), 1, 'a big tab');
+  assert.deepStrictEqual(M.frame(1700, 'toAnalysis', B, { length: 2000 }).sheet, come(850)); size(M.frame(75, 'toAnalysis', B, { reduced: true }).sheet, z, 'reduced');
+  // no tab, or a tab with no slip: as before. A tab that is there but wrong: the end state (CODE-N2)
+  for (const d of DIRS) for (const ms of [0, 100, 500, 700, 1000]) {
+    for (const tab of [null, undefined]) assert.deepStrictEqual(M.frame(ms, d, { ...BIG, tab }), M.frame(ms, d, BIG));
+    assert.deepStrictEqual(M.frame(ms, d, { ...B, slip: null }), M.frame(ms, d, { ...BIG, slip: null }));
+    for (const tab of [NaN, 'x', {}, [], 0, true, { ...TAB, w: 0 }, { ...TAB, x: NaN }]) { const f = M.frame(ms, d, { ...B, tab }); assert.ok(f.done && f.phase === 'rest'); numbers(f); }
+    numbers(M.frame(ms, d, B));
   }
 });
 
