@@ -26,9 +26,12 @@ async function open([width, height] = SIZES[0], { on = true, reduced = false, th
   // both first times of the small view are past (UI-H9), so it is at home in both places
   for (const g of ['analysis', 'truss']) { await p.evaluate(g => __shell.go(g), g); await p.clock.runFor(5000); }
   if (on) await p.evaluate(() => { const s = document.getElementById('swScenes'); if (!s.checked) s.click(); });
-  await p.clock.runFor(1000);
+  await p.clock.runFor(1000); await still(p);
   return p;
 }
+// CSS transitions (the small view's slide to its corner) run on the browser's own time, not on Playwright's clock: on a slow machine one can
+// still be under way when the clock is long past it. End them, so that a picture of the page is a picture of the page at rest.
+const still = p => p.evaluate(() => { for (const a of document.getAnimations()) if (a instanceof CSSTransition) a.finish(); });
 async function ready(p) {
   await p.waitForFunction(() => window.__dbg && __dbg.res && window.__shell, null, { timeout: 20000 });
   await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
@@ -215,7 +218,7 @@ try {
     await p.evaluate(() => { __shell.setState('inputs', 'W'); }); await p.clock.runFor(1000);
     const listTop = () => p.evaluate(() => { const h = document.querySelector('.te-scene-gone'), w = (h ? h.shadowRoot : document).getElementById('win-inputs'); return [[w, ...w.querySelectorAll('*')].find(e => e.scrollTop > 0)].map(e => e ? e.scrollTop : 0)[0] + ' ' + w.querySelector('#name').value; });
     await p.evaluate(() => { const w = document.getElementById('win-inputs'), l = [w, ...w.querySelectorAll('*')].find(e => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 50 && e.getClientRects().length); l.scrollTop = 40; document.getElementById('name').value = 'typed'; });
-    await p.clock.runFor(200);
+    await p.clock.runFor(200); await still(p);
     const look = (deep, q, but = 'win-sweep') => p.evaluate(([deep, q, but]) => {
       const h = document.querySelector('.te-scene-gone'), at = deep ? h && h.shadowRoot : document; if (!at) return null;
       const on = [...at.querySelectorAll(q)].filter(e => e.getClientRects().length && e.id !== but), r = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 10) / 10).join(); };
@@ -237,7 +240,7 @@ try {
     };
     await fades('to Analysis');
     // the way back: every window of Analysis but the small view, which is the slip. Its frame goes and its picture stays, so its box is left out of the pictures
-    await p.evaluate(() => { __shell.setState('pip', 'W'); }); await p.clock.runFor(6000);
+    await p.evaluate(() => { __shell.setState('pip', 'W'); }); await p.clock.runFor(6000); await still(p);
     const BACK = '#stage > .s-pan:not(.res), #stage > .tabE, #fsFill .navpad, #fsFill .navcube', was2 = await look(false, BACK, 'win-pip'), pic2 = await shot();
     const small = await p.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(); return [r.left - 12, r.top - 12, r.right + 12, r.bottom + 12]; });
     await press(p, GO.truss); await p.clock.runFor(16); const now2 = await look(true, BACK, 'win-pip'), pic3 = await shot();
