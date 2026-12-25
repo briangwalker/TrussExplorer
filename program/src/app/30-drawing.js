@@ -250,10 +250,16 @@ function refreshPop() {   // keep the editor's boxes in step with a drag
 function closeAdj() { const was = adj && adj.key; adj = null; $('dimPop').hidden = true; $('drawWrap').classList.remove('adjusting'); document.querySelectorAll('.dimlab.act').forEach(g => g.classList.remove('act')); if (was && typeof draw3D === 'function') draw3D(); }
 const rnd = (v, r) => +(Math.round(v / r) * r).toFixed(4);
 let dragRaf = 0;
+// a drag begins with the cursor in one of the editor's boxes (#509): it leaves the box first, so a number typed there is entered, the
+// drag starts from it, and the box follows the drag. A box left empty holds no number: it takes back the one in use, never 0.
+function leavePopBox() {
+  const a = document.activeElement; if (!adj || !$('dimPop').contains(a)) return;
+  if (a.type === 'number' && a.value === '') { const F = dimFields(adj.key), src = a.id === 'dpVal' ? F.inp : a.dataset.t ? $('sw' + F.sw + a.dataset.t) : null; if (src) a.value = src.value; }
+  a.blur();
+}
 $('drawWrap').addEventListener('pointerdown', ev => {
   if (!adj || ev.button !== 0 || ev.target.closest('.dimpop') || ev.target.closest('.dimlab') || ev.target.closest('.infobtn') || ev.target.closest('.infobox') || ev.target.closest('.navpad')) return;
-  // the cursor leaves the editor's box first (#509): a number typed there is entered, the drag starts from it, and the box follows the drag
-  if ($('dimPop').contains(document.activeElement)) document.activeElement.blur();
+  leavePopBox();
   const F = dimFields(adj.key);
   adj.drag = { x: ev.clientX, y: ev.clientY, v0: +F.inp.value, f0: F.f ? +F.f.value : 0, t0: F.t ? +F.t.value : 0, on0: F.on };
   $('drawWrap').setPointerCapture(ev.pointerId); ev.preventDefault();
@@ -377,7 +383,7 @@ hlPics.push([$('drawWrap'), ev => !!ev.target.closest('.mem, ' + hlCtl)]);
   const cv = $('c3d');
   cv.addEventListener('pointerdown', ev => {
     if (!adj || ev.button !== 0) return;
-    if ($('dimPop').contains(document.activeElement)) document.activeElement.blur();   // as on the drawing (#509)
+    leavePopBox();
     const F = dimFields(adj.key);
     adj.drag = { x: ev.clientX, y: ev.clientY, v0: +F.inp.value, f0: F.f ? +F.f.value : 0, t0: F.t ? +F.t.value : 0, on0: F.on };
     cv.setPointerCapture(ev.pointerId); ev.preventDefault();

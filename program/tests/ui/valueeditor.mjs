@@ -124,13 +124,14 @@ async function dragBack() {
     const drag = async (way, far, key, k) => { const [x, y] = await spot(); let mid = null; await p.mouse.move(x, y); await p.mouse.down();
       for (const [i, [dx, up]] of way.entries()) { await p.mouse.move(x + dx, y - up); await frames(); if (i === far) mid = await at(key, k); }
       await p.mouse.up(); await frames(); await frames(); return mid; };
-    const UP = [[0, 10], [0, 26], [0, 42], [0, 26], [0, 10], [0, 0]], SIDE = UP.map(([, d]) => [d, 0]), LEFT = UP.map(([, d]) => [-d, 0]);
+    // the 3D view draws slowly, so its way has fewer stops
+    const FAR = mode === '3D' ? 1 : 2, UP = mode === '3D' ? [[0, 10], [0, 42], [0, 0]] : [[0, 10], [0, 26], [0, 42], [0, 26], [0, 10], [0, 0]], SIDE = UP.map(([, d]) => [d, 0]), LEFT = UP.map(([, d]) => [-d, 0]);
     const range = o => `${o.from} to ${o.to}, ${o.on ? 'on' : 'off'}`, held = o => +o.v === o.S && o.on === o.son && o.box === o.v && o.boxOn === o.on && o.boxFrom === o.from && o.boxTo === o.to;
 
     await open('height');
     for (const v of ['70', '72.5']) {
       await set({ v, on: true, from: 10, to: 100, mode: 'widen' }); await p.waitForTimeout(1100); await said();
-      const mid = await drag(UP, 2), z = await at(), l = await said();
+      const mid = await drag(UP, FAR), z = await at(), l = await said();
       say(`up and back to the start leaves h at ${v}`, +mid.v > +v && z.v === v && held(z), { mid: mid.v, z });
       say(`and shows no toast (${v})`, l.length === 0, l);
       say(`and leaves the sweep range alone (${v})`, range(z) === '10 to 100, on', range(z));
@@ -139,17 +140,17 @@ async function dragBack() {
     // With the sweep off, "shift" has a single value to move and never turns the sweep on, so it has nothing to put back
     for (const m of ['widen', 'to', 'shift']) for (const on of [true, false]) for (const [from, to] of [['20', '80'], ['20.5', '80.25']].slice(mode === '3D' ? 1 : 0)) {
       await set({ v: 72.5, on, from, to, mode: m });
-      const mid = await drag(SIDE, 2), z = await at();
+      const mid = await drag(SIDE, FAR), z = await at();
       say(`sideways and back, "${m}": the range is ${from} to ${to}, ${on ? 'on' : 'off'}, as before`, (range(mid) !== range({ from, to, on }) || (m === 'shift' && !on)) && range(z) === range({ from, to, on }) && z.v === '72.5' && held(z), { mid: range(mid), z });
     }
     // a range narrowed to nothing turns the sweep off on the way; back at the start it is on again
     await set({ v: 70, on: true, from: 68, to: 72, mode: 'widen' });
-    { const mid = await drag(LEFT, 2), z = await at(); say('narrowed to nothing and back: the sweep is on again, 68 to 72', mid.on === false && range(z) === '68 to 72, on' && held(z), { mid: range(mid), z }); }
+    { const mid = await drag(LEFT, FAR), z = await at(); say('narrowed to nothing and back: the sweep is on again, 68 to 72', mid.on === false && range(z) === '68 to 72, on' && held(z), { mid: range(mid), z }); }
     // an ordinary drag, as before
     await set({ v: 70, on: true, from: 10, to: 100, mode: 'widen' }); await p.waitForTimeout(1100); await said();
-    await drag(UP.slice(0, 3), 2);
+    await drag(UP.slice(0, FAR + 1), FAR);
     { const z = await at(), l = await said(); say('a drag that ends 5 steps up changes h 70 → 75, with its toast', z.v === '75' && held(z) && l.join() === 'Changed h 70 → 75', { z, l }); }
-    await set({ v: 70, on: true, from: 20, to: 80 }); await drag(SIDE.slice(0, 3), 2);
+    await set({ v: 70, on: true, from: 20, to: 80 }); await drag(SIDE.slice(0, FAR + 1), FAR);
     { const z = await at(); say('a drag that ends 5 steps to the right widens 20 to 80 by 5 at each end', range(z) === '15 to 85, on' && z.v === '70', range(z)); }
     // the joystick has no start to go back to: each push only moves its own half
     await set({ v: 72.5, on: true, from: 20.5, to: 80.25 });
@@ -162,14 +163,19 @@ async function dragBack() {
     // a drag that starts with the cursor in one of the editor's boxes (QA, TE-B-2142)
     const undo = async () => { await p.keyboard.press('Control+z'); await p.waitForTimeout(200); return at(); };
     await set({ v: 70, on: true, from: 20, to: 80 }); await p.waitForTimeout(1100); await said();
-    await p.click('#dpVal'); await drag(UP.slice(0, 3), 2);
+    await p.click('#dpVal'); await drag(UP.slice(0, FAR + 1), FAR);
     { const z = await at(), u = await undo(); say("the cursor in 'value', then a drag: the box follows and Ctrl+Z goes back to 70", z.v === '75' && held(z) && u.v === '70' && u.S === 70, { z, u: u.v }); }
     await set({ v: 70 }); await p.waitForTimeout(1100); await said();
-    await p.fill('#dpVal', '75'); await drag(UP.slice(0, 3), 2);
+    await p.fill('#dpVal', '75'); await drag(UP.slice(0, FAR + 1), FAR);
     { const z = await at(), u = await undo(); say("75 typed but not entered, then a drag: it starts from 75, and Ctrl+Z goes back to 70", z.v === '80' && held(z) && u.v === '70' && u.S === 70, { z, u: u.v }); }
-    await set({ v: 70, on: true, from: 20, to: 80 }); await p.click('#dimPop [data-t="0"]'); await drag(SIDE.slice(0, 3), 2);
+    await set({ v: 70, on: true, from: 20, to: 80 }); await p.click('#dimPop [data-t="0"]'); await drag(SIDE.slice(0, FAR + 1), FAR);
     { const z = await at(); say("the cursor in 'from', then a sideways drag: the box follows", range(z) === '15 to 85, on' && held(z), z); }
-    await p.fill('#dpUnit', '2'); await set({ v: 70 }); await drag(UP.slice(0, 3), 2);
+    // White Hat on #886: an emptied box holds no number, so the drag starts from the value in use, not from 0
+    await set({ v: 70, on: true, from: 20, to: 80 }); await p.fill('#dpVal', ''); await drag(UP, FAR);
+    { const z = await at(); say("'value' emptied, then a drag up and back: h is still 70", z.v === '70' && held(z), z); }
+    await p.fill('#dimPop [data-t="0"]', ''); await drag(SIDE, FAR);
+    { const z = await at(); say("'from' emptied, then sideways and back: the range is still 20 to 80", range(z) === '20 to 80, on' && held(z), z); }
+    await p.fill('#dpUnit', '2'); await set({ v: 70 }); await drag(UP.slice(0, FAR + 1), FAR);
     { const z = await at(); say("2 typed in 'change by' but not entered, then a drag: it goes in steps of 2", z.v === '80' && held(z), z); }
     await p.fill('#dpUnit', '1'); await p.press('#dpUnit', 'Enter');
 
@@ -191,7 +197,7 @@ async function dragBack() {
       if (!await p.evaluate(key => [...document.querySelectorAll(`.dimlab[data-var="${key}"], .d3labs [data-var="${key}"]`)].some(e => e.getBoundingClientRect().width > 0), key)) continue;
       await p.click('#dpClose'); await open(key); tried.push(key);
       const z0 = JSON.stringify(await at(key, k));
-      const mid = await drag(UP, 2, key, k), z1 = JSON.stringify(await at(key, k)); await drag(SIDE, 2, key, k); const z2 = JSON.stringify(await at(key, k));
+      const mid = await drag(UP, FAR, key, k), z1 = JSON.stringify(await at(key, k)); await drag(SIDE, FAR, key, k); const z2 = JSON.stringify(await at(key, k));
       say(`${key}: up and back, then sideways and back, leaves everything as it was`, z1 === z0 && z2 === z0, { z0, mid: mid.v, z1, z2 });
     }
     say('set-up: other ✎ tags were tried too', tried.length >= 2, tried.join(', '));
