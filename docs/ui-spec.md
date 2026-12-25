@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.52 · 2026-12-25 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.53 · 2026-12-25 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -314,7 +314,7 @@ UI owns **when, where and what stops it**. Graphics owns **how it looks and move
   - **When:** only when you switch between Truss and Analysis with the top-bar switches. Not on a PIP swap, and not on tab changes inside Analysis. **Not on ← either** (1.5.45, TE-B-2074): ← sits in the top bar, but it undoes a trip (UI-N4), so it goes straight back.
   - **Look:** each theme supplies its own; Notebook + Calculator has the sweep line growing into the calculator and the paper slip zooming back. Wireframe uses a plain fade, and so does any other theme without a scene of its own (1.5.48, asked on #848).
   - **Length:** **1000 ms in both directions** (Brian, 2026-10-28; the timing curve is **ART-M1**). That is the length of a full scene. A plain fade is the same 150 ms cross-fade as with reduced motion (ART-M1; 1.5.48, asked on #848).
-  - **The windows of the place you leave** fade out at the start of a full scene, in both directions, so it never starts with a cut (1.5.49, asked on #848). How long the fade takes is Graphics' (160 ms in the build). The sweep bar is one of them, although both places have it: on the way back to Truss it fades out and comes back at the end, in the state it was left in (1.5.51, asked on #848). In Truss 3D the value tags on the bridge and *Look from* count as windows here: they leave and come in with them (1.5.52, asked on #878; the times are ART-M1's).
+  - **The windows of the place you leave** fade out at the start of a full scene, in both directions, so it never starts with a cut (1.5.49, asked on #848). How long the fade takes is Graphics' (160 ms in the build). The sweep bar is one of them, although both places have it: on the way back to Truss it fades out and comes back at the end, in the state it was left in (1.5.51, asked on #848). In Truss 3D the value tags on the bridge and *Look from* count as windows here: they leave and come in with them (1.5.52, asked on #878; the times are ART-M1's). So do the view control (UI-W19: the round pad or the view cube, with its keys) and the ⓘ, wherever they show (1.5.53, asked on #890).
   - **The first trips** (1.5.49, asked on #848): UI-H9 holds. The first time in Analysis the small view opens near the centre, so the scene's slip lands there, and the slide to the corner follows. After that the slip lands in the corner, or on the small view's tab when only the tab shows (1.5.50, asked on #871; how it shrinks is ART-M1's). On the way back to Truss, when only the tab shows, the slip grows out of the tab (1.5.52, asked on #878).
   - **Input is never blocked:** a click or key during a transition jumps to its end. The chart's dots plotting after it (ART-M1, ART-M6) aren't part of the transition: they go on plotting after a skip, and they block nothing (1.5.44).
 - **UI-M6 Reduced motion and off switches.**
@@ -403,6 +403,7 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 
 ## Change log
 
+- **1.5.53 · 2026-12-25** An answer given in the review of #890; no rule added or removed. **UI-M5:** the view control and the ⓘ leave and come in with the windows, like Truss 3D's value tags and *Look from*. ui-coverage 1.0.29.
 - **1.5.52 · 2026-12-25** Answers given in the reviews of #873, #877, #878 and #879; no rule added or removed. **UI-S5:** when the *no design passes* note may sit beside the results card (#873). **UI-W10:** one drag gives one toast, on release (#879). **UI-M3:** a re-check with rules that aren't written to Inputs makes the sweep the person's own (#877). **UI-M5:** on the way back the slip grows out of the small view's tab, and Truss 3D's value tags and *Look from* leave with the windows (#878). ui-coverage 1.0.27.
 - **1.5.51 · 2026-12-25** Answers given in the reviews of #848 and #874; no rule added or removed. **UI-H1:** where a dot's details box goes (my SHOULD on #874). **UI-M5:** the sweep bar fades out and comes back on the way to Truss (#848). ui-coverage 1.0.26.
 - **1.5.50 · 2026-12-24** Answers given in the reviews of #865, #867, #870 and #871; no rule added or removed. **UI-S5:** where the *no design passes* note sits: on the chart under the top row, never beside the results card (my SHOULD on #865; TE-B-2130b). **UI-I10:** deck loads with a weight but no books get the book line (asked on #867), and *Closest stable bridge* says how its list is sorted only when there is one (#870). **UI-M5:** when only the small view's tab shows, the scene's slip goes to the tab (#871). ui-coverage 1.0.25.
