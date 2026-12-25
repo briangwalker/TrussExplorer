@@ -311,6 +311,118 @@ async function rma79(url) {
   check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
+// RMA-106 (#509, UI-W10, UI-I8): a drag with the ✎ value editor writes h at every step. It gives ONE toast when the pointer
+// is up, from where the drag started to where it ended, however long it takes, and Undo goes back to the start. A real mouse
+// at 1366x900: on the drawing, on the editor's joystick and in Truss 3D; and a touch the system cancels.
+async function drags(url) {
+  const page = async (tag, opt = {}) => {
+    const p = await b.newPage({ viewport: { width: 1366, height: 900 }, ...opt }); p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
+    await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+    await p.goto(url, { waitUntil: 'load' }); await p.waitForFunction(() => window.__dbg && window.__dbg.res && window.__shell && window.__shell.toasts, null, { timeout: 15000 });
+    await waitRows(p); await p.waitForTimeout(1200);
+    // every change toast the page shows is written down, so a toast replaced by the next one counts too
+    await p.evaluate(() => { window.__said = []; const T = __shell.toasts, s0 = T.show; T.show = function (m) { if (/^Changed/.test(m.text)) window.__said.push(m.text); return s0.call(this, m); }; });
+    p.tag = `#509 ${tag}`; return p;
+  };
+  const said = p => p.evaluate(() => window.__said.splice(0));
+  // press the ✎ h tag (in 3D the tag over the 3D view), then let the second after that click pass
+  const pen = async p => {
+    const at = await p.evaluate(() => { const g = [...document.querySelectorAll('.dimlab[data-var="height"], .d3labs [data-var="height"]')].find(e => e.getBoundingClientRect().width > 0); if (!g) return null; const r = g.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    if (at) await p.mouse.click(at[0], at[1]); await p.waitForTimeout(1200);
+    check(`${p.tag}: set-up: the ✎ editor is open on h`, !!at && await p.evaluate(() => !document.getElementById('dimPop').hidden && !!document.getElementById('dpJoy')));
+  };
+  // a free place on the picture to press, as low as the drag up needs
+  const spot = p => p.evaluate(() => { for (let y = 520; y > 300; y -= 20) for (let x = 683; x > 420; x -= 20) { const e = document.elementFromPoint(x, y); if (e && e.closest('#drawWrap, #c3d') && !e.closest('.dimpop, .dimlab, .infobtn, .infobox, .navpad, .navcube, .mem, button')) return [x, y]; } return null; });
+  const steps = async (p, x, y, to, ms = 60) => { for (const d of to) { await p.mouse.move(x, y - d); await p.waitForTimeout(ms); } };
+  const upTo = (n, k) => Array.from({ length: n }, (_, i) => (i + 1) * k);
+  // the one toast, both ways to Undo it
+  const oneToast = async (p, what, h0, undo) => {
+    const l = await said(p), h1 = await hNow(p), t = await toast(p);
+    check(`${p.tag}: ${what}: h really moved`, h1.box !== h0 && h1.S === h1.box, JSON.stringify({ h0, h1 }));
+    check(`${p.tag}: ${what}: one toast, "Changed h ${h0} → ${h1.box}"`, l.length === 1 && l[0] === `Changed h ${h0} → ${h1.box}` && !!t && t.text.includes(l[0]) && t.undo, JSON.stringify({ l, t }));
+    if (undo === 'button') { if (t && t.undo) await p.click('.te-toast [data-undo]'); } else await p.keyboard.press('Control+z');
+    await p.waitForTimeout(200);
+    const u = await hNow(p);
+    check(`${p.tag}: ${what}: Undo (${undo}) goes back to where the drag started`, u.box === h0 && u.S === h0, JSON.stringify({ h0, u }));
+    check(`${p.tag}: ${what}: Undo shows no new toast`, (await said(p)).length === 0 && (await toast(p)) === null);
+  };
+  const drawDrag = async (p, to) => { const [x, y] = await spot(p); await p.mouse.move(x, y); await p.mouse.down(); await steps(p, x, y, to); return [x, y]; };
+  const LONG = upTo(24, 5);   // 24 steps of 60 ms: well over the second a click counts for
+
+  let p = await page('drawing'); await pen(p); let h0 = (await hNow(p)).box;
+  for (const undo of ['Ctrl+Z', 'button']) {
+    await drawDrag(p, LONG);
+    check(`${p.tag}: no toast while the pointer is still down (${undo})`, (await p.evaluate(() => window.__said.length)) === 0);
+    await p.mouse.up(); await p.waitForTimeout(200);
+    await oneToast(p, 'a drag over 1 s', h0, undo);
+  }
+  // a second drag starts from where the first ended; the first toast, not true any more, closes at its first step
+  await drawDrag(p, LONG.slice(0, 8)); await p.mouse.up(); await p.waitForTimeout(200);
+  const h1 = (await hNow(p)).box; await said(p);
+  await drawDrag(p, LONG.slice(0, 8));
+  check(`${p.tag}: the first drag's toast is gone while a second drag moves h on`, (await toast(p)) === null, JSON.stringify(await toast(p)));
+  await p.mouse.up(); await p.waitForTimeout(200);
+  await oneToast(p, 'a second drag', h1, 'Ctrl+Z');
+  // the editor closed with Esc in mid-drag: what was changed until then still gets its toast
+  const h2 = (await hNow(p)).box; await drawDrag(p, LONG.slice(0, 10)); await p.keyboard.press('Escape'); await p.waitForTimeout(100); await p.mouse.up(); await p.waitForTimeout(200);
+  await oneToast(p, 'Esc closes the editor in mid-drag', h2, 'Ctrl+Z');
+  check(`${p.tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+
+  p = await page('joystick'); await pen(p); h0 = (await hNow(p)).box;
+  for (const undo of ['Ctrl+Z', 'button']) {
+    const j = await p.locator('#dpJoy').boundingBox(), x = j.x + j.width / 2, y = j.y + j.height / 2;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 9); await p.waitForTimeout(1600); await p.mouse.up(); await p.waitForTimeout(200);
+    await oneToast(p, 'the knob held over 1 s', h0, undo);
+  }
+  // up, then back down to where it began, all in one press
+  {
+    const j = await p.locator('#dpJoy').boundingBox(), x = j.x + j.width / 2, y = j.y + j.height / 2; let top = h0, now = h0;
+    await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 9); await p.waitForTimeout(700); top = (await hNow(p)).box;
+    // the page itself puts the knob back in the middle at the step that lands on h0: a step can take longer than a test's own move
+    await p.evaluate(h => { const e = document.getElementById('height'), J = document.getElementById('dpJoy'), r = J.getBoundingClientRect();
+      e.addEventListener('change', function at() { if (+e.value !== h) return; e.removeEventListener('change', at); J.dispatchEvent(new PointerEvent('pointermove', { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })); }); }, h0);
+    await p.mouse.move(x, y + 9);
+    await p.waitForFunction(h => +document.getElementById('height').value === h, h0, { timeout: 10000 }).catch(() => {});
+    await p.waitForTimeout(400); now = (await hNow(p)).box;
+    await p.mouse.up(); await p.waitForTimeout(200);
+    const l = await said(p), t = await toast(p);
+    check(`${p.tag}: a drag that ends where it began shows no toast`, top > h0 && now === h0 && l.length === 0 && t === null, JSON.stringify({ h0, top, now, l, t }));
+  }
+  check(`${p.tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+
+  p = await page('Truss 3D'); await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="3d"]').click()); await p.waitForTimeout(800); await pen(p); h0 = (await hNow(p)).box;
+  await drawDrag(p, LONG); await p.mouse.up(); await p.waitForTimeout(300);
+  await oneToast(p, 'a drag over 1 s', h0, 'Ctrl+Z');
+  check(`${p.tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+
+  // #501 with a drag: a bridge that opens closes the drag's toast; one that opens in mid-drag is not what the drag changed
+  p = await page('and Open'); await pen(p);
+  await drawDrag(p, LONG); await p.mouse.up(); await p.waitForTimeout(200);
+  const tO = await toast(p);
+  check(`${p.tag}: the drag's toast is up before the Open`, !!tO && /Changed h/.test(tO.text), JSON.stringify(tO));
+  await openH(p, 60); await said(p);
+  check(`${p.tag}: a bridge opened after a drag closes its toast`, (await toast(p)) === null || !/Changed/.test((await toast(p)).text), JSON.stringify(await toast(p)));
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  check(`${p.tag}: Ctrl+Z then leaves the opened bridge's h at 60`, (s => s.box === 60 && s.S === 60)(await hNow(p)), JSON.stringify(await hNow(p)));
+  if (await p.evaluate(() => document.getElementById('dimPop').hidden)) await pen(p);
+  await drawDrag(p, LONG.slice(0, 8)); await openH(p, 50); await p.mouse.up(); await p.waitForTimeout(200);
+  const lM = await said(p);
+  check(`${p.tag}: a bridge opened in mid-drag: no toast speaks about the older bridge`, lM.length === 0, JSON.stringify(lM));
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  check(`${p.tag}: and Ctrl+Z leaves its h at 50`, (s => s.box === 50 && s.S === 50)(await hNow(p)), JSON.stringify(await hNow(p)));
+  check(`${p.tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+
+  // a touch the system takes over ends in pointercancel, with no pointerup
+  p = await page('pointercancel', { hasTouch: true }); await pen(p); h0 = (await hNow(p)).box;
+  await p.evaluate(() => { window.__ends = []; ['pointerup', 'pointercancel'].forEach(n => window.addEventListener(n, ev => window.__ends.push(n), true)); });
+  const cdp = await p.context().newCDPSession(p), [x, y] = await spot(p);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (const d of LONG) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - d }] }); await p.waitForTimeout(60); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] }); await p.waitForTimeout(200);
+  check(`${p.tag}: set-up: the touch ended in pointercancel only`, (await p.evaluate(() => window.__ends.join())) === 'pointercancel', await p.evaluate(() => window.__ends.join()));
+  await oneToast(p, 'a cancelled touch drag', h0, 'Ctrl+Z');
+  check(`${p.tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -323,6 +435,7 @@ try {
   for (const kind of ['click', 'key']) for (const ms of [150, 300]) await loadGesture(srv.url, kind, ms);
   await rma78(srv.url);
   await rma79(srv.url);
+  await drags(srv.url);
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);
