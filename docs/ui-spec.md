@@ -1,6 +1,6 @@
 # Truss Explorer UI Standard
 
-**Version 1.5.50 · 2026-12-24 · owner: UI Designer · creative sign-off: Brian**
+**Version 1.5.51 · 2026-12-25 · owner: UI Designer · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel looks and behaves. Every rule has a number (`UI-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -135,7 +135,7 @@ The link carries only the release, the model and the 8-character bridge code, ne
 
 ## UI-H · Hover, click, pin, PIP
 
-- **UI-H1** Hovering a dot, a History row or a Winners row previews it in the PIP (dashed, taped, NOT LOADED). The preview goes away when you move off.
+- **UI-H1** Hovering a dot, a History row or a Winners row previews it in the PIP (dashed, taped, NOT LOADED). The preview goes away when you move off. **The dot's details box** on the Analysis charts (#700; 1.5.51, asked on #874) lies clear of every window and of its own dot. When it has to move, it goes to the clear place **nearest its dot**, not the one nearest its old place. On the 3D chart it stays parked in a corner instead, so it never lies over the points.
 - **UI-H2** Clicking loads it, with an Undo toast.
 - **UI-H3** P (long-press on a phone) keeps the preview and turns the PIP into Compare. The PIP shows "P pins it" as a hint, not a button. Unpin, Esc or ✕ ends it.
 - **UI-H4** In Members, hovering a row lights the member on the bridge in the PIP. Clicking a member on the bridge (2D or 3D) lights its row, and it stays lit.
@@ -314,7 +314,7 @@ UI owns **when, where and what stops it**. Graphics owns **how it looks and move
   - **When:** only when you switch between Truss and Analysis with the top-bar switches. Not on a PIP swap, and not on tab changes inside Analysis. **Not on ← either** (1.5.45, TE-B-2074): ← sits in the top bar, but it undoes a trip (UI-N4), so it goes straight back.
   - **Look:** each theme supplies its own; Notebook + Calculator has the sweep line growing into the calculator and the paper slip zooming back. Wireframe uses a plain fade, and so does any other theme without a scene of its own (1.5.48, asked on #848).
   - **Length:** **1000 ms in both directions** (Brian, 2026-10-28; the timing curve is **ART-M1**). That is the length of a full scene. A plain fade is the same 150 ms cross-fade as with reduced motion (ART-M1; 1.5.48, asked on #848).
-  - **The windows of the place you leave** fade out at the start of a full scene, in both directions, so it never starts with a cut (1.5.49, asked on #848). How long the fade takes is Graphics' (160 ms in the build).
+  - **The windows of the place you leave** fade out at the start of a full scene, in both directions, so it never starts with a cut (1.5.49, asked on #848). How long the fade takes is Graphics' (160 ms in the build). The sweep bar is one of them, although both places have it: on the way back to Truss it fades out and comes back at the end, in the state it was left in (1.5.51, asked on #848).
   - **The first trips** (1.5.49, asked on #848): UI-H9 holds. The first time in Analysis the small view opens near the centre, so the scene's slip lands there, and the slide to the corner follows. After that the slip lands in the corner, or on the small view's tab when only the tab shows (1.5.50, asked on #871; how it shrinks is ART-M1's).
   - **Input is never blocked:** a click or key during a transition jumps to its end. The chart's dots plotting after it (ART-M1, ART-M6) aren't part of the transition: they go on plotting after a skip, and they block nothing (1.5.44).
 - **UI-M6 Reduced motion and off switches.**
@@ -403,6 +403,7 @@ Acceptance for each step: the rules below are met (UI review comment on the PR),
 
 ## Change log
 
+- **1.5.51 · 2026-12-25** Answers given in the reviews of #848 and #874; no rule added or removed. **UI-H1:** where a dot's details box goes (my SHOULD on #874). **UI-M5:** the sweep bar fades out and comes back on the way to Truss (#848). ui-coverage 1.0.26.
 - **1.5.50 · 2026-12-24** Answers given in the reviews of #865, #867, #870 and #871; no rule added or removed. **UI-S5:** where the *no design passes* note sits: on the chart under the top row, never beside the results card (my SHOULD on #865; TE-B-2130b). **UI-I10:** deck loads with a weight but no books get the book line (asked on #867), and *Closest stable bridge* says how its list is sorted only when there is one (#870). **UI-M5:** when only the small view's tab shows, the scene's slip goes to the tab (#871). ui-coverage 1.0.25.
 - **1.5.49 · 2026-12-24** Answers given in the reviews of #848, #855 and #861; no rule added or removed. **UI-M3:** a save in another window stops the restless bridge in the window that hears it only, and nothing is stored (#855). **UI-M5:** the windows of the place you leave fade out in both directions, and on the first trip to Analysis the slip lands where UI-H9 opens the small view (#848). **UI-I10:** what *Closest stable bridge* says when no stick carries a load (#861). ui-coverage 1.0.24.
 - **1.5.48 · 2026-12-24** Answers given in the reviews of #834, #846, #848 and #852; no rule added or removed. **UI-D7:** a first visit starts at the size it will keep (the Future Vision Lead on #846). **UI-I10:** a load right over a support has its own words on the card (Physics on #834), and a sweep whose designs have no loaded stick says so in one phrase that is true for both cases, also in the two notes that said the designs fail (#852). **UI-M5:** 1000 ms is the full scene's length; a theme without a scene of its own gets the 150 ms fade (asked on #848). ui-coverage 1.0.23.
