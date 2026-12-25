@@ -25,12 +25,38 @@ const at = p => p.evaluate(() => {
   const name = x => (x.cells[2].textContent.match(/Entry \w+/) || ['another entry'])[0];
   return { on: tr ? `${a.matches('input') ? 'radio' : a.matches('button') ? 'load' : a.tagName} ${name(tr)}` : a === document.body ? 'body' : a.id || a.tagName, base: r ? name(r.closest('tr')) : '', rows: document.querySelectorAll('#histTbl tbody tr').length };
 });
+// RMA-104 (TE-B-2118): the page also draws this table by itself: 30 ms after Analysis opens (setFsCore() in 90-controls.js), and when
+// it keeps its own copy of the bridge 15 s after the last change ('after your changes', updateAll() in 20-inputs.js). One of those
+// between a key's down and up loses the press, and redraw() takes it for its own. So every page here makes that copy after 200 ms
+// (as pippreview.mjs does, RMA-103; the timer is found by its text, any other 15000 ms timer stays as it is), settle() waits for both,
+// and from then on openHist() turns the copy off: made early after every change, it would add the row that a check here waits for
+// from Log or Load, and hide that theirs is missing.
+const copySoon = () => {
+  const real = window.setTimeout; window.__copy = { set: 0, ran: 0, off: false };
+  window.setTimeout = function (f, ms, ...a) {
+    if (ms !== 15000 || typeof f !== 'function' || !/after your changes/.test(String(f))) return real.call(window, f, ms, ...a);
+    const c = window.__copy, n = ++c.set; if (c.off) { c.ran = n; return 0; }
+    return real.call(window, () => { try { f(...a); } finally { c.ran = n; } }, 200);
+  };
+};
+const bCopySoon = { newPage: async o => { const p = await b.newPage(o); await p.addInitScript(copySoon); return p; } };
+// until the newest change's copy is made and the table hasn't been drawn again for 300 ms. The page counts the 300 ms itself, so on a
+// slow computer its 30 ms timer still comes first
+const settle = p => p.evaluate(() => new Promise((done, fail) => {
+  const tb = document.getElementById('histTbl'), t0 = Date.now(); let t = 0;
+  const wait = () => { clearTimeout(t); t = setTimeout(() => {
+    const c = window.__copy; if (c.ran === c.set) { ob.disconnect(); done(); }
+    else if (Date.now() - t0 > 10000) { ob.disconnect(); fail(new Error('the history table did not settle in 10 s: ' + JSON.stringify(c))); } else wait();
+  }, 300); };
+  const ob = new MutationObserver(wait); ob.observe(tb, { childList: true }); wait();
+}));
+const copyFound = async (p, t) => { const c = await p.evaluate(() => window.__copy); check(t + "the page's own timed copy of the bridge was found, and is made before the first step (RMA-104)", c.set > 0 && c.ran === c.set, JSON.stringify(c)); };
 // do something, then wait until the table it started with has been replaced
 async function redraw(p, act) {
   await p.evaluate(() => { document.querySelector('#histTbl tbody').id = 'histOld'; });
   await act();
   await p.waitForFunction(() => !document.getElementById('histOld'), null, { timeout: 5000 });
-  await p.waitForTimeout(300);   // a changed bridge draws the table once more a moment later; let that pass, so the next step waits for its own
+  await settle(p);   // a changed bridge draws the table once more a moment later; let that pass, so the next step waits for its own
   return at(p);
 }
 const focusOn = (p, name, sel) => p.evaluate(([n, s]) => { [...document.querySelectorAll('#histTbl tbody tr')].find(r => r.cells[2].textContent.includes(n)).querySelector(s).focus(); }, [name, sel]);
@@ -59,6 +85,7 @@ async function openHist(p) {
   await p.waitForSelector('#trackTabs [data-t="hist"]', { state: 'visible', timeout: 10000 });
   await p.focus('#trackTabs [data-t="hist"]'); await p.keyboard.press('Enter');
   await p.waitForSelector('#histTbl input[name="base"]', { state: 'visible', timeout: 10000 });
+  await settle(p); await p.evaluate(() => { window.__copy.off = true; });
 }
 
 // ---------- (9) the ring round Load, at the table's right edge ----------
@@ -71,9 +98,9 @@ const ringAt = p => p.evaluate(() => {
 });
 const whole = g => g.load && g.shown && g.room >= -0.05;
 async function ringRound(w) {
-  const t = `${w}x768: `, p = await openPage(b, srv.url, { width: w, height: 768 });
+  const t = `${w}x768: `, p = await openPage(bCopySoon, srv.url, { width: w, height: 768 });
   await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
-  await seed(p, 4);
+  await seed(p, 4); await copyFound(p, t);
   const themes = await p.evaluate(() => {
     __shell.state.unlocks = { firstSweepAt: null, usedMs: 21 * 60000, lastTickMs: null };   // OG is locked on a new page
     return __shell.themes.map(t => t.id);
@@ -109,10 +136,10 @@ async function ringRound(w) {
 
 try {
   await Promise.all([ringRound(1366), ringRound(1350), ...[[1366, 768], [1024, 600]].map(async ([w, h]) => {   // side by side: each page has its own storage
-    const t = `${w}x${h}: `, p = await openPage(b, srv.url, { width: w, height: h });
+    const t = `${w}x${h}: `, p = await openPage(bCopySoon, srv.url, { width: w, height: h });
     const is = (name, got, on, base) => check(t + name, got.on === on && (base == null || got.base === base), JSON.stringify(got));
     await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
-    await seed(p, 4);
+    await seed(p, 4); await copyFound(p, t);
 
     // ---------- (1) the radios, reached by Tab ----------
     await redraw(p, () => p.evaluate(() => { const r = [...document.querySelectorAll('#histTbl tbody tr')].find(r => r.cells[2].textContent.includes('Entry A')); r.querySelector('input').click(); }));
