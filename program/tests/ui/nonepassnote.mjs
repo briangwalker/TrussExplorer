@@ -1,7 +1,7 @@
 // BPD-70 (#857, UI-S5): when no design in the sweep passes, the Trade-off chart says so in a note drawn on the chart. Every line of it is whole
 // (inside the canvas) and clear of the top bar, the results card, the edge tabs, the view pad and the open windows, for both sets of words
-// (a design fails something; no stick carries a load), at four sizes, in every built-in theme, and it moves when a window opens over it.
-// BPD-71 (ART-C1): at 320 x 568 too, and the dots never lie right behind the letters.
+// (a design fails something; no stick carries a load), at five sizes, in every built-in theme, and it moves when a window opens over it.
+// BPD-71 (ART-C1): at 320 x 568 too, and the dots never lie right behind the letters. It sits under the top row, never beside the results card.
 //   node tests/ui/nonepassnote.mjs
 import { serve, browser, openPage, checker, SHOTS } from './harness.mjs';
 import fs from 'fs';
@@ -51,7 +51,7 @@ const settled = async (p, kind) => { let n, why; for (let i = 0; i < 25; i++) { 
 const idle = p => p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.rows.length > 0, null, { timeout: 60000 });
 
 try {
-  for (const [width, height] of [[1366, 768], [1024, 600], [390, 844], [320, 568]]) for (const kind of Object.keys(WORDS)) {
+  for (const [width, height] of [[1857, 960], [1366, 768], [1024, 600], [390, 844], [320, 568]]) for (const kind of Object.keys(WORDS)) {
     const p = await openPage(b, srv.url, { width, height }), at = `${width}x${height}, ${kind}`; await idle(p);
     await p.evaluate(() => { __dbg.S.autoRerun = false; [['swH0', 40], ['swH1', 60], ['swHs', 10]].forEach(([id, v]) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }); });
     if (kind === 'no load') { await p.setInputFiles('#filePick', zero); await p.waitForFunction(() => __dbg.S.name === 'Zero', null, { timeout: 10000 }); }
@@ -65,6 +65,10 @@ try {
     for (const id of themes) {
       await p.evaluate(id => __shell.applyTheme(id), id); await p.waitForTimeout(300);
       const { n, why } = await settled(p, kind); check(`${at}, ${id}: every line is whole and clear`, !why && n.theme === id, why || (n.theme === id ? `${n.lines.length} lines` : 'theme ' + n.theme));
+      // under the top row (UI-S5): below the lower edge of the top bar or the results card, whichever is lower, and near the middle where there is room
+      const row = n.box.filter(o => o.id === 'shellNav' || o.id === 'resCard'), low = Math.max(...row.map(o => o.b)), top = Math.min(...n.lines.map(q => q.t));
+      check(`${at}, ${id}: the note is under the top bar and the results card`, row.length === 2 && top >= low, `note from ${top.toFixed(0)}, top row to ${low.toFixed(0)} px`);
+      if (width === 1857) { const mid = (Math.min(...n.lines.map(q => q.l)) + Math.max(...n.lines.map(q => q.r))) / 2; check(`${at}, ${id}: ...and in the middle of the chart`, Math.abs(mid - n.w / 2) <= 2, `${(mid - n.w / 2).toFixed(0)} px off`); }
       // the words read over the dots (ART-C1): only the chart's ground lies behind them. Blueprint's own fail colour on its ground is #241.
       // 0.2 %: at a few sharp corners the 2 px outline ends inside a pixel, which keeps a trace of the dot under it
       const q = await p.evaluate(() => { window.__behind = []; window.__pixels = true; __dbg.drawTrackers(); window.__pixels = false; const b = window.__behind; return { n: b.length, all: b.reduce((s, x) => s + x.all, 0), off: b.reduce((s, x) => s + x.off, 0), ratio: Math.min(...b.map(x => x.ratio)) }; });
