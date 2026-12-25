@@ -234,7 +234,16 @@ function update() {
 }
 const NO_RESULT = { noResult: true, bad: [], geometry: [], result: [], warnings: [], summary: 'This design could not be worked out. Change the last input back, or open another bridge.' };
 // SEC-020: a stable bridge that nothing loads has no capacity in kg, so there is no result to pass (UI-I10)
-const NO_LOAD = Object.assign({}, NO_RESULT, { summary: 'Nothing loads this bridge, so it has no capacity. Give a book mass or a load weight above 0.' });
+// #862: three reasons, each with the fix that works. A deck load's weight is only its share; the book masses set how much there is in all.
+const NO_LOAD = {
+  weight: 'Nothing loads this bridge, so it has no capacity. Give a deck load a weight above 0, or remove the deck loads to use the books.',
+  books: 'Nothing loads this bridge, so it has no capacity. Give a book mass above 0.',
+  desk: 'The load goes straight into the desk, so no stick carries it and there is no capacity to give. Move the load toward the middle.',
+};
+function noLoadNow() {
+  const why = S.loads && S.loads.length && !S.loads.some(L => +L.w > 0) ? 'weight' : !(+S.load.mBook1 + +S.load.mBook2 > 0) ? 'books' : 'desk';
+  return Object.assign({}, NO_RESULT, { summary: NO_LOAD[why] });
+}
 const noCapacity = () => !!(res && res.stable && !Number.isFinite(res.capKg));
 function showNoResult() {
   const each = (...fns) => fns.forEach(f => { try { f(); } catch (e) { /* the first error is the one thrown on */ } });
@@ -291,7 +300,7 @@ if (window.TE_FLAGS.limitsBoxes && window.TrussLimitRows && window.TrussInputs &
 // stopped and a bridge with no finite capacity give no result with the flag off too.
 function noResultNow() {
   if (update.failed) return NO_RESULT;   // SEC-017
-  if (noCapacity()) return NO_LOAD;
+  if (noCapacity()) return noLoadNow();
   try {   // a render before the rows are mounted (limitRows not set up yet) is simply 'a result'
     if (!limitRows || !window.TrussLimits || !TrussLimits.fileReport) return null;
     const v = limitRows.values(), r = TrussLimits.fileReport(v, tr); if (r && r.noResult) return r;
