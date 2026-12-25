@@ -11,7 +11,8 @@
 //     Run sweep, Load and an opened bridge stop it for good. An automatic re-run after the bridge's own change doesn't.
 // (6) Truss 3D, an open menu and a held pointer block it. In Analysis no input changes. Reduced motion: one step, nothing shakes.
 // (7) The badge, the note, the brown tag, the switch in ☰, and what is stored. (7b) The badge covers no result. (8) The small view in Analysis: it wiggles, nothing changes.
-// (10) UI-M3: its own changes never make the sweep out of date; opening Analysis runs the sweep again. (11) Two windows: the one left alone stops.
+// (10) UI-M3: its own changes never make the sweep out of date; opening Analysis runs the sweep again, but never over
+// a re-check of the person's. (11) Two windows: the one left alone stops.
 // (12) The first picture keeps its size when the starter sweep ends. (13) The note covers no result callout, and the first one says how to stop it.
 // (9) No Undo toast and no history entry for the bridge's own changes; the person's own bridge is logged first. No page errors.
 import fs from 'fs';
@@ -435,6 +436,18 @@ try {
     await view(p, 'a:2'); await p.clock.runFor(2000); const z = await sweep(p);
     check('... and in Analysis, where nothing runs by itself', z.out && z.run === 'none' && z.v === s.v, JSON.stringify(z));
     await close(p, 'their input first');
+  }
+  for (const write of [false, true]) {   // Black Hat on #855: the person's re-check was run over, without a question
+    const p = await open(), how = write ? 're-checked with FS 4, written to Inputs' : 're-checked with FS 4, not written to Inputs';
+    const fs = () => p.evaluate(() => __dbg.ctx ? __dbg.ctx.FS : null);
+    await view(p, 'a:2'); await p.clock.runFor(500);
+    await p.evaluate(w => { document.getElementById('rcFS').value = 4; document.getElementById('rcInputs').checked = w; document.getElementById('rcGo').click(); }, write); await p.clock.runFor(100);
+    const a = await sweep(p); check(`${how}: not out of date`, !a.out && a.run === 'none' && await fs() === 4, JSON.stringify(a));
+    await view(p, 't:2'); check('... the bridge then changes its top chord by itself', await moment(p, 'topShape'));
+    await view(p, 'a:2'); await p.clock.runFor(2000);
+    if (write) check('... Analysis runs the sweep again, with their FS', await ends(p) && (await sweep(p)).v > a.v && await fs() === 4, JSON.stringify([await sweep(p), await fs()]));
+    else { const z = await sweep(p); check('... Analysis runs nothing by itself, keeps their numbers and says out of date', z.out && z.run === 'none' && z.v === a.v && await fs() === 4, JSON.stringify([z, await fs()])); }
+    await close(p, how);
   }
 
   // ---- (11) two windows of one browser, side by side: the one left alone never saves its own bridge over the other's work
