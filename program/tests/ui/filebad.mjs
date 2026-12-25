@@ -299,6 +299,36 @@ try {
     }
     check('...with no page error', !e.errs.length, e.errs.join(' | ')); await e.close();
   }
+  // RMA-101 (TE-B-2092, UI-I10): a save that lacks one of its material, load or pass-rule values starts with the standard one, and keeps its own others.
+  {
+    const key = 'se310-truss-v5', STD = { mat: { b: 3.18, h: 3.18, E: 3000, sigT: 7.5, sigC: 4.5, rho: 160e-9, FS: 2, K: 1 }, load: { mBook1: 1.5, mBook2: 1, g: 9.81, nTruss: 2 },
+      opts: { deflLimit: 2, width: 60, crossTies: true, minOverlap: 5, tieJoint: 'ontop' } };
+    // every value of this save differs from the standard one (gravity is always 9.81), so a standard value in the page can only come from the fill
+    const OWN = { mat: { b: 3, h: 3.5, E: 2800, sigT: 7, sigC: 4, rho: 150e-9, FS: 1.5, K: 0.9 }, load: { mBook1: 1.2, mBook2: 0.8, g: 9.81, nTruss: 3 }, opts: { deflLimit: 1.5, width: 55, crossTies: false, minOverlap: 8, tieJoint: 'between' } };
+    const first = await openPage(b, srv.url, { width: 1366, height: 900 }); await open(first, file('own.bridge.json', Object.assign({ name: 'Own', height: 60, panels: 4, anaMode: '2d' }, OWN)));
+    const SAVE = await first.evaluate(k => localStorage.getItem(k), key); await first.close();
+    const start = async change => {
+      const S = JSON.parse(SAVE); change(S); const q = await b.newPage({ viewport: { width: 1366, height: 900 } }), errs = []; q.on('pageerror', e => errs.push(e.message));
+      await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' })); await q.addInitScript(([k, v]) => localStorage.setItem(k, v), [key, JSON.stringify(S)]);
+      await q.goto(srv.url, { waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 30000 }).catch(() => {});
+      const r = await q.evaluate(() => { const S = __dbg.S; return { mat: S.mat, load: S.load, opts: S.opts, kg: __dbg.res.stable && isFinite(__dbg.res.capKg), text: ['resCard', 'keyStrip', 'statusPill', 'stats'].map(i => document.getElementById(i).textContent).join(' ') }; }).catch(e => ({ text: 'NaN: ' + e.message }));
+      await q.close(); return Object.assign(r, { errs });
+    };
+    const sorted = o => JSON.stringify(Object.keys(o || {}).sort().map(k => [k, o[k]])), groups = Object.keys(STD);
+    const fits = (r, want) => groups.every(g => sorted(r[g]) === sorted(want[g])) && r.kg === true && !/NaN|undefined/.test(r.text) && !r.errs.length;
+    const S0 = JSON.parse(SAVE); check('saved gaps: the values tried here are all the values a save has in these groups', groups.every(g => Object.keys(S0[g]).sort().join() === Object.keys(STD[g]).sort().join()), JSON.stringify(groups.map(g => Object.keys(S0[g]))));
+    let r = await start(() => {}); check('saved gaps: a complete save keeps its own values', fits(r, OWN), JSON.stringify(r));
+    for (const g of groups) {
+      for (const k of Object.keys(STD[g])) {
+        r = await start(S => { delete S[g][k]; });
+        check(`saved gaps: without ${g}.${k} it starts with the standard one, no NaN or undefined`, fits(r, Object.assign({}, OWN, { [g]: Object.assign({}, OWN[g], { [k]: STD[g][k] }) })), JSON.stringify(r));
+      }
+      r = await start(S => { delete S[g]; }); check(`saved gaps: without ${g} it starts with the standard group`, fits(r, Object.assign({}, OWN, { [g]: STD[g] })), JSON.stringify(r));
+      r = await start(S => { S[g] = {}; }); check(`saved gaps: the same with ${g} empty`, fits(r, Object.assign({}, OWN, { [g]: STD[g] })), JSON.stringify(r));
+    }
+    // docs/formats.md section on localStorage: an older save kept how the ties are joined in doc; that choice still wins over the standard one
+    r = await start(S => { delete S.opts.tieJoint; S.doc = Object.assign({}, S.doc, { tieJoint: 'between' }); }); check('saved gaps: an older save with tieJoint in doc keeps that choice', fits(r, OWN), JSON.stringify(r));
+  }
   // BPD-69: a chart's axis marks. niceTicks() as the app has it, taken from its file, beside the rule it had before.
   {
     const src = fs.readFileSync(new URL('../../src/app/70-charts.js', import.meta.url), 'utf8'), code = (src.match(/^function niceTicks\([\s\S]*?^}/m) || [''])[0];
