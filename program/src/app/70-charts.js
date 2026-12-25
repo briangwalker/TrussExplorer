@@ -706,15 +706,17 @@ function freeSpot(cv, from, box) {
   return best;
 }
 // #700 (UI-H1): the shell's windows lie over the chart, and over its details box. Where the box would go under one (noteBoxes), or within e px
-// of its dot, it moves the shortest way to a place on the chart that is clear of both. False, and nothing moves, when there is no such place.
+// of its dot, it moves to the clear place on the chart nearest its dot, and of those the one nearest where it was. The 3D chart's box is parked
+// away from the points on purpose, so there it only moves the shortest way. False, and nothing moves, when there is no clear place.
 function tipFree(tip, cv, q, e) {
   const GAP = 6, W = cv.clientWidth, H = cv.clientHeight, tw = tip.offsetWidth, th = tip.offsetHeight, l0 = parseFloat(tip.style.left) || 0, t0 = parseFloat(tip.style.top) || 0;
   const over = (noteBoxes(cv) || []).concat({ l: q.x - e, t: q.y - e, r: q.x + e, b: q.y + e });
   const clear = (l, t) => l >= 0 && t >= 0 && l + tw <= W && t + th <= H && !over.some(o => l < o.r && l + tw > o.l && t < o.b && t + th > o.t);
   if (clear(l0, t0)) return true;
   const ls = [l0, 0, W - tw].concat(over.flatMap(o => [o.r + GAP, o.l - GAP - tw])), ts = [t0, 0, H - th].concat(over.flatMap(o => [o.b + GAP, o.t - GAP - th]));
-  let best = null, bd = Infinity;
-  ls.forEach(l => ts.forEach(t => { const d = Math.abs(l - l0) + Math.abs(t - t0); if (d < bd && clear(l, t)) { bd = d; best = [l, t]; } }));
+  const far = (l, t) => cv.id === 'c3Canvas' ? 0 : Math.round(Math.hypot(Math.max(l - q.x, 0, q.x - l - tw), Math.max(t - q.y, 0, q.y - t - th)));
+  let best = null, bf = Infinity, bd = Infinity;
+  ls.forEach(l => ts.forEach(t => { const f = far(l, t), d = Math.abs(l - l0) + Math.abs(t - t0); if ((f < bf || f === bf && d < bd) && clear(l, t)) { bf = f; bd = d; best = [l, t]; } }));
   if (best) { tip.style.left = best[0] + 'px'; tip.style.top = best[1] + 'px'; }
   return !!best;
 }

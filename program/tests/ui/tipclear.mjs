@@ -1,5 +1,6 @@
 // #700 (UI-H1): a dot's details box on the Analysis charts is whole and on top: no window, top bar, results card or view pad lies over any
-// part of it, and it doesn't cover its own dot. By mouse on both charts, by keyboard on the Trade-off chart, at three sizes.
+// part of it, it doesn't cover its own dot, and on the Trade-off chart it stays beside it (40 px at most).
+// By mouse on both charts, by keyboard on the Trade-off chart, at three sizes.
 //   node tests/ui/tipclear.mjs
 import { serve, browser, openPage, checker } from './harness.mjs';
 
@@ -16,6 +17,8 @@ const judge = (p, id, x, y, e) => p.evaluate(([id, x, y, e]) => {
   }
   t.style.pointerEvents = '';
   if (q.left < x + e && q.right > x - e && q.top < y + e && q.bottom > y - e) bad.add('over its dot');
+  const far = Math.hypot(Math.max(q.left - x, 0, x - q.right), Math.max(q.top - y, 0, y - q.bottom));
+  if (id === 'tradeTip' && far > 40) bad.add(`${Math.round(far)} px from its dot`);
   return [...bad].join(', ');
 }, [id, x, y, e]);
 
