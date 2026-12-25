@@ -13,6 +13,67 @@ const b = await browser();
 const check = checker();
 const shot = (p, name, el) => (el ? p.locator(el).screenshot({ path: path.join(SHOTS, name) }) : p.screenshot({ path: path.join(SHOTS, name) })).catch(() => {});
 
+// RMA-105 (#591): settle(p, ms) stands in for a fixed p.waitForTimeout(ms) in the slowest sections. It waits for the page itself: until
+// nothing the page has asked for is still to come inside those ms (a setTimeout, an animation frame, a running transition) and three
+// frames in a row are calm. It never waits longer than ms, so at worst it is the old fixed wait. A page that is only calm because
+// a timer is due later than ms looks the same to both. Needs a page from visitorPage() (below), which keeps the list of what is still to come.
+const watchTimers = () => {
+  const due = new Map(), frames = new Set(), st = window.setTimeout.bind(window), ct = window.clearTimeout.bind(window), raf = window.requestAnimationFrame.bind(window), caf = window.cancelAnimationFrame.bind(window);
+  window.setTimeout = (fn, ms, ...a) => { const id = st(typeof fn !== 'function' ? fn : (...x) => { due.delete(id); return fn(...x); }, ms, ...a); if (typeof fn === 'function') due.set(id, performance.now() + (+ms || 0)); return id; };
+  window.clearTimeout = id => { due.delete(id); ct(id); };
+  window.requestAnimationFrame = fn => { const id = raf(t => { frames.delete(id); fn(t); }); frames.add(id); return id; };
+  window.cancelAnimationFrame = id => { frames.delete(id); caf(id); };
+  window.__settle = ms => new Promise(done => {
+    const end = performance.now() + ms; let calm = 0;
+    const look = () => {
+      if (performance.now() >= end) return done(false);
+      const busy = frames.size > 0 || [...due.values()].some(t => t <= end)
+        || document.getAnimations().some(a => a.playState === 'running' && a.effect && Number.isFinite(a.effect.getComputedTiming().endTime));
+      calm = busy ? 0 : calm + 1;
+      if (calm >= 3) done(true); else raf(look);
+    };
+    raf(look);
+  });
+};
+const settle = (p, ms) => p.evaluate(ms => window.__settle(ms), ms);
+// a new window size counts once the page has it: then its own redraws are waited for
+const resizeTo = async (p, width, height, ms) => { await p.setViewportSize({ width, height }); await p.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [width, height]); await settle(p, ms); };
+// visitorPage(w, h): a new page in the window layout, its starter sweep there, without building that sweep (about 51,000 designs, most of these
+// sections' time) for every page. One browser context builds it once and the app keeps it there (IndexedDB); every later page gets it back from
+// there, as on a reload. Settings and history are put back before each page loads, to what a first visit at that window size stores by itself
+// (stored within the first second; the sweep changes nothing in them), so nothing an earlier page did is left. A sweep one of these pages runs
+// itself never replaces the kept one (that one write is left out), and every page checks that the sweep it got back is the starter sweep.
+// classic: the v61 layout, as srv.url gives it.
+let visitor = null; const firstVisits = new Map();
+async function makeVisitor() {
+  const srv = await serve(undefined, { shell: true }), ctx = await b.newContext({ viewport: { width: 1366, height: 768 } }); await ctx.addInitScript(watchTimers);
+  const p = await openPage({ newPage: () => ctx.newPage() }, srv.url); await waitRows(p);
+  // when the sweep in IndexedDB was kept, or null (the app keeps it 0.8 s after it ends)
+  const keptAt = () => p.evaluate(() => new Promise(done => { const r = indexedDB.open('se310-truss', 1); r.onerror = () => done(null);
+    r.onsuccess = () => { const q = r.result.transaction('big').objectStore('big').get('cur'); q.onsuccess = () => { r.result.close(); done(q.result ? q.result.when : null); }; q.onerror = () => done(null); }; }));
+  let when = null; for (let i = 0; !(when = await keptAt()); i++) { if (i >= 60) throw new Error('the page never kept its starter sweep'); await p.waitForTimeout(500); }
+  const n = await p.evaluate(() => __dbg.rows.length); await p.close();
+  return { srv, ctx, n, when };
+}
+// what a first visit at this size stores: the settings with the starter sweep's ranges, and the copy made 'when the page opened'
+async function firstVisit(url, viewport) {
+  const p = await openPage(b, url, viewport);
+  await p.waitForFunction(() => localStorage.getItem('se310-truss-v5') && localStorage.getItem('se310-truss-backups'), null, { timeout: 15000 }); await p.waitForTimeout(300);
+  const kept = await p.evaluate(() => Object.entries(localStorage)); await p.close(); return kept;
+}
+async function visitorPage(w, h, classic = false) {
+  visitor = visitor || await makeVisitor();
+  const { srv, ctx, n, when } = visitor, url = srv.url + (classic ? '?layout=classic' : ''), k = `${w}x${h} ${classic}`;
+  if (!firstVisits.has(k)) firstVisits.set(k, await firstVisit(url, { width: w, height: h }));
+  const p = await openPage({ newPage: async () => { const q = await ctx.newPage(); await q.setViewportSize({ width: w, height: h });
+    await q.addInitScript(kept => { try { localStorage.clear(); for (const [k, v] of kept) localStorage.setItem(k, v); } catch (e) {}
+      const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { return k === 'cur' ? undefined : put.apply(this, arguments); }; }, firstVisits.get(k)); return q; } }, url);
+  await waitRows(p);
+  const got = await p.evaluate(at => ({ n: __dbg.rows.length, same: document.getElementById('sweepMsg').textContent.startsWith(`Restored the sweep from ${new Date(at).toLocaleString()}`) }), when);
+  if (got.n !== n || !got.same) throw new Error(`the starter sweep didn't come back: ${JSON.stringify(got)}, wanted ${n} designs kept at ${when}`);
+  return p;
+}
+
 async function section(name, fn) {
   if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY=t66 node tests/ui/regressions.mjs
   console.log(`\n-- ${name}`);
@@ -292,7 +353,7 @@ try {
 
   // t69 (v54): 3D input labels, tilt editor, drag-to-edit on 3D, data switch
   await section('t69 3D labels and editor', async () => {
-    const p = await openPage(b, srv.url, { width: 1600, height: 1000 });
+    const p = await visitorPage(1600, 1000, true);
     await p.click('#anaSwitch [data-ana="3d"]'); await p.waitForTimeout(800);
     for (const id of ['showIds', 'showForces', 'showDef', 'showGhosts', 'showDims']) await p.$eval('#' + id, e => { if (!e.checked) e.click(); });
     for (const id of ['showElems', 'resOnDraw']) await p.$eval('#' + id, e => { if (e.checked) e.click(); });
@@ -328,7 +389,7 @@ try {
     check('2D sweep shown in 3D mode is flagged', await p.isVisible('.staleMsg'));
     await p.$eval('#runSweep', e => e.click());
     await p.waitForFunction(() => /3D/.test(JSON.stringify(window.__dbg.ctx || {})) || !document.querySelector('.staleMsg') || document.querySelector('.staleMsg').hidden, null, { timeout: 240000 }).catch(() => {});
-    for (let i = 0; i < 80; i++) { const m = await p.textContent('#sweepMsg'); if (!/running|…|%/.test(m)) break; await p.waitForTimeout(3000); }
+    for (let i = 0; i < 480; i++) { const m = await p.textContent('#sweepMsg'); if (!/running|…|%/.test(m)) break; await p.waitForTimeout(500); }
     const c = await pick();
     check('3D sweep, 3D mode: row wood = loaded wood', c.every(([x, y]) => x === y), JSON.stringify(c));
     check('t70: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
@@ -594,8 +655,8 @@ try {
     const good = file('good.bridge.json', JSON.stringify({ format: 'se310-truss-bridge', version: 1, name: 'RMA89', savedAt: new Date().toISOString(), bridge: { name: 'RMA89', height: 47, panels: 4 } }));
     const bad = file('bad.bridge.json', 'not a bridge');
     for (const shell of [false, true]) {
-      const s2 = shell ? await serve(undefined, { shell: true }) : srv, L = shell ? 'window layout' : 'v61 layout';
-      const p = await openPage(b, s2.url, { width: 1400, height: 900 }); await waitRows(p);
+      const L = shell ? 'window layout' : 'v61 layout';
+      const p = await visitorPage(1400, 900, !shell);
       const where = () => p.evaluate(() => ({ hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded'), active: document.activeElement.id || document.activeElement.tagName }));
       const onMenu = r => r.hidden && r.exp === 'false' && r.active === 'dockBtn';
       // by keyboard only: Enter on ☰, focus on the row, Enter. Where focus was when the row's own button was clicked is kept too
@@ -648,7 +709,7 @@ try {
       r = await where();
       check(`RMA-89 ${L}: a click outside the menu closes it and keeps its own focus`, !!out && r.hidden && await p.evaluate(() => document.activeElement === window.__out), JSON.stringify({ out: out && out.what, r }));
       check(`RMA-89 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
-      await p.close(); if (shell) s2.close();
+      await p.close();
     }
     fs.rmSync(tmp, { recursive: true, force: true });
   });
@@ -831,15 +892,14 @@ try {
   // INSIDE the picture's edge (each fills the whole stage, so a ring outside it sat under the windows); a mouse click shows none; #drawWrap is named;
   // the F6 order is UI-K1's (the picture comes after Inputs and before the view control)
   await section('BPD-44 the picture ring', async () => {
-    const s2 = await serve(undefined, { shell: true });   // the balsaPixel window layout (F6 and the stage are the shell's)
-    try {
     const VIEWS = { 'Truss 2D': '#drawWrap', 'Truss 3D': '#c3d', 'Analysis 3D': '#c3Canvas' };
     for (const [w, h] of [[1366, 768], [390, 844]]) for (const [view, sel] of Object.entries(VIEWS)) {
-      const p = await openPage(b, s2.url, { width: w, height: h }); await waitRows(p); await p.waitForTimeout(400);
+      const p = await visitorPage(w, h);   // the balsaPixel window layout (F6 and the stage are the shell's)
+      await settle(p, 400);
       if (view === 'Truss 3D') await p.evaluate(() => { const s = document.querySelector('#shellNav [data-sw="t:3"]'); if (s) s.click(); });
-      if (view === 'Analysis 3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:2"]'); if (s) s.click(); __shell.go('analysis'); }); await p.waitForTimeout(400);
+      if (view === 'Analysis 3D') { await p.evaluate(() => { const s = document.querySelector('[data-sw="t:2"]'); if (s) s.click(); __shell.go('analysis'); }); await settle(p, 400);
         await p.evaluate(() => { const s = document.querySelector('[data-sw="a:3"]'); if (s) s.click(); }); }
-      await p.waitForTimeout(1200);
+      await settle(p, 1200);
       const tag = `BPD-44 ${w}x${h} ${view}`;
       const where = () => { const a = document.activeElement; if (!a || a === document.body) return 'body';
         if (a.matches('#drawWrap, #c3d, #c3Canvas, #tradeCanvas')) return 'pic'; if (a.closest('#shellNav, #navTabBox')) return 'bar'; if (a.closest('#resCard')) return 'card';
@@ -871,7 +931,7 @@ try {
         for (let y = r.bottom - 20; y > r.top + 20; y -= 17) for (let x = r.left + 20; x < r.right - 20; x += 23) { const t = document.elementFromPoint(x, y);
           if (t && (t === e || (e.contains(t) && !t.closest('button, input, select, a, .navpad, .navcube, .dimpop, .infobox, [tabindex]:not(#drawWrap)')))) return { x, y }; }
         return null; }, sel);
-      if (pt) { await p.mouse.click(pt.x, pt.y); await p.waitForTimeout(200); }
+      if (pt) { await p.mouse.click(pt.x, pt.y); await settle(p, 200); }
       const m = await ring();
       check(`${tag}: a mouse click on the picture shows no ring`, !!pt && !m.fv && (m.style === 'none' || m.w === '0px' || !m.active), JSON.stringify({ pt, ...m }));
       if (view === 'Truss 2D') {
@@ -883,7 +943,6 @@ try {
       check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
       await p.close();
     }
-    } finally { s2.close(); }
   });
 
   // RMA-63 (#641, TE-B-1739): #impDir (3D, which way the chords bow) is named by the caption you can see, 'bow direction' (the UI
@@ -990,8 +1049,6 @@ try {
   // At 1366x768, 1857x960 and 1024x600 (UI-W15: a window that doesn't fit opens smaller on the same edge), Notebook + Calculator and
   // Wireframe, light, with Inputs open and as its tab. Red on the base in 2D (View options at x 12 there), green after.
   await section('BPD-49 View options on the right on every Analysis screen', async () => {
-    const s2 = await serve(undefined, { shell: true });
-    try {
       const screens = [['2', 'trade'], ['2', 'hist'], ['2', 'curve'], ['2', 'mem'], ['3', 'trade'], ['3', 'hist'], ['3', 'curve'], ['3', 'mem']];
       // BPD-49 update (TE-B-1807): also 1024x560 (the sweep bar check), and Notebook + Calculator dark at two sizes (the ring check)
       const runs = [];
@@ -1001,19 +1058,19 @@ try {
       for (const [w, h] of [[1366, 768], [1440, 900], [1857, 960], [1024, 600]]) runs.push(['blueprint', 'light', w, h, 'hist']);
       runs.push(['notebook-calc', 'light', 1440, 900, 'hist'], ['wireframe', 'light', 1440, 900, 'hist']);
       for (const [theme, scheme, w, h, only] of runs) {
-        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
-        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
-        await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); }); await p.waitForTimeout(500);
+        const p = await visitorPage(w, h); await p.emulateMedia({ colorScheme: scheme }); await settle(p, 400);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await settle(p, 300);
+        await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); }); await settle(p, 500);
         // at least one row in Design history, so its newest Load is on the page
-        await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(300);
+        await p.evaluate(() => document.getElementById('logDesign').click()); await settle(p, 300);
         for (const iSt of ['W', 'T']) {
-          await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.waitForTimeout(300);
+          await p.evaluate(v => __shell.setState('inputs', v), iSt); await settle(p, 300);
           for (const [dim, tab] of screens) {
             if (only && tab !== only) continue;
             const L = `BPD-49 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h} Analysis ${dim}D ${tab}, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
             if (tab === 'trade') await p.evaluate(d => document.querySelector(`#chartDimDock [data-cd="${d === '3' ? 'c3' : 'trade'}"]`).click(), dim);
             await p.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), tab);
-            await p.mouse.move(w / 2, h - 2); await p.waitForTimeout(400);
+            await p.mouse.move(w / 2, h - 2); await settle(p, 400);
             const m = await p.evaluate(() => {
               const box = e => { if (!e || e.hidden || e.closest('[hidden]') || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom, id: e.id || e.dataset.tab || e.className } : null; };
               const V = document.getElementById('win-view'), v = box(V), vt = box(document.querySelector('.tabE[data-tab="view"]'));
@@ -1098,7 +1155,6 @@ try {
         check(`BPD-49 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
         await p.close();
       }
-    } finally { s2.close(); }
   });
 
   // BPD-52 (TE-B-1823, #697, UI-K4, WCAG 2.4.11/2.4.7): the Design history page scrolls in its own box (#fsFill > [data-panel="hist"],
@@ -1110,24 +1166,22 @@ try {
   // ring box (its box + outline-offset + outline-width) lies inside the scroller's client box, top and bottom (the sides QA found cut);
   // a left or right cut is printed as a note (the history table's own .tablewrap, out of this row). Red on f314f1b, green after.
   await section('BPD-52 Design history keeps every focus ring whole', async () => {
-    const s2 = await serve(undefined, { shell: true });
-    try {
       const runs = [];
       for (const [w, h] of [[1024, 600], [1024, 560], [1366, 768]]) runs.push(['notebook-calc', 'light', w, h], ['wireframe', 'light', w, h], ['blueprint', 'light', w, h], ['notebook-calc', 'dark', w, h]);
       let scrolled = 0, walks = 0; const sides = [];
       for (const [theme, scheme, w, h] of runs) {
-        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(400);
-        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(300);
-        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500);
+        const p = await visitorPage(w, h); await p.emulateMedia({ colorScheme: scheme }); await settle(p, 400);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await settle(p, 300);
+        await p.evaluate(() => __shell.go('analysis')); await settle(p, 500);
         for (const ana of ['2d', '3d']) {
-          await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(600);
-          await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await p.waitForTimeout(300);
+          await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await settle(p, 600);
+          await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await settle(p, 300);
           // 4 designs in the history (logged by hand; the 3D pass adds 4 more, which only makes the page longer)
-          for (let k = 0; k < 4; k++) { await p.evaluate(() => document.getElementById('logDesign').click()); await p.waitForTimeout(120); }
+          for (let k = 0; k < 4; k++) { await p.evaluate(() => document.getElementById('logDesign').click()); await settle(p, 120); }
           for (const iSt of ['W', 'T']) {
-            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.waitForTimeout(300);
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await settle(p, 300);
             await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click());
-            await p.mouse.move(w / 2, h - 2); await p.waitForTimeout(400);
+            await p.mouse.move(w / 2, h - 2); await settle(p, 400);
             const L = `BPD-52 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h} Analysis ${ana.toUpperCase()} Design history, Inputs ${iSt === 'W' ? 'open' : 'as its tab'}`;
             const info = await p.evaluate(() => {
               const hp = document.querySelector('#fsFill > [data-panel="hist"]'); if (!hp) return null;
@@ -1160,12 +1214,12 @@ try {
             let down = [], up = [], ringSeen = false, reachedLast = false, back = false, dropped = 0; const lostAt = [];
             for (let tryN = 0; tryN < 3; tryN++) {
               down = []; up = []; reachedLast = false; back = false; let lost = false;
-              await p.focus('#logDesign'); await p.keyboard.press('Tab'); await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(80);
+              await p.focus('#logDesign'); await p.keyboard.press('Tab'); await p.keyboard.press('Shift+Tab'); await settle(p, 80);
               let r = await ringAt(); ringSeen = r.ring > 0;
               if (r.cut.length) down.push(r);
               if (r.side && r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
               for (let k = 0; k < 40; k++) {
-                await p.keyboard.press('Tab'); await p.waitForTimeout(60); r = await ringAt();
+                await p.keyboard.press('Tab'); await settle(p, 60); r = await ringAt();
                 if (!r.inside) { lost = true; lostAt.push(r.id); break; }
                 if (r.ring > 0) ringSeen = true;
                 if (r.cut.length) down.push(r);
@@ -1173,14 +1227,14 @@ try {
                 if (r.last) { reachedLast = true; break; }
               }
               for (let k = 0; k < 40; k++) {
-                await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(60); r = await ringAt();
+                await p.keyboard.press('Shift+Tab'); await settle(p, 60); r = await ringAt();
                 if (!r.inside) { lost = true; lostAt.push(r.id); break; }
                 if (r.cut.length) up.push(r);
                 if (r.side.length) sides.push(L + ' ' + r.id + ' ' + r.side.join(','));
                 if (r.id === 'logDesign') { back = true; break; }
               }
               if (!lost) break;
-              dropped++; await p.waitForTimeout(300);
+              dropped++; await settle(p, 300);
             }
             walks++;
             check(`${L}: the walk is by keyboard with a ring showing, Tab reaches the last control and Shift+Tab comes back to Log current design`, ringSeen && reachedLast && back, JSON.stringify({ ringSeen, reachedLast, back, dropped, lostAt, last: info.last }));
@@ -1195,7 +1249,6 @@ try {
       check('BPD-52: the Design history page scrolls in its own box in at least 12 walked layouts (the case is tested)', scrolled >= 12, String(scrolled));
       check('BPD-52: all 48 layouts were walked', walks === 48, String(walks));
       if (sides.length) console.log(`note  BPD-52: ${new Set(sides).size} ring side(s) cut on the LEFT or RIGHT (not checked here; the table is wider than its .tablewrap): ${[...new Set(sides)].slice(0, 4).join(' | ')}`);
-    } finally { s2.close(); }
   });
 
   // BPD-50 (#698, TE-B-1792, UI-A24, UI-S6): Analysis 2D > Members uses all the height it has and only the table scrolls, never the page.
@@ -1206,22 +1259,20 @@ try {
   // Sweep bar's top, or above the stage's bottom with the bar as its tab; no part of the list is under a window, edge tab, the bar or the
   // results strip; a wheel over the table scrolls #memWrap and not the page. Red on 17aa790 in 2D, green after.
   await section('BPD-50 Members uses all the height it has', async () => {
-    const s2 = await serve(undefined, { shell: true });
-    try {
       const runs = [];
       for (const [w, h] of [[1366, 768], [1440, 900], [1857, 960], [1024, 600]]) for (const theme of ['notebook-calc', 'wireframe']) for (const scheme of ['light', 'dark']) runs.push([theme, scheme, w, h, 'T']);
       runs.push(['notebook-calc', 'light', 1366, 768, 'W'], ['wireframe', 'light', 1366, 768, 'W'], ['notebook-calc', 'light', 1024, 600, 'W']);
       for (const [theme, scheme, w, h, iSt] of runs) {
         const L = `BPD-50 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ''}`;
-        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: scheme }); await waitRows(p); await p.waitForTimeout(300);
-        await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
-        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        const p = await visitorPage(w, h); await p.emulateMedia({ colorScheme: scheme }); await settle(p, 300);
+        await p.evaluate(t => __shell.applyTheme(t), theme); await settle(p, 200);
+        await p.evaluate(() => __shell.go('analysis')); await settle(p, 400);
         const got = {};
         for (const ana of ['2d', '3d']) {
-          await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+          await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await settle(p, 300);
           await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
           await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
-          await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+          await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await settle(p, 500);
           got[ana] = await p.evaluate(() => {
             const box = document.getElementById('memPanel'), w = document.getElementById('memWrap'), short = box.dataset.short === '1';
             const sc = (short ? box : w).getBoundingClientRect(), wr = w.getBoundingClientRect(), H = innerHeight;
@@ -1245,18 +1296,17 @@ try {
           check(`${L} ${D}: UI-A24, UI-W16: no part of the list is under a window, edge tab, the bar or the results strip`, g.ov.length === 0, JSON.stringify({ ov: g.ov, vis: g.vis }));
         }
         // a wheel over the table (back in 2D) scrolls the table, not the page
-        await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click()); await p.waitForTimeout(400);
-        await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await p.waitForTimeout(400);
+        await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="2d"]').click()); await settle(p, 400);
+        await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await settle(p, 400);
         // (on a short height the whole tab scrolls inside #memPanel first, so the table's bottom is in view)
         const c = await p.evaluate(() => { const m = document.getElementById('memWrap'); m.scrollIntoView({ block: 'nearest' }); const r = m.getBoundingClientRect(), bx = document.getElementById('memPanel').getBoundingClientRect();
           return { x: r.left + r.width / 2, y: Math.min(r.bottom, bx.bottom) - 12, s0: m.scrollTop }; });
-        await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, 240); await p.waitForTimeout(400);
+        await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, 240); await settle(p, 400);
         const wh = await p.evaluate(() => ({ s: document.getElementById('memWrap').scrollTop, page: document.scrollingElement.scrollTop, y: scrollY }));
         check(`${L}: UI-A24: a wheel over the table scrolls #memWrap, not the page`, wh.s > c.s0 && wh.page === 0 && wh.y === 0, JSON.stringify({ before: c.s0, after: wh }));
         check(`${L}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
         await p.close();
       }
-    } finally { s2.close(); }
   });
 
   // BPD-50 update (TE-B-1826, QA MUST #731 7753985322): Design facts (hand-check) stays open when the person opens it. On e39db50 and
@@ -1267,22 +1317,20 @@ try {
   // (__dbg.drawTrackers()) and after a window resize; while it is open the list shows 3 rows or the tab scrolls inside #memPanel
   // (data-short) and the page never scrolls; closed again by click, the list gets its room back. Red on efb9c24, green after.
   await section('BPD-50 Design facts stays open when the person opens it', async () => {
-    const s2 = await serve(undefined, { shell: true });
     const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))));
     let shortSeen = 0;
-    try {
       for (const [w, h] of [[1366, 768], [1440, 900], [1024, 600], [1024, 560]]) {
         // one page per size (the sweep builds once); each theme and Inputs state is set on it in turn
-        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: 'light' }); await waitRows(p); await p.waitForTimeout(300);
-        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        const p = await visitorPage(w, h); await p.emulateMedia({ colorScheme: 'light' }); await settle(p, 300);
+        await p.evaluate(() => __shell.go('analysis')); await settle(p, 400);
         for (const theme of ['wireframe', 'notebook-calc', 'blueprint']) for (const iSt of ['T', 'W']) {
           const L = `BPD-50 facts ${theme} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ', Inputs as its tab'}`;
-          await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
+          await p.evaluate(t => __shell.applyTheme(t), theme); await settle(p, 200);
           for (const ana of ['2d', '3d']) {
-            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await settle(p, 300);
             await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
             await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
-            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await settle(p, 500);
             const st = () => p.evaluate(() => {
               const box = document.getElementById('memPanel'), f = box.querySelector('.mv-facts'), mw = document.getElementById('memWrap');
               const head = mw.querySelector('thead'), top = head ? head.getBoundingClientRect().bottom : mw.getBoundingClientRect().top, wb = mw.getBoundingClientRect().bottom;
@@ -1298,7 +1346,7 @@ try {
               check(`${D}: opened by ${how}, Design facts is open after 2 frames`, a.open, JSON.stringify(a));
               await p.evaluate(() => __dbg.drawTrackers()); await frames(p); const r = await st();
               check(`${D}: opened by ${how}, it stays open after a re-draw (__dbg.drawTrackers())`, r.open, JSON.stringify(r));
-              await p.setViewportSize({ width: w, height: h - 24 }); await p.waitForTimeout(350); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(450);
+              await resizeTo(p, w, h - 24, 350); await resizeTo(p, w, h, 450);
               const z = await st();
               check(`${D}: opened by ${how}, it stays open after a window resize`, z.open, JSON.stringify(z));
               check(`${D}: opened by ${how}, the list shows 3 rows or the tab scrolls inside #memPanel (data-short), and the page never scrolls`, (z.short || z.rows >= 3) && z.sh === z.H && z.y === 0, JSON.stringify(z));
@@ -1312,7 +1360,6 @@ try {
         await p.close();
       }
       check('BPD-50 facts: at least one size makes the open Design facts scroll the tab (step 3 is tested)', shortSeen > 0, String(shortSeen));
-    } finally { s2.close(); }
   });
 
   // BPD-50 update 2 (TE-B-1833, QA MUST #731 7758828268): in the short state (#memPanel scrolls), a change elsewhere on the page must
@@ -1324,7 +1371,6 @@ try {
   // the visible part of #memWrap (under its pinned header) and of #memPanel, the scroll didn't drop, and the page never scrolls.
   // Once while a sweep runs (5 samples). Red on fd750ab, green after.
   await section('BPD-50 short-state scroll kept', async () => {
-    const s2 = await serve(undefined, { shell: true });
     const frames = p => p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 30)))));
     // where the focused cell is against what can be seen of it: #memWrap's client box under its pinned header, and #memPanel's client box
     const look = p => p.evaluate(() => {
@@ -1339,19 +1385,18 @@ try {
         seen: inGrid && q.top - ring >= vt - 0.5 && q.bottom + ring <= vb + 0.5, y: scrollY, sh: document.scrollingElement.scrollHeight, H: innerHeight };
     });
     let shortScrolled = 0, sweepDone = false;
-    try {
       for (const [w, h] of [[1024, 600], [1024, 560], [1366, 768]]) {
-        const p = await openPage(b, s2.url, { width: w, height: h }); await p.emulateMedia({ colorScheme: 'light' }); await waitRows(p); await p.waitForTimeout(300);
-        await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+        const p = await visitorPage(w, h); await p.emulateMedia({ colorScheme: 'light' }); await settle(p, 300);
+        await p.evaluate(() => __shell.go('analysis')); await settle(p, 400);
         await p.evaluate(() => { const d = document.createElement('div'); d.id = 'bpd50Outside'; d.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px'; document.body.appendChild(d); });
         for (const [theme, scheme] of [['wireframe', 'light'], ['notebook-calc', 'light'], ['blueprint', 'light'], ['notebook-calc', 'dark']]) for (const iSt of ['T', 'W']) {
-          await p.emulateMedia({ colorScheme: scheme }); await p.evaluate(t => __shell.applyTheme(t), theme); await p.waitForTimeout(200);
+          await p.emulateMedia({ colorScheme: scheme }); await p.evaluate(t => __shell.applyTheme(t), theme); await settle(p, 200);
           for (const ana of ['2d', '3d']) for (const facts of [false, true]) {
             const D = `BPD-50 scroll ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}${iSt === 'W' ? ', Inputs open' : ', Inputs as its tab'} ${ana.toUpperCase()}, Design facts ${facts ? 'open' : 'closed'}`;
-            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await p.waitForTimeout(300);
+            await p.evaluate(a => document.querySelector(`#anaSwitch [data-ana="${a}"]`).click(), ana); await settle(p, 300);
             await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click());
             await p.waitForFunction(() => { const m = document.getElementById('memPanel'); return m && !m.hidden && document.querySelector('#memWrap tbody tr'); });
-            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await p.waitForTimeout(500);
+            await p.evaluate(v => __shell.setState('inputs', v), iSt); await p.mouse.move(w / 2, 2); await settle(p, 500);
             // keyboard only: Design facts by Enter on its summary, then Tab into the grid and Down x4
             await p.focus('#memPanel .mv-facts summary');
             if ((await p.evaluate(() => document.querySelector('#memPanel .mv-facts').open)) !== facts) { await p.keyboard.press('Enter'); await frames(p); }
@@ -1374,7 +1419,7 @@ try {
                 await p.waitForTimeout(250); const s = await look(p);
                 check(`${D}: while a sweep runs (sample ${i + 1} of 5), the focused cell is in view and #memPanel's scroll isn't reset`, s.seen && s.short && s.bTop > 0 && s.y === 0, JSON.stringify({ before: s0, now: s }));
               }
-              await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await p.waitForTimeout(400);
+              await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await settle(p, 400);
             }
             // leave Design facts closed for the next state
             await p.focus('#memPanel .mv-facts summary'); if (await p.evaluate(() => document.querySelector('#memPanel .mv-facts').open)) { await p.keyboard.press('Enter'); await frames(p); }
@@ -1385,7 +1430,6 @@ try {
       }
       check('BPD-50 scroll: the short state with #memPanel scrolled is tested (at least 8 states)', shortScrolled >= 8, String(shortScrolled));
       check('BPD-50 scroll: a sweep ran in the short state with #memPanel scrolled', sweepDone, String(sweepDone));
-    } finally { s2.close(); }
   });
 
   // TE-063 (v59): a large search on a 2^37..2^53 space is interrupted, the page reloads, and Resume carries on
@@ -1443,7 +1487,7 @@ try {
     await p.close();
   });
 } finally {
-  await b.close(); srv.close();
+  await b.close(); srv.close(); if (visitor) visitor.srv.close();
 }
 const fails = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} UI regression checks passed`);
