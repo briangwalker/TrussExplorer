@@ -1,6 +1,6 @@
 # Truss Explorer Art Standard (themes and art assets)
 
-**Version 1.0.26 · 2026-12-24 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
+**Version 1.0.27 · 2026-12-25 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel **looks and moves**: themes, tokens, materials, pictures, icons, textures and motion. Every rule has a number (`ART-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -211,13 +211,14 @@ UI owns **when** something moves (UI-M); this section owns **how**. Every motion
 
 **Where the scene meets the real page** (settled on #848; the Motion Lab has no app around it, so it says nothing here)
 
-- **The windows of the place you leave**, both directions: they fade out together over the first 160 ms (the anticipation, or the lift), at an even speed, from 100 % to 0. They don't move or change size. The two pieces that do move are not among them: the sweep bar (to Analysis: it squashes and grows) and the PIP (to Truss: it lifts as the slip).
-- **The slip's tilt, to Truss:** the real PIP lies straight, so the slip's tilt comes in from 0 over the 160 ms lift. If the slip starts from the PIP's home box because the PIP is closed, it does the same.
+- **The windows of the place you leave**, both directions: they fade out together over the first 160 ms (the anticipation, or the lift), at an even speed, from 100 % to 0. They don't move or change size. The two pieces that do move are not among them: the sweep bar (to Analysis: it squashes and grows) and the PIP (to Truss: it lifts as the slip). **In Truss 3D** the value tags on the bridge and *Look from* belong to these windows: they leave with them to Analysis, and to Truss they come in with them over the last 150 ms. The 3D picture itself doesn't carry them.
+- **The slip's tilt, to Truss:** the real PIP lies straight, so the slip's tilt comes in from 0 over the 160 ms lift. If the slip starts from the PIP's tab (below), it does the same.
 - **What the pen draws, to Truss:** the solid lines only. Words, dashed lines, fills, tags and the theme's pictures (the books) can't be drawn in one stroke; they fade in with the ink, on the same clock.
 - **The end, to Truss:** the other windows fade in over the last 150 ms, and the scene's own picture fades out over the last 50 ms, once the sheet has stopped rocking.
 - **The end, to Analysis, for now:** the scene fades into the real page over the last 150 ms, because Analysis still lies on paper. Once the whole Analysis page is on the calculator screen (#211; the dots of ART-M6 alone are not enough) the screen stays and this fade goes.
 - **Where the slip lands:** where the PIP really opens. The first time in Analysis that is near the centre, and the PIP then slides to its corner (UI-H9); after that it is the corner.
 - **When Analysis shows only the PIP's tab** (the PIP is closed, or its home is the tab on a stage under 1100 px, UI-W15), the slip goes to the tab, so the scene shows where the small view opens. It is the same slip, the size of the PIP's home box with the bridge on it, on the same path, clock and tilt; only its end differs: its centre ends on the tab's centre, and it shrinks about its centre, its shape kept. With *t* = (k − 0.456) / 0.394, clamped to 0 to 1, and *z* = the biggest scale at which it fits inside the tab's box (0.14 for a 158 × 28 px tab), its scale is 1 + (z − 1) · t². So it is still nearly full size as it comes in, and tab-sized at 850 ms, when the scene starts to fade and the real tab takes its place. The first time in Analysis the PIP opens near the centre whatever its home is (UI-H9), and the slip lands there. If neither the PIP nor its tab is on screen, no slip comes in.
+- **When Analysis shows only the PIP's tab, to Truss:** the slip grows out of the tab. It is the size of the PIP's home box, centred on the tab's centre, and it grows about that centre, its shape kept, while it lifts: its scale is *z* + (1 − *z*) · sin(πk / 2a), with the same *z* as above, so tab-sized at 0 ms and full size at 160 ms. The lift's own 6 % comes on top. From 160 ms it flies to the stage as always, from this box. It is tab-sized from the very first picture, also while the scene waits for the page and its clock stands still. If neither the PIP nor its tab is on screen, the slip starts from the PIP's home box at full size.
 
 **Where this page differs from the Motion Lab, this page wins:**
 
@@ -313,6 +314,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 
 ## Change log
 
+- **1.0.27 · 2026-12-25** ART-M1, from the reviews of #848: on the way back to Truss, when Analysis shows only the PIP's tab, the slip grows out of the tab instead of appearing at full size in the PIP's home box (asked by the Future Vision Lead); in Truss 3D the value tags and *Look from* leave and come in with the windows. Brian's picks stay. art-coverage 1.12. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.26 · 2026-12-24** ART-M1: when Analysis shows only the PIP's tab, the slip goes to the tab and shrinks into it, instead of not coming in (asked by the UI Designer and the Future Vision Lead on #864). Brian's picks stay. art-coverage 1.11. Spec rules met: ART-M1. Graphics Designer II.
 - **1.0.25 · 2026-12-24** Clarifications from the reviews of #848 and #854; no agreed look changes and Brian's picks stay. ART-M1: the plain fade is 150 ms in every theme without a scene of its own; a new part, *Where the scene meets the real page*, writes down what was settled on #848 (the leaving windows fade over 160 ms both ways, the slip's tilt comes in with the lift, only solid lines are drawn by the pen, the fades at the end, and that the one to Analysis goes once Analysis is on the calculator screen, #211). ART-W13: on the Calculator screen tabs are pixel keys (ART-W3), as built in #854. The coverage table no longer says `--te-focus` isn't built (ART-K17 and ART-S5 are). art-coverage 1.10. Spec rules met: ART-M1, ART-W13, ART-W3, ART-K17. Graphics Designer II.
 - **1.0.24 · 2026-12-24** Clarifications from the reviews of #810 and #840; no agreed look changes. ART-K2: a peek over words has a solid ground, the theme's own `panel` colour (UI-W17, ui-spec 1.5.46). ART-M3: the stained tag's colours, and its edge stays the theme's own; which group is the top book. art-coverage 1.9. Spec rules met: ART-K2, ART-M3, ART-C2. Graphics Designer II.
