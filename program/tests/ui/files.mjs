@@ -208,6 +208,59 @@ try {
     check('RMA-48: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // ---------- RMA-108 (#181): the window layout's own state (S.shell: place, theme, windows, unlocks) stays out of bridge files,
+  // sweep files and kept copies, so the same bridge keeps the same bridge code wherever it is saved from
+  {
+    const srvS = await serve(undefined, { shell: true });
+    const p = await openPage(b, srvS.url); await waitRows(p); await p.waitForTimeout(700);   // the page's own first kept copy is written 600 ms after the start
+    const grab = async (which, tag, ext) => { const dl = p.waitForEvent('download'); await p.click('#dockBtn'); await p.click(`#dockMenu [data-click="${which}"]`);
+      await p.waitForSelector('#saveModal:not([hidden])'); if (await p.isVisible('#saveAsDesign')) await p.uncheck('#saveAsDesign'); await p.click('#saveGo'); const f = path.join(tmp, `rma108-${tag}${ext}`); await (await dl).saveAs(f);
+      await p.evaluate(() => document.querySelectorAll('.modal').forEach(m => { m.hidden = true; })); await p.waitForTimeout(300); return JSON.parse(fs.readFileSync(f, 'utf8')); };
+    const mine = () => p.evaluate(() => { const s = __shell.state; return { place: s.place, theme: s.theme, bar: s.bar, w: JSON.parse(JSON.stringify(s.w)), lit: document.documentElement.dataset.theme || document.body.dataset.theme || '' }; });
+    const kept = () => p.evaluate(() => JSON.parse(localStorage.getItem('se310-truss-backups') || '[]').map(q => ({ why: q.why, shell: 'shell' in q.bridge })));
+    const start = await mine(), first = await grab('saveBridge', 'truss', '.truss');
+    check('RMA-108: a .truss saved from the window layout has no \'shell\'', start.place === 'truss' && !('shell' in first.bridge), start.place + ' | ' + JSON.stringify(first.bridge.shell || null).slice(0, 120));
+    await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+    const inAna = await grab('saveBridge', 'analysis', '.truss'), at1 = await mine();
+    check('RMA-108: the same bridge saved in Analysis has the same bridge code', at1.place === 'analysis' && inAna.bridgeCode === first.bridgeCode, `${first.bridgeCode} -> ${inAna.bridgeCode}`);
+    await p.evaluate(() => __shell.go('truss')); await p.waitForTimeout(400);
+    const other = start.theme === 'notebook-calc-gen' ? 'notebook-calc' : 'notebook-calc-gen';
+    await p.evaluate(t => __shell.applyTheme(t), other); await p.waitForTimeout(300);
+    const inTheme = await grab('saveBridge', 'theme', '.truss'), at2 = await mine();
+    check('RMA-108: the same bridge saved with another theme has the same bridge code', at2.theme === other && at2.theme !== start.theme && inTheme.bridgeCode === first.bridgeCode, `${start.theme} -> ${at2.theme}, ${first.bridgeCode} -> ${inTheme.bridgeCode}`);
+    const to = start.w.truss.inputs === 'T' ? 'W' : 'T';
+    await p.evaluate(v => __shell.setState('inputs', v), to); await p.waitForTimeout(300);
+    const inFold = await grab('saveBridge', 'fold', '.truss'), at3 = await mine();
+    check('RMA-108: the same bridge saved with a window folded has the same bridge code', at3.w.truss.inputs === to && inFold.bridgeCode === first.bridgeCode, `inputs ${start.w.truss.inputs} -> ${at3.w.truss.inputs}, ${first.bridgeCode} -> ${inFold.bridgeCode}`);
+    const sw = await grab('saveSweepFile', 'sweep', '.sweep.json');
+    check('RMA-108: a .sweep.json\'s bridge has no \'shell\', and the same bridge code', !!sw.bridge && !('shell' in sw.bridge) && sw.bridgeCode === first.bridgeCode, `${sw.bridgeCode}, ${JSON.stringify(sw.bridge.shell || null).slice(0, 80)}`);
+    // the bridge itself still counts: another height is another code
+    const setH = v => p.evaluate(v => { const e = document.getElementById('height'); e.value = String(v); e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); }, v);
+    const h0 = first.bridge.height; await setH(h0 + 5); await p.waitForTimeout(300);
+    const taller = await grab('saveBridge', 'taller', '.truss');
+    check('RMA-108: another height still gives another bridge code', taller.bridge.height === h0 + 5 && taller.bridgeCode !== first.bridgeCode, `h ${h0} -> ${taller.bridge.height}, ${first.bridgeCode} -> ${taller.bridgeCode}`);
+    // a file saved before this carries the writer's 'shell': the reader's own place, theme and windows stay
+    const theirs = JSON.parse(JSON.stringify(first)); theirs.name = theirs.bridge.name = 'Theirs';
+    theirs.bridge.shell = { place: 'analysis', theme: start.theme, bar: 'T', hist: ['truss'], pipFirst: 2, w: { truss: { inputs: 'I', view: 'T', drawing: 'T', sweep: 'T', results: 'T', pip: 'T' }, analysis: {} } };
+    const before = await mine(); await open(p, 'bridge', write('rma108-theirs.truss', theirs)); await p.waitForTimeout(300); const after = await mine();
+    const name = await p.evaluate(() => __dbg.S.name);
+    check('RMA-108: a file that carries a \'shell\' opens, and leaves this page\'s place, theme and windows as they were', name === 'Theirs' && JSON.stringify(after) === JSON.stringify(before), name + ' | ' + JSON.stringify(before) + ' -> ' + JSON.stringify(after));
+    const k1 = await kept();
+    check('RMA-108: no kept copy has a \'shell\'', k1.length > 0 && k1.every(q => !q.shell), JSON.stringify(k1));
+    // a browser whose newest kept copy is from before this: the first load adds one copy of the same bridge, the next load adds none,
+    // and going back to the old copy leaves the place, theme and windows alone
+    await p.evaluate(sh => { const K = 'se310-truss-backups', l = JSON.parse(localStorage.getItem(K)); const q = JSON.parse(JSON.stringify(l[0])); q.when = '2026-12-20T10:00:00.000Z'; q.bridge.name = q.name = 'Old copy'; q.bridge.shell = sh; localStorage.setItem(K, JSON.stringify([q])); }, theirs.bridge.shell);
+    await p.reload(); await waitRows(p); await p.waitForTimeout(900); const k2 = await kept();
+    await p.reload(); await waitRows(p); await p.waitForTimeout(900); const k3 = await kept();
+    check('RMA-108: after an older kept copy, the first load adds one copy without \'shell\', and the next load adds none', k2.length === 2 && !k2[0].shell && k2[1].shell && k3.length === 2, JSON.stringify([k2, k3]));
+    const b4 = await mine();
+    await p.click('#dockBtn'); await p.waitForSelector('#dockMenu:not([hidden])');   // ☰ fills its list of kept copies as it opens
+    await p.evaluate(() => { const s = document.getElementById('backupSel'); s.value = '2026-12-20T10:00:00.000Z'; s.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(400);
+    const af = await mine(), nm = await p.evaluate(() => __dbg.S.name);
+    check('RMA-108: going back to an older kept copy leaves the place, theme and windows as they were', nm === 'Old copy' && b4.theme === other && JSON.stringify(af) === JSON.stringify(b4), nm + ' | ' + JSON.stringify(b4) + ' -> ' + JSON.stringify(af));
+    check('RMA-108: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close(); srvS.close();
+  }
   // ---------- #179: a sweep saved from ☰ as .tsweep opens again with the same rows and message, through the same Open button
   {
     const p = await openPage(b, srv.url); await waitRows(p);

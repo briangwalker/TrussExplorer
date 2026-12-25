@@ -20,7 +20,8 @@ function fileInfo(model) {
 // settings that belong to this browser's screen, not to the bridge
 const UI_ONLY = ['openMap', 'hideSame', 'bestN', 'expTab', 'tradeDim', 'topView', 'keys', 'showForces', 'popPos', 'migOv5', 'abSteps', 'abExt', 'anaMode', 'tab', 'wide', 'compact', 'inputsFirst', 'sideW', 'hideHelp', 'hideStats', 'history', 'baseline', 'hideG', 'showIds', 'showElems', 'showDef', 'defScale', 'showDims', 'showGhosts', 'resOnDraw', 'groupBy', 'axX', 'axY', 'colorFails', 'clickMode', 'c3', 'autoRerun', 'autoLimit', 'bigCap', 'woodBudget', 'loadTarget', 'refStep',
   'bigHours', 'c3Drag', 'dragMode', 'dragUnit', 'tradeDrag',
-  'sliderLook'];   // RMA-48: screen and run settings, so flipping one no longer changes the bridge code; sliderLook: the slider look A or B (UIE-22, ART-W6, UI-I11), never in a bridge code or file
+  'sliderLook',
+  'shell'];   // RMA-48: screen and run settings, so flipping one no longer changes the bridge code; sliderLook: the slider look A or B (UIE-22, ART-W6, UI-I11), never in a bridge code or file; shell: the window layout's own state (place, theme, windows, unlocks; RMA-108, #181)
 function bridgeState() { const o = {}; Object.keys(S).forEach(k => { if (!UI_ONLY.includes(k)) o[k] = S[k]; }); if (o.autoName == null) delete o.autoName; /* #256: older designs have none, so their bridge codes stay the same */ o.anaMode = S.anaMode === '3d' ? '3d' : '2d'; return JSON.parse(JSON.stringify(o)); }
 function bridgeSummary() {
   const model = S.anaMode === '3d' ? '3D' : '2D';
