@@ -11,6 +11,8 @@
 //     Run sweep, Load and an opened bridge stop it for good. An automatic re-run after the bridge's own change doesn't.
 // (6) Truss 3D, an open menu and a held pointer block it. In Analysis no input changes. Reduced motion: one step, nothing shakes.
 // (7) The badge, the note, the brown tag, the switch in ☰, and what is stored. (7b) The badge covers no result. (8) The small view in Analysis: it wiggles, nothing changes.
+// (10) UI-M3: its own changes never make the sweep out of date; opening Analysis runs the sweep again. (11) Two windows: the one left alone stops.
+// (12) The first picture keeps its size when the starter sweep ends. (13) The note covers no result callout, and the first one says how to stop it.
 // (9) No Undo toast and no history entry for the bridge's own changes; the person's own bridge is logged first. No page errors.
 import fs from 'fs';
 import path from 'path';
@@ -25,7 +27,7 @@ const check = checker();
 const KEYS = ['height', 'panels', 'topShape', 'bottom'];
 
 async function open(opt = {}) {
-  const ctx = await b.newContext({ viewport: opt.size || { width: 1440, height: 900 }, colorScheme: opt.dark ? 'dark' : 'light', reducedMotion: opt.reduce ? 'reduce' : 'no-preference' });
+  const ctx = opt.ctx || await b.newContext({ viewport: opt.size || { width: 1440, height: 900 }, colorScheme: opt.dark ? 'dark' : 'light', reducedMotion: opt.reduce ? 'reduce' : 'no-preference' });
   const p = await ctx.newPage();
   p.errs = []; p.on('pageerror', e => p.errs.push(e.message));
   await p.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
@@ -34,10 +36,11 @@ async function open(opt = {}) {
     await p.goto(srv.url, { waitUntil: 'load' });
     if (!opt.free) { await p.mouse.move(720, 5); await p.mouse.down(); }
     await p.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 });
+    if (opt.early) await opt.early(p);
     await waitRows(p);
     await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
   };
-  await p.clock.install();
+  if (opt.ctx) await p.clock.resume(); else await p.clock.install();
   if (opt.stored) await ctx.addInitScript(v => { if (!localStorage.getItem('se310-truss-restless')) localStorage.setItem('se310-truss-restless', v); }, opt.stored);
   await load(); if (opt.again) { await p.mouse.up(); await load(); }
   await p.clock.pauseAt(await p.evaluate(() => Date.now()) + 20000);   // past the page's own first timers (the history's 15 s)
@@ -319,7 +322,7 @@ try {
     const h0 = (await ins(p)).height; await start(p); await p.clock.runFor(1500);
     check('no note and no brown tag before the change', !(await note(p)).on && await stained(p) === '');
     await p.clock.runFor(600); const h1 = (await ins(p)).height; let n = await note(p);
-    check('the change: a note by its tag, in words and for a screen reader', n.on && n.text === (h1 > h0 ? 'ooh, taller!' : 'a bit lower…') && n.said === `The restless bridge changed the height to ${h1} mm.`, JSON.stringify(n));
+    check('the change: a note by its tag, in words and for a screen reader', n.on && n.text === (h1 > h0 ? 'ooh, taller!' : 'a bit lower…') && n.said === `The restless bridge changed the height to ${h1} mm. To stop this, press That’s my bridge.`, JSON.stringify(n));
     check('... and its ✎ tag is brown, that one only', await stained(p) === 'height');
     check('... the note is on screen and covers no window, control or tag', await p.evaluate(() => {
       const r = document.getElementById('restlessNote').getBoundingClientRect(), hit = q => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top;
@@ -397,6 +400,77 @@ try {
     check('reduced motion: the change comes in one step and nothing moves', !moved && diff(a, await ins(p)).join() === 'height' && await fresh(p));
     check('... with its note', (await note(p)).on);
     await close(p, 'reduced');
+  }
+  // ---- (10) its own changes and the sweep (UI-M3; the top chord isn't swept on a first visit, so its change is one the sweep depends on)
+  const sweep = p => p.evaluate(() => ({ out: [...document.querySelectorAll('.staleMsg')].some(e => !e.hidden), stripe: document.getElementById('win-sweep').classList.contains('stale'), run: __dbg.live.kind, v: __dbg.sweepVersion }));
+  const view = async (p, sw) => { await p.evaluate(sw => document.querySelector(`[data-sw="${sw}"]`).click(), sw); await p.clock.runFor(50); };
+  const ends = async p => { let ok = true; for (let i = 0; i < 900; i++) { const s = await sweep(p); ok = ok && !s.out && !s.stripe; if (s.run === 'none') break; await p.clock.runFor(200); } await p.clock.runFor(500); return ok; };
+  const moment = async (p, key) => { await dice(p, key); const a = await ins(p); if (!await start(p)) return false; await p.clock.runFor(4000); return diff(a, await ins(p)).join() === key; };
+  const typed = async (p, id, v) => { await p.evaluate(id => { const e = document.getElementById(id); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); e.select(); }, id); await p.keyboard.type(String(v)); await p.keyboard.press('Enter'); await p.evaluate(() => document.activeElement.blur()); await p.clock.runFor(100); };
+  {
+    const p = await open();
+    for (const n of ['first', 'second']) {
+      check(`${n} trip: the bridge changes its top chord by itself`, await moment(p, 'topShape'));
+      let s = await sweep(p); const v = s.v;
+      check('... on Truss the sweep bar has no stripe and nothing says out of date', !s.out && !s.stripe && s.run === 'none', JSON.stringify(s));
+      await view(p, 'a:2'); s = await sweep(p);
+      check('... opening Analysis runs the sweep again by itself', s.run === 'sweep' && !s.out && !s.stripe && !(await st(p)).stopped, JSON.stringify(s));
+      check('... never out of date while it runs, and then it holds the new bridge', await ends(p) && (s = await sweep(p)).v > v && !s.out, JSON.stringify(s));
+      await view(p, 't:2'); await view(p, 'a:2'); const z = await sweep(p);
+      check('... with nothing changed since, opening it again runs nothing', z.run === 'none' && z.v === s.v, JSON.stringify(z));
+      await view(p, 't:2');
+    }
+    check('it changes the top chord once more, and is stopped with its key', await moment(p, 'topShape')); await p.click('#myBridge'); await p.clock.runFor(300);
+    check('... after the stop too, only its own changes: no stripe', !(await sweep(p)).stripe);
+    await typed(p, 'panels', 5); let s = await sweep(p);
+    check('... then the person sets the panels, which the sweep covers: out of date, as always', s.out && s.stripe, JSON.stringify(s));
+    await view(p, 'a:2'); await p.clock.runFor(2000); s = await sweep(p);
+    check('... and Analysis runs nothing by itself', s.run === 'none' && s.out, JSON.stringify(s));
+    await close(p, 'own changes');
+  }
+  {
+    const p = await open(); await typed(p, 'panels', 5);
+    check('the person has set an input first; the bridge then changes its top chord', !(await sweep(p)).out && await moment(p, 'topShape'));
+    const s = await sweep(p); check('... out of date on Truss, as always', s.out && s.stripe, JSON.stringify(s));
+    await view(p, 'a:2'); await p.clock.runFor(2000); const z = await sweep(p);
+    check('... and in Analysis, where nothing runs by itself', z.out && z.run === 'none' && z.v === s.v, JSON.stringify(z));
+    await close(p, 'their input first');
+  }
+
+  // ---- (11) two windows of one browser, side by side: the one left alone never saves its own bridge over the other's work
+  {
+    const saved = q => q.evaluate(() => +JSON.parse(localStorage.getItem('se310-truss-v5')).height);
+    const p = await open(), q = await open({ ctx: p.context(), free: true });
+    await q.evaluate(() => TrussRestless.turn(true)); await p.evaluate(() => TrussRestless.turn(true));
+    check('two windows: the bridge is restless in both', !(await st(p)).stopped && !(await st(q)).stopped);
+    await typed(q, 'height', 77);
+    check('... a height set in one stops the bridge in the other', (await st(p)).stopped && !(await badge(p)).shown && !(await st(q)).stopped);
+    check('... in that window only: the switch stays on in this browser', await kept(p) === '{"on":true}', String(await kept(p)));
+    await q.evaluate(() => TrussRestless.turn(false)); const a = await ins(p); await p.clock.runFor(30000);
+    check('... 30 s later the saved bridge is still theirs, and the other window has changed nothing', await saved(q) === 77 && !diff(a, await ins(p)).length, String(await saved(q)));
+    await q.close(); await close(p, 'two windows');
+  }
+
+  // ---- (12) the first picture keeps its size when the starter sweep ends and the results card drops to its second row
+  for (const [width, height] of [[1024, 768], [1024, 680], [1366, 768]]) {
+    const look = p => p.evaluate(() => ({ s: JSON.parse(document.getElementById('draw').dataset.homeFit).s, card: Math.round(document.getElementById('resCard').getBoundingClientRect().top), run: __dbg.live.kind }));
+    let a = null; const p = await open({ size: { width, height }, early: async p => { await p.waitForTimeout(400); a = await look(p); a.rows = await p.evaluate(() => __dbg.rows.length); } });
+    await p.clock.runFor(100); const z = await look(p);
+    check(`${width} x ${height}: the bridge is as big before the starter sweep has ended as after it`, a.rows === 0 && Math.abs(a.s - z.s) < .001 && (width > 1024 || z.card > a.card), JSON.stringify([a, z]));
+    await close(p, `${width} x ${height}`);
+  }
+
+  // ---- (13) the note keeps clear of the result callouts
+  for (const [width, height] of [[1024, 600], [390, 844], [1440, 900]]) {
+    const p = await open({ size: { width, height } }); let first = '';
+    for (const key of KEYS) {
+      await dice(p, key); await start(p); await p.clock.runFor(2100); const n = await note(p); first = first || n.said;
+      const over = await p.evaluate(() => { const r = document.getElementById('restlessNote').getBoundingClientRect(); return [...document.querySelectorAll('#draw [data-callout] rect')].map(e => e.getBoundingClientRect()).filter(q => r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top).length; });
+      check(`${width} x ${height}, ${key}: the note covers no result callout`, n.on && over === 0, `${n.text}, over ${over}`);
+      if (key !== KEYS[0]) check('... only the first note says how to stop it', /To stop this/.test(first) && !/To stop this/.test(n.said), n.said);
+      await p.clock.runFor(4000);
+    }
+    await close(p, `${width} x ${height}, notes`);
   }
 } catch (e) { check('the suite ran to its end', false, e.stack); }
 await b.close(); srv.close();

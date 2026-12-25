@@ -116,6 +116,7 @@ const TEXT = Object.freeze({
   'restless.note.topShapeDown': 'flat on top again',
   'restless.note.bottomUp': 'ooh, it sags!',
   'restless.note.bottomDown': 'flat underneath again',
+  'restless.said.stop': 'To stop this, press That’s my bridge.',
   'restless.said.height': 'The restless bridge changed the height to {v} mm.',
   'restless.said.panels': 'The restless bridge changed the panels to {v}.',
   'restless.said.topShape': 'The restless bridge changed the top chord to {v}.',

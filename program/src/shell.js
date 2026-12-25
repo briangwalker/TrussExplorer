@@ -112,7 +112,7 @@ if (!SH_CLASSIC) {
   // ---------- the restless bridge's badge, note and switch (BPD-62, #144; UI-M4, UI-M2, UI-M6). What it does and when is app/97-restless.js ----------
   // The badge is the state badge's restless form (UI-A11, UI-M4), under the results card on Truss: 'Restless bridge · That's my bridge ✓',
   // and '✓ LOADED' once that is pressed. The rest of UI-A11's badge isn't built yet, so in every other state there is none.
-  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0, badgeW = 0, badgeBox = null;   // badgeW, badgeBox: its widest form's width and place on this visit (layout)
+  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0, badgeW = 0, badgeBox = null, badgeLow = { at: '', down: false };   // badgeW, badgeBox: its widest form's width and place on this visit; badgeLow: whether the card will drop (layout)
   const badge = el('div', 'te-state'); badge.id = 'stateBadge'; badge.hidden = true;
   const badgeT = el('span', 'te-state-t'), badgeB = el('button', 'btn sm', TXT('restless.badge.mine')); badgeT.setAttribute('role', 'status'); badgeB.type = 'button'; badgeB.id = 'myBridge'; badge.append(badgeT, badgeB);
   const noteEl = el('div', 'te-rnote'); noteEl.id = 'restlessNote'; noteEl.setAttribute('role', 'status');
@@ -141,7 +141,7 @@ if (!SH_CLASSIC) {
     noteT1.textContent = n.text; noteT2.textContent = ' ' + n.said;
     const tag = document.querySelector(`#draw .dimlab[data-var="${n.tag}"]`), b = tag || document.querySelector('#draw .mem') || $('draw'), r = b.getBoundingClientRect();
     const w = noteEl.offsetWidth, h = noteEl.offsetHeight, cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2, G = 12;
-    const obs = toastObstacles([]).concat([...document.querySelectorAll('#draw .dimlab')].filter(g => g !== tag).map(g => g.getBoundingClientRect()));
+    const obs = toastObstacles([]).concat([...document.querySelectorAll('#draw .dimlab, #draw [data-callout] rect')].filter(g => g !== tag).map(g => g.getBoundingClientRect()));   // the result callouts too (BPD-68)
     const fit = ([x, y]) => [Math.max(M, Math.min(innerWidth - M - w, x)), Math.max(M, Math.min(innerHeight - M - h, y))];
     const spots = [[cx - w / 2, r.top - G - h], [cx - w / 2, r.bottom + G], [r.right + G, cy - h / 2], [r.left - G - w, cy - h / 2]].map(fit);
     const [x, y] = spots.find(([x, y]) => !obs.some(q => x < q.right && x + w > q.left && y < q.bottom && y + h > q.top)) || spots[0];
@@ -993,8 +993,17 @@ if (!SH_CLASSIC) {
     // whatever it says or whether it is still there, so 'fits' never goes under it and the drawing never re-fits when it changes or goes.
     // Read by 30-drawing.js through __shell.badgeHome; viewport px. It moves only with the card's row or the page size; in one place it only
     // ever grows, so a card a digit wider or narrower can't move the drawing to and fro. A new room redraws.
+    // BPD-68 (the Future Vision Lead's and UI Designer's SHOULD on #810): when the starter sweep ends, the bar's Analysis gets its count and may
+    // push the card to its second row. That row's room is taken from the start, so the bridge doesn't shrink in front of a new visitor.
     if (badgeW) {
-      const l = Math.max(M, Math.min(vw - M - badgeW, cl + (cw - badgeW) / 2)), t = Math.ceil(card.getBoundingClientRect().bottom + 6), at = vw + 'x' + vh + 'x' + t, o = badgeBox && badgeBox.at === at ? badgeBox : null;
+      const now = card.getBoundingClientRect(), size = [vw, vh, S.shell.bar, stage.dataset.theme].join(), lab = vpA.querySelector('.lab[data-go="analysis"]');
+      if (badgeLow.at !== size) badgeLow = { at: size, down: false };
+      if (!cardDown && S.shell.bar === 'W' && lab && !lab.querySelector('.badge')) {   // no count yet; once there is one, the answer stays
+        const n = el('span', 'badge', '00,000'); lab.append(' ', n);   // measured and taken out again: the widest count a starter sweep can have
+        badgeLow.down = nav.getBoundingClientRect().right + 12 + cw > vw - M; n.previousSibling.remove(); n.remove();
+      }
+      const low = !cardDown && badgeLow.down, dl = low ? Math.max(M, vw - M - cw) : cl;
+      const l = Math.max(M, Math.min(vw - M - badgeW, dl + (cw - badgeW) / 2)), t = Math.ceil((low ? Math.ceil(barB + 8) + now.height : now.bottom) + 6), at = vw + 'x' + vh + 'x' + t, o = badgeBox && badgeBox.at === at ? badgeBox : null;
       if (!o || l < o.l || l + badgeW > o.r) {
         badgeBox = { at, l: Math.min(l, o ? o.l : l), t, r: Math.max(l + badgeW, o ? o.r : 0), b: t + 34 };
         clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0);
@@ -1358,6 +1367,7 @@ if (!SH_CLASSIC) {
     if (A.fsEl !== want) H.setFs(want);
     pipFirstTime(p, was === 'analysis' && p !== was);   // UI-H9
     paintNav(); paintWins();
+    if (RB && p === 'analysis' && p !== was) RB.analysis();   // UI-M3: only the restless bridge has changed the design: the sweep runs again
   }
 
   // ---------- ☰ drawer: Look and controls ----------
@@ -1565,7 +1575,7 @@ if (!SH_CLASSIC) {
   if (RB) {
     let was = null;
     RB.on(now => { const n = rbNow.note; rbNow = now; rbSw.checked = now.running; if (now.running) rbKept = false; if (now.note !== n) paintNote(now.note); if (now.running !== was) { was = now.running; paintBadge(); layoutSoon(); } });
-    RB.begin();
+    RB.begin(); if (rbNow.running) { paintCard(); layout(); }   // the badge's room from the first picture, not at the card's first paint (60 ms)
   }
 }
 })();

@@ -109,6 +109,9 @@ savedKinds(S);
 // SEC-020, SEC-021: the values inside a save (or a bridge kept in this browser, setBridge) follow the rules of a file's bridge: a number is a
 // number, a pick list holds one of its choices, a load has its numbers. What fails gets DEFAULT's value, so the page always starts.
 function savedValues(s) {
+  // RMA-101 (UI-I10): a number the save doesn't have gets DEFAULT's value, as in setBridge. Only tieJoint waits: an older save may keep it in doc (below).
+  const { tieJoint, ...opts } = DEFAULT.opts;
+  s.mat = Object.assign({}, DEFAULT.mat, s.mat); s.load = Object.assign({}, DEFAULT.load, s.load); s.opts = Object.assign({}, opts, s.opts);
   const bad = TrussFormats.badBridge(s);
   TrussFormats.fixBridge(s);
   standardValues(bad, s);
