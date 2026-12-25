@@ -291,7 +291,8 @@ try {
     // data, and the charts then draw with a short list of axis marks
     const e = await openPage(b, srv.url, { width: 1366, height: 900 });
     const factors = q => q.evaluate(() => { const S = __dbg.S, P = CanvasRenderingContext2D.prototype, f = P.fillText; let texts = 0; P.fillText = function (...a) { texts++; return f.apply(this, a); };
-      try { S.tab = 'trade'; __dbg.drawTrackers(); } finally { P.fillText = f; } return { K: S.mat.K, FS: S.mat.FS, kg: __dbg.res.stable && isFinite(__dbg.res.capKg), texts, card: document.getElementById('resCard').textContent }; });
+      // the charts are drawn only while they are on screen (TE-B-2108), so count in Analysis
+      try { __shell.go('analysis'); texts = 0; S.tab = 'trade'; __dbg.drawTrackers(); } finally { P.fillText = f; __shell.go('truss'); } return { K: S.mat.K, FS: S.mat.FS, kg: __dbg.res.stable && isFinite(__dbg.res.capKg), texts, card: document.getElementById('resCard').textContent }; });
     for (const [v, K, FS] of [[0, 0.5, 1], [-1, 0.5, 1], [0.4, 0.5, 1], [3, 2, 3], [1e9, 2, 10], [0.5, 0.5, 1], [1, 1, 1], [2, 2, 2]]) {
       await opened(e, file(`k${v}.bridge.json`, { name: 'K', height: 60, panels: 4, anaMode: '2d', mat: { K: v, FS: v } })); const r = await factors(e), m = await seen(e);
       check(`a file with column factor and safety factor ${v}: ${K} and ${FS}, a capacity in kg, its own card, a short list of marks`, r.K === K && r.FS === FS && r.kg && mine(m) && r.texts > 0 && r.texts < 60, JSON.stringify({ r, m }));

@@ -18,7 +18,8 @@ const idle = p => p.waitForFunction(() => !document.getElementById('runSweep').d
 const open = async (p, f) => { await p.setInputFiles('#filePick', f); await p.waitForFunction(n => __dbg.S.name === n, path.basename(f, '.bridge.json'), { timeout: 10000 }); };
 // the two 'none pass' notes: the words the Trade-off chart draws (with their colour), and the one in Sweep settings
 const notes = p => p.evaluate(() => { const P = CanvasRenderingContext2D.prototype, f = P.fillText, out = []; P.fillText = function (t) { if (this.canvas.id === 'tradeCanvas') out.push([String(t), this.fillStyle]); return f.apply(this, arguments); };
-  try { __dbg.drawTrackers(); } finally { P.fillText = f; }
+  // the charts are drawn only while they are on screen (TE-B-2108), so read the note in Analysis
+  const at = __shell.state.place || 'truss'; try { __shell.go('analysis'); out.length = 0; __dbg.drawTrackers(); } finally { P.fillText = f; __shell.go(at); }
   const css = v => { const c = document.createElement('canvas').getContext('2d'); c.fillStyle = getComputedStyle(document.getElementById('tradeCanvas')).getPropertyValue(v).trim(); return c.fillStyle; };
   const rgb = v => { const e = document.createElement('i'); e.style.color = `var(${v})`; document.getElementById('nonePass').after(e); const c = getComputedStyle(e).color; e.remove(); return c; };
   const np = document.getElementById('nonePass'); return { chart: out.filter(e => /design|stick|weight must|run the sweep again/.test(e[0])), ink: css('--ink'), bad: css('--bad'), shown: !np.hidden, text: np.textContent, noload: np.classList.contains('noload'), color: getComputedStyle(np).color, edge: getComputedStyle(np).borderLeftColor, badRGB: rgb('--bad') }; });

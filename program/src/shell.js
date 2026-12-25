@@ -60,6 +60,7 @@ if (!SH_CLASSIC) {
   S.shell = { place: PLACES.includes(sh0.place) ? sh0.place : DEF.place, bar: STATES.includes(sh0.bar) ? sh0.bar : DEF.bar,
     hist: Array.isArray(sh0.hist) ? sh0.hist.filter(p => PLACES.includes(p)).slice(-20) : [], theme: typeof sh0.theme === 'string' ? sh0.theme : DEF.theme, w: {},
     unlocks: window.TrussUnlocks ? window.TrussUnlocks.fresh() : null };
+  if (typeof sh0.scenes === 'boolean') S.shell.scenes = sh0.scenes;   // Scene transitions (UI-M6): kept only once the person has used the switch
   // ---------- OG unlock (UI-T6, #162, #221): TrussUnlocks (src/unlocks.js) keeps the rule; the shell keeps the state in S.shell.unlocks ----------
   const UNL = window.TrussUnlocks || null;
   if (UNL) S.shell.unlocks = UNL.note(sh0.unlocks, 'none', 0);   // a clean copy of the saved state, or fresh() if it's damaged
@@ -119,6 +120,14 @@ if (!SH_CLASSIC) {
   const rbRow = el('label', 'tsw'), rbSw = el('input'); rbSw.type = 'checkbox'; rbSw.id = 'swRestless'; rbRow.append(rbSw, el('span', 'track'), TXT('restless.menu.switch'));
   if (RB && $('swHelp')) $('swHelp').closest('label').after(rbRow);
   stage.append(nav, barTabBox, card, badge, noteEl, dockMenu);
+  // Scene transitions (UIE-27, #143; UI-M5, UI-M6): the switch in ☰ › View and display. src/scenepaint.js paints them; the top bar's click plays them.
+  // They come to everyone in beta.4 (Brian D76.2 a): until then none plays by itself, but the switch turns them on for anyone. The beta.4
+  // pull request makes this true. tests/ui/scene.mjs checks the page as it ships.
+  const SCENES_BY_ITSELF = false, scenesOn = () => typeof S.shell.scenes === 'boolean' ? S.shell.scenes : SCENES_BY_ITSELF;
+  const scRow = el('label', 'tsw'), scSw = el('input'); scSw.type = 'checkbox'; scSw.id = 'swScenes'; scSw.checked = scenesOn(); scRow.append(scSw, el('span', 'track'), TXT('scene.menu.switch'));
+  if ($('swHelp')) (rbRow.isConnected ? rbRow : $('swHelp').closest('label')).after(scRow);
+  scSw.addEventListener('change', () => { S.shell.scenes = scSw.checked; if (!scSw.checked && scene) scene.end(); save(); });
+  let scene = null;   // made once the small view is there: the scene lies right under it
   function paintBadge() {
     const run = rbNow.running, on = place() === 'truss' && !inPage && (run || rbKept), had = badge.contains(document.activeElement);
     const t = run ? TXT('restless.badge.on') : TXT('restless.badge.loaded'); if (badgeT.textContent !== t) badgeT.textContent = t;
@@ -166,15 +175,22 @@ if (!SH_CLASSIC) {
     barTab.setAttribute('aria-label', 'Show the top bar');
     tagAll(); layoutSoon();
   }
+  // UI-M5: a scene plays from here only, and only when the place changes: never from go() itself, which the small view's swap and ← call too.
+  // The leaving picture is taken before anything changes.
   nav.addEventListener('click', ev => {
-    const g = ev.target.closest('[data-go]'); if (g) { go(g.dataset.go); return; }
-    const s = ev.target.closest('[data-sw]'); if (s) {
+    const g = ev.target.closest('[data-go]'), s = ev.target.closest('[data-sw]'), was = place(), to = g ? g.dataset.go : s ? (s.dataset.sw[0] === 't' ? 'truss' : 'analysis') : was;
+    const leaving = scene && scenesOn() && to !== was ? scene.take(was, inPage) : null;
+    navGo(g, s); if (leaving) scene.play(leaving);
+  });
+  function navGo(g, s) {
+    if (g) { go(g.dataset.go); return; }
+    if (s) {
       const [w, d] = s.dataset.sw.split(':');
       if (w === 't') { const b = $('anaSwitch').querySelector(`[data-ana="${d}d"]`); if (b && S.anaMode !== d + 'd') b.click(); go('truss'); }
       else { const b = $('chartDimDock').querySelector(`[data-cd="${d === '3' ? 'c3' : 'trade'}"]`); go('analysis'); if (b) b.click(); }
       paintNav(); return;
     }
-  });
+  }
   backBtn.addEventListener('click', () => { const p = S.shell.hist.pop(); if (p) go(p, true); });
   foldBar.addEventListener('click', () => { S.shell.bar = S.shell.bar === 'W' ? 'I' : 'T'; save(); paintNav(); });
   growBar.addEventListener('click', () => { S.shell.bar = 'W'; save(); paintNav(); });
@@ -235,6 +251,9 @@ if (!SH_CLASSIC) {
   // ⛶ (Analysis only) and the picture as one swap stop (Truss only), below.
   // Layer order, set once in shell.css (--te-z-*): stage < scene < PIP < windows < dialogs.
   const PIP = wins.pip, pipTab = tabs.pip;
+  if (window.TrussScenePaint) scene = window.TrussScenePaint.create({ stage, before: PIP, nav, bar: () => [wins.sweep, tabs.sweep].find(e => e && e.getClientRects().length) || null, home: pipHomeBox, app: A, motion: window.TrussSceneMotion });
+  // the open small view's box in its corner, in the stage's px: where it would be while it is closed (layout() places the real one)
+  function pipHomeBox() { const w = Math.min(TABLE.windows.pip.w - 36, innerWidth - 48), h = Math.min(TABLE.windows.pip.h - 40, innerHeight - 100); return { x: innerWidth - 36 - w, y: innerHeight - 40 - h, w, h }; }
   let inPage = false;   // the full-screen Inputs page is open (below)
   PIP.querySelector('.s-bd').innerHTML = '<svg class="te-pip-draw" id="pipDraw" role="img" aria-label="The loaded bridge, drawn small" preserveAspectRatio="xMidYMid meet"></svg><canvas class="te-pip-view3" id="pipView3" hidden></canvas><canvas class="te-pip-chart" id="pipChart" hidden></canvas><div class="te-pip-inputs" id="pipInputs" hidden></div><div class="te-pip-tape" id="pipTape" hidden></div><div class="te-pip-num" id="pipNum"></div>';
   { const n = el('div', 'te-pip-num te-pip-inum'); n.id = 'pipINum'; PIP.appendChild(n); }
@@ -1343,6 +1362,7 @@ if (!SH_CLASSIC) {
   function go(p, fromBack) {
     if (!PLACES.includes(p)) return;
     const want = p === 'truss' ? '#sideSheet' : '#trackBody', was = place();
+    if (scene) scene.end();   // whatever moves the page, no older scene stays over it (the top bar starts its own after this)
     if (p !== was) { pipToCorner(false); closePage(false); if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); }
     if (A.fsEl !== want) H.setFs(want);
     pipFirstTime(p, was === 'analysis' && p !== was);   // UI-H9
@@ -1387,6 +1407,7 @@ if (!SH_CLASSIC) {
     if (id === 'og' && keep && !ogUnlocked()) id = DEFAULT_THEME;   // UI-T6: OG only once it's unlocked (a saved 'og' falls back; a gallery preview may still show it, UI-G3)
     if (id !== 'wireframe' && id !== 'og' && id !== FILE_ID) { const t = THEME_LIST.find(x => x.id === id); if (t) css = THEME_PACK.files[t.css] || ''; else { id = DEFAULT_THEME; const d = THEME_LIST.find(x => x.id === id); css = d && d.css ? THEME_PACK.files[d.css] || '' : ''; } }
     themeStyle.textContent = css; stage.dataset.theme = id;
+    if (scene) scene.end();   // its picture is in the old look
     // the theme's packed pictures (UI-T4, ART-H1 to H5; RMA-61): TrussPictures keeps them and sets or clears TrussDrawPics,
     // which the redraw below reads; pictures.css goes in one <style id="tePicCss">, empty for a theme without pictures
     // (keyed by the theme's css path, as THEME_PACK.files is: the Notebook variants share one entry; Wireframe, OG and a file theme get none)
