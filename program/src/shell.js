@@ -802,21 +802,95 @@ if (!SH_CLASSIC) {
     if (id === 'results') return [R.stats, R.msgs];
     return [];
   }
+  // BPD-72 (#217; UI-W6, UI-W8): the ▾ at the count line opens one pop-up over the bar with the sweep data sheet and 'Re-check the pass
+  // rules', the page's own two sections, moved in as the bar's other parts are. It lives inside the sweep window, so a press in it is a press
+  // in the bar (its ⋯ peek stays), and shows in the browser's top layer (popover, as ⓘ does in 30-drawing.js), above every window.
+  let sheetP = null;
+  function sheetPop() {
+    if (sheetP) return sheetP;
+    const W = wins.sweep, btn = el('button', 'btn ghost sm te-sheetbtn', '▾'), pop = el('div', 'te-sheetpop'), name = TXT('sweepsheet.pop.name');
+    btn.type = 'button'; btn.id = 'sweepSheetBtn'; btn.dataset.level = 'quiet'; btn.title = name; btn.setAttribute('aria-label', name);
+    btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', 'sweepSheetPop');
+    pop.id = 'sweepSheetPop'; pop.tabIndex = -1; pop.setAttribute('popover', 'manual'); pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', name);
+    W.appendChild(pop);
+    let open = false, first = true, eat = 0;
+    const seen = e => !!e && e.getClientRects().length > 0, toastOf = e => e.closest && e.closest('.te-toast, #toast');
+    // 8 px above the bar, under the top bar and the results card, clear of the windows and tabs beside it. Where they leave less than
+    // 300 px it takes the stage's width and lies over them
+    function place() {
+      if (!open) return;
+      if (!seen(btn)) { close(true); return; }   // the bar went to its icons or its tab
+      const vw = innerWidth, vh = innerHeight, b = W.getBoundingClientRect(), box = e => e.getBoundingClientRect();
+      const top = Math.max(...[S.shell.bar === 'T' ? barTabBox : nav, card].filter(seen).map(e => box(e).bottom), 0) + 8, end = b.top - 8;
+      let l = Math.max(M, b.left), r = vw - M;
+      for (const e of Object.values(wins).concat(Object.values(tabs))) {
+        if (!e || e === W || e === tabs.sweep || !seen(e)) continue;
+        const q = box(e); if (q.bottom <= top || q.top >= end) continue;
+        if ((q.left + q.right) / 2 < vw / 2 && q.left <= l) l = Math.max(l, q.right + 8); else r = Math.min(r, q.left - 8);
+      }
+      if (r - l < 300) { l = M; r = vw - M; }
+      Object.assign(pop.style, { left: Math.round(l) + 'px', bottom: Math.round(vh - end) + 'px', width: Math.floor(Math.min(720, r - l)) + 'px', maxHeight: Math.max(0, Math.floor(end - top)) + 'px' });
+    }
+    // back: focus that was in it goes to the ▾, or to the bar's first control when the ▾ isn't on screen, never <body> (UI-K2)
+    function close(back) {
+      if (!open) return false;
+      const had = pop.contains(document.activeElement); open = false;
+      pop.hidePopover(); btn.setAttribute('aria-expanded', 'false'); btn.textContent = '▾';
+      if (back && had) { const t = seen(btn) ? btn : [...W.querySelectorAll('button')].find(seen); if (t) t.focus({ preventScroll: true }); }
+      return true;
+    }
+    function show() {
+      if (first) { first = false; ['sheetBox', 'rulesBox'].forEach(id => { $(id).open = true; }); }   // both parts open the first time; then as the person leaves them
+      open = true; pop.showPopover(); btn.setAttribute('aria-expanded', 'true'); btn.textContent = '▴';
+      place(); pop.focus({ preventScroll: true });
+    }
+    btn.addEventListener('click', () => { if (open) close(true); else show(); });
+    // Download the sheet asks for a file name in a dialog, which this pop-up would lie over: it closes first, with focus on the ▾, so the dialog
+    // gives the focus back there
+    pop.addEventListener('click', ev => { if (ev.target.closest('#sheetCsv')) { close(false); btn.focus({ preventScroll: true }); } }, true);
+    // UI-W8: a press outside closes it and does nothing else: caught on window, before any other listener, and its click is eaten too
+    window.addEventListener('pointerdown', ev => {
+      eat = 0; if (!open || pop.contains(ev.target) || btn.contains(ev.target) || toastOf(ev.target)) return;
+      eat = 1; ev.preventDefault(); ev.stopImmediatePropagation(); close(true);
+    }, true);
+    ['mousedown', 'mouseup', 'pointerup', 'click', 'dblclick'].forEach(k => window.addEventListener(k, ev => {
+      if (!eat || !ev.isTrusted || (k === 'click' && !ev.detail)) return;   // Enter's own click still acts
+      ev.preventDefault(); ev.stopImmediatePropagation(); if (k === 'click') eat = 0;
+    }, true));
+    window.addEventListener('pointercancel', () => { eat = 0; }, true);
+    window.addEventListener('keydown', ev => {
+      eat = 0; if (!open || ev.key !== 'Escape' || !(pop.contains(document.activeElement) || btn === document.activeElement || document.activeElement === document.body)) return;
+      ev.preventDefault(); ev.stopImmediatePropagation(); if (document.activeElement === document.body) pop.focus({ preventScroll: true }); close(true);
+    }, true);
+    // focus moving on closes it too, and leaves the focus where it went. A toast isn't outside, but its button is never under the pop-up
+    document.addEventListener('focusin', ev => {
+      if (!open || pop.contains(ev.target) || btn.contains(ev.target)) return;
+      if (toastOf(ev.target)) { const a = ev.target.getBoundingClientRect(), b = pop.getBoundingClientRect(); if (a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom) return; }
+      close(false);
+    }, true);
+    new MutationObserver(place).observe(W, { attributes: true, attributeFilter: ['style', 'class', 'data-state', 'data-fit', 'hidden'] });
+    window.addEventListener('resize', () => requestAnimationFrame(() => requestAnimationFrame(place)));
+    return (sheetP = { btn, pop, close });
+  }
   // ---------- the sweep bar (UI-A2, UI-W15, UI-S5, UI-S9) ----------
   // One row, bottom-left, always on screen: Run sweep, the count line, the progress bar, Cancel while a search runs, and the Resume offer (the app
   // writes it into #bigMsg, so moving that element brings it). Every element keeps its id and its listeners: they are moved, never re-wired.
   // The rest of the sweep (the other buttons, the ranges, the tables) sits under 'Sweep settings' in the same window. The orange stripe follows
   // the app's own out-of-date banner (.staleMsg), so nothing here reads the sweep's variables.
   function fillSweepBar() {
+    const sheetWas = sheetPop().close(false);   // a place switch moves its two parts out and in again
     const W = wins.sweep, sum = W.querySelector('.s-sum'), body = W.querySelector('.s-bd');
     sum.classList.add('te-sweepbar');
     const prog = $('sweepBar') && $('sweepBar').parentNode;
-    [$('runSweep'), R.sweepCount, prog, $('bigMsg'), $('bigCancel')].forEach(n => mv(n, sum));
+    mv($('runSweep'), sum); mv(R.sweepCount, sum); sum.appendChild(sheetPop().btn);   // the count line's own ▾ (UI-W6), right after it
+    [prog, $('bigMsg'), $('bigCancel')].forEach(n => mv(n, sum));
+    ['sheetBox', 'rulesBox'].forEach(id => mv($(id), sheetPop().pop));
     if (prog) prog.classList.add('te-sweepprog');
     // UI-W15: the main action keeps one line; the count line is the part that ellipsises
     if ($('runSweep')) Object.assign($('runSweep').style, { whiteSpace: 'nowrap', flex: '0 0 auto' });
     let tg = $('sweepMore'); if (!tg) { tg = el('button', 'btn ghost sm'); tg.dataset.level = 'quiet'; tg.type = 'button'; tg.id = 'sweepMore'; tg.setAttribute('aria-expanded', 'false'); tg.textContent = 'Sweep settings ▾'; tg.addEventListener('click', () => { const o = W.dataset.more !== '1'; W.dataset.more = o ? '1' : ''; tg.setAttribute('aria-expanded', String(o)); tg.textContent = o ? 'Sweep settings ▴' : 'Sweep settings ▾'; layout(); }); }
     sum.appendChild(tg);   // last, also after a later fill() (a place switch)
+    const at = document.activeElement; if (sheetWas && (at === document.body || !at.getClientRects().length)) sheetPop().btn.focus({ preventScroll: true });   // the pop-up was open: focus stays on the bar (UI-K2)
     // the buttons that stay in the old summary row go to the top of the body, so the bar itself stays one row
     let more = body.querySelector(':scope > .te-sweepmore'); if (!more) { more = el('div', 'te-sweepmore'); body.insertBefore(more, body.firstChild); }
     mv(R.sweepBtns, more);

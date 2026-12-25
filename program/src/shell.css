@@ -179,9 +179,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    name is still Sweep. The two ids win over a theme's own title-line rule. */
 #stage #win-sweep .s-line1{display:flex;align-items:center;flex:none;min-width:0;padding:0}
 #stage #win-sweep .s-line1>.s-sum{flex:1 1 auto;min-width:0;padding-right:6px}
-/* room for the state key, so the words still fit on a 1024 px stage: an empty message takes no gap, and the idle progress line may be 44 px */
+/* room for the state key, so the words still fit on a 1024 px stage: an empty message takes no gap (and see BPD-72 below) */
 #stage #win-sweep .s-sum>#bigMsg:empty{display:none}
-#stage #win-sweep .s-sum>.te-sweepprog{min-width:44px}
 #stage #win-sweep .s-line1>.s-ph{flex:none;min-height:0;padding:0 6px 0 0;border-bottom:0}
 #stage #win-sweep .s-ph .wt{display:none}
 #stage #win-sweep[data-more="1"]:not([data-state="I"]) .s-line1{border-bottom:1px solid var(--te-line-soft)}
@@ -365,6 +364,20 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .te-sweepprog{flex:1 1 90px;min-width:60px;max-width:200px}
 #stage .s-pan[data-win="sweep"] #sweepMore{margin-left:auto;flex:0 0 auto}
 #stage .s-pan[data-win="sweep"]:not([data-more="1"])>.s-bd{display:none}
+/* BPD-72 (#217; UI-W6, UI-W8, UI-W23): the count line's ▾ and its pop-up. The sheet is the part that scrolls, under its own title; the re-check
+   stays whole, with its key in reach. Only when even that doesn't fit does the whole pop-up scroll */
+#stage #win-sweep #sweepSheetBtn{flex:0 0 24px;width:24px;min-width:24px;min-height:24px;padding-left:0;padding-right:0;text-align:center;justify-content:center}
+/* its room comes from the gaps and the progress bar's floor (44 px before), so the bar keeps its words at every width where it had them */
+#stage #win-sweep .s-sum.te-sweepbar{column-gap:6px}
+#stage #win-sweep .s-sum>.te-sweepprog{min-width:28px}
+#stage #win-sweep>#sweepSheetPop{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:10px;border:1px solid var(--te-ctl-line);border-radius:10px;background-color:var(--te-surface);color:var(--te-ink);box-shadow:0 8px 28px rgba(20,30,40,.25);overflow:auto;flex-direction:column;gap:8px}
+#stage #win-sweep>#sweepSheetPop:popover-open{display:flex}
+#stage #win-sweep>#sweepSheetPop:focus{outline:none}
+#stage #sweepSheetPop>details{flex:none;margin:0;padding:0 2px 2px}
+#stage #sweepSheetPop>#sheetBox{flex:0 1 auto;min-height:110px;overflow:auto;scroll-padding:44px 0 12px}
+#stage #sweepSheetPop>#sheetBox:not([open]){min-height:0;flex:none}
+#stage #sweepSheetPop>details>summary{cursor:pointer;padding:4px 0}
+#stage #sweepSheetPop>#sheetBox>summary{position:sticky;top:0;z-index:1;background:inherit}
 /* BPD-32 (TE-B-1168; UI-K4): the settings body is a scroll box, so its top edge cut the first control's ring (abOpen): the Notebook looks set every
    child of the sweep window to padding 4px 8px, less than their ring's 7 px reach (3 px dashed, 4 px out). 8 px at the top keeps that ring whole
    inside the box; Wireframe and Blueprint already had 8 px, so only the Notebook looks' settings move, 4 px down. The id outranks the theme's rule. */
