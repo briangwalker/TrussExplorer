@@ -17,6 +17,7 @@ while [ $# -gt 0 ]; do case "$1" in --slow) slow="--slow";; --published) pub="$2
 # 1/3 19, 2/3 17, 3/3 16). The 3-part lists were balanced again on 2026-12-23 by the suite times in CI's own logs, because 3/3
 # had reached 54 of its 60 minutes, on 2026-12-24, because 1/3 had reached 53, and 57 with ui/scene.mjs (#848), and on
 # 2026-12-25, because 3/3 had reached 58 while 2/3 took 29 (#879): pip, groupstart and filebad moved from 3/3 to 2/3.
+# On 2026-12-26 3/3 had reached 54 again (#917), with 1/3 at 39: lookfrom and valueeditor moved from 3/3 to 1/3.
 # scene.mjs is named before it lands; a name with no file runs nothing.
 # A file added to tests/ui/ that no list of that split names runs in the LAST part (2/2, 3/3); move it into a list when the
 # times say so. No --part: every suite, in the same order as always.
@@ -28,15 +29,16 @@ parts() { case "$1" in
        ui/ogunlock.mjs ui/pickload.mjs ui/pieces.mjs ui/pip.mjs ui/reloadstate.mjs ui/reportbug.mjs ui/resdraw.mjs \
        ui/savedclamp.mjs ui/scene.mjs ui/sheets.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/sweeplimits.mjs ui/tabicon.mjs \
        ui/theme-meaning.mjs ui/undotoast.mjs ui/valueeditor.mjs ui/viewswitch.mjs";;
-  1/3) echo "node cmp ui/smoke.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/memberstab.mjs ui/scene.mjs";;
+  1/3) echo "node cmp ui/smoke.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/memberstab.mjs ui/scene.mjs \
+       ui/lookfrom.mjs ui/valueeditor.mjs";;
   2/3) echo "ui/saving.mjs ui/files.mjs ui/regressions.mjs ui/reloadstate.mjs ui/sweep-state.mjs ui/sweepbar.mjs \
        ui/undotoast.mjs ui/pip.mjs ui/groupstart.mjs ui/filebad.mjs";;
   3/3) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/chartstates.mjs ui/csp.mjs ui/darkmode.mjs ui/docsdialog.mjs \
        ui/drawing.mjs ui/gallery.mjs ui/gridedit.mjs ui/keylevels.mjs ui/limitsboxes.mjs \
-       ui/lookfrom.mjs ui/members.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs ui/ogunlock.mjs \
+       ui/members.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs ui/ogunlock.mjs \
        ui/pickload.mjs ui/pieces.mjs ui/reportbug.mjs ui/resdraw.mjs ui/restless.mjs ui/savedclamp.mjs \
        ui/sheets.mjs ui/sweeplimits.mjs ui/tabicon.mjs ui/theme-meaning.mjs \
-       ui/valueeditor.mjs ui/viewswitch.mjs";;
+       ui/viewswitch.mjs";;
   bench) echo "ui/bench.mjs";;
   *) return 1;; esac; }
 # The gallery test bench (UIE-21, TE-B-1395) is its own part, never inside a part that always runs (Architecture Lead,
