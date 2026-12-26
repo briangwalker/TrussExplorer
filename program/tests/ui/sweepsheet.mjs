@@ -48,6 +48,8 @@ try {
       const bars = L.hit.filter(x => /shellNav|s-line1/.test(x)), wide = w < 700 && L.box[2] - L.box[0] >= w - 24;   // a phone's windows can leave under 300 px: then it is page-wide, above them (UI-W8)
       check(`${t}: it is clear of the bar, the top bar, the windows and the tabs`, !bars.length && (!L.hit.length || wide), JSON.stringify(L));
       check(`${t}: Re-check results is in reach at once (UI-W23)`, L.go, JSON.stringify(L));
+      if (w === 1366) { const at = await p.evaluate(() => { const y = q => document.querySelector(q).getBoundingClientRect(), r = y('#sweepSheetPop'); return { overBar: Math.round(y('#win-sweep').top - r.bottom), underCard: Math.round(r.top - y('#resCard').bottom) }; });
+        check(`${t}: it ends 8 px above the bar and stays under the results card (#906 moves it only on a very small page)`, at.overBar === 8 && at.underCard >= 7, JSON.stringify(at)); }
       const s = await p.evaluate(() => ({ sheet: (document.getElementById('sheetBody').textContent.match(/tested ([\d,]+) of/) || [])[1], bar: document.getElementById('sweepCount').textContent }));
       check(`${t}: the sheet names the last sweep's count`, num(s.sheet) > 0 && num(s.sheet) === num(s.bar.split('designs')[0]), JSON.stringify(s));
       // the page asks for the file's name first: the pop-up closes for that dialog, and the ▾ gets the focus back after it
@@ -104,6 +106,31 @@ try {
       }
     }
     check(`${w}x${h}: no page errors`, !p.errs.length, p.errs.join(' | '));
+    await p.close();
+  }
+  // BPD-75 (#906, WCAG 1.4.10): a very small page, as 400 % zoom gives, leaves hardly any room between the results card and the bar. The pop-up
+  // then takes the page's height, over both of them, and every stop in it is really in sight: asked of the pixels, not only of its box.
+  for (const [w, h] of [[320, 256], [320, 400]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }), t = `${w}x${h}`;
+    await waitRows(p); await wait(p, 1200);
+    if (check2(`${t}: the count line has a ▾ on screen`, await words(p))) {
+      await p.focus(BTN); await p.keyboard.press('Enter'); await wait(p);
+      const L = await look(p);
+      check(`${t}: Enter opens it, wholly on the page, 200 px high or more, with nothing over it`, await isOpen(p) && L.page && L.box[3] - L.box[1] >= 200 && !L.over.length, JSON.stringify(L));
+      const seen = [], hid = [];
+      for (let i = 0; i < 16; i++) {
+        await p.keyboard.press('Tab'); await wait(p, 60);
+        const q = await p.evaluate(() => { const a = document.activeElement; if (!document.getElementById('sweepSheetPop').contains(a)) return null;
+          const r = a.getBoundingClientRect(); let on = 0; for (let y = 1; y < 10; y++) { const e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height * y / 10); if (e && a.contains(e)) on++; }
+          return { id: a.id || a.tagName, ok: a.matches('.tablewrap') ? on * r.height / 9 > 40 : on === 9 }; });   // the table is higher than the pop-up's room for it
+        if (!q) break; seen.push(q.id); if (!q.ok) hid.push(q.id);
+        if (q.id === 'rcGo') break;
+      }
+      check(`${t}: every Tab stop in it is in sight when it has focus`, ['sheetCsv', 'rcFS', 'rcBook', 'rcDefl', 'rcOv', 'rcInputs', 'rcGo'].every(x => seen.includes(x)) && !hid.length, JSON.stringify({ seen, hid }));
+      await p.keyboard.press('Escape'); await wait(p);
+      check(`${t}: Esc closes it and the ▾ has focus`, !(await isOpen(p)) && await foc(p) === 'sweepSheetBtn', await foc(p));
+    }
+    check(`${t}: no page errors`, !p.errs.length, p.errs.join(' | '));
     await p.close();
   }
   // BPD-73 (#217): while a run is on, Re-check results changes nothing and says why. The rows on screen are still the last run's then, but the

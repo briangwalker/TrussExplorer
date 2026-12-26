@@ -821,7 +821,9 @@ if (!SH_CLASSIC) {
       if (!open) return;
       if (!seen(btn)) { close(true); return; }   // the bar went to its icons or its tab
       const vw = innerWidth, vh = innerHeight, b = W.getBoundingClientRect(), box = e => e.getBoundingClientRect();
-      const top = Math.max(...[S.shell.bar === 'T' ? barTabBox : nav, card].filter(seen).map(e => box(e).bottom), 0) + 8, end = b.top - 8;
+      let top = Math.max(...[S.shell.bar === 'T' ? barTabBox : nav, card].filter(seen).map(e => box(e).bottom), 0) + 8, end = b.top - 8;
+      // a very small page (400 % zoom, #906): under 200 px there, it starts at the page's top margin, and if that isn't enough it also ends at the bottom one
+      if (end - top < 200) { top = M; if (end - top < 200) end = vh - M; }
       let l = Math.max(M, b.left), r = vw - M;
       for (const e of Object.values(wins).concat(Object.values(tabs))) {
         if (!e || e === W || e === tabs.sweep || !seen(e)) continue;
