@@ -529,6 +529,20 @@ body.shell tr.empty>td,body.shell tr.empty>td *{-webkit-user-select:none;user-se
    a control Tab or Shift+Tab brings into view keeps 8 px (Notebook + Calculator's ring: 4 px offset + 3 px dashed + 1) inside the box, so
    every side of its ring shows. The same fix as #728 for #win-view>.s-bd */
 #fsFill > [data-panel="hist"]{scroll-padding:8px}
+/* UIE-36 (TE-B-2185, #918; UI-A24, UI-S6): only the rows scroll. While shell.js fits the page to the stage (data-vfit) it is a column: the
+   help text and the keys stay, and the table takes the height left and scrolls in its own box, with its header row pinned (ART-W14:
+   surface-2, a line under it). It is the thead that sticks, on a solid ground: a header cell that is the same in every row is see-through
+   in OG; its line is a shadow, because the cells' own border scrolls away with the rows. A control brought into view stops 8 px clear of
+   the header (WCAG 2.4.11). On a short stage the help text folds first (a screen reader still has it); where not even one row fits under
+   the keys, the whole page scrolls inside itself, as before */
+#fsFill > [data-panel="hist"][data-vfit]:not([hidden]){display:flex;flex-direction:column;container-type:size}
+#fsFill > [data-panel="hist"][data-vfit]>*{flex:none}
+#fsFill > [data-panel="hist"][data-vfit]>.tablewrap{flex:1 1 0;min-height:0;overflow:auto;box-sizing:border-box;padding-bottom:8px;scroll-padding:41px 8px 8px}
+/* the first row can't scroll further down and the last no further up, so they keep room for a whole focus ring (7 px) themselves */
+#fsFill > [data-panel="hist"][data-vfit] #histTbl tbody>tr:first-child>td{padding-top:8px}
+#fsFill > [data-panel="hist"][data-vfit] #histTbl thead{position:sticky;top:0;z-index:1;background:var(--te-surface-2);box-shadow:0 1px 0 var(--te-line)}
+@container (max-height:260px){#fsFill > [data-panel="hist"][data-vfit]>p.note{position:absolute;width:1px;height:1px;margin:0!important;overflow:hidden;clip-path:inset(50%)}}
+@container (max-height:155px){#fsFill > [data-panel="hist"][data-vfit]>.tablewrap{flex:none;overflow:auto hidden}}
 /* BPD-62 (#144; UI-M4, UI-A11): the state badge while the bridge is restless, under the results card. Theme tokens only; z under the card's 80 */
 #stage .te-state{position:absolute;z-index:79;display:flex;align-items:center;gap:8px;box-sizing:border-box;min-height:32px;padding:2px 6px 2px 12px;border:1px solid var(--te-ctl-line);border-radius:16px;
   background:var(--te-surface);color:var(--te-ink);font:600 13px var(--te-font-ui);white-space:nowrap}
