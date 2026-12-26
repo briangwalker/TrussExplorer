@@ -452,6 +452,27 @@ async function emptyToast() {
   check('#908: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
   const c = await openPage(b, srv.url + '?layout=classic', { width: 1366, height: 900 }); check('#908: the classic page has no window layout', await c.evaluate(() => !document.querySelector('#shellNav'))); await both(c, 'classic page'); await c.close();
 }
+// #914 (UIE-34, WCAG 4.1.3): the Undo message's box is in the page from the start and stays between messages: a status in the accessibility tree
+// with no words, 0 x 0, no key in the Tab order, no bigger page, and Ctrl+Z does nothing new. With a message it is seen
+async function emptyUndo(size, colorScheme) {
+  const tag = `#914, ${size.width}, ${colorScheme}`, p = await openPage(b, srv.url, size); await p.emulateMedia({ colorScheme }); await p.waitForFunction(() => window.__shell && window.__shell.toasts, null, { timeout: 15000 });
+  const cdp = await p.context().newCDPSession(p); await cdp.send('Accessibility.enable'); await cdp.send('DOM.enable');
+  const ax = async () => { const { root } = await cdp.send('DOM.getDocument'), { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '#stage > .te-toast' }); if (!nodeId) return 'no box';
+    const n = (await cdp.send('Accessibility.getPartialAXTree', { nodeId, fetchRelatives: false })).nodes[0]; return !n || n.ignored ? 'not in the tree' : n.role.value; };
+  const look = () => p.evaluate(() => { const t = document.querySelector('#stage > .te-toast'); if (!t) return null; const r = t.getBoundingClientRect(), c = getComputedStyle(t), d = document.documentElement;
+    return { n: document.querySelectorAll('.te-toast').length, hidden: t.hidden, text: t.textContent, keys: t.querySelectorAll('button, a, input, [tabindex]').length, w: r.width, h: r.height, op: +c.opacity, shadow: c.boxShadow, press: c.pointerEvents, pad: c.paddingLeft, wide: d.scrollWidth > innerWidth }; });
+  const quiet = async when => { const role = await ax(), l = await look();
+    check(`${tag}: ${when} the box is a status in the accessibility tree, with no words`, role === 'status' && !!l && l.n === 1 && l.hidden && l.text === '' && l.keys === 0, JSON.stringify({ role, l }));
+    check(`${tag}: ${when} nothing of it shows or takes a press`, !!l && l.w === 0 && l.h === 0 && l.op === 0 && l.shadow === 'none' && l.press === 'none' && !l.wide, JSON.stringify(l)); };
+  await quiet('from page load'); await waitRows(p);
+  const start = await p.evaluate(() => __dbg.S.height); await person(p);
+  await p.evaluate(h => { const e = document.getElementById('height'); e.value = h; e.dispatchEvent(new Event('change', { bubbles: true })); }, start + 5); await p.waitForTimeout(150); const l = await look(), role = await ax();
+  check(`${tag}: with a message it is seen, with its Undo`, role === 'status' && l && !l.hidden && /^Changed /.test(l.text) && l.keys === 1 && l.op === 1 && l.press === 'auto' && l.pad === '12px' && l.w > 100 && l.h > 20, JSON.stringify({ role, l }));
+  await p.evaluate(() => __shell.toasts.hide()); await quiet('after a message');
+  await p.evaluate(() => document.activeElement.blur()); await p.keyboard.press('Control+z'); await p.waitForTimeout(150);
+  const h = await p.evaluate(() => __dbg.S.height); check(`${tag}: with no message Ctrl+Z changes nothing`, h === start + 5 && (await look()).hidden, String(h));
+  check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -467,6 +488,7 @@ try {
   await drags(srv.url);
   await rangeUndo(srv.url);
   await emptyToast();
+  await emptyUndo({ width: 1366, height: 768 }, 'light'); await emptyUndo({ width: 390, height: 844 }, 'dark');
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);
