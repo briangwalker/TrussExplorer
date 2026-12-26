@@ -596,7 +596,7 @@ if (!SH_CLASSIC) {
     pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
   }
   const pieceWin = {};
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -1217,8 +1217,10 @@ if (!SH_CLASSIC) {
     const vB = !anal && shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
     // inputs on the left edge, under the view options
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
-    if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: 'none' });
-    else Object.assign(I.style, { width: iW + 'px' });
+    // The piece gives a peek a top but no bottom, so the height the open window may have at most is its cap too: it scrolls inside (#911, UI-A24)
+    const iMax = Math.max(40, vh - top0 - M) + 'px';
+    if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: iMax });
+    else Object.assign(I.style, { width: iW + 'px', maxHeight: iMax });
     if (inPage) Object.assign(I.style, { left: M + 'px', top: top0 + 'px', bottom: M + 'px', width: (vw - 2 * M) + 'px', right: 'auto', maxHeight: 'none' });
     // sweep at the bottom, beside the inputs
     // UI-W15 (#534): the bar is up to 640 px AND never wider than 40 % of the stage; its count line ellipsises. Its floor is what the
