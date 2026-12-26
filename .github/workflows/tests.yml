@@ -12,19 +12,20 @@ concurrency:
   group: tests-${{ github.event_name }}-${{ github.head_ref || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Parts 1/3, 2/3 and 3/3 of run_all.sh (RMA-49) as three jobs side by side, each on its own runner (Dev Lead, TE-B-1521):
+  # Parts 1/4 to 4/4 of run_all.sh (RMA-49) as four jobs side by side, each on its own runner (Dev Lead, TE-B-1521; four, not
+  # three, since 32e5677's part 1/3 was cancelled at 60 minutes with nothing wrong in it, 2026-12-26):
   # one after the other in one job they reached the 60-minute limit (e5f767c and 7cc4407 were cancelled mid-suite).
   # Each part builds its own page; no suite reads a file another part wrote (run_all.sh, RMA-49). Together they are every
   # suite except the gallery test bench, which has its own job below (TE-B-1313, TE-B-1443).
   run-all-part:
     name: run-all part ${{ matrix.part }}
     runs-on: ubuntu-latest
-    # 60, not 45 (TE-B-899): a part takes about a third of the suite, so a runner at half speed still fits
+    # 60, not 45 (TE-B-899): a part takes about a quarter of the suite, so a runner at half speed still fits
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        part: ['1/3', '2/3', '3/3']
+        part: ['1/4', '2/4', '3/4', '4/4']
     defaults:
       run:
         working-directory: program
@@ -46,16 +47,16 @@ jobs:
           MPLBACKEND: Agg
           PART: ${{ matrix.part }}
         run: bash tests/run_all.sh --part "$PART"
-      # part 1/3 runs shell.mjs, which takes the theme screenshots; every part builds the same page, so keep part 1/3's
+      # part 1/4 runs shell.mjs, which takes the theme screenshots; every part builds the same page, so keep part 1/4's
       - name: Keep the built page (index.html isn't committed on balsaPixel-1.0)
-        if: always() && matrix.part == '1/3'
+        if: always() && matrix.part == '1/4'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: built-page
           path: program/index.html
           if-no-files-found: ignore
       - name: Keep each theme's screenshot for review (#265; tests/ui/shell.mjs takes them at 1440 x 900)
-        if: always() && matrix.part == '1/3'
+        if: always() && matrix.part == '1/4'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9   # v7.0.2
         with:
           name: theme-screenshots
@@ -70,7 +71,7 @@ jobs:
           if-no-files-found: ignore
 
   # The required check (the RequirePullRequests ruleset, WH-C6, WH-G2): still one job named run-all. It passes only when
-  # all three parts passed; a part that failed, timed out or was cancelled makes it fail.
+  # all four parts passed; a part that failed, timed out or was cancelled makes it fail.
   run-all:
     needs: run-all-part
     if: always()
@@ -81,7 +82,7 @@ jobs:
         env:
           PARTS: ${{ needs.run-all-part.result }}
         run: |
-          echo "parts 1/3, 2/3, 3/3: $PARTS"
+          echo "parts 1/4 to 4/4: $PARTS"
           test "$PARTS" = success
 
   # The gallery test bench (UIE-21, TE-B-1395): every piece in each of its states, every theme, light and dark. Its own job,
