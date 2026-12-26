@@ -48,6 +48,13 @@ function paintSheet() {
   $('rcDefl').value = c.defl != null ? c.defl : S.opts.deflLimit; $('rcOv').value = c.minOv != null ? c.minOv : S.opts.minOverlap;
 }
 $('sheetCsv').addEventListener('click', () => { if (!sweepCtx || !sweepCtx.sheet) { toast('Run a sweep first.', true); return; } saveFile(fileBase() + '_sweep_sheet.csv', sheetCSV(sweepCtx.sheet)); });
+// the answer stands under the button and its explanation, below the edge of the pop-up on a very small page (400 % zoom, #906), so the pop-up
+// scrolls until it shows, but never so far that the button, which has the focus, leaves it (WCAG 2.4.11). Only the pop-up scrolls, not the page
+function showRcMsg() {
+  const box = $('rcMsg').closest('#sweepSheetPop'); if (!box) return;
+  const b = box.getBoundingClientRect(), top = b.top + box.clientTop, past = $('rcMsg').getBoundingClientRect().bottom + 8 - (top + box.clientHeight);
+  if (past > 0) box.scrollTop += Math.max(0, Math.min(past, $('rcGo').getBoundingClientRect().top - 8 - top));
+}
 // re-check the pass rules on results already computed: forces scale with the load, so this is exact and instant
 $('rcGo').addEventListener('click', () => {
   // BPD-73 (#217): during a run the rows are still the last run's, but the rules (sweepCtx) are already the new run's, so nothing is scored.
@@ -56,7 +63,7 @@ $('rcGo').addEventListener('click', () => {
   if (SweepState.facts().busy) {
     const m = $('rcMsg'), w = TrussStrings.t('sweepsheet.recheck.running'); toast(w, true);
     if (m.textContent !== w) { m.textContent = w; const t = setInterval(() => { if (SweepState.facts().busy) return; clearInterval(t); if (m.textContent === w) m.textContent = ''; }, 200); }
-    return;
+    showRcMsg(); return;
   }
   if (!sweepAll.length || !sweepCtx) { toast('Run a sweep first.', true); return; }
   const FS = +$('rcFS').value, bk = +$('rcBook').value, defl = +$('rcDefl').value, ov = +$('rcOv').value;
@@ -79,6 +86,7 @@ $('rcGo').addEventListener('click', () => {
   const note = `Re-checked ${sweepAll.length.toLocaleString()} designs with FS ${FS}, books ${bk} kg, deflection ≤ ${defl} mm, overlap ≥ ${ov} mm: ${pass.toLocaleString()} pass.` + (sweepMode === 'full' ? ' (Large search: only the designs it kept are re-checked, so a few new best designs could be missing until you re-run it.)' : '');
   $('rcMsg').textContent = note; $('sweepMsg').textContent = note + ' ' + $('sweepMsg').textContent.replace(/^Re-checked[^)]*?pass\.(\s*\(Large[^)]*\))?\s*/, '');
   queueSweepSave.ref = null; renderSweep(); drawTrackers(); checkStale(); toast(`Re-checked: ${pass.toLocaleString()} pass with the new rules.`);
+  showRcMsg();   // last: the redraw above can change the height of what stands over it
 });
 
 // ---------- sweep between two bridges: what differs becomes the sweep, split into the same number of steps
