@@ -202,11 +202,15 @@ try {
       // 3D, where this browser draws so slowly that the toast is gone before the move ends
       if (mode === '2D') {
         await p.fill('#dpVal', '66'); await p.keyboard.press('Tab'); await p.waitForTimeout(100);
-        const t = await mid('.te-toast button'), g = await mid('#dimPop'); await grip(t[0] - g[0], t[1] - g[1]);
-        const under = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#dimPop'), await mid('.te-toast button'));
+        // the toast can move while the editor is dragged (the starter sweep's own toast goes, or its words change), so aim again if it did
+        let under = false, drops = 0;
+        for (; drops < 4 && !under; drops++) {
+          const t = await mid('.te-toast button'), g = await mid('#dimPop'); await grip(t[0] - g[0], t[1] - g[1]);
+          under = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#dimPop'), await mid('.te-toast button'));
+        }
         await p.evaluate(() => document.querySelector('.te-toast button').focus()); await p.waitForTimeout(100);
         const f = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { on: e.className, seen: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
-        check(`${tag}: moved over a toast, it leaves the toast's button free once that has focus`, under && /te-toast/.test(f.on) && f.seen, JSON.stringify({ under, f }));
+        check(`${tag}: moved over a toast, it leaves the toast's button free once that has focus`, under && /te-toast/.test(f.on) && f.seen, JSON.stringify({ under, drops, f }));
       }
       // the ☰ menu opens above it, as before
       await p.evaluate(() => { __dbg.S.popPos = [0.1, 0.1]; }); await p.keyboard.press('Escape'); await open('height'); await p.mouse.click(...await mid('#dockBtn')); await p.waitForTimeout(200);
