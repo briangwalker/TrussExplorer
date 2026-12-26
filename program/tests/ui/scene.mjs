@@ -14,6 +14,7 @@
 //     drawn before Analysis is painted again (TE-B-2108).
 // (10) UIE-29 (TE-B-2144): with only the small view's tab on screen the slip shrinks into the tab, and grows out of it from the very first picture;
 //     Truss 3D's value tags and Look from leave and come in with the windows; a fault in the set-up leaves nothing on the page.
+// (11) UIE-30 (TE-B-2149): on the way back the view control and the ⓘ come in with the windows, in 2D and 3D, once each.
 // Time is Playwright's clock, stopped, so every step is exact. Run: python3 build.py && node tests/ui/scene.mjs
 import { serve, browser, checker, waitRows } from './harness.mjs';
 const srv = await serve(undefined, { shell: true }), b = await browser(), check = checker();
@@ -381,6 +382,28 @@ try {
     // a fault while the sweep bar is being copied: the copy goes from the page again
     const kids = await p.evaluate(() => { const f = window.getComputedStyle; window.__kids = document.querySelectorAll('#stage > *').length; window.getComputedStyle = (e, ...a) => { if (e.isConnected && e.matches('#stage > section:not([id])')) { window.__hit = 1; throw new Error('a fault put in by the test'); } return f.call(window, e, ...a); }; document.querySelector('#shellNav [data-go="analysis"], #shellNav [data-sw="a:2"]').click(); window.getComputedStyle = f; const L = document.querySelectorAll('#stage > .te-scene').length; return { hit: window.__hit, more: document.querySelectorAll('#stage > *').length - L - window.__kids }; });
     check('(10c) a fault while the sweep bar is copied leaves no copy on the page', kids.hit === 1 && kids.more === 0, JSON.stringify(kids)); await play(p); await close(p, '(10c)');
+  }
+  for (const size of SIZES) { // (11) the view control and the ⓘ on the way back
+    const p = await open(size);
+    for (const [to, ctl] of [['2', '.navpad'], ['3', '.navcube']]) {
+      const tag = `(11) ${size.join('x')} to Truss ${to}D`;
+      await p.evaluate(() => __shell.go('analysis')); await p.clock.runFor(3000); await still(p); await press(p, `#shellNav [data-sw="t:${to}"]`);
+      // each piece on the page and in the copy over the sheet: opacity, box and how many; and a window that waits
+      const now = () => p.evaluate(ctl => { const sheet = document.querySelector('.te-scene-sheet'); if (!sheet) return null;
+        const h = [...document.querySelectorAll('.te-scene-gone')].find(e => sheet.compareDocumentPosition(e) & 4), seen = (at, q) => [...at.querySelectorAll(`:is(#drawWrap, #fsFill) ${q}`)].filter(e => e.getClientRects().length);
+        const box = e => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.width, b.height].map(v => Math.round(v * 2) / 2).join(); }, all = l => l.map(e => [+getComputedStyle(e).opacity, box(e)]);
+        return { copy: h ? +h.style.opacity : 0, win: +getComputedStyle(document.querySelector('#stage > .s-pan[data-state="W"]:not(.res):not(#win-sweep):not(#win-pip), #stage > .tabE:not([style*="none"])')).opacity,
+          list: [ctl, '.infobtn'].map(q => ({ q, real: all(seen(document, q)), copy: h ? all(seen(h.shadowRoot, q)) : [] })) }; }, ctl);
+      const all = []; await p.clock.runFor(700); for (let i = 0; i < 60; i++) { const s = await now(); if (!s) break; all.push(s); await p.clock.runFor(16); }
+      const on = all.filter(s => s.win > .01), half = on.find(s => Math.abs(s.win - .5) <= .06), here = all[0] ? all[0].list.filter(x => x.real.length) : [];
+      const same = s => Math.abs(s.copy - s.win) <= .01 && here.every(({ q }) => { const x = s.list.find(x => x.q === q); return x.real.length === 1 && x.copy.length === 1 && Math.abs(x.real[0][0] - s.win) <= .01 && x.copy[0][0] === 1 && x.real[0][1] === x.copy[0][1]; });
+      check(`${tag}: the view control is there to look at`, here.some(x => x.q === ctl), JSON.stringify(all[0]));
+      check(`${tag}: before the last 150 ms neither shows`, all.length > on.length && all.filter(s => !on.includes(s)).every(s => !s.copy && here.every(({ q }) => s.list.find(x => x.q === q).real[0][0] < .01)), JSON.stringify(all[0]));
+      check(`${tag}: in the middle of them they are as far in as the windows, once each`, !!half && same(half), JSON.stringify(half));
+      check(`${tag}: ... and at every step`, on.length >= 8 && on.length <= 10 && on.every(same), JSON.stringify(on.find(s => !same(s)))); await p.clock.runFor(100);
+      check(`${tag}: nothing of the scene is left`, await p.evaluate(ctl => !document.querySelector('[class*="te-scene"]') && [...document.querySelectorAll(`#stage ${ctl}, #infoBtn`)].every(e => !e.getAnimations().length && getComputedStyle(e).opacity === '1'), ctl)); await p.clock.runFor(3000);
+    }
+    await close(p, `(11) ${size.join('x')}`);
   }
 } catch (e) { check('the suite ran to its end', false, e.stack); }
 await b.close(); srv.close();
