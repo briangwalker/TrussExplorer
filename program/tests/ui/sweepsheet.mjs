@@ -127,8 +127,20 @@ try {
         if (q.id === 'rcGo') break;
       }
       check(`${t}: every Tab stop in it is in sight when it has focus`, ['sheetCsv', 'rcFS', 'rcBook', 'rcDefl', 'rcOv', 'rcInputs', 'rcGo'].every(x => seen.includes(x)) && !hid.length, JSON.stringify({ seen, hid }));
+      // the answer to Re-check results stands under its explanation, below the pop-up's edge at these sizes: pressed by keyboard, it scrolls into sight
+      const note = () => p.evaluate(() => { const on = e => { const r = e.getBoundingClientRect(); let n = 0; for (let y = 1; y < 10; y++) { const q = document.elementFromPoint(r.left + 20, r.top + r.height * y / 10); if (q && e.contains(q)) n++; } return r.height > 0 ? n : 0; };
+        return { text: document.getElementById('rcMsg').textContent, note: on(document.getElementById('rcMsg')), key: on(document.getElementById('rcGo')), page: Math.round(scrollY) }; });
+      await p.evaluate(() => { document.getElementById('rcFS').value = '6'; document.getElementById('rcInputs').checked = false; });
+      const page0 = (await note()).page; await p.keyboard.press('Enter'); await wait(p, 400); const q = await note();
+      check(`${t}: after Re-check results its answer is in sight, with the key, which keeps the focus; the page doesn't scroll`, /^Re-checked/.test(q.text) && q.note === 9 && q.key === 9 && q.page === page0 && await foc(p) === 'rcGo', JSON.stringify([q, page0, await foc(p)]));
+      // pressed again in mid-run, from the top of the pop-up: why nothing happens is in sight too
+      await p.evaluate(() => { document.getElementById('sweepSheetPop').scrollTop = 0; document.getElementById('runSweep').click(); document.getElementById('rcGo').click(); });
+      const r = await note(); check(`${t}: in mid-run the words that say so are in sight too`, /^A sweep is running/.test(r.text) && r.note === 9, JSON.stringify(r));
+      await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 }); await wait(p, 300);
       await p.keyboard.press('Escape'); await wait(p);
       check(`${t}: Esc closes it and the ▾ has focus`, !(await isOpen(p)) && await foc(p) === 'sweepSheetBtn', await foc(p));
+      await p.keyboard.press('Enter'); await wait(p); const top = await p.evaluate(() => document.getElementById('sweepSheetPop').scrollTop);
+      check(`${t}: opened again, it starts from its top`, await isOpen(p) && top === 0, String(top));
     }
     check(`${t}: no page errors`, !p.errs.length, p.errs.join(' | '));
     await p.close();

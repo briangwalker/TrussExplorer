@@ -844,7 +844,7 @@ if (!SH_CLASSIC) {
     function show() {
       if (first) { first = false; ['sheetBox', 'rulesBox'].forEach(id => { $(id).open = true; }); }   // both parts open the first time; then as the person leaves them
       open = true; pop.showPopover(); btn.setAttribute('aria-expanded', 'true'); btn.textContent = '▴';
-      place(); pop.focus({ preventScroll: true });
+      place(); pop.scrollTop = 0; /* from its top: a re-check scrolls it to its answer (85-sweep-sheets.js) */ pop.focus({ preventScroll: true });
     }
     btn.addEventListener('click', () => { if (open) close(true); else show(); });
     // Download the sheet asks for a file name in a dialog, which this pop-up would lie over: it closes first, with focus on the ▾, so the dialog
