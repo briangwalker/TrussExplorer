@@ -436,7 +436,7 @@ function mountWindow(win, tab, opts) {
     const home = win.dataset.home, P = win.offsetParent || win.parentElement, pw = P.clientWidth, ph = P.clientHeight, GAP = 8;
     if (!saved) saved = { left: win.style.left, right: win.style.right, top: win.style.top, bottom: win.style.bottom };
     const t = { l: tab.offsetLeft, t: tab.offsetTop, w: tab.offsetWidth, h: tab.offsetHeight }, w = win.offsetWidth, h = win.offsetHeight;
-    const clampX = x => Math.max(0, Math.min(pw - w, x)), clampY = y => Math.max(0, Math.min(ph - h, y));
+    const clampX = x => Math.max(0, Math.min(pw - w, x)), clampY = y => Math.max(0, Math.min(ph - (opts.peekPad || 0) - h, y));   // peekPad: px kept free under a peek
     const pos = { left: 'auto', right: 'auto', top: 'auto', bottom: 'auto' };
     if (home === 'left') { pos.left = (t.l + t.w + GAP) + 'px'; pos.top = clampY(t.t) + 'px'; }
     else if (home === 'right') { pos.right = (pw - t.l + GAP) + 'px'; pos.top = clampY(t.t) + 'px'; }
