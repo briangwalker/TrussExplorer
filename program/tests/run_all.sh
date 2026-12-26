@@ -19,7 +19,10 @@ while [ $# -gt 0 ]; do case "$1" in --slow) slow="--slow";; --published) pub="$2
 # 2026-12-25, because 3/3 had reached 58 while 2/3 took 29 (#879): pip, groupstart and filebad moved from 3/3 to 2/3.
 # On 2026-12-26 3/3 had reached 54 again (#917), with 1/3 at 39: lookfrom and valueeditor moved from 3/3 to 1/3.
 # scene.mjs is named before it lands; a name with no file runs nothing.
-# A file added to tests/ui/ that no list of that split names runs in the LAST part (2/2, 3/3); move it into a list when the
+# On 2026-12-26 1/3 was cancelled at 60 minutes on 32e5677 with nothing wrong in the code. The three parts together take 129 to
+# 151 minutes, so on a slow runner no way of dividing them by three leaves room. CI and the deploy now run FOUR parts (1/4 to
+# 4/4), divided by the suite times in CI's logs of four runs that day. The 2- and 3-part lists stay as they were.
+# A file added to tests/ui/ that no list of that split names runs in the LAST part (2/2, 3/3, 4/4); move it into a list when the
 # times say so. No --part: every suite, in the same order as always.
 parts() { case "$1" in
   1/2) echo "node cmp ui/smoke.mjs ui/saving.mjs ui/documents.mjs ui/files.mjs ui/shell.mjs ui/regressions.mjs";;
@@ -39,11 +42,19 @@ parts() { case "$1" in
        ui/pickload.mjs ui/pieces.mjs ui/reportbug.mjs ui/resdraw.mjs ui/restless.mjs ui/savedclamp.mjs \
        ui/sheets.mjs ui/sweeplimits.mjs ui/tabicon.mjs ui/theme-meaning.mjs \
        ui/viewswitch.mjs";;
+  1/4) echo "node cmp ui/smoke.mjs ui/saving.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/lookfrom.mjs ui/valueeditor.mjs";;
+  2/4) echo "ui/files.mjs ui/regressions.mjs ui/reloadstate.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/pip.mjs";;
+  3/4) echo "ui/memberstab.mjs ui/scene.mjs ui/undotoast.mjs ui/groupstart.mjs ui/filebad.mjs ui/sweeplimits.mjs \
+       ui/chartstates.mjs ui/docsdialog.mjs ui/keylevels.mjs";;
+  4/4) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/csp.mjs ui/darkmode.mjs ui/drawing.mjs ui/gallery.mjs \
+       ui/gridedit.mjs ui/limitsboxes.mjs ui/members.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs ui/ogunlock.mjs \
+       ui/pickload.mjs ui/pieces.mjs ui/reportbug.mjs ui/resdraw.mjs ui/restless.mjs ui/savedclamp.mjs ui/sheets.mjs \
+       ui/tabicon.mjs ui/theme-meaning.mjs ui/viewswitch.mjs";;
   bench) echo "ui/bench.mjs";;
   *) return 1;; esac; }
 # The gallery test bench (UIE-21, TE-B-1395) is its own part, never inside a part that always runs (Architecture Lead,
 # TE-B-1313: the 60-minute limit): no N/M part runs it, only --part bench and a run with no --part (every suite).
-if [ -n "$part" ] && ! parts "$part" > /dev/null; then echo "run_all.sh: unknown part '$part' (known: 1/2 2/2 1/3 2/3 3/3 bench)" >&2; exit 2; fi
+if [ -n "$part" ] && ! parts "$part" > /dev/null; then echo "run_all.sh: unknown part '$part' (known: 1/2 2/2 1/3 2/3 3/3 1/4 2/4 3/4 4/4 bench)" >&2; exit 2; fi
 in_part() {   # $1 = a suite: node, cmp, or ui/<file>.mjs
   [ -z "$part" ] && return 0
   [ "$part" = bench ] && { [ "$1" = ui/bench.mjs ]; return; }
