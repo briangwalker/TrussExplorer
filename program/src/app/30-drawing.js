@@ -268,25 +268,36 @@ function openDimPop(key) {
   });
   joystick(key);
   if ($('dpMode')) { $('dpMode').value = S.dragMode; $('dpMode').addEventListener('change', () => { S.dragMode = $('dpMode').value; save(); }); }
-  $('dpVal').addEventListener('change', () => setInput(F.inp, $('dpVal').value));
+  $('dpVal').inUse = F.inp; if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => { q.inUse = $('sw' + F.sw + q.dataset.t); });
+  $('dpVal').addEventListener('change', () => { const q = $('dpVal'); if (backIfEmpty(q)) return; setInput(F.inp, q.value); showInUse(q); });   // 9999 for h goes in as 200, and the box says 200
   if ($('dpSw')) $('dpSw').addEventListener('change', () => { const box = swBox(F.sw); box.checked = $('dpSw').checked; box.dispatchEvent(new Event('change', { bubbles: true })); refreshPop(); renderDrawing(); });
-  if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => q.addEventListener('change', () => { setInput($('sw' + F.sw + q.dataset.t), q.value, 'input'); updateSweepCount(); renderDrawing(); }));
+  if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => q.addEventListener('change', () => { if (backIfEmpty(q)) return; const src = popSrc(q); setInput(src, q.value, 'input'); src.dispatchEvent(new Event('change', { bubbles: true })); showInUse(q); updateSweepCount(); renderDrawing(); }));   // 'input' saves the range and counts it, 'change' offers Undo (UI-W10)
   $('dpShow').addEventListener('click', () => {
     closeAdj(); const det = F.inp.closest('details'); if (det) det.open = true;
     const row = F.inp.closest('.row') || F.inp; row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
   });
   $('dpClose').addEventListener('click', closeAdj);
   $('drawWrap').classList.add('adjusting');
+  refreshPop();
   // opened from a 3D ✎ tag by the keyboard: the tags are drawn again next, so that tag goes away with its focus. Focus goes into the editor
   // (WCAG 2.1.1); left on the page, the next Tab would land on another tag and the focusin rule below would close the editor
   const from = document.activeElement;
   if (popOnTop(pop) && from && from.matches('.d3lab:focus-visible')) $('dpVal').focus({ preventScroll: true });
 }
-function refreshPop() {   // keep the editor's boxes in step with a drag
+// the editor's number boxes (#509): 'value', and the sweep's from / to / step. Each shows the number in use, which is in its box in Inputs
+// (inUse, set as the editor opens: closing it with the cursor in a box sends that box's 'change' when adj is already null)
+function popSrc(q) { return q.inUse || null; }
+function showInUse(q) { const src = popSrc(q); if (!src) return; if (q.value !== src.value) q.value = src.value; q.agreed = q.value; }
+// a box left empty holds no number: it takes back the one in use, and nothing is entered
+function backIfEmpty(q) { if (q.value !== '' || !popSrc(q)) return false; showInUse(q); return true; }
+// the box the cursor is in follows too, unless a number is half typed there: its text is then not the one it last agreed on with the bridge
+function followBox(q) { if (document.activeElement !== q || q.value === q.agreed) showInUse(q); }
+function refreshPop() {   // keep the editor's boxes in step with a drag, an Undo, an opened bridge
   if (!adj) return; const F = dimFields(adj.key);
-  if ($('dpVal') && document.activeElement !== $('dpVal')) $('dpVal').value = F.inp.value;
+  if ($('dpVal')) followBox($('dpVal'));
+  if ($('dpChips')) $('dpChips').querySelectorAll('[data-pc]').forEach(b => b.classList.toggle('on', !!SW.panels[b.dataset.pc]));
   if ($('dpSw')) $('dpSw').checked = swOn(F.sw);
-  if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => { if (document.activeElement !== q) q.value = $('sw' + F.sw + q.dataset.t).value; });
+  if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(followBox);
 }
 function closeAdj() { const was = adj && adj.key; adj = null; const pop = $('dimPop'); pop.hidden = true; cancelAnimationFrame(popRaf); pop.removeAttribute('popover'); pop.style.cssText = ''; $('drawWrap').classList.remove('adjusting'); document.querySelectorAll('.dimlab.act').forEach(g => g.classList.remove('act')); if (was && typeof draw3D === 'function') draw3D(); }
 // it is above the windows now, so it closes when the keyboard takes focus on to a control outside it (UI-W8): it never hides the control that
@@ -300,10 +311,10 @@ document.addEventListener('focusin', ev => {
 const rnd = (v, r) => +(Math.round(v / r) * r).toFixed(4);
 let dragRaf = 0;
 // a drag begins with the cursor in one of the editor's boxes (#509): it leaves the box first, so a number typed there is entered, the
-// drag starts from it, and the box follows the drag. A box left empty holds no number: it takes back the one in use, never 0.
+// drag starts from it, and the box follows the drag. A box left empty takes back the number in use, never 0.
 function leavePopBox() {
   const a = document.activeElement; if (!adj || !$('dimPop').contains(a)) return;
-  if (a.type === 'number' && a.value === '') { const F = dimFields(adj.key), src = a.id === 'dpVal' ? F.inp : a.dataset.t ? $('sw' + F.sw + a.dataset.t) : null; if (src) a.value = src.value; }
+  if (a.type === 'number') backIfEmpty(a);
   a.blur();
 }
 $('drawWrap').addEventListener('pointerdown', ev => {

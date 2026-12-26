@@ -423,6 +423,19 @@ async function drags(url) {
   await oneToast(p, 'a cancelled touch drag', h0, 'Ctrl+Z');
   check(`${p.tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// RMA-112 (TE-B-2160, UI-W10): a sweep range box in Inputs saves and counts on 'input', so its Undo has to send that too, not only 'change'
+async function rangeUndo(url) {
+  const p = await openPage(b, url, { width: 1366, height: 900 }); await waitRows(p); await p.waitForTimeout(1100);
+  const at = () => p.evaluate(() => ({ box: document.getElementById('swH1').value, saved: String(__dbg.S.swVals.swH1), n: document.getElementById('sweepCount').textContent }));
+  const type = async v => { await p.evaluate(() => { const e = document.getElementById('swH1'); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); }); await p.keyboard.press('Control+a'); await p.keyboard.type(v); await p.keyboard.press('Tab'); await p.waitForTimeout(200); };
+  await type('100'); await p.waitForTimeout(200); const a = await at(); await type('95'); const c = await at(), t = await toast(p);
+  check("range: h's 'to' from 100 to 95: a new count, and a toast with Undo (UI-W10)", c.box === '95' && c.saved === '95' && c.n !== a.n && !!t && t.undo && t.text.includes('100 → 95'), JSON.stringify({ a, c, t }));
+  await p.click('.te-toast [data-undo]'); await p.waitForTimeout(200); const u = await at();
+  check('range: its Undo puts back the box, the saved range and the count', a.box === '100' && JSON.stringify(u) === JSON.stringify(a), JSON.stringify({ a, u }));
+  await p.waitForTimeout(600); await p.reload({ waitUntil: 'load' }); await waitRows(p); const r = await at();
+  check("range: after a reload h's 'to' is still 100, with the same count", JSON.stringify(r) === JSON.stringify(a), JSON.stringify({ a, r }));
+  check('range: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -436,6 +449,7 @@ try {
   await rma78(srv.url);
   await rma79(srv.url);
   await drags(srv.url);
+  await rangeUndo(srv.url);
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);

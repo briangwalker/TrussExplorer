@@ -138,7 +138,7 @@
       undoing = true;
       try {
         if (box.type === 'checkbox') { box.checked = was === 'on'; box.dispatchEvent(new Event('change', { bubbles: true })); }
-        else setInput(box, was, 'change');
+        else { setInput(box, was, 'input'); box.dispatchEvent(new Event('change', { bubbles: true })); }   // a sweep range saves and counts on 'input'; the order a real edit has
       } finally { undoing = false; }
     }, () => same(val(box), now));
   }

@@ -4,6 +4,19 @@
 const TYPE_LABEL = { top: 'Top chord', bot: 'Bot-chord', end: 'End post', vert: 'Vertical', diag: 'Diagonal', brace: 'Edge brace', claw: 'Claw hook' };
 
 function f3(v) { const s = (Math.round(v * 1000) / 1000).toFixed(3); return s === '-0.000' ? '0.000' : s; }
+// A number the person entered (#76): written with d decimals when that is exact, and in full when it isn't, so the course
+// script solves with the app's own number. 12 figures: 163.4e-9 * 1e9 is 163.40000000000003. Plain decimals, never an
+// exponent (the density gets its own 'e-9' behind it).
+function full(v, d) {
+  const n = Number((+v).toPrecision(12));
+  if (!Number.isFinite(n)) return n.toFixed(d);
+  if (Math.abs(n) >= 1e21) return BigInt(n).toString() + '.0';   // toFixed writes these with an exponent
+  let s = n.toFixed(d);
+  for (let k = d + 1; Number(s) !== n && k <= 100; k++) s = n.toFixed(k);
+  return s;
+}
+// A joint coordinate: 3 decimals when they say the same as 6 do, else 6.
+function f6(v) { const s = f3(v), t = (Math.round(v * 1e6) / 1e6).toFixed(6); return Number(s) === Number(t) ? s : t; }
 function pad(s, n) { s = String(s); return s.length >= n ? s : ' '.repeat(n - s.length) + s; }
 
 function describe(d, tr) {
@@ -48,12 +61,13 @@ function section1(name, d, tr, res, load, opts) {
   L.push('');
   L.push('# ---- Nodal coordinates [x, y] (node numbering starts at 0, as in the original)');
   L.push('nodeCords = np.array([');
+  const cw = [9, 8].map((w, c) => Math.max(w, ...tr.nodes.map(n => f6(n[c]).length)));   // the columns line up
   tr.nodes.forEach((n, i) => {
     let note = tr.keys[i];
     if (i === tr.pin) note += ' - LEFT SUPPORT  (pin)';
     if (i === tr.roller) note += ' - RIGHT SUPPORT (roller)';
     if (i === res.midNode) note += ' - mid-span deck joint';
-    L.push(`    [${pad(f3(n[0]), 9)}, ${pad(f3(n[1]), 8)}],   # ${pad(i, 2)}  ${note}`);
+    L.push(`    [${pad(f6(n[0]), cw[0])}, ${pad(f6(n[1]), cw[1])}],   # ${pad(i, 2)}  ${note}`);
   });
   L.push('])');
   L.push('');
@@ -136,16 +150,16 @@ function exportPy(template, name, d, tr, res, mat, load, opts) {
   const matTxt = [
     `b_stick   = ${mat.b}          # mm   - stick width  (1/8 inch)`,
     `h_stick   = ${mat.h}          # mm   - stick depth  (1/8 inch)`,
-    `E_balsa   = ${(+mat.E).toFixed(1)}        # MPa  - Young's modulus along the grain`,
+    `E_balsa   = ${full(mat.E, 1)}        # MPa  - Young's modulus along the grain`,
     `sig_t_ult = ${mat.sigT}           # MPa  - ultimate TENSILE  strength along the grain`,
     `sig_c_ult = ${mat.sigC}           # MPa  - ultimate CRUSHING strength along the grain`,
-    `rho_balsa = ${(mat.rho * 1e9).toFixed(0)}e-9        # kg/mm^3 - density (${(mat.rho * 1e9).toFixed(0)} kg/m^3)`,
-    `FS_req    = ${(+mat.FS).toFixed(1)}           # [-]  - required factor of safety (project constraint)`,
-    `K_eff     = ${(+mat.K).toFixed(1)}           # [-]  - effective length factor, pin-pin ends`,
+    `rho_balsa = ${full(mat.rho * 1e9, 0)}e-9        # kg/mm^3 - density (${full(mat.rho * 1e9, 0)} kg/m^3)`,
+    `FS_req    = ${full(mat.FS, 1)}           # [-]  - required factor of safety (project constraint)`,
+    `K_eff     = ${full(mat.K, 1)}           # [-]  - effective length factor, pin-pin ends`,
   ].join('\n');
   const books = [
-    `m_book_SA  = ${(+load.mBook1).toFixed(2)}         # kg - "Structural Analysis"`,
-    `m_book_MM  = ${(+load.mBook2).toFixed(2)}         # kg - "Machines and Mechanisms"`,
+    `m_book_SA  = ${full(load.mBook1, 2)}         # kg - "Structural Analysis"`,
+    `m_book_MM  = ${full(load.mBook2, 2)}         # kg - "Machines and Mechanisms"`,
   ].join('\n');
   const ntruss = `N_TRUSS    = ${load.nTruss}                                  # identical vertical side trusses`;
   const xs = tr.nodes.map(n => n[0]);

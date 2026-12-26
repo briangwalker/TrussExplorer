@@ -115,7 +115,7 @@ function addNavPad(host, act) {
   box.innerHTML = `<svg viewBox="0 0 70 70" width="70" height="70"><circle cx="35" cy="35" r="30" fill="var(--sheet)" fill-opacity=".9" stroke="var(--line)"/>
     <path class="pa" data-d="up" d="M35 9 L42 19 L28 19 Z"/><path class="pa" data-d="down" d="M35 61 L42 51 L28 51 Z"/><path class="pa" data-d="left" d="M9 35 L19 28 L19 42 Z"/><path class="pa" data-d="right" d="M61 35 L51 28 L51 42 Z"/>
     <circle class="pa" data-d="home" cx="35" cy="35" r="10" fill="var(--accent)"/><text x="35" y="39.5" text-anchor="middle" font-size="13" fill="var(--accent-ink)" pointer-events="none">⌂</text></svg>
-    <div class="pz"><button type="button" class="ncb" data-d="in" title="Zoom in (+)">+</button><button type="button" class="ncb" data-d="out" title="Zoom out (−)">−</button></div>`;
+    <div class="pz"><button type="button" class="ncb" data-d="in" title="Zoom in (+)" aria-label="Zoom in">+</button><button type="button" class="ncb" data-d="out" title="Zoom out (−)" aria-label="Zoom out">−</button></div>`;
   box.addEventListener('click', ev => { const t = ev.target.closest('[data-d]'); if (!t) return; ev.stopPropagation(); act(t.dataset.d); });
   box.addEventListener('mousedown', ev => ev.stopPropagation()); box.addEventListener('pointerdown', ev => ev.stopPropagation());
   const paint = () => { box.hidden = keys().nav === false; }; paint();
