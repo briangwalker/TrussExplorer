@@ -1,4 +1,4 @@
-/* Notebook + Calculator theme 1.2.1, ONE-FILE build for balsaPixel (Graphics Designer). Spec: docs/art-spec.md (ART- rules).
+/* Notebook + Calculator theme 1.2.2, ONE-FILE build for balsaPixel (Graphics Designer). Spec: docs/art-spec.md (ART- rules).
    Answers to data-theme ids notebook-calc, notebook-calc-gen and notebook-calc-calc (index.json). Images and fonts are inside as data URIs
    (ART-X6: no outside URLs). Fonts: Barlow Semi Condensed, Kalam, VT323, latin subsets, SIL Open Font License 1.1 (ART-T1; licences in themes/fonts/).
    Source files: themes/notebook-calc in the Motion Lab; built by Graphics until build.py packs theme folders (docs/art-implementation.md section 3). */
@@ -18,7 +18,7 @@
   --te-mem-hi:#ffe14d; --te-mem-hi-ink:#2b1a0a; --te-mem-dim:.85;
   --te-page:#fbf8f1; --te-grid:transparent;
   --te-panel:#efdcb4; --te-panel-peek:rgba(239,220,180,.86);
-  --te-surface:#fbf8f1; --te-surface-2:#f1e9d6;
+  --te-surface:#fbf8f1; --te-surface-2:#f4eedf;
   --te-line:#b48b52; --te-line-soft:rgba(110,80,40,.25);
   --te-ink:#23262b; --te-muted:#5b6774;
   --te-strong:#8c5e22; --te-on-strong:#fff8ec;
@@ -409,3 +409,7 @@
 #stage[data-theme="notebook-calc-calc"] #inputsPageBtn{ --px:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5IDkiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+PHBhdGggZD0iTTUgMGg0djFINXpNNyAxaDJ2MUg3ek02IDJoMXYxSDZ6TTggMmgxdjFIOHpNNSAzaDF2MUg1ek04IDNoMXYxSDh6TTQgNGgxdjFINHpNMCA1aDF2MUgwek0zIDVoMXYxSDN6TTAgNmgxdjFIMHpNMiA2aDF2MUgyek0wIDdoMnYxSDB6TTAgOGg0djFIMHoiLz48L3N2Zz4="); }
 #stage[data-theme="notebook-calc-calc"] #inputsPageBtn[aria-expanded="true"]{ --px:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5IDkiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+PHBhdGggZD0iTTggMGgxdjFIOHpNNSAxaDF2MUg1ek03IDFoMXYxSDd6TTUgMmgydjFINXpNNSAzaDN2MUg1ek0xIDVoM3YxSDF6TTIgNmgydjFIMnpNMSA3aDF2MUgxek0zIDdoMXYxSDN6TTAgOGgxdjFIMHoiLz48L3N2Zz4="); }
 #stage[data-theme="notebook-calc-calc"] #inputsPageClose{ --px:url("data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA5IDkiIHNoYXBlLXJlbmRlcmluZz0iY3Jpc3BFZGdlcyI+PHBhdGggZD0iTTEgMWgxdjFIMXpNNyAxaDF2MUg3ek0yIDJoMXYxSDJ6TTYgMmgxdjFINnpNMyAzaDF2MUgzek01IDNoMXYxSDV6TTQgNGgxdjFINHpNMyA1aDF2MUgzek01IDVoMXYxSDV6TTIgNmgxdjFIMnpNNiA2aDF2MUg2ek0xIDdoMXYxSDF6TTcgN2gxdjFIN3oiLz48L3N2Zz4="); }
+
+/* ART-W14, ART-C1 (art-spec 1.0.31, #741): on a lit row of a data table (hover, picked) C, T and 'fails' sit on their own bit of paper, because the
+   see-through highlight brings C to 4.13 : 1. The meaning colours stay the app's (ART-K14). The 2 px edge is a shadow, so no cell changes size (UI-T2). */
+#stage[data-theme^="notebook-calc"] .te-tbl tbody tr:is(.lit, [aria-selected="true"]) :is(.mv-tc.tc-C, .mv-tc.tc-T, .mv-fail){ background:#fbf8f1; box-shadow:0 0 0 2px #fbf8f1; border-radius:1px; }
