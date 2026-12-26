@@ -38,7 +38,10 @@ function sheetCSV(sh) {
 }
 function paintSheet() {
   const box = $('sheetBody'); if (!box) return;
+  const had = box.contains(document.activeElement);
   box.innerHTML = sweepAll.length ? sheetHTML(sweepCtx && sweepCtx.sheet) : '<p class="note">Run a sweep to see its data sheet.</p>';
+  // BPD-72 (WCAG 2.1.1): the table can be wider than its box, so the box takes the keyboard to scroll it; a repaint keeps the focus on it
+  const w = box.querySelector('.tablewrap'); if (w) { w.tabIndex = 0; w.setAttribute('role', 'group'); w.setAttribute('aria-label', 'Table of the swept inputs'); if (had) w.focus({ preventScroll: true }); }
   const c = sweepCtx || {};
   if (document.activeElement && document.activeElement.closest && document.activeElement.closest('#rulesBox')) return;
   $('rcFS').value = c.FS != null ? c.FS : S.mat.FS; $('rcBook').value = c.bookKg != null ? +(+c.bookKg).toFixed(3) : S.load.mBook1 + S.load.mBook2;
