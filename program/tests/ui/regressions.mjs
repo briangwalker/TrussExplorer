@@ -1187,7 +1187,7 @@ try {
               const hp = document.querySelector('#fsFill > [data-panel="hist"]'); if (!hp) return null;
               hp.scrollTop = 0;
               const cs = [...hp.querySelectorAll('button, input, select, a[href], [tabindex]:not([tabindex="-1"])')].filter(c => c.getClientRects().length && !c.closest('[hidden]') && !c.disabled);
-              return { n: cs.length, last: cs.length ? (cs[cs.length - 1].id || cs[cs.length - 1].textContent.trim()) : null, scrolls: hp.scrollHeight > hp.clientHeight + 1 };
+              return { n: cs.length, last: cs.length ? (cs[cs.length - 1].id || cs[cs.length - 1].textContent.trim()) : null, scrolls: [hp, hp.querySelector('.tablewrap')].some(e => e.scrollHeight > e.clientHeight + 1) };   // the page, or its list alone (UIE-36, #918)
             });
             check(`${L}: the Design history page is in #fsFill with its controls`, !!info && info.n >= 6, JSON.stringify(info));
             if (!info || info.n < 6) continue;
@@ -1197,7 +1197,10 @@ try {
               const hp = document.querySelector('#fsFill > [data-panel="hist"]'), a = document.activeElement;
               if (!hp || !a || !hp.contains(a)) return { inside: false, id: a ? a.id || a.tagName : null };
               const cs = [...hp.querySelectorAll('button, input, select, a[href], [tabindex]:not([tabindex="-1"])')].filter(c => c.getClientRects().length && !c.closest('[hidden]') && !c.disabled);
-              const H = hp.getBoundingClientRect(), top = H.top + hp.clientTop, left = H.left + hp.clientLeft, bottom = top + hp.clientHeight, right = left + hp.clientWidth;
+              const H = hp.getBoundingClientRect(), left = H.left + hp.clientLeft, right = left + hp.clientWidth; let top = H.top + hp.clientTop, bottom = top + hp.clientHeight;
+              // where only the list scrolls (UIE-36, #918), a control in it must also show inside the list's box, under its pinned header row
+              const tw = a.closest('.tablewrap');
+              if (tw && tw.scrollHeight > tw.clientHeight + 1) { const T = tw.getBoundingClientRect(); top = Math.max(top, tw.querySelector('thead').getBoundingClientRect().bottom); bottom = Math.min(bottom, T.top + tw.clientTop + tw.clientHeight); }
               const r = a.getBoundingClientRect(), st = getComputedStyle(a), e = st.outlineStyle === 'none' ? 0 : (parseFloat(st.outlineOffset) || 0) + (parseFloat(st.outlineWidth) || 0);
               const cut = [];
               if (r.top - e < top - 0.5) cut.push('top ' + (r.top - e - top).toFixed(1));
@@ -1246,7 +1249,7 @@ try {
         check(`BPD-52 ${theme}${scheme === 'dark' ? ' dark' : ''} ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
         await p.close();
       }
-      check('BPD-52: the Design history page scrolls in its own box in at least 12 walked layouts (the case is tested)', scrolled >= 12, String(scrolled));
+      check('BPD-52: the Design history page, or its list, scrolls in its own box in at least 12 walked layouts (the case is tested)', scrolled >= 12, String(scrolled));
       check('BPD-52: all 48 layouts were walked', walks === 48, String(walks));
       if (sides.length) console.log(`note  BPD-52: ${new Set(sides).size} ring side(s) cut on the LEFT or RIGHT (not checked here; the table is wider than its .tablewrap): ${[...new Set(sides)].slice(0, 4).join(' | ')}`);
   });
