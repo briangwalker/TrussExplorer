@@ -1304,9 +1304,15 @@ if (!SH_CLASSIC) {
     }
     pipTabOpen();
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
+    // RMA-115 (#659, UI-W16, UI-W20): once moved, it is held below the top bar and lies above the other windows, so its grip can always be
+    // reached; still under an edge tab, a peek, a pop-up and the full-screen Inputs page. Back home it is a window at rest again
+    PIP.style.zIndex = pipAt && !inPage ? '78' : '';
     if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
-      const w = PIP.offsetWidth, h = PIP.offsetHeight;
-      pipAt = { x: Math.max(0, Math.min(vw - w, pipAt.x)), y: Math.max(0, Math.min(vh - h, pipAt.y)) };
+      const w = PIP.offsetWidth, h = PIP.offsetHeight, y = Math.max(top0, Math.min(vh - h, pipAt.y));
+      // folded Inputs' tab on the left edge (its top is set below): beside it, not under it, where it would cover the title row
+      const tr = tabs.inputs && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null, tt = Math.max(vB, vh * .35);
+      const x0 = tr && y < tt + tr.height && y + 36 > tt ? Math.ceil(tr.width) : 0;
+      pipAt = { x: Math.max(x0, Math.min(vw - w, pipAt.x)), y };
       Object.assign(PIP.style, { left: Math.round(pipAt.x) + 'px', top: Math.round(pipAt.y) + 'px', right: 'auto', bottom: 'auto' });
     } else {
       const sr = dock && W.getClientRects().length ? W.getBoundingClientRect() : null;
