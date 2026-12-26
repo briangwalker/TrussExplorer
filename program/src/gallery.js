@@ -66,7 +66,7 @@ function notBuilt(m) {
 // One dashed placeholder per row: a plain box in the UI font, unlike the PIP's NOT LOADED tape (FVL, TE-B-1314).
 function placeholderHTML(r) {
   const none = s => !s || /^[—-]$/.test(s);
-  const tag = ['NOT BUILT', none(r.issue) ? 'no issue' : r.issue, none(r.target) ? 'no target' : r.target].join(' · ');
+  const tag = [r.status === 'partly' ? 'PARTLY BUILT' : 'NOT BUILT', none(r.issue) ? 'no issue' : r.issue, none(r.target) ? 'no target' : r.target].join(' · ');
   return `<figure class="g-nbm" data-g-nb-rule="${esc(r.rule)}" data-g-nb-status="${r.status === 'partly' ? 'partly' : 'not-built'}">`
     + `<figcaption><b>${esc(r.rule)}</b> <span class="g-nbm-what">${esc(r.what)}</span></figcaption>`
     + `<p class="g-nbm-tag">${esc(tag)}</p>`

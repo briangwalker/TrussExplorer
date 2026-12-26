@@ -12,7 +12,8 @@
 //                     stays inside, and focus goes back to the opener on close (WAI-ARIA APG dialog).
 //   toasts(doc, o)    one toast at a time, bottom centre (UI-W10): show({ text, undo, ms }) -> { close() }. It fades after
 //                     about 4 s (longer for long text), waits while the pointer or focus is on it (WCAG 2.2.1), and
-//                     carries Undo when undo is given. role="status", so screen readers read it without moving focus.
+//                     carries Undo when undo is given. role="status", so screen readers read it without moving focus; its
+//                     box is in the page, empty, from the start (#914).
 //   install(doc)      the CSS, once, in <style id="te-sheets">
 (function (root) {
 'use strict';
@@ -111,7 +112,8 @@ function toasts(doc, o) {
     box = doc.createElement('div');
     box.className = 'te-toast'; box.dataset.part = 'toast'; box.dataset.slot = 'disp'; box.setAttribute('data-pc', '');
     box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); box.hidden = true;
-    (o.host || doc.getElementById('stage') || doc.body).appendChild(box);
+    const host = o.host || doc.getElementById('stage') || doc.body;
+    host.insertBefore(box, host.querySelector(':scope > .te-toast'));   // last in the host, but before an older box: the gallery's own stays the first one found (#914)
     const hold = () => { clearTimeout(timer); timer = null; };
     const resume = () => { if (cur && !box.matches(':hover') && !box.contains(doc.activeElement)) arm(cur.ms); };
     box.addEventListener('pointerenter', hold); box.addEventListener('pointerleave', resume);
@@ -170,6 +172,7 @@ function toasts(doc, o) {
     if (had) giveBack(true);           // a new toast replaced the one that held focus
     return { close: hide };
   }
+  ensure();   // from the start, not with the first message (#914)
   return { show, hide, get el() { return box; }, destroy() { doc.removeEventListener('keydown', keyUndo); doc.removeEventListener('beforeinput', ownHistory, true); hide(); } };
 }
 
@@ -179,6 +182,8 @@ function toasts(doc, o) {
 // Only its COLOUR is pinned, with !important, because a theme's catch-all 'button:focus-visible{outline:… !important}' (Notebook)
 // would otherwise paint the ring in the toast's own colour, 1.00:1 (QA TE-B-510b). The theme still sets its style and width. The Cancel flash stays
 // amber: a moment of attention, not the focus mark. The toast has a 1 px line edge so it doesn't sink into a dark page.
+// With no message the box keeps its hidden attribute (what the app asks to know if a toast is up) but stays rendered, 0 x 0 with nothing
+// to see or press, so a screen reader already knows the status when its words come (#914, WCAG 4.1.3); !important: ui.html's [hidden] has it.
 const CSS = `
 #stage dialog.te-sheet{padding:0;border:1px solid var(--te-line);border-radius:6px;background:var(--te-panel);color:var(--te-ink);
   width:min(560px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:auto;font:400 14px var(--te-font-ui)}
@@ -196,7 +201,7 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){#stage .te-flash{animation:none;outline:3px solid var(--te-focus, var(--te-accent))}}
 #stage .te-toast{position:fixed;left:50%;bottom:var(--te-toast-bottom,72px);transform:translateX(-50%);z-index:900;max-width:min(560px,calc(100vw - 32px));
   display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:6px;background:var(--te-strong);color:var(--te-on-strong);font:400 14px var(--te-font-ui);box-shadow:0 2px 8px rgba(0,0,0,.25);border:1px solid var(--te-line)}
-#stage .te-toast[hidden]{display:none}
+#stage .te-toast[hidden]{display:flex !important;opacity:0;padding:0;border:0;box-shadow:none;pointer-events:none}
 #stage .te-toast-u{font:700 14px var(--te-font-ui);color:var(--te-on-strong);background:transparent;border:1px solid var(--te-on-strong);border-radius:4px;padding:2px 10px;cursor:pointer}
 #stage .te-toast-u:focus-visible{outline:3px solid var(--te-on-strong);outline-offset:2px}
 #stage .te-toast > .te-toast-u:focus-visible{outline-color:var(--te-on-strong) !important}
