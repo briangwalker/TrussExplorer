@@ -90,6 +90,7 @@ try {
   await p.close();
   await dragBack();
   await closing();
+  await textUndo();
 } finally { await b.close(); srv.close(); }
 
 // RMA-109 (#509, UI-I8): the ✎ editor's drag on the app's own drawing and on the 3D bridge. Back at its start it puts back exactly
@@ -318,6 +319,42 @@ async function closing() {
       say("each panel-count key's aria-pressed is its key's in Inputs: on opening, after a press here, after a press there", same(k0) && same(k1) && same(k2) && k0[0] !== k1[0] && k1[0] !== k2[0], { k0, k1, k2 });
       const look = await p.evaluate(() => { const at = v => { const e = document.querySelector(`#dpChips [aria-pressed="${v}"]`), c = e && getComputedStyle(e); return c && [c.opacity, c.color].join(); }; return [at('true'), at('false')]; });
       say('a key that is off is at full strength: opacity 1, the same text colour as one that is on', !!look[1] && look[0] === look[1] && look[1].startsWith('1,'), look); }
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+  }
+}
+
+// BPD-78 (#739; UI-I8, UI-W10): Ctrl+Z / ⌘Z in a box of the ✎ editor never makes a number nobody typed. While the box shows the number in
+// use the key is the toast's Undo and the browser's text undo and redo stay out; a half-typed number keeps the browser's own. Real keys
+async function textUndo() {
+  for (const mode of ['2D', '3D']) {
+    const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+    const say = (what, ok, info) => check(`#739 Truss ${mode}: ${what}`, ok, JSON.stringify(info));
+    if (mode === '3D') { await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(1000); }
+    const at = await p.evaluate(() => { const e = [...document.querySelectorAll('.dimlab[data-var="height"], .d3labs [data-var="height"]')].find(x => x.getBoundingClientRect().width > 0); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    if (at) await p.mouse.click(...at); await p.waitForTimeout(300);
+    const VAL = '#dpVal', FROM = '#dimPop [data-t="0"]', Z = 'Control+z';
+    // from h 70 and a sweep from 10, with no toast up: select all in the box, then the keys; after each one, the box and the number in use
+    const keys = async (sel, list) => {
+      await p.evaluate(() => { const put = (s, v) => { const e = document.querySelector('#dimPop ' + s); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }; put('#dpVal', '70'); put('[data-t="0"]', '10'); });
+      await p.waitForTimeout(1100); await p.evaluate(() => window.__shell.toasts.hide()); await p.click(sel); await p.press(sel, 'Control+a');
+      const out = [];
+      for (const k of list) { if (/^\d+$/.test(k)) await p.keyboard.type(k); else await p.keyboard.press(k); await p.waitForTimeout(150);
+        out.push(await p.evaluate(s => { const q = document.querySelector(s); return `${q.value}|${q.inUse.value}${document.activeElement === q ? '' : ' left'}`; }, sel)); }
+      return out;
+    };
+    for (const [what, sel, list, want] of [
+      ["'value' emptied, Enter, Ctrl+Z twice, Tab: 70 all the way", VAL, ['Delete', 'Enter', Z, Z, 'Tab'], ['|70', '70|70', '70|70', '70|70', '70|70 left']],
+      ['9999, Enter, then Ctrl+Z is the toast\'s Undo: 70, and still 70 after another and Tab', VAL, ['9999', 'Enter', Z, Z, 'Tab'], ['9999|70', '200|200', '70|70', '70|70', '70|70 left']],
+      ['the same with ⌘Z', VAL, ['85', 'Enter', 'Meta+z', 'Tab'], ['85|70', '85|85', '70|70', '70|70 left']],
+      ['85 half typed: Ctrl+Z takes back the typing only', VAL, ['85', Z, 'Tab'], ['85|70', '70|70', '70|70 left']],
+      ['85, Enter, 0 half typed: the first Ctrl+Z takes back the 0, the second the 85', VAL, ['85', 'Enter', '0', Z, Z, 'Tab'], ['85|70', '85|85', '850|85', '85|85', '70|70', '70|70 left']],
+      ['after an Undo, Ctrl+Y and Ctrl+Shift+Z bring nothing back', VAL, ['85', 'Enter', Z, 'Control+y', 'Control+Shift+z', 'Tab'], ['85|70', '85|85', '70|70', '70|70', '70|70', '70|70 left']],
+      ["'from' emptied, Enter, Ctrl+Z, Tab: 10 all the way", FROM, ['Delete', 'Enter', Z, 'Tab'], ['|10', '10|10', '10|10', '10|10 left']],
+      ["30 in 'from', Enter, Ctrl+Z: 10 in both boxes, and after Tab", FROM, ['30', 'Enter', Z, 'Tab'], ['30|10', '30|30', '10|10', '10|10 left']],
+    ]) { const got = await keys(sel, list); say(what, got.join() === want.join(), got); }
+    // the browser's own undo by another way than those keys, as its Edit menu has it: the editing command itself, on a key that does nothing here
+    await keys(VAL, ['Delete', 'Enter']); { const cdp = await p.context().newCDPSession(p); await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F13', code: 'F13', commands: ['undo'] }); await p.waitForTimeout(150); }
+    { const v = await p.inputValue(VAL); say("the browser's own Undo command after an emptied box: still 70", v === '70', v); }
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
   }
 }
