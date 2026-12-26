@@ -15,6 +15,8 @@
 // (10) UIE-29 (TE-B-2144): with only the small view's tab on screen the slip shrinks into the tab, and grows out of it from the very first picture;
 //     Truss 3D's value tags and Look from leave and come in with the windows; a fault in the set-up leaves nothing on the page.
 // (11) UIE-30 (TE-B-2149): on the way back the view control and the ⓘ come in with the windows, in 2D and 3D, once each.
+// (12) UIE-31 (TE-B-2153): on the way back to Truss 2D the bridge on the slip goes to 30 % over the lift and stays there until the pen starts; the paper,
+//     its shadow and the ghosts don't, and neither do the way to Analysis and Truss 3D.
 // Time is Playwright's clock, stopped, so every step is exact. Run: python3 build.py && node tests/ui/scene.mjs
 import { serve, browser, checker, waitRows } from './harness.mjs';
 const srv = await serve(undefined, { shell: true }), b = await browser(), check = checker();
@@ -404,6 +406,36 @@ try {
       check(`${tag}: nothing of the scene is left`, await p.evaluate(ctl => !document.querySelector('[class*="te-scene"]') && [...document.querySelectorAll(`#stage ${ctl}, #infoBtn`)].every(e => !e.getAnimations().length && getComputedStyle(e).opacity === '1'), ctl)); await p.clock.runFor(3000);
     }
     await close(p, `(11) ${size.join('x')}`);
+  }
+  { // (12) the bridge on the travelling slip gets paler, to Truss 2D only
+    const p = await open();
+    // the slip and what lies on it: the bridge's own opacity (null: not on screen), and that of everything that must not change
+    const now = () => p.evaluate(() => { const L = document.querySelector('.te-scene'), s = L && [...L.querySelectorAll('.te-scene-slip, .te-scene-sheet')].find(e => e.getClientRects().length); if (!s) return null;
+      const n = parseFloat, on = e => !!e && e.getClientRects().length > 0, op = e => +getComputedStyle(e).opacity, c = [...s.children].find(e => /^(svg|canvas)$/i.test(e.tagName)), P = s.querySelector('.te-scene-page'), pl = s.querySelector('.te-scene-plain');
+      return { pic: on(c) ? op(c) : null, pen: on(P), page: on(P) ? op(P) * Math.min(...[...P.children].map(op)) : 1, w: n(s.style.width), sheet: op(s), plain: pl ? op(pl) : null, lift: n(s.style.getPropertyValue('--lift')), shadow: getComputedStyle(s).boxShadow !== 'none', layer: op(L), ghosts: [...L.querySelectorAll('.te-scene-ghost')].filter(on).map(op) }; });
+    for (const st of ['W', 'T']) {
+      const tag = `(12) to Truss 2D, ${st === 'W' ? 'small view open' : 'only its tab'}`; await p.evaluate(st => { __shell.go('analysis'); __shell.setState('pip', st); }, st); await p.clock.runFor(3000); await still(p);
+      const b = await p.evaluate(open => { const S = document.getElementById('stage'), s = S.getBoundingClientRect(), box = e => { const r = e.getBoundingClientRect(); return { x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height }; }, W = S.clientWidth, H = S.clientHeight;
+        return { stage: { w: W, h: H }, bar: { x: 0, y: H - 1, w: 1, h: 1 }, slip: open ? box(document.getElementById('win-pip')) : { x: W - 360, y: H - 240, w: 324, h: 200 }, tab: open ? null : box(document.querySelector('.tabE[data-tab="pip"]')) }; }, st === 'W');
+      // the scene's clock starts when the page is painted: the last picture before the windows start to go is 0 ms, and each step is 16 ms
+      const all = []; await press(p, GO.truss); for (let i = 0; i < 60; i++) { const s = await now(); if (!s) break; s.gone = await p.evaluate(() => +(document.querySelector('.te-scene-gone').style.opacity || 1)); all.push(s); if (s.pen) break; await p.clock.runFor(16); }
+      const z = all.findIndex(s => s.gone < 1) - 1, at = ms => all[z + ms / 16], want = ms => 1 - .7 * Math.sin(Math.PI * Math.min(ms, 160) / 320), is = ms => !!at(ms) && at(ms).pic !== null && Math.abs(at(ms).pic - want(ms)) < .002;
+      check(`${tag}: at full strength in the first picture and while the page is awaited`, z > 0 && all.slice(0, z + 1).every(s => s.pic === 1), JSON.stringify(all.slice(0, z + 1).map(s => s.pic)));
+      check(`${tag}: 50.5 % at 80 ms, 30 % at 160 ms and still 30 % just before the pen`, is(80) && is(160) && is(384) && Math.abs(at(80).pic - .505) < .001 && Math.abs(at(384).pic - .3) < .001, JSON.stringify([80, 160, 384].map(ms => at(ms) && at(ms).pic)));
+      const steps = []; for (let ms = 0; ms <= 384; ms += 16) if (!is(ms)) steps.push([ms, at(ms) && at(ms).pic]);
+      check(`${tag}: ... and on the curve at every step`, !steps.length, JSON.stringify(steps));
+      check(`${tag}: it goes when the pen starts`, !!at(400) && at(400).pen && at(400).pic === null, JSON.stringify(at(400)));
+      const frames = await p.evaluate(b => { const o = []; for (let ms = 0; ms <= 384; ms += 16) { const f = TrussSceneMotion.frame(ms, 'toTruss', b); o.push({ lift: f.sheet.lift, w: f.sheet.w, ghosts: f.ghosts.map(g => g.opacity) }); } return o; }, b), bad = [];
+      frames.forEach((f, i) => { const s = at(i * 16), plain = Math.max(0, Math.min(1, (b.stage.w - f.w) / (b.stage.w - b.slip.w))); if (!s || s.sheet !== 1 || s.layer !== 1 || !s.shadow || Math.abs(s.lift - f.lift) > .002 || Math.abs(s.plain - plain) > .005 || s.ghosts.length !== f.ghosts.length || s.ghosts.some((g, k) => Math.abs(g - f.ghosts[k]) > .005)) bad.push([i * 16, s, f, plain]); });
+      check(`${tag}: the paper, its shadow and the ghosts are as before`, !bad.length && frames.some(f => f.ghosts.length === 3), JSON.stringify(bad[0])); await play(p); await p.clock.runFor(3000);
+    }
+    await p.evaluate(() => { __shell.go('analysis'); __shell.setState('pip', 'W'); __shell.go('truss'); }); await p.clock.runFor(3000); await still(p);
+    for (const [name, q, least] of [['to Analysis', GO.analysis, 25], ['to Truss 3D', '#shellNav [data-sw="t:3"]', 50]]) {
+      const all = []; await press(p, q); for (let i = 0; i < 90 && (await see(p)).n; i++) { const s = await now(); if (s) all.push(s); await p.clock.runFor(16); }
+      const pics = all.filter(s => s.pic !== null).map(s => s.pic);
+      check(`(12) ${name}: the bridge on the slip stays at full strength`, all.length > least && pics.length > 0 && pics.every(o => o === 1) && all.every(s => s.page === 1) && (name === 'to Analysis' ? pics.length === all.length : all[all.length - 1].pen), JSON.stringify([all.length, pics])); await p.clock.runFor(3000); await still(p);
+    }
+    await close(p, '(12)');
   }
 } catch (e) { check('the suite ran to its end', false, e.stack); }
 await b.close(); srv.close();
