@@ -9,6 +9,8 @@
 //  (8) a control in view stays in view, at the same place, when a new row comes in above it (UI-K4, WCAG 2.4.11; TE-B-2068)
 //  (9) Tab to Load where the table is a little wider than its box: the focus ring is whole at the right edge, in every theme,
 //      also after Load by Enter; a mouse press doesn't move the table (UI-K4, WCAG 2.4.11; RMA-100, TE-B-2089)
+//  (10) the header row stays while the rows scroll, at the four sizes of UI-A24, and a Load reached by Tab or Shift+Tab is wholly below
+//      it (UI-A24, UI-S6, WCAG 2.4.11; UIE-36, TE-B-2185, #918)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -134,6 +136,45 @@ async function ringRound(w) {
   await p.close();
 }
 
+// ---------- (10) the header row stays, only the rows scroll ----------
+async function pinned() {
+  const p = await openPage(bCopySoon, srv.url, { width: 1024, height: 600 });
+  await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
+  await seed(p, 24);
+  // the header row, the list's own box (whichever one scrolls), and the control that has focus with its ring
+  const look = () => p.evaluate(() => {
+    const T = document.getElementById('histTbl'), P = T.closest('[data-panel="hist"]'), r = n => Math.round(n * 10) / 10, R = e => e.getBoundingClientRect();
+    let box = T.parentElement; while (box !== P && !(box.scrollHeight > box.clientHeight + 5 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    const a = document.activeElement, s = getComputedStyle(a), ring = s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    const head = R(T.tHead.rows[0]), v = R(box), low = Math.min(v.top + box.clientHeight, innerHeight), c = R(a), top = Math.max(head.bottom, v.top);
+    return { head: r(head.top), keys: r(R(document.getElementById('logDesign')).top), help: R(P.querySelector('p.note')).height > 5, left: r(box.scrollTop), more: box.scrollHeight - box.clientHeight,
+      page: [scrollY, document.scrollingElement.scrollTop, document.scrollingElement.scrollHeight - innerHeight], x: v.left + 200, y: (Math.max(v.top, head.bottom) + low) / 2,
+      rows: [...T.tBodies[0].rows].filter(e => R(e).top >= top - 1 && R(e).bottom <= low + 1).length,
+      load: a.matches('#histTbl button[data-h]') ? +a.dataset.h : -1, above: r(c.top - ring - top), below: r(low - c.bottom - ring) };
+  });
+  // walk the Load buttons with one key; the ones not wholly between the header and the box's lower edge, ring included
+  const walk = async (key, from, n) => {
+    await p.evaluate(i => document.querySelectorAll('#histTbl button[data-h]')[i].focus(), from);
+    const seen = [], bad = [];
+    for (let i = 0; i < n; i++) { await p.keyboard.press(key); const g = await look(); if (g.load < 0) continue; seen.push(g.load); if (g.above < -0.5 || g.below < -0.5) bad.push([g.load, g.above, g.below]); }
+    return { seen: new Set(seen).size, bad };
+  };
+  for (const [w, h] of [[1024, 600], [1366, 768], [1440, 900], [1857, 960]]) {
+    const t = `${w}x${h}: `;
+    await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(400); await settle(p);
+    await p.evaluate(() => { document.activeElement.blur(); for (let e = document.getElementById('histTbl'); e; e = e.parentElement) e.scrollTop = 0; });
+    const a = await look(); await p.mouse.move(a.x, a.y); await p.mouse.wheel(0, 200); await p.waitForTimeout(300);
+    const z = await look();
+    check(t + 'the list scrolled: the header row and the keys are where they were, and the page has not moved', z.left > 50 && Math.abs(z.head - a.head) <= 1 && Math.abs(z.keys - a.keys) <= 1 && z.page.every(v => v === 0), JSON.stringify({ a, z }));
+    check(t + `whole rows show when the tab opens; the help text ${h > 600 ? 'shows' : 'is folded'}`, a.rows >= 2 && a.help === h > 600, JSON.stringify({ rows: a.rows, help: a.help }));
+    const n = (await at(p)).rows, up = await walk('Shift+Tab', n - 1, n - 1), down = await walk('Tab', 0, n);
+    check(t + 'Load by Shift+Tab, up the whole list: each one and its ring wholly below the header', up.seen >= n - 2 && !up.bad.length, JSON.stringify({ n, ...up }));
+    check(t + 'Load by Tab, down the whole list: the same', down.seen >= n - 2 && !down.bad.length, JSON.stringify({ n, ...down }));
+  }
+  check('no page errors (the header row)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
+
 try {
   await Promise.all([ringRound(1366), ringRound(1350), ...[[1366, 768], [1024, 600]].map(async ([w, h]) => {   // side by side: each page has its own storage
     const t = `${w}x${h}: `, p = await openPage(bCopySoon, srv.url, { width: w, height: h });
@@ -230,6 +271,7 @@ try {
     check(t + 'no page errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   })]);
+  await pinned();   // on its own, after the others: it presses about 200 keys
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} history checks passed`);
