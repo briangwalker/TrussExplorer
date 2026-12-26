@@ -106,6 +106,58 @@ try {
     check(`${w}x${h}: no page errors`, !p.errs.length, p.errs.join(' | '));
     await p.close();
   }
+  // BPD-73 (#217): while a run is on, Re-check results changes nothing and says why. The rows on screen are still the last run's then, but the
+  // rules kept beside them are already the new run's. Every kind of run, and the full search's last step, with the 'project limits' box off and on.
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 });
+  await waitRows(p); await wait(p, 1200);
+  await p.evaluate(() => {
+    __dbg.S.autoRerun = false;
+    const $ = id => document.getElementById(id), S = __dbg.S;
+    window.__rules = () => { const c = __dbg.ctx; return JSON.stringify([c.FS, c.bookKg, c.defl, c.minOv]); };
+    window.__limits = () => JSON.stringify([S.mat.FS, S.opts.deflLimit, S.opts.minOverlap, S.load.mBook1, S.load.mBook2]);
+    window.__rows = () => JSON.stringify(__dbg.rows.map(r => [r.passes, r.util, r.D]));
+    window.__press = (on, info) => {   // a new FS each time, so that a press that does work always changes the rows
+      $('rcFS').value = window.__fs = (window.__fs || 5) + 1; $('rcInputs').checked = on; $('toast').textContent = ''; $('rcMsg').textContent = '';
+      const was = [__rows(), __rules(), __limits()], live = __dbg.live.kind, busy = $('runSweep').disabled;
+      $('rcGo').click();
+      window.__hit = Object.assign({ live, busy, said: $('toast').textContent, note: $('rcMsg').textContent, off: $('rcGo').disabled,
+        rows: __rows() === was[0], rules: __rules() === was[1], limits: __limits() === was[2] }, info);
+    };
+    // each case starts from the same limits, so that one press that did write them can't change the next case
+    const L0 = [S.mat.FS, S.opts.deflLimit, S.opts.minOverlap, S.load.mBook1, S.load.mBook2];
+    window.__fresh = () => { [S.mat.FS, S.opts.deflLimit, S.opts.minOverlap, S.load.mBook1, S.load.mBook2] = L0; };
+    window.__arm = null;   // { on, last }: one press, in a task of its own, at the run's first step, or while it finds the best-trade lines
+    __dbg.onLive(() => { const a = window.__arm, l = __dbg.live; if (!a || a.last || !l.done || l.done >= l.total) return; window.__arm = null; setTimeout(() => __press(a.on, { done: l.done, total: l.total }), 0); });
+    new MutationObserver(() => { const a = window.__arm; if (!a || !a.last || !/^Finding the best-trade lines/.test($('bigMsg').textContent)) return; window.__arm = null; __press(a.on, {}); }).observe($('bigMsg'), { childList: true, characterData: true, subtree: true });
+  });
+  const idle = () => p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+  const go = { sweep: () => document.getElementById('runSweep').click(), pilot: () => document.getElementById('bigSearch').click(),
+    full: () => { document.getElementById('bigFull').click(); const h = document.getElementById('bigHrs'); h.value = '0'; h.dispatchEvent(new Event('change')); document.getElementById('bigGo').click(); } };
+  for (const [kind, last, name] of [['sweep', false, 'a sweep'], ['pilot', false, 'the quick look'], ['full', false, 'the full search'], ['full', true, "the full search's last step"]]) for (const on of [false, true]) {
+    const t = `Re-check in ${name}, the limits box ${on ? 'on' : 'off'}`;
+    await p.evaluate(() => __fresh());
+    if (kind === 'full' && !(await p.$('#bigFull'))) { await p.evaluate(go.pilot); await p.waitForSelector('#bigFull', { state: 'attached', timeout: 120000 }); await idle(); }
+    await p.evaluate(a => { window.__hit = null; window.__arm = a; }, { on, last }); await p.evaluate(go[kind]);
+    await p.waitForFunction(() => window.__hit, null, { timeout: 120000 }).catch(() => {}); await idle(); await wait(p, 300);
+    const h = await p.evaluate(() => window.__hit) || {};
+    check(`${t}: it was pressed while the run was on`, h.busy && (last ? h.live === 'none' : h.live === kind && h.done < h.total), JSON.stringify(h));
+    check(`${t}: it says a sweep is running, and stays a key you can focus`, h.said === 'A sweep is running. Re-check when it is done.' && h.note === h.said && h.off === false, JSON.stringify([h.said, h.note]));
+    check(`${t}: no row, rule or project limit changes`, h.rows && h.rules && h.limits, JSON.stringify([h.rows, h.rules, h.limits]));
+    const e = await p.evaluate(() => { const c = __dbg.ctx, n = id => +document.getElementById(id).value, need = c.bookKg * c.sheet.FS;
+      return { boxes: [n('rcFS'), n('rcDefl'), n('rcOv')], scored: [c.sheet.FS, c.sheet.defl, c.sheet.minOv], rules: c.FS, note: document.getElementById('rcMsg').textContent, n: __dbg.rows.length, wrong: __dbg.rows.filter(r => r.passes && r.capKg < need - 1e-9).length }; });
+    check(`${t}: at its end the boxes show the rules it was scored with, and the words are gone`, e.n > 0 && !e.note && !e.wrong && e.rules === e.scored[0] && JSON.stringify(e.boxes) === JSON.stringify(e.scored), JSON.stringify(e));
+  }
+  // by mouse, in the open pop-up: the words are on screen, the pop-up and the focus stay; and after the run the same press re-checks
+  if (!(await isOpen(p))) await p.click(BTN); await wait(p);
+  await p.uncheck('#rcInputs'); await p.fill('#rcFS', '6'); await p.evaluate(go.sweep); await p.click('#rcGo');
+  const m = await p.evaluate(() => { const e = document.getElementById('rcMsg'), r = e.getBoundingClientRect(), T = document.getElementById('toast');
+    return { busy: document.getElementById('runSweep').disabled, note: e.textContent, seen: r.height > 0 && document.elementFromPoint(r.left + 20, r.top + r.height / 2) === e, spoken: T.textContent, role: T.getAttribute('role') }; });
+  check('by mouse in mid-run: the words are on screen in the pop-up and in the status line, and the pop-up and focus stay', m.busy && /^A sweep is running/.test(m.note) && m.seen && m.spoken === m.note && m.role === 'status' && await isOpen(p) && await foc(p) === 'rcGo', JSON.stringify([m, await foc(p)]));
+  await idle(); await wait(p, 300); const n1 = await passing(p); await p.fill('#rcFS', '7'); await p.click('#rcGo'); await wait(p);
+  const n2 = await passing(p), said = await p.textContent('#rcMsg');
+  check('after the run a re-check works as before', n2 > 0 && n2 < n1 && num((said.match(/: ([\d,]+) pass/) || [])[1]) === n2, JSON.stringify([n1, n2, said.slice(0, 80)]));
+  check('Re-check in mid-run: no page errors', !p.errs.length, p.errs.join(' | '));
+  await p.close();
 } catch (e) { check('the suite ran to its end', false, String(e && e.stack || e).slice(0, 400)); }
 
 function check2(name, ok) { check(name, ok); return ok; }
