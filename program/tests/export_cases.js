@@ -13,6 +13,9 @@ const digits = [
   { name: 'digits-book-1.256', state: Object.assign({}, DEFAULT, { load: load({ mBook1: 1.256 }) }) },
   { name: 'digits-shallow-h17', state: Object.assign({}, DEFAULT, { height: 17, panels: 6, topShape: 'catenary', topEnd: 10, bottom: 'parabola', curve: 8,
     diagLeft: ['P', 'P', 'P'], vertLeft: [true, true, true] }) },
+  // the joints' shares of the books: at 6 decimals one force prints 0.01 N away
+  { name: 'digits-shares', state: Object.assign({}, DEFAULT, { height: 53, panels: 3, ratio: 1.3, bookLen: 197, load: load({ mBook1: 4.2, mBook2: 0.88 }),
+    topShape: 'parabola', topEnd: 5, diagLeft: ['P'], vertLeft: [true] }) },
 ];
 cases().concat(digits).forEach(cs => {
   const { tr, res } = solve2D(cs.state);

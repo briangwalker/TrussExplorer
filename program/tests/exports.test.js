@@ -82,3 +82,13 @@ test('#76: odd numbers still give a file Python can read, with the density in pl
   assert.equal(value(oddPy({ E: 1e-9 }, {}), 'E_balsa'), '0.000000001');
   assert.equal(value(oddPy({ E: '1.25' }, {}), 'E_balsa'), '1.25');
 });
+
+test('#76: each joint\'s share of the load is within 0.000000001 of the app\'s', () => {
+  const over = { height: 53, panels: 3, ratio: 1.3, bookLen: 197, topShape: 'parabola', topEnd: 5, diagLeft: ['P'], vertLeft: [true] };
+  const load = { mBook1: 4.2, mBook2: 0.88 };
+  const trib = solve2D(Object.assign({}, D, over, { load: Object.assign({}, D.load, load) })).tr.trib;
+  const rows = [...pyOf({}, load, over).matchAll(/^ {4}\[(\d+), 2, -P_truss \* (\d+\.\d+)\],$/gm)];
+  assert.ok(trib.length > 0);
+  assert.equal(rows.length, trib.length);
+  rows.forEach((r, i) => { assert.equal(+r[1], trib[i].node); assert.ok(Math.abs(+r[2] - trib[i].frac) <= 1e-9, `joint ${r[1]}: ${r[2]} vs ${trib[i].frac}`); });
+});

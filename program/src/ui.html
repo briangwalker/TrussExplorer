@@ -158,7 +158,8 @@ textarea.code { width: 100%; min-height: 260px; font: 12px/1.45 var(--f-mono); b
 .progress { height: 6px; background: var(--soft); border: 1px solid var(--line); }
 .progress > span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .1s; }
 .toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 95; max-width: min(640px, 92vw); font-size: .9rem; background: var(--ink); color: var(--sheet); padding: 9px 16px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.3); pointer-events: none; }
-.toast:empty { display: none; }
+/* #908 (WCAG 4.1.3): with no words #toast stays rendered, so a screen reader already knows the status line when its words come; nothing of it shows */
+.toast:empty { padding: 0; box-shadow: none; opacity: 0; }
 .toast.err { background: var(--bad); color: #fff; }
 .kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; font-size: .88rem; }
 .kv dt { color: var(--muted); } .kv dd { margin: 0; font-family: var(--f-mono); font-size: 13px; }

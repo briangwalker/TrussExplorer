@@ -436,6 +436,22 @@ async function rangeUndo(url) {
   check("range: after a reload h's 'to' is still 100, with the same count", JSON.stringify(r) === JSON.stringify(a), JSON.stringify({ a, r }));
   check('range: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// #908 (UIE-33, WCAG 4.1.3): with no words #toast stays rendered, so a screen reader knows the status line before its first words come, and
+// nothing of it shows: a 0 x 0 box, no shadow. With words it is seen. Every built-in theme, light and dark, and the classic page
+async function emptyToast() {
+  const look = p => p.evaluate(() => { const t = document.getElementById('toast'), was = t.textContent;
+    const at = w => { t.textContent = w; const r = t.getBoundingClientRect(), c = getComputedStyle(t); return { display: c.display, vis: c.visibility, op: +c.opacity, shadow: c.boxShadow, w: Math.round(r.width), h: Math.round(r.height), pad: c.paddingLeft }; };
+    const out = { none: at(''), words: at('Copied the table as CSV.') }; t.textContent = was; return out; });
+  const both = async (p, tag) => { for (const colorScheme of ['light', 'dark']) { await p.emulateMedia({ colorScheme }); const { none: n, words: w } = await look(p);
+    check(`${tag}, ${colorScheme}: with no words #toast is rendered and nothing of it shows (#908)`, n.display !== 'none' && n.vis === 'visible' && n.w === 0 && n.h === 0 && n.shadow === 'none', JSON.stringify(n));
+    check(`${tag}, ${colorScheme}: with words #toast is seen`, w.display !== 'none' && w.vis === 'visible' && w.op === 1 && w.w > 100 && w.h > 20 && w.pad === '16px', JSON.stringify(w)); } };
+  const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await p.waitForFunction(() => window.__shell && window.__shell.applyTheme, null, { timeout: 15000 });
+  await p.evaluate(() => { __shell.state.unlocks = { firstSweepAt: null, usedMs: 21 * 60000, lastTickMs: null }; });   // OG is locked on a new page
+  const ids = await p.evaluate(() => __shell.themes.map(t => t.id)); check('#908: OG and the other built-in themes are there', ids.includes('og') && ids.length > 4, ids.join());
+  for (const id of ids) { const on = await p.evaluate(t => { __shell.applyTheme(t); return document.getElementById('stage').dataset.theme; }, id); check(`#908: ${id} is applied`, id === on, on); await both(p, id); }
+  check('#908: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+  const c = await openPage(b, srv.url + '?layout=classic', { width: 1366, height: 900 }); check('#908: the classic page has no window layout', await c.evaluate(() => !document.querySelector('#shellNav'))); await both(c, 'classic page'); await c.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -450,6 +466,7 @@ try {
   await rma79(srv.url);
   await drags(srv.url);
   await rangeUndo(srv.url);
+  await emptyToast();
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);
 console.log(`\n${check.results.length - fails.length}/${check.results.length} Undo-toast checks passed`);

@@ -1087,6 +1087,53 @@ await Promise.all(['light', 'dark'].map(async scheme => {
   await p.close();
 }));
 
+// RMA-115 (#659, UI-W16, UI-W20): dragged past a corner of the page, the PIP stops below the top bar with its grip on top, so it can always be
+// moved again and sent home by a double-click; beside folded Inputs' tab on the left edge, not under it; under the full-screen Inputs page.
+await Promise.all([[1366, 768], [1024, 600]].map(async ([w, h]) => {
+  const p = await openPage(b, srv.url, { width: w, height: h }), at = `#659 ${w} x ${h}`;
+  await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await p.waitForTimeout(300);
+  const look = () => p.evaluate(() => { const G = document.querySelector('#win-pip .grip'), r = G.getBoundingClientRect(), W = document.getElementById('win-pip'), P = W.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2, e = document.elementFromPoint(x, y);
+    return { x, y, free: r.width > 0 && e === G, hit: e && (e.id || e.className), t: P.top, inside: P.left >= 0 && P.right <= innerWidth && P.bottom <= innerHeight, bar: document.getElementById('shellNav').getBoundingClientRect().bottom, home: __shell.pipAt === null && W.style.zIndex === '' }; });
+  const drag = async (x, y) => { const g = await look(); await p.mouse.move(g.x, g.y); await p.mouse.down(); await p.mouse.move(x, y, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(100); return look(); };
+  // an edge tab (the PIP's own, or a folded window's), tried at points 3 px in from its edges (its round corners left out): how many of them it is on top at
+  const onTop = id => p.evaluate(id => { const T = document.querySelector(`.tabE[data-tab="${id}"]`), r = T.getBoundingClientRect(); let on = 0, of = 0;
+    if (r.width > 0) for (const fx of [0, .25, .5, .75, 1]) for (const fy of [0, .25, .5, .75, 1]) { if (fx % 1 === 0 && fy % 1 === 0) continue; of++; if (T.contains(document.elementFromPoint(r.left + 3 + fx * (r.width - 6), r.top + 3 + fy * (r.height - 6)))) on++; }
+    return { on, of, r: [r.left, r.top, r.width, r.height].map(Math.round) }; }, id);
+  const whole = async (what, id) => { const o = await onTop(id); check(`${at}, ${what} is on top, all of it (UI-W7)`, o.on === o.of && o.of > 0, JSON.stringify(o)); };
+  // a corner that fails is put right by a reload, so the next one is still tried
+  const home = async () => { const g = await look(); if (g.free) { await p.mouse.dblclick(g.x, g.y); await p.waitForTimeout(100); if ((await look()).home) return true; }
+    await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && __dbg.res); await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'W'); }); await p.waitForTimeout(300); return false; };
+  for (const [name, x, y] of [['top left', -200, -200], ['top right', w + 200, -200], ['bottom left', -200, h + 200], ['bottom right', w + 200, h + 200]]) {
+    const o = await drag(x, y);
+    check(`${at}, ${name}: the grip is on top, the PIP whole and below the top bar`, o.free && o.inside && o.t >= o.bar, JSON.stringify(o));
+    if (name === 'bottom right') await whole(`${name}: its own edge tab`, 'pip');
+    check(`${at}, ${name}: a double-click on the grip sends it home`, await home());
+  }
+  await drag(w + 200, h * .75);
+  await whole('right edge, low down: its own edge tab', 'pip');
+  await home();
+  await p.evaluate(() => __shell.setState('inputs', 'T')); await p.waitForTimeout(200);
+  const ty = await p.evaluate(() => { const r = document.querySelector('.tabE[data-tab="inputs"]').getBoundingClientRect(); return r.top + r.height / 2; });
+  const t = await drag(-200, ty);
+  check(`${at}: beside folded Inputs' tab the grip is still free`, t.free && t.inside, JSON.stringify(t));
+  await p.evaluate(() => __shell.setState('inputs', 'W')); await p.waitForTimeout(200);
+  await p.evaluate(() => document.getElementById('inputsPageBtn').click()); await p.waitForTimeout(300);
+  check(`${at}: the full-screen Inputs page covers a moved PIP`, await p.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!e && !!e.closest('#win-inputs'); }));
+  // moved over a folded window's edge tab, the PIP lies under it: Sweep, and in Analysis View options
+  await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && __dbg.res);
+  for (const [pl, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
+    await p.evaluate(([pl, id]) => { __shell.go(pl); __shell.setState('pip', 'W'); __shell.setState(id, 'T'); }, [pl, id]); await p.waitForTimeout(300);
+    const r = await p.evaluate(id => { const r = document.querySelector(`.tabE[data-tab="${id}"]`).getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; }, id);
+    await drag(r[0] - 5, r[1] - 5);   // beside the tab, not on it: a mouse resting on the tab peeks its window over it (UI-W9)
+    const over = await p.evaluate(r => { const P = document.getElementById('win-pip').getBoundingClientRect(); return P.left < r[2] && r[0] < P.right && P.top < r[3] && r[1] < P.bottom; }, r);
+    check(`${at}, ${pl}: the PIP is moved over the folded ${id} tab`, over);
+    await whole(`${pl}, the PIP over it: the folded ${id} tab`, id);
+  }
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}));
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);

@@ -129,7 +129,7 @@ function section1(name, d, tr, res, load, opts) {
     L.push('#  between the midpoints to its neighbouring deck joints (tributary length).');
   }
   L.push('Fval = np.array([');
-  tr.trib.forEach(t => L.push(`    [${t.node}, 2, -P_truss * ${t.frac.toFixed(6)}],`));
+  tr.trib.forEach(t => L.push(`    [${t.node}, 2, -P_truss * ${t.frac.toFixed(9)}],`));
   L.push('])');
   L.push('');
   L.push('');
