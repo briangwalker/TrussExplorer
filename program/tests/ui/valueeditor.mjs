@@ -89,6 +89,7 @@ try {
   check('no page errors', errs === 0, String(errs));
   await p.close();
   await dragBack();
+  await closing();
 } finally { await b.close(); srv.close(); }
 
 // RMA-109 (#509, UI-I8): the ✎ editor's drag on the app's own drawing and on the 3D bridge. Back at its start it puts back exactly
@@ -267,6 +268,57 @@ async function dragBack() {
     await p.setInputFiles('#filePick', path.join(ROOT, 'tests', 'Partner_test.bridge.json')); await p.waitForFunction(() => document.getElementById('height').value === '57', null, { timeout: 5000 }).catch(() => {}); await frames();
     { const z = await at(); say("a bridge file opened with the editor open: h and the editor's box both say 57", z.v === '57' && held(z), z); }
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+  }
+}
+
+// RMA-116 (#900, #234; UI-W8, UI-I8, WCAG 4.1.2): the ✎ editor closes properly. Real keys and mouse at 1366x768: Esc and Done give focus
+// back to the 3D tag, the top bar closes it, the toast's Undo doesn't, a grip held through Esc keeps its place. It is a dialog named by
+// its value, and its panel-count keys say which are on, as the same keys in Inputs do
+async function closing() {
+  for (const mode of ['3D', '2D']) {
+    const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(600);
+    const say = (what, ok, info) => check(`#900 Truss ${mode}: ${what}`, ok, JSON.stringify(info));
+    if (mode === '3D') { await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(1000); }
+    const mid = sel => p.evaluate(s => { const e = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().width > 0); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+    const open = async key => { const at = await mid(`.dimlab[data-var="${key}"], .d3labs [data-var="${key}"]`); if (at) await p.mouse.click(...at); await p.waitForTimeout(200); };
+    const now = () => p.evaluate(() => { const e = document.activeElement; return { shut: document.getElementById('dimPop').hidden, tag: e.matches('.d3lab') ? e.dataset.var : null, on: e.id || e.tagName, h: document.getElementById('height').value }; });
+    const esc = async () => { if (!(await now()).shut) await p.keyboard.press('Escape'); await p.waitForTimeout(100); };
+    if (mode === '3D') {
+      for (const key of ['height', 'panels']) for (const how of ['Esc', 'Done']) {
+        await p.focus(`.d3labs [data-var="${key}"]`); await p.keyboard.press('Enter'); await p.waitForTimeout(100); const was = await now();
+        if (how === 'Done') await p.focus('#dpClose'); await p.keyboard.press(how === 'Done' ? 'Enter' : 'Escape'); await p.waitForTimeout(300); const z = await now();
+        say(`${key}: Enter on its tag, then ${how}: closed, with focus on that tag`, !was.shut && was.on === 'dpVal' && z.shut && z.tag === key, { was, z }); await esc();
+      }
+      await p.focus('.d3labs [data-var="height"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(100);
+      await p.keyboard.press('Control+a'); await p.keyboard.type('66'); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+      { const z = await now(); say('66 typed, then Esc: it goes in, and focus is on the tag drawn after that', z.shut && z.h === '66' && z.tag === 'height', z); }
+    }
+    await open('height');
+    { const n = await p.getByRole('dialog', { name: 'height', exact: false }).evaluateAll(l => l.map(e => [e.id, e.getAttribute('aria-modal'), document.getElementById(e.getAttribute('aria-labelledby')).textContent].join('|')));
+      const title = await p.evaluate(() => document.querySelector('#dimPop b').textContent);
+      say('the open editor is a dialog named by its value, not modal', n.length === 1 && n[0] === `dimPop||${title}` && /height/i.test(title), { n, title }); }
+    // the toast draws its keys again on the press, as the top bar does
+    await p.fill('#dpVal', '75'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); await p.click('.te-toast [data-undo]'); await p.waitForTimeout(200);
+    { const z = await now(); say("the toast's Undo leaves it open", !z.shut && z.h !== '75', z); }
+    // moved, then the grip held through Esc
+    { const box = () => p.evaluate(() => { const r = document.getElementById('dimPop').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; });
+      const hold = async (dx, dy) => { const [x, y] = await mid('#dpGrip'); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 3 }); };
+      await hold(-150, -40); await p.mouse.up(); const a = await box();
+      await hold(20, 10); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(100); const shut = (await now()).shut; await open('height'); const z = await box();
+      say('Esc with the grip held: it opens again where it was last let go', shut && Math.abs(z[0] - a[0]) <= 1 && Math.abs(z[1] - a[1]) <= 1, { a, z, shut }); }
+    // the top bar
+    { const was = await now(); await p.mouse.click(...await mid('#shellNav [data-sw^="a:"]')); await p.waitForTimeout(500); const a = await now();
+      await p.mouse.click(...await mid(`#shellNav [data-sw="t:${mode[0]}"]`)); await p.waitForTimeout(700); const z = await now();
+      say('a click on Analysis closes it, and it is still closed back in Truss', !was.shut && a.shut && z.shut, { a, z }); await esc(); }
+    // the panel-count keys
+    await open('panels');
+    { const keys = () => p.evaluate(() => { const say = l => [...l].map(x => `${x.textContent}:${x.getAttribute('aria-pressed')}`).join(' '); return [say(document.querySelectorAll('#dpChips button')), say(document.querySelectorAll('#swPanels button'))]; });
+      const k0 = await keys(); await p.click('#dpChips [data-pc="3"]'); const k1 = await keys(); await p.evaluate(() => [...document.querySelectorAll('#swPanels button')].find(x => x.textContent === '4').click()); const k2 = await keys();
+      const same = k => k[0] === k[1] && /:true/.test(k[0]);
+      say("each panel-count key's aria-pressed is its key's in Inputs: on opening, after a press here, after a press there", same(k0) && same(k1) && same(k2) && k0[0] !== k1[0] && k1[0] !== k2[0], { k0, k1, k2 });
+      const look = await p.evaluate(() => { const at = v => { const e = document.querySelector(`#dpChips [aria-pressed="${v}"]`), c = e && getComputedStyle(e); return c && [c.opacity, c.color].join(); }; return [at('true'), at('false')]; });
+      say('a key that is off is at full strength: opacity 1, the same text colour as one that is on', !!look[1] && look[0] === look[1] && look[1].startsWith('1,'), look); }
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
   }
 }
 const bad = check.results.filter(r => !r.ok);
