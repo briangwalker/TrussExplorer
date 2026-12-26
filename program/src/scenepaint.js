@@ -19,7 +19,7 @@
 //   end(): the end state at once. Safe to call at any time.
 // In the full scene the new place's windows, tabs and small view wait, see-through but there: they still take a press or a key, and one ends the
 // scene. The windows that leave fade out over the first 160 ms, as a copy, both ways (the Graphics and UI Designers on #848). In Truss 3D the value tags on the
-// bridge and Look from go with them, and on the way back they come in with the windows, as a copy too: the real ones lie under the layer. That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
+// bridge and Look from go with them. On the way back these, the view control and the ⓘ come in with the windows, as a copy too: the real ones lie under the layer. That and the top bar's flip are paused animations (Element.animate), so no element's own style or class changes and nothing is left.
 // It never touches the app's own drawings, S or storage. A picture that can't be drawn is left out, never a throw (CODE-N3).
 (function (root) {
 'use strict';
@@ -39,7 +39,8 @@ const LIE = 160;         // ms: the slip's tilt comes in over its lift, because 
 const UNSEEN = .001;     // not 0: the shell places a message (UI-W10) clear of every window it can see, and it reads 0 as not there
 const LAST = .95;        // the way back: the picture lies where the real page is, so only its last 50 ms fade, once it has stopped rocking (a longer fade shows two)
 const WORDS_MAX = 2;     // the sweep line's words grow with the screen, up to twice their size (a folded bar would make them giant)
-const TAGS = '.d3labs, .lookfrom';   // Truss 3D's value tags on the bridge, and Look from
+// what lies on the picture and belongs to the windows (ART-M1): the view control (2D's round pad, 3D's cube), the ⓘ, and Truss 3D's value tags and Look from
+const TAGS = ':is(#drawWrap, #fsFill) :is(.navpad, .navcube, .infobtn, .d3labs, .lookfrom)';
 const DROP = ['id', 'name', 'for', 'title', 'tabindex', 'role', 'aria-label', 'aria-live', 'aria-controls', 'data-go', 'data-sw', 'data-ic', 'data-win', 'data-tab', 'data-act'];
 
 // left out of a copy's styles: those with a plain twin (inset-inline-start = left), which would win over it, and how a row shares its room out,
@@ -49,7 +50,7 @@ const SKIP = /(^|-)(inline|block)(-|$)|^flex-(grow|shrink|basis)$/;
 function create({ stage, before, nav, bar, home, app, motion }) {
   const doc = stage.ownerDocument, win = doc.defaultView;
   // while a scene is on: { layer, bar, slip (both null = the plain fade), gone, ms (the scene's own time), last (the last frame's time), t0 (the press), frames,
-  // raf, waits (the animations that hold the new windows back), and once the new place is laid out boxes, parts, flip and tags (Truss 3D's, as they come in) }
+  // raf, waits (the animations that hold the new windows back), and once the new place is laid out boxes, parts, flip and tags (the copy of TAGS, as they come in) }
   let run = null;
   const full = () => /^notebook-calc/.test(stage.dataset.theme || '') && typeof stage.animate === 'function' && !win.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const div = (cls, ...kids) => { const e = doc.createElement('div'); e.className = cls; e.append(...kids); return e; };
@@ -104,7 +105,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     return { box, pic: copyPiece(e), words: on ? w.textContent.trim() : '', at: on ? boxOf(w).x - box.x : 0 };
   }
   // the windows, tabs, view control, ⓘ and Truss 3D's value tags and Look from that leave with the picture, to fade as one, without the piece the scene grows from (own)
-  const takeGone = own => copyAll([...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll(`:is(#drawWrap, #fsFill) :is(.navpad, .navcube, .infobtn, ${TAGS})`)).filter(shown));
+  const takeGone = own => copyAll([...stage.children].filter(e => e !== own && e.matches('.s-pan:not(.res), .tabE')).concat(...stage.querySelectorAll(TAGS)).filter(shown));
   // pieces of the page as one still copy: { host, late }, late = what is scrolled, or null. There is too much in them to write every style in (copyPiece), so
   // the copy goes in a shadow root with the page's own styles: ids and names there are its own, and nothing on the page can find them. Around each
   // piece stand its parents by name only, without a box, so the same rules reach it and it lies where it lay.
@@ -279,8 +280,8 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     sheet.before(...p.ghosts); const over = [p.pop, p.top].filter(Boolean); run.layer.append(...over);
     if (!solid) p.flat = flat;
     p.solid = solid ? c3 : null;
-    // the real tags wait like the windows; under the layer they show only as it fades, so that a tag and its copy together are as clear as a window
-    if (solid) tagsOf().forEach(e => run.waits.push(hold(e, [{ opacity: UNSEEN }, {}])));
+    // the real tags, view control and ⓘ wait like the windows; under the layer they show only as it fades, so that each and its copy together are as clear as a window
+    tagsOf().forEach(e => run.waits.push(hold(e, [{ opacity: UNSEEN }, {}])));
     [...p.ghosts, ...over].forEach(e => see(e, false));
   }
   // the page's picture is the real one, and keeps up with it: the app fits the bridge again once or twice after a move, when its windows have
@@ -293,10 +294,10 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     p.sig = sig; p.first = first; p.view = p.flat.getAttribute('viewBox'); if (p.ink) p.ink.remove();
     see(p.page, true); p.ink = copyDrawing(p.flat); p.page.append(p.ink); penLines(p.ink);   // seen, so that its styles can be read
   }
-  // Truss 3D's value tags and Look from, on this side of the layer: copied when they start to show, and again whenever the app has moved or changed them
-  const tagsOf = () => [...stage.querySelectorAll('#fsFill :is(' + TAGS + ')')].filter(shown);
+  // the view control, the ⓘ and Truss 3D's value tags and Look from, on this side of the layer: copied when they start to show, and again whenever the app has moved or changed them
+  const tagsOf = () => [...stage.querySelectorAll(TAGS)].filter(shown);
   function paintTags(over) {
-    if (!run.parts.solid || !(over > 0)) return;
+    if (!(over > 0)) return;
     const real = tagsOf(), sig = real.map(e => e.outerHTML).join();
     if (!run.tags || run.tags.sig !== sig) { if (run.tags) run.tags.host.remove(); run.tags = Object.assign(copyAll(real) || { host: div('te-scene-gone') }, { sig }); run.slip.sheet.after(run.tags.host); }
     run.tags.host.style.opacity = String(over);
