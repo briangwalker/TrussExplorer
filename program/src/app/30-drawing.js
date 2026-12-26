@@ -193,10 +193,47 @@ function setInput(el, v, evName) { el.value = v; el.dispatchEvent(new Event(evNa
 function popHost() { return typeof topOn === 'function' && topOn() ? $('c3d').parentElement : $('drawWrap'); }
 function placePop(pop) {
   const wrap = popHost(); if (pop.parentElement !== wrap) wrap.appendChild(pop);
+  if (popOnTop(pop)) { raisePop(pop); return; }
   const r = wrap.getBoundingClientRect();
   if (S.popPos) { pop.style.left = Math.max(0, Math.min(r.width - 60, S.popPos[0] * r.width)) + 'px'; pop.style.top = Math.max(0, Math.min(r.height - 40, S.popPos[1] * r.height)) + 'px'; return; }
   // default spot: over the right-hand desk, where there is usually nothing to read
   pop.style.left = Math.max(4, r.width - 270) + 'px'; pop.style.top = Math.max(4, r.height * 0.42) + 'px';
+}
+// #776 (UI-W8, UI-A21): in the window layout the open editor is above every window, in the browser's top layer (a manual popover, as
+// liftPop() does for the ⓘ box), and wholly inside the page. It can be moved, so its place is worked out here and not taken from its CSS:
+// S.popPos, still a share of the picture's box, or the default spot; then only as far from there as it has to go.
+function popOnTop(pop) { return typeof pop.showPopover === 'function' && !!pop.closest('#stage'); }   // the classic page has no windows
+let popRaf = 0;
+function raisePop(pop) {
+  cancelAnimationFrame(popRaf);
+  const host = pop.parentElement, r = host.getBoundingClientRect();
+  if (r.width) {
+    if (!pop.hasAttribute('popover')) { pop.style.cssText = 'position:fixed;inset:auto;margin:0;max-height:calc(100vh - 8px)'; pop.setAttribute('popover', 'manual'); }
+    // the open ☰ menu and the sheets stay above it, as before: while one shows, the editor waits in the picture's layer
+    if (popWaits()) { if (pop.matches(':popover-open')) pop.hidePopover(); }
+    else if (!pop.matches(':popover-open')) pop.showPopover();   // moving it to another host takes it out of the top layer too
+    pop.style.overflow = pop.scrollHeight > pop.clientHeight ? 'auto' : 'visible';   // a page lower than the editor: it scrolls, and Done can still be reached
+    const q = Array.isArray(S.popPos) && S.popPos.length === 2 && S.popPos.every(Number.isFinite) ? S.popPos : [Math.max(4, r.width - 270) / r.width, Math.max(4, r.height * 0.42) / r.height];
+    fitPop(pop, r.left + q[0] * r.width, r.top + q[1] * r.height);
+  }
+  // follow the picture while it's open: the shell lays the page out again some time after a resize
+  const at = () => { const b = host.getBoundingClientRect(), t = focusedToastBtn(); return [b.left, b.top, b.width, b.height, innerWidth, innerHeight, pop.offsetHeight, popWaits(), t ? [t.left, t.top, t.right, t.bottom] : ''].join(); };
+  const was = at(), follow = () => { if (pop.hidden) return; if (at() !== was) raisePop(pop); else popRaf = requestAnimationFrame(follow); };
+  popRaf = requestAnimationFrame(follow);
+}
+function popWaits() { return !!document.querySelector('#dockMenu:not([hidden]), .modal:not([hidden])'); }
+function focusedToastBtn() { const a = document.activeElement; return a && a.closest('.te-toast') ? a.getBoundingClientRect() : null; }
+// put the editor at x, y of the page, at least 4 px inside it, and never over a toast's button that has focus (UI-W8)
+function fitPop(pop, x, y) {
+  const M = 4, G = 8, W = document.documentElement.clientWidth, H = innerHeight, w = pop.offsetWidth, h = pop.offsetHeight, r = pop.parentElement.getBoundingClientRect();
+  x = Math.max(M, Math.min(Math.max(x, r.left), W - w - M)); y = Math.max(M, Math.min(Math.max(y, r.top), H - h - M));
+  const t = focusedToastBtn();
+  if (t && x < t.right + G && x + w > t.left - G && y < t.bottom + G && y + h > t.top - G) {
+    const free = [[x, t.top - G - h], [t.left - G - w, y], [t.right + G, y], [x, t.bottom + G]].filter(([a, b]) => a >= M && b >= M && a + w <= W - M && b + h <= H - M);
+    free.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
+    if (free.length) [x, y] = free[0];
+  }
+  pop.style.left = x + 'px'; pop.style.top = y + 'px';
 }
 function openDimPop(key) {
   const v = DIMVARS[key]; if (!v) return;
@@ -216,9 +253,9 @@ function openDimPop(key) {
   $('dpGrip').addEventListener('pointerdown', ev => {
     ev.preventDefault(); ev.stopPropagation();
     const g = $('dpGrip'); g.setPointerCapture(ev.pointerId);
-    const r = pop.parentElement.getBoundingClientRect(), x0 = ev.clientX - pop.offsetLeft, y0 = ev.clientY - pop.offsetTop;
-    const mv = e => { pop.style.left = Math.max(0, Math.min(r.width - 60, e.clientX - x0)) + 'px'; pop.style.top = Math.max(0, Math.min(r.height - 30, e.clientY - y0)) + 'px'; };
-    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); S.popPos = [pop.offsetLeft / r.width, pop.offsetTop / r.height]; save(); };
+    const r = pop.parentElement.getBoundingClientRect(), x0 = ev.clientX - pop.offsetLeft, y0 = ev.clientY - pop.offsetTop, top = popOnTop(pop);
+    const mv = e => { if (top) { fitPop(pop, e.clientX - x0, e.clientY - y0); return; } pop.style.left = Math.max(0, Math.min(r.width - 60, e.clientX - x0)) + 'px'; pop.style.top = Math.max(0, Math.min(r.height - 30, e.clientY - y0)) + 'px'; };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); S.popPos = [(pop.offsetLeft - (top ? r.left : 0)) / r.width, (pop.offsetTop - (top ? r.top : 0)) / r.height]; save(); };
     g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up);
   });
   const kind = kindOf(key);
@@ -247,7 +284,15 @@ function refreshPop() {   // keep the editor's boxes in step with a drag
   if ($('dpSw')) $('dpSw').checked = swOn(F.sw);
   if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => { if (document.activeElement !== q) q.value = $('sw' + F.sw + q.dataset.t).value; });
 }
-function closeAdj() { const was = adj && adj.key; adj = null; $('dimPop').hidden = true; $('drawWrap').classList.remove('adjusting'); document.querySelectorAll('.dimlab.act').forEach(g => g.classList.remove('act')); if (was && typeof draw3D === 'function') draw3D(); }
+function closeAdj() { const was = adj && adj.key; adj = null; const pop = $('dimPop'); pop.hidden = true; cancelAnimationFrame(popRaf); pop.removeAttribute('popover'); pop.style.cssText = ''; $('drawWrap').classList.remove('adjusting'); document.querySelectorAll('.dimlab.act').forEach(g => g.classList.remove('act')); if (was && typeof draw3D === 'function') draw3D(); }
+// it is above the windows now, so it closes when the keyboard takes focus on to a control outside it (UI-W8): it never hides the control that
+// has focus (WCAG 2.4.11). Its own ✎ tag, the picture and a toast don't count as outside; a mouse press has its own rule (the click listener below)
+document.addEventListener('focusin', ev => {
+  const t = ev.target; if (!adj || !popOnTop($('dimPop')) || !t.matches(':focus-visible')) return;
+  if (t.closest('#dimPop, .te-toast, .dimlab.act, .d3lab.act') || t.contains($('dimPop')) || t === $('c3d')) return;
+  closeAdj();
+  if (!t.isConnected && t.matches('.d3lab')) { const b = document.querySelector(`.d3labs [data-var="${t.dataset.var}"]`); if (b) b.focus({ preventScroll: true }); }   // closing it draws the 3D tags again: focus stays on this one
+});
 const rnd = (v, r) => +(Math.round(v / r) * r).toFixed(4);
 let dragRaf = 0;
 // a drag begins with the cursor in one of the editor's boxes (#509): it leaves the box first, so a number typed there is entered, the

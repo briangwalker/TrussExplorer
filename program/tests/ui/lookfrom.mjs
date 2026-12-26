@@ -169,6 +169,64 @@ try {
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await p.close();
   }
+  // ---- #776 (UI-W8, UI-A21, UI-I8): the ✎ value editor is above every window too, and wholly inside the page; it can still be moved
+  for (const [w, h] of [[1440, 900], [1366, 768], [1024, 600]]) for (const mode of ['2D', '3D']) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(600);
+    const tag = `#776 ${w}x${h} ✎ editor ${mode}`;
+    if (mode === '3D') { await p.evaluate(() => document.querySelector('#shellNav [data-sw="t:3"]').click()); await p.waitForTimeout(1200); }
+    const mid = sel => p.evaluate(s => { const e = [...document.querySelectorAll(s)].find(x => x.getBoundingClientRect().width > 0); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+    const open = async key => { const at = await mid(`.dimlab[data-var="${key}"], .d3labs [data-var="${key}"]`); if (at) await p.mouse.click(...at); await p.waitForTimeout(200); };
+    const look = (id = 'dimPop') => p.evaluate(i => { const e = document.getElementById(i), r = e.getBoundingClientRect(), by = {}; let cov = 0; if (e.hidden) return { hidden: true };
+      for (let y = 0; y < 19; y++) for (let x = 0; x < 19; x++) { const t = document.elementFromPoint(r.left + (x + .5) * r.width / 19, r.top + (y + .5) * r.height / 19); if (!t || !e.contains(t)) { cov++; const k = t ? t.id || t.className || t.tagName : 'off the page'; by[k] = (by[k] || 0) + 1; } }
+      return { hidden: false, x: r.left, y: r.top, w: r.width, cov, by, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }, id);
+    const grip = async (dx, dy) => { const [x, y] = await mid('#dpGrip'); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + dx, y + dy, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(100); };
+    for (const key of ['height', mode === '2D' ? 'curve' : 'tilt3d']) {
+      await open(key); const a = await look();
+      check(`${tag} ${key}: open, 0 of 361 points are covered`, !a.hidden && a.w > 50 && a.cov === 0, JSON.stringify(a));
+      check(`${tag} ${key}: wholly inside the page`, a.inside === true, JSON.stringify(a));
+      if (!a.hidden) await p.mouse.click(...await mid('#dpClose')); await p.waitForTimeout(100);
+      check(`${tag} ${key}: a click on Done closes it`, !a.hidden && (await look()).hidden);
+      if (!(await look()).hidden) await p.keyboard.press('Escape');
+    }
+    await open('height'); const a = await look(); await grip(-150, -40); const m = await look();
+    check(`${tag}: its grip moves it with the pointer`, Math.abs(m.x - a.x + 150) <= 1 && Math.abs(m.y - a.y + 40) <= 1, JSON.stringify({ a, m }));
+    await p.keyboard.press('Escape'); check(`${tag}: Esc closes it (UI-W8)`, (await look()).hidden);
+    await open('height'); const o = await look();
+    check(`${tag}: it opens again where it was left`, !o.hidden && Math.abs(o.x - m.x) <= 1 && Math.abs(o.y - m.y) <= 1, JSON.stringify({ m, o }));
+    await grip(3000, 3000); const far = await look(); check(`${tag}: its grip can't take it out of the page`, far.inside === true && far.cov === 0, JSON.stringify(far));
+    if (w === 1440) {
+      await p.setViewportSize({ width: 1024, height: 600 }); await p.waitForTimeout(500); const z = await look();
+      check(`${tag}: after the page gets smaller it is still wholly inside and uncovered`, z.inside === true && z.cov === 0, JSON.stringify(z));
+      await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500);
+      // a toast's button that has focus is never under it (UI-W8, WCAG 2.4.11): it moves aside. In 2D only: the same code places it in
+      // 3D, where this browser draws so slowly that the toast is gone before the move ends
+      if (mode === '2D') {
+        await p.fill('#dpVal', '66'); await p.keyboard.press('Tab'); await p.waitForTimeout(100);
+        const t = await mid('.te-toast button'), g = await mid('#dimPop'); await grip(t[0] - g[0], t[1] - g[1]);
+        const under = await p.evaluate(([x, y]) => !!document.elementFromPoint(x, y).closest('#dimPop'), await mid('.te-toast button'));
+        await p.evaluate(() => document.querySelector('.te-toast button').focus()); await p.waitForTimeout(100);
+        const f = await p.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); return { on: e.className, seen: e.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) }; });
+        check(`${tag}: moved over a toast, it leaves the toast's button free once that has focus`, under && /te-toast/.test(f.on) && f.seen, JSON.stringify({ under, f }));
+      }
+      // the ☰ menu opens above it, as before
+      await p.evaluate(() => { __dbg.S.popPos = [0.1, 0.1]; }); await p.keyboard.press('Escape'); await open('height'); await p.mouse.click(...await mid('#dockBtn')); await p.waitForTimeout(200);
+      const menu = await look('dockMenu'); check(`${tag}: the ☰ menu opens above it`, menu.cov === 0 && !(await look()).hidden, JSON.stringify(menu));
+      await p.mouse.click(...await mid('#dockBtn')); await p.waitForTimeout(200); check(`${tag}: and it is back on top when the menu shuts`, (await look()).cov === 0);
+    }
+    // the keyboard: focus that moves on to a control outside it closes it, and stays where it went (UI-W8, WCAG 2.4.11)
+    if (w === 1024) for (const [from, key] of [['dpClose', 'Tab'], ['dpVal', 'Shift+Tab']]) {
+      if ((await look()).hidden) await open('height');
+      await p.focus('#' + from); const was = !(await look()).hidden; let f = null;
+      for (let i = 0; i < 8; i++) { await p.keyboard.press(key); await p.waitForTimeout(60);
+        f = await p.evaluate(() => { const e = document.activeElement, d = document.getElementById('dimPop'); return { on: e.id || e.getAttribute('aria-label') || e.tagName, tag: e.matches('.d3lab'), moved: e !== document.body && !e.contains(d) && !d.contains(e), hidden: d.hidden }; }); if (f.moved) break; }
+      check(`${tag}: ${key} on to a control outside it closes it, and focus stays there`, was && f.moved && f.hidden && (mode === '2D' || key === 'Tab' || f.tag), JSON.stringify(f));
+    }
+    if ((await look()).hidden) await open('height');
+    const out = await mid('#resCard'); if (out) await p.mouse.click(...out); await p.waitForTimeout(100);
+    check(`${tag}: a click outside closes it (UI-W8)`, !!out && (await look()).hidden);
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
+    await p.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\nlookfrom: ${check.results.length - bad.length}/${check.results.length} passed`);
