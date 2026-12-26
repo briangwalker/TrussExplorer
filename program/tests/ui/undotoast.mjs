@@ -436,6 +436,58 @@ async function rangeUndo(url) {
   check("range: after a reload h's 'to' is still 100, with the same count", JSON.stringify(r) === JSON.stringify(a), JSON.stringify({ a, r }));
   check('range: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// RMA-117 (TE-B-2182, #509, UI-W10): a sweep range is one input. A typed end names the input; one drag of the range gives one toast on release,
+// with both ends, and Undo puts back both ends, the switch, the saved range and the count. A real mouse at 1366x768
+async function rangeDrags(url) {
+  const p = await openPage(b, url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => { window.__said = []; const T = __shell.toasts, s0 = T.show; T.show = function (m) { window.__said.push(m.text); return s0.call(this, m); }; });
+  const said = () => p.evaluate(() => window.__said.splice(0));
+  const at = () => p.evaluate(() => { const v = i => document.getElementById(i).value, sw = document.getElementById('swOnH').checked; return { h: v('height'), from: v('swH0'), to: v('swH1'), on: sw, saved: [__dbg.S.swVals.swH0, __dbg.S.swVals.swH1, __dbg.S.swOn.H].join(), n: document.getElementById('sweepCount').textContent }; });
+  const eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const undone = async (what, a, words) => {   // one toast with these words, and Ctrl+Z puts everything back
+    const c = await at(), l = await said(), want = words(c);
+    check(`${what}: one toast, "${want}"`, !eq(a, c) && l.length === 1 && l[0] === want, JSON.stringify({ a, c, l }));
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(250); const u = await at();
+    check(`${what}: Ctrl+Z puts back both ends, the switch, the saved range and the count, with no new toast`, eq(u, a) && (await said()).length === 0, JSON.stringify({ a, u }));
+  };
+  const both = a => c => `Changed h sweep ${a.from} to ${a.to} → ${c.from} to ${c.to}`;
+  const typeIn = async (id, v) => { await p.evaluate(i => { const e = document.getElementById(i); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); }, id); await p.keyboard.press('Control+a'); await p.keyboard.type(v); await p.keyboard.press('Tab'); await p.waitForTimeout(200); return said(); };
+  await typeIn('swH0', '12'); await typeIn('swH1', '95');   // both ends and the step hold a saved number from here on
+  for (const [id, word, v] of [['swH0', 'from', '10'], ['swH1', 'to', '100'], ['swHs', 'step', '2.5']]) {
+    const was = await p.evaluate(i => document.getElementById(i).value, id), l = await typeIn(id, v);
+    check(`range typed in Inputs: "Changed h sweep ${word} ${was} → ${v}"`, l.length === 1 && l[0] === `Changed h sweep ${word} ${was} → ${v}`, JSON.stringify(l));
+  }
+  const pen = async () => { const q = await p.evaluate(() => { const g = [...document.querySelectorAll('.dimlab[data-var="height"], .d3labs [data-var="height"]')].find(e => e.getBoundingClientRect().width > 0), r = g.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.click(q[0], q[1]); await p.waitForTimeout(1200); };
+  const spot = () => p.evaluate(() => { for (let y = 520; y > 300; y -= 20) for (let x = 683; x > 480; x -= 20) { const e = document.elementFromPoint(x, y); if (e && e.closest('#drawWrap, #c3d') && !e.closest('.dimpop, .dimlab, .infobtn, .infobox, .navpad, .navcube, .mem, button')) return [x, y]; } return null; });
+  const side = async to => { const [x, y] = await spot(); await p.mouse.move(x, y); await p.mouse.down(); for (const d of to) { await p.mouse.move(x + d, y); await p.waitForTimeout(60); } };
+  const OUT = [10, 20, 30, 40, 50, 58];
+
+  await pen(); await said(); let a = await at();
+  await side(OUT); check('range drag on the drawing: no toast while the pointer is down', eq(await said(), []) && !eq(await at(), a));
+  await p.mouse.up(); await p.waitForTimeout(200); await undone('range drag on the drawing', a, both(a));
+  await side([...OUT, 40, 20, 0]); await p.mouse.up(); await p.waitForTimeout(200);
+  check('range drag there and back: no toast, the range as it was', eq(await at(), a) && eq(await said(), []), JSON.stringify(await at()));
+  // let go in the same frame as the last move: the drag's last step comes after the pointer is up
+  { const [x, y] = await spot(), c = await p.context().newCDPSession(p), m = (type, d, buttons) => c.send('Input.dispatchMouseEvent', { type, x: x + d, y, button: 'left', buttons, clickCount: 1 });
+    await m('mousePressed', 0, 1); await m('mouseMoved', 30, 1); await p.waitForTimeout(100); await Promise.all([m('mouseMoved', 60, 1), m('mouseReleased', 60, 0)]); await p.waitForTimeout(250);
+    await undone('range drag let go at once', a, both(a)); }
+  // from a sweep that is off (the UI Designer's words on TE-B-2182)
+  await p.click('#dpSw'); await p.waitForTimeout(200); check('the sweep switched off by its checkbox keeps its words', eq(await said(), ['Changed h on → off'])); const off = await at();
+  await side(OUT); await p.mouse.up(); await p.waitForTimeout(200); await undone('range drag from a sweep that is off', off, c => `Changed h sweep off → ${c.from} to ${c.to}`);
+  await p.click('#dpSw'); await p.waitForTimeout(200); await said();
+  // a bridge that opens in mid-drag drops what was kept
+  await side(OUT); await openH(p, 60); await p.mouse.up(); await p.waitForTimeout(200); const o = await at(), lo = await said();
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(200);
+  check('range drag with a bridge opened in mid-drag: no change toast, and Ctrl+Z changes nothing', !lo.some(t => /^Changed/.test(t)) && o.h === '60' && eq(await at(), o), JSON.stringify({ lo, o }));
+
+  // Truss 3D, the joystick: sideways, then up and sideways in one press
+  await p.evaluate(() => document.querySelector('#anaSwitch [data-ana="3d"]').click()); await p.waitForTimeout(800);
+  if (await p.evaluate(() => document.getElementById('dimPop').hidden)) await pen(); await said(); a = await at();
+  const knob = async moves => { const j = await p.locator('#dpJoy').boundingBox(), x = j.x + j.width / 2, y = j.y + j.height / 2; await p.mouse.move(x, y); await p.mouse.down(); for (const [dx, dy] of moves) { await p.mouse.move(x + dx, y + dy); await p.waitForTimeout(500); } await p.mouse.up(); await p.waitForTimeout(250); };
+  await knob([[9, 0]]); await undone('range by the joystick in Truss 3D', a, both(a));
+  await knob([[0, -9], [9, 0]]); await undone('value and range in one press of the joystick', a, c => `Changed h ${a.h} → ${c.h} and its sweep ${a.from} to ${a.to} → ${c.from} to ${c.to}`);
+  check('range drags: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 // #908 (UIE-33, WCAG 4.1.3): with no words #toast stays rendered, so a screen reader knows the status line before its first words come, and
 // nothing of it shows: a 0 x 0 box, no shadow. With words it is seen. Every built-in theme, light and dark, and the classic page
 async function emptyToast() {
@@ -466,6 +518,7 @@ try {
   await rma79(srv.url);
   await drags(srv.url);
   await rangeUndo(srv.url);
+  await rangeDrags(srv.url);
   await emptyToast();
 } finally { await b.close(); srv.close(); }
 const fails = check.results.filter(x => !x.ok);

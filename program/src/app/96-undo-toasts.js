@@ -17,6 +17,9 @@
 // #509 (RMA-106): a drag with the ✎ value editor (on the drawing, in Truss 3D or its joystick) writes the box at every step.
 // While the person's pointer is down those writes are one change, however long it takes: each box's first value is kept, and
 // one toast comes when the pointer is up (or cancelled), from the first value to the last; none if they are the same.
+// #509 (RMA-117): a sweep range is one input: its two ends and its sweep switch. A typed range names the input it belongs to
+// ("Changed h sweep from 10 → 20"), and one drag of a range gives one toast ("Changed h sweep 10 to 100 → 15 to 105", or
+// "off → 63 to 77" when it turned the sweep on), whose Undo puts back both ends and the switch.
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
@@ -34,7 +37,13 @@
   let shown = null;                // the last change toast: { still(), close() }
   const down = new Set();          // the person's pointers that are down now (#509)
   const held = new Map();          // control id -> { box, name, was }: changed by a script while a pointer is down, not told yet
+  const ranges = new Map();        // an input's id -> { k, was }: its sweep range as it was when the pointer that moved it went down
   let settleRaf = 0;
+  // a drag's last step can still wait for its frame when the pointer goes up. This callback is asked for before the step's own (the
+  // document hears the move first), so in that frame the step is known to be the drag's; a click in between isn't
+  let late = false, lateRaf = 0;
+  const dragging = () => down.size > 0 || late;
+  document.addEventListener('pointermove', ev => { if (!ev.isTrusted || !down.size) return; cancelAnimationFrame(lateRaf); lateRaf = requestAnimationFrame(() => { late = !down.size; }); }, true);
   document.addEventListener('pointerdown', ev => {
     if (!ev.isTrusted) return;
     if (ev.isPrimary) down.clear();   // a first finger or a new mouse press: any older one is over, even if its end never came
@@ -62,6 +71,12 @@
   const same = (a, b) => a === b || (a !== '' && b !== '' && !isNaN(+a) && !isNaN(+b) && +a === +b);   // '72.0' is 72
   // the words: the row's label up to its " · " (h, L, Books …), else the control's own label or aria-label
   function nameOf(el) {
+    const m = /^sw([A-Z])([01s])$/.exec(el.id), key = m && inputOf(m[1]);   // a range's from / to / step box: its input's name first (#509)
+    return key ? `${ownName($(key))} sweep ${{ 0: 'from', 1: 'to', s: 'step' }[m[2]]}` : ownName(el);
+  }
+  // the input a sweep letter belongs to, when it has a from / to range the drawing can drag (DIMVARS, 30-drawing.js)
+  const inputOf = k => Object.keys(DIMVARS).find(key => DIMVARS[key].sw === k && !DIMVARS[key].chips && $(key) && $('sw' + k + '0'));
+  function ownName(el) {
     const row = el.closest('.row'), lbl = row && row.querySelector('.lbl');
     let t = lbl ? lbl.textContent : '';
     if (!t) { const l = el.id && pane.querySelector(`label[for="${el.id}"]`); t = l ? l.textContent : (el.getAttribute('aria-label') || el.closest('label') && el.closest('label').textContent || el.id); }
@@ -86,9 +101,42 @@
   // the pointer is up: tell what changed while it was down, in one toast (#509)
   function settle() {
     if (down.size) return;
-    cancelAnimationFrame(settleRaf);
+    cancelAnimationFrame(settleRaf); cancelAnimationFrame(lateRaf); late = false;
+    const moved = [...ranges].map(([key, r]) => ({ key, ...r, now: rangeNow(r.k) })).filter(r => !sameRange(r.was, r.now)); ranges.clear();
+    // one press can move the input's value too (the joystick up, then sideways; a slider's end pushed past the other): the same toast tells both
+    moved.forEach(r => { const h = held.get(r.key); if (h && !same(h.was, val(h.box))) { r.value = h; held.delete(r.key); } });
     const all = [...held.values()]; held.clear();
     all.forEach(({ box, name, was }) => { const now = val(box); if (!same(was, now)) tell(box, name, was, now); });
+    moved.forEach(tellRange);
+  }
+  // a sweep range: its two ends and whether it is swept
+  const rangeNow = k => ({ from: val($('sw' + k + '0')), to: val($('sw' + k + '1')), on: swBox(k).checked });
+  const sameRange = (a, b) => a.on === b.on && (!a.on || (same(a.from, b.from) && same(a.to, b.to)));   // off is off, whatever its boxes hold
+  // a script moved a range's end or its switch while the pointer is down: keep how the range was, and tell it in settle()
+  function rangeStep(ev) {
+    const el = ev.target; if (ev.isTrusted || undoing || !dragging() || !isBox(el)) return false;
+    const m = /^sw(?:On)?([A-Z])[01]?$/.exec(el.id), k = el.id === 'swVaryOv' ? 'O' : m && m[1], key = k && inputOf(k);
+    if (!key) return false;
+    const box = swBox(k), ids = ['sw' + k + '0', 'sw' + k + '1', box.id];
+    if (!ranges.has(key) && ids.every(id => last.has(id))) ranges.set(key, { k, was: { from: last.get(ids[0]), to: last.get(ids[1]), on: last.get(ids[2]) === 'on' } });
+    last.set(el.id, val(el));
+    if (shown && !shown.still()) { const s = shown; shown = null; s.close(); }
+    return true;
+  }
+  pane.addEventListener('input', rangeStep);   // the ✎ editor's drag writes the two ends with 'input' only
+  function tellRange({ key, k, was, now, value }) {
+    const f = $('sw' + k + '0'), t = $('sw' + k + '1'), sw = swBox(k), inp = $(key), v = val(inp);
+    const words = r => r.on ? `${r.from} to ${r.to}` : 'off';
+    const one = !value && was.on && now.on && (same(was.from, now.from) ? t : same(was.to, now.to) ? f : null);   // one end only: as a typed one
+    const put = (box, x) => { setInput(box, x, 'input'); box.dispatchEvent(new Event('change', { bubbles: true })); };
+    show(one ? nameOf(one) : value ? `${ownName(inp)} ${value.was} → ${v} and its sweep` : `${ownName(inp)} sweep`, one ? was[one === t ? 'to' : 'from'] : words(was), one ? val(one) : words(now), () => {
+      undoing = true;
+      try {
+        if (sw.checked !== was.on) { sw.checked = was.on; sw.dispatchEvent(new Event('change', { bubbles: true })); }   // first: turned on, a range of one point opens (20-inputs.js)
+        put(f, was.from); put(t, was.to);
+        if (value) put(value.box, value.was);
+      } finally { undoing = false; }
+    }, () => sameRange(rangeNow(k), now) && (!value || same(val(inp), v)));
   }
   function show(name, from, to, undo, still) {
     const T = sh(); if (!T) return;
@@ -106,7 +154,7 @@
   // wrapped by 95-keep-safe.js); this wrapper only acts after it returns and changes nothing it does.
   function landed() {
     pane.querySelectorAll('input, select').forEach(seen);   // the whole bridge is the app's: every box, the focused one too
-    held.clear();   // what a drag changed before it landed was the older bridge's (#501, #509)
+    held.clear(); ranges.clear();   // what a drag changed before it landed was the older bridge's (#501, #509)
     if (shown) { const s = shown; shown = null; s.close(); }
   }
   if (typeof applyBridge === 'function') {
@@ -120,12 +168,12 @@
     loadParams = function () { try { return lp.apply(this, arguments); } finally { landed(); } };
   }
   pane.addEventListener('change', ev => {
-    const el = ev.target; if (!isBox(el)) return;
+    const el = ev.target; if (!isBox(el) || rangeStep(ev)) return;
     const box = boxFor(el), id = box.id, now = val(box);
     const was = last.has(id) ? last.get(id) : (el !== box ? last.get(el.id) : undefined);
     last.set(id, now); if (el !== box) last.set(el.id, val(el));
     if (undoing || was === undefined || was === now) return;
-    if (!ev.isTrusted && down.size) {   // a step of a drag (#509): keep where it started; an open toast it makes untrue closes
+    if (!ev.isTrusted && dragging()) {   // a step of a drag (#509): keep where it started; an open toast it makes untrue closes
       if (!held.has(id)) held.set(id, { box, name: nameOf(box), was });
       if (shown && !shown.still()) { const s = shown; shown = null; s.close(); }
       return;
