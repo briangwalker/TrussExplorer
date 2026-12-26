@@ -14,3 +14,7 @@
 /* display slot: the drawing sits on its own dark sheet; meaning colours are left alone */
 #stage[data-theme="blueprint"] [data-part="drawing"] text{fill:#f2f6ff}
 #stage[data-theme="blueprint"] [data-part="table"] td,#stage[data-theme="blueprint"] [data-part="table"] th{background:transparent;color:#f2f6ff}
+/* ART-W14, ART-C1 (art-spec 1.0.31, #741): C, T and 'fails' sit on a light ground on every row of a data table; the meaning colours don't read on navy
+   and are the app's to keep (ART-K14). The word beside the letter takes the dark ink there. The 2 px edge is a shadow: no cell changes size (UI-T2). */
+#stage[data-theme="blueprint"] .te-tbl :is(.mv-tc.tc-C,.mv-tc.tc-T,.mv-fail){background:#f2f6ff;box-shadow:0 0 0 2px #f2f6ff;border-radius:1px}
+#stage[data-theme="blueprint"] .te-tbl .mv-tc:is(.tc-C,.tc-T) .mv-w{color:#1b1206}
