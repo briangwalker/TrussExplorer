@@ -236,6 +236,14 @@ async function dragBack() {
         say(`'${what}' ${v}: one toast, and its Undo puts back ${was}, in both boxes and in the count`, l.length === 1 && l[0].endsWith(` ${was} → ${v}`) && n !== n0 && range(z) === '10 to 100, on' && held(z) && s === s0 && n1 === n0, { l, n, z, s, n1 });
         await set({ from: 10, to: 100 }); await setStep();
       }
+      // closed with the cursor still in a box: a typed number is entered as the editor goes, an emptied box enters nothing, no script error
+      const leave = async (sel, v) => { await p.click(sel); await p.press(sel, 'Control+a'); if (v) await p.keyboard.type(v); else await p.keyboard.press('Delete'); await p.keyboard.press('Escape'); await p.waitForTimeout(200);
+        const shut = await p.evaluate(() => document.getElementById('dimPop').hidden); await open('height'); return { shut, ...await at() }; };
+      for (const [what, sel, v] of [['from', FROM, '20'], ['from', FROM, ''], ['value', '#dpVal', '75'], ['value', '#dpVal', '']]) {
+        await set({ v: 70, on: true, from: 10, to: 100 }); await p.waitForTimeout(1100); const e0 = p.errs.length, z = await leave(sel, v);
+        say(`'${what}' ${v ? v + ' typed' : 'emptied'}, then Esc: ${v ? 'it goes in' : 'the old number stays'}, no script error`, z.shut && held(z) && z.v === (what === 'value' && v || '70') && z.from === (what === 'from' && v || '10') && p.errs.length === e0, { z, e: p.errs.slice(e0) });
+      }
+      await set({ v: 70, from: 10, to: 100 });
       // the panel counts are buttons: one switched off in Inputs goes dark here too
       const chip3 = () => p.evaluate(() => { const b = document.querySelector('#dpChips [data-pc="3"]'); return b ? b.classList.contains('on') : null; });
       const press3 = () => p.evaluate(() => [...document.querySelectorAll('#swPanels button')].find(x => x.textContent === '3').click());

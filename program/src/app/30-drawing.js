@@ -231,6 +231,7 @@ function openDimPop(key) {
   });
   joystick(key);
   if ($('dpMode')) { $('dpMode').value = S.dragMode; $('dpMode').addEventListener('change', () => { S.dragMode = $('dpMode').value; save(); }); }
+  $('dpVal').inUse = F.inp; if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => { q.inUse = $('sw' + F.sw + q.dataset.t); });
   $('dpVal').addEventListener('change', () => { const q = $('dpVal'); if (backIfEmpty(q)) return; setInput(F.inp, q.value); showInUse(q); });   // 9999 for h goes in as 200, and the box says 200
   if ($('dpSw')) $('dpSw').addEventListener('change', () => { const box = swBox(F.sw); box.checked = $('dpSw').checked; box.dispatchEvent(new Event('change', { bubbles: true })); refreshPop(); renderDrawing(); });
   if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => q.addEventListener('change', () => { if (backIfEmpty(q)) return; const src = popSrc(q); setInput(src, q.value, 'input'); src.dispatchEvent(new Event('change', { bubbles: true })); showInUse(q); updateSweepCount(); renderDrawing(); }));   // 'input' saves the range and counts it, 'change' offers Undo (UI-W10)
@@ -243,7 +244,8 @@ function openDimPop(key) {
   refreshPop();
 }
 // the editor's number boxes (#509): 'value', and the sweep's from / to / step. Each shows the number in use, which is in its box in Inputs
-function popSrc(q) { return !adj ? null : q.id === 'dpVal' ? dimFields(adj.key).inp : q.dataset.t ? $('sw' + dimFields(adj.key).sw + q.dataset.t) : null; }
+// (inUse, set as the editor opens: closing it with the cursor in a box sends that box's 'change' when adj is already null)
+function popSrc(q) { return q.inUse || null; }
 function showInUse(q) { const src = popSrc(q); if (!src) return; if (q.value !== src.value) q.value = src.value; q.agreed = q.value; }
 // a box left empty holds no number: it takes back the one in use, and nothing is entered
 function backIfEmpty(q) { if (q.value !== '' || !popSrc(q)) return false; showInUse(q); return true; }
