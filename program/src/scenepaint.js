@@ -36,6 +36,7 @@ const HAND = .85;        // the share of the scene where it starts to give way t
 const REDRAWN = 30;      // ms: setFs() (src/app/90-controls.js) redraws the bridge this long after a move, so the way back is built after that
 const OUT = 160;         // ms: the windows that leave fade while the sweep bar squashes or the slip lifts (ART-M1's anticipation)
 const LIE = 160;         // ms: the slip's tilt comes in over its lift, because the real small view it starts from lies straight
+const PALE = .3;         // how strong the bridge on the slip is once it has lifted, to Truss 2D: a dark one sweeping over the page flashes (ART-M1, WCAG 2.3.1)
 const UNSEEN = .001;     // not 0: the shell places a message (UI-W10) clear of every window it can see, and it reads 0 as not there
 const LAST = .95;        // the way back: the picture lies where the real page is, so only its last 50 ms fade, once it has stopped rocking (a longer fade shows two)
 const WORDS_MAX = 2;     // the sweep line's words grow with the screen, up to twice their size (a folded bar would make them giant)
@@ -312,7 +313,7 @@ function create({ stage, before, nav, bar, home, app, motion }) {
     // the slip is plain; the stage's own paper comes through as it grows into the sheet
     sheet.firstChild.style.opacity = String(Math.max(0, Math.min(1, (w - s.w) / Math.max(1, w - box.w))));
     p.page.style.transform = `scale(${s.w / w},${s.h / h})`;
-    if (p.ink) { const inking = f.ink < 1 || f.landed; see(p.page, inking && f.ink > 0); if (pic) see(pic, !inking); p.ink.style.setProperty('--ink', String(f.ink)); }
+    if (p.ink) { const inking = f.ink < 1 || f.landed; see(p.page, inking && f.ink > 0); if (pic) { see(pic, !inking); pic.style.opacity = String(1 - (1 - PALE) * Math.sin(Math.PI / 2 * Math.min(1, ms / LIE))); } p.ink.style.setProperty('--ink', String(f.ink)); }
     const over = Math.min(1, Math.max(0, (ms / LENGTH - HAND) / (1 - HAND)));
     if (p.pop) { see(p.pop, !!f.bar && f.bar.w > 0 && !(run.real && over > 0)); if (f.bar) p.pop.style.transform = `translate(${f.bar.x}px,${f.bar.y}px) scale(${f.bar.w / p.at.w},${f.bar.h / p.at.h})`; }
     paintTop(p.top, f); paintTags(over);
