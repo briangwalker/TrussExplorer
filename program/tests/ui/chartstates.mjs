@@ -276,6 +276,72 @@ try {
   check('no chart-state storage key', await p.evaluate(() => !Object.keys(localStorage).some(k => /chartstate|chart\.state/i.test(k))));
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
   await ctx.close();
+
+  // 8. the banner is clear of the open windows (UIE-32, #839; UI-S5, UI-W16): its place, the three points of its key, and every point of it
+  const ctx2 = await b.newContext({ viewport: { width: 1024, height: 600 } });
+  const q = await ctx2.newPage(); q.errs = []; q.on('pageerror', e => q.errs.push(e.message));
+  await q.route(/fonts\.(googleapis|gstatic)\.com/, r => r.fulfill({ status: 200, body: '' }));
+  await q.goto(srv.url, { waitUntil: 'load' }); await q.waitForFunction(() => window.__dbg && (__dbg.rows || []).length > 0 && !document.getElementById('runSweep').disabled, null, { timeout: 60000 }); await q.waitForTimeout(500);
+  await q.evaluate(() => { const a = document.getElementById('autoRerun'); if (a && a.checked) { a.checked = false; a.dispatchEvent(new Event('change', { bubbles: true })); } document.querySelector('#shellNav [data-go="analysis"]').click(); });
+  await bumpBook(q);
+  const win = (id, v) => q.evaluate(([id, v]) => window.__shell.setState(id, v), [id, v]);
+  const dim = d => q.evaluate(d => document.querySelector(`#chartDimDock [data-cd="${d}"]`).click(), d);
+  const where = () => q.evaluate(() => {
+    const cv = ['tradeCanvas', 'c3Canvas'].map(i => document.getElementById(i)).find(c => c.getClientRects().length), el = cv.parentElement.querySelector(':scope > .chartstate'); if (!el) return { kind: null };
+    // a sweeping banner lets clicks through, so elementFromPoint would pass it by: for the look only, let it be hit
+    const pe = el.style.pointerEvents; el.style.pointerEvents = 'auto';
+    const n = el.getBoundingClientRect(), c = cv.getBoundingClientRect(), k = el.querySelector('.cs-run'), over = new Set();
+    for (let i = 0; i <= 24; i++) for (let j = 0; j <= 6; j++) { const x = n.left + 5 + (n.width - 10) * i / 24, y = n.top + 5 + (n.height - 10) * j / 6, t = document.elementFromPoint(x, y); if (!t || !el.contains(t)) { const w = t && (t.closest('.s-pan, .tabE, .te-toast') || t); over.add(w ? w.id || w.className || w.tagName : 'outside'); } }
+    const r = k && k.getBoundingClientRect(), key = k && [r.left + 4, r.left + r.width / 2, r.right - 4].map(x => document.elementFromPoint(x, r.top + r.height / 2) === k);
+    el.style.pointerEvents = pe;
+    return { kind: el.dataset.kind, id: cv.id, box: [n.left, n.top, n.right, n.bottom].map(Math.round), over: [...over], key, mid: Math.round((n.left + n.right) / 2 - (c.left + c.right) / 2), up: Math.round(c.bottom - n.bottom), own: el.style.left };
+  });
+  const clear = w => !!w.kind && w.over.length === 0 && (!w.key || w.key.every(Boolean));
+  for (const [w, h, pip, dr] of [[1024, 600, 'W'], [1024, 768, 'W'], [1100, 700, 'T', 'W'], [600, 400, 'W']]) {   // 600 x 400: no stretch is as wide as the note, so it is made narrower
+    await q.setViewportSize({ width: w, height: h }); await win('pip', pip); if (dr) await win('drawing', dr);
+    for (const d of ['trade', 'c3']) {
+      await dim(d); await q.waitForTimeout(700); const at = await where();
+      check(`out of date ${w}x${h}, ${d === 'c3' ? '3D' : '2D'}, small view ${pip === 'W' ? 'open' : 'folded'}: the note and its whole key are clear of every window`, at.kind === 'stale' && clear(at), JSON.stringify(at));
+    }
+    if (dr) await win('drawing', 'I');
+  }
+  await q.setViewportSize({ width: 1366, height: 768 }); await win('pip', 'W'); await q.waitForTimeout(700);
+  let at = await where();
+  check('out of date 1366x768, small view open: nothing covers the note, so it is where it was (centred, 108 px up)', clear(at) && Math.abs(at.mid) <= 1 && at.up === 108 && at.own === '', JSON.stringify(at));
+  // it only moves: the same element, focus still on its key, the live region not written again; and it goes back
+  await dim('trade'); await win('pip', 'T'); await q.setViewportSize({ width: 1024, height: 768 }); await q.waitForTimeout(700);
+  const before = await where();
+  await q.evaluate(() => { const el = document.querySelector('#tradeCanvas ~ .chartstate'), lv = document.querySelector('#tradeCanvas ~ .cs-live'); window.__note = el; window.__said = 0; new MutationObserver(m => { window.__said += m.length; }).observe(lv, { childList: true, characterData: true, subtree: true }); el.querySelector('.cs-run').focus(); });
+  await win('pip', 'W'); await q.waitForTimeout(700); at = await where();
+  const kept = await q.evaluate(() => ({ same: document.querySelector('#tradeCanvas ~ .chartstate') === window.__note, focus: document.activeElement === window.__note.querySelector('.cs-run'), said: window.__said }));
+  check('the small view opens over the note: the note moves clear of it', clear(at) && at.box[0] < before.box[0], JSON.stringify([before, at]));
+  check('it only moved: the same note, focus still on its key, nothing read out again', kept.same && kept.focus && kept.said === 0, JSON.stringify(kept));
+  await win('pip', 'T'); await q.waitForTimeout(700); at = await where();
+  check('the small view folds: the note goes back to its place', JSON.stringify(at.box) === JSON.stringify(before.box) && at.own === '', JSON.stringify([before, at]));
+  // a toast that is up when the note moves ends clear of it (UI-W10)
+  await q.evaluate(() => window.__shell.toasts.show({ text: 'Changed h 70 → 80', undo: () => {} })); await win('pip', 'W'); await q.waitForTimeout(700);
+  const tn = await q.evaluate(() => { const t = [...document.querySelectorAll('.te-toast')].find(e => !e.hidden && e.textContent.trim()), r = e => { const x = e.getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom].map(Math.round); }; return t ? { t: r(t), n: r(document.querySelector('#tradeCanvas ~ .chartstate')) } : null; });
+  check('a toast that is up when the note moves ends clear of the note', !!tn && (tn.t[2] <= tn.n[0] || tn.t[0] >= tn.n[2] || tn.t[3] <= tn.n[1] || tn.t[1] >= tn.n[3]), JSON.stringify(tn));
+  // every built-in theme, one size
+  await q.setViewportSize({ width: 1024, height: 600 });
+  const off = []; for (const id of await q.$$eval('#themeSel option', o => o.map(x => x.value))) {
+    await q.evaluate(id => { const s = document.getElementById('themeSel'); s.value = id; s.dispatchEvent(new Event('change', { bubbles: true })); }, id); await q.waitForTimeout(600);
+    const w = await where(); if (w.kind !== 'stale' || !clear(w)) off.push([id, w]);
+  }
+  check('out of date 1024x600, small view open, in every built-in theme: the note and its key are clear', off.length === 0, JSON.stringify(off));
+  // the sweeping and quick-look banners have the same place
+  await q.evaluate(() => document.getElementById('runSweep').click());
+  await q.waitForFunction(() => document.getElementById('tradeCanvas').dataset.chartState === 'sweeping', null, { timeout: 20000 }).catch(() => {}); at = await where();
+  check('sweeping 1024x600, small view open: the banner is clear', at.kind === 'sweeping' && clear(at), JSON.stringify(at));
+  await q.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.live.kind === 'none', null, { timeout: 120000 }); await bumpBook(q);
+  // the pilot starts with focus on the out-of-date note's key: that note goes, and one new banner comes, not two on top of each other
+  await q.evaluate(() => { document.querySelector('#tradeCanvas ~ .chartstate .cs-run').focus(); document.getElementById('bigSearch').click(); });
+  await q.waitForFunction(() => document.getElementById('tradeCanvas').dataset.chartState === 'quick-look', null, { timeout: 120000 }).catch(() => {}); await q.waitForTimeout(700); at = await where();
+  check('quick look 1024x600, small view open: the banner and its whole key are clear', at.kind === 'quick-look' && clear(at), JSON.stringify(at));
+  const n1 = await q.evaluate(() => document.querySelectorAll('#tradeCanvas ~ .chartstate').length);
+  check('quick look after focus was on the out-of-date note: one banner', n1 === 1, String(n1));
+  check('no page errors (the banner clear of the windows)', q.errs.length === 0, q.errs.join(' | '));
+  await ctx2.close();
 } finally {
   await b.close(); srv.close();
 }
