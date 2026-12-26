@@ -221,6 +221,16 @@ try {
         f = await p.evaluate(() => { const e = document.activeElement, d = document.getElementById('dimPop'); return { on: e.id || e.getAttribute('aria-label') || e.tagName, tag: e.matches('.d3lab'), moved: e !== document.body && !e.contains(d) && !d.contains(e), hidden: d.hidden }; }); if (f.moved) break; }
       check(`${tag}: ${key} on to a control outside it closes it, and focus stays there`, was && f.moved && f.hidden && (mode === '2D' || key === 'Tab' || f.tag), JSON.stringify(f));
     }
+    // opened by the keyboard from a 3D ✎ tag, with no scripted focus after that: Tab and Shift+Tab get into it (WCAG 2.1.1, UI-W8). The 2D
+    // tags can't take focus (#900)
+    if (mode === '3D' && w !== 1440) for (const key of ['height', 'width3d', 'tilt3d', 'overlap', 'panels']) for (const press of ['Enter', 'Space']) {
+      if (!(await look()).hidden) await p.keyboard.press('Escape');
+      await p.focus(`.d3labs [data-var="${key}"]`); await p.keyboard.press(press); await p.waitForTimeout(100);
+      const at = () => p.evaluate(() => { const e = document.activeElement, d = document.getElementById('dimPop'); return { on: e.id || e.dataset.var || e.dataset.pc || e.tagName, open: !d.hidden, inside: d.contains(e), ring: e.matches(':focus-visible') }; });
+      const a = await at(); await p.keyboard.press('Tab'); await p.waitForTimeout(60); const t = await at();
+      await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(60); const s = await at();
+      check(`${tag} ${key}: ${press} on its tag, then Tab and Shift+Tab, stays inside the open editor`, a.open && a.on === 'dpVal' && a.ring && t.open && t.inside && t.on !== 'dpVal' && s.open && s.on === 'dpVal', JSON.stringify({ a, t, s }));
+    }
     if ((await look()).hidden) await open('height');
     const out = await mid('#resCard'); if (out) await p.mouse.click(...out); await p.waitForTimeout(100);
     check(`${tag}: a click outside closes it (UI-W8)`, !!out && (await look()).hidden);

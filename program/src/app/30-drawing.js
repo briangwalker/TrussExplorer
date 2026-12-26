@@ -277,6 +277,10 @@ function openDimPop(key) {
   });
   $('dpClose').addEventListener('click', closeAdj);
   $('drawWrap').classList.add('adjusting');
+  // opened from a 3D ✎ tag by the keyboard: the tags are drawn again next, so that tag goes away with its focus. Focus goes into the editor
+  // (WCAG 2.1.1); left on the page, the next Tab would land on another tag and the focusin rule below would close the editor
+  const from = document.activeElement;
+  if (popOnTop(pop) && from && from.matches('.d3lab:focus-visible')) $('dpVal').focus({ preventScroll: true });
 }
 function refreshPop() {   // keep the editor's boxes in step with a drag
   if (!adj) return; const F = dimFields(adj.key);
