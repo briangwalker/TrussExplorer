@@ -1,6 +1,7 @@
 // The ✎ value editor (TrussInputs.editorHTML / mountEditor) on the real built page (UI-I8, UI-W20, UI-W8, UI-I1, UI-I4).
 //   node tests/ui/valueeditor.mjs
-import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
+import path from 'path';
+import { serve, browser, openPage, waitRows, checker, ROOT } from './harness.mjs';
 
 const srv = await serve(undefined, { shell: true });
 const b = await browser();
@@ -191,6 +192,27 @@ async function dragBack() {
       say('set-up: the touch moved h and ended in pointercancel only', ends === 'pointercancel' && +c.v > 70, { ends, v: c.v });
       say('after a cancelled touch, moving the mouse with no button down changes nothing', z.v === c.v && range(z) === range(c), { c: c.v, z: z.v }); }
 
+    // RMA-111 (#509): the open editor follows what changes its number from outside: an Undo, by key or by the toast's button, and an opened file
+    const undoBtn = async () => { await p.click('.te-toast [data-undo]'); await p.waitForTimeout(200); return at(); };
+    for (const [how, back] of [['Ctrl+Z', undo], ["the toast's Undo", undoBtn]]) {
+      await set({ v: 70, on: true, from: 10, to: 100, mode: 'widen' }); await p.waitForTimeout(1100); await said();
+      await drag(UP.slice(0, FAR + 1), FAR); const d = await at(), u = await back();
+      say(`a drag to 75, then ${how}: h and the editor's box both say 70`, d.v === '75' && u.v === '70' && held(u), { d: d.v, u });
+      await p.click('#dpVal'); await p.keyboard.press('ArrowUp'); const z = await at();
+      say(`and ArrowUp in the box then gives 71 (${how})`, z.v === '71' && held(z), z);
+      await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(1100);
+      await p.click('#dpSw'); const off = await at(), t = await back();
+      say(`'Sweep this' off, then ${how}: the sweep and the editor's tick are both on again`, !off.on && !off.boxOn && t.on && held(t), { off: off.on, t });
+    }
+    // a number half typed in the editor stays as typed while the bridge and the sweep change around it
+    await set({ v: 70, on: true, from: 20, to: 80 });
+    for (const [what, sel, half] of [['value', '#dpVal', '6'], ['from', '#dimPop [data-t="0"]', '3']]) {
+      await p.click(sel); await p.press(sel, 'Control+a'); await p.keyboard.type(half);
+      const mid = await p.evaluate(sel => { for (const id of ['overlap', 'swOnN']) document.getElementById(id).dispatchEvent(new Event('change', { bubbles: true })); return document.querySelector(sel).value; }, sel);
+      await p.keyboard.type('5'); await p.keyboard.press('Enter'); const z = await at(), got = what === 'value' ? z.v : z.from;
+      say(`'${what}' half typed (${half}) isn't overwritten, and ${half}5 goes in`, mid === half && got === half + '5' && held(z), { mid, z });
+    }
+
     // the other ✎ tags this view shows (a length, an angle, a count ...), each from its own value: up and back, then sideways and back
     const tags = { overlap: 'O', supportOffset: 'S', panels: 'N', ratio: 'R', sideAngle: 'A', curve: 'D', topEnd: 'T', botEnd: 'Q', width3d: 'W', tilt3d: 'Y' }, tried = [];
     for (const [key, k] of Object.entries(tags)) {
@@ -201,6 +223,10 @@ async function dragBack() {
       say(`${key}: up and back, then sideways and back, leaves everything as it was`, z1 === z0 && z2 === z0, { z0, mid: mid.v, z1, z2 });
     }
     say('set-up: other ✎ tags were tried too', tried.length >= 2, tried.join(', '));
+    // a bridge file opened while the editor is open (h 57 in it)
+    await p.click('#dpClose'); await open('height');
+    await p.setInputFiles('#filePick', path.join(ROOT, 'tests', 'Partner_test.bridge.json')); await p.waitForFunction(() => document.getElementById('height').value === '57', null, { timeout: 5000 }).catch(() => {}); await frames();
+    { const z = await at(); say("a bridge file opened with the editor open: h and the editor's box both say 57", z.v === '57' && held(z), z); }
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
   }
 }
