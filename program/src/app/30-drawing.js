@@ -239,23 +239,24 @@ function openDimPop(key) {
   const v = DIMVARS[key]; if (!v) return;
   adj = { key }; const F = dimFields(key), pop = $('dimPop');
   document.querySelectorAll('.dimlab').forEach(g => g.classList.toggle('act', g.dataset.var === key));
-  pop.innerHTML = `<div class="dpgrip" id="dpGrip" title="Drag to move this box">⠿ move</div><b>${v.label}</b>
+  pop.innerHTML = `<div class="dpgrip" id="dpGrip" title="Drag to move this box">⠿ move</div><b id="dpTitle">${v.label}</b>
     <span class="hint" style="margin:0">Drag on the drawing: <b>up/down</b> value · <b>left/right</b> sweep range · <b>wheel</b> sweep step. Tab moves between the boxes.</span>
     <label style="display:flex;gap:6px;align-items:center">value <input type="number" id="dpVal" step="any" value="${F.inp.value}" style="width:96px"> ${v.unit}</label>
     ${F.sw ? `<label class="check"><input type="checkbox" id="dpSw" ${F.on ? 'checked' : ''}> Sweep this</label>` : ''}
     ${F.f ? `<div class="trio" id="dpTrio"><label>from<input type="number" step="any" data-t="0" value="${F.f.value}"></label><label>to<input type="number" step="any" data-t="1" value="${F.t.value}"></label><label>step<input type="number" step="any" data-t="s" value="${F.s.value}"></label></div>
       <label style="font-size:12px">left/right drag <select id="dpMode"><option value="widen">widens / narrows the range</option><option value="to">moves the "to" end</option><option value="shift">shifts the whole range</option></select></label>` : ''}
-    ${F.chips ? `<div class="chips" id="dpChips">${Object.keys(SW.panels).map(k => `<button type="button" class="chip${SW.panels[k] ? ' on' : ''}" data-pc="${k}">${k}</button>`).join('')}</div><span class="hint" style="margin:0">Panel counts the sweep tries. Tick "Sweep this" to use them.</span>` : ''}
+    ${F.chips ? `<div class="chips" id="dpChips">${Object.keys(SW.panels).map(k => `<button type="button" class="chip${SW.panels[k] ? ' on' : ''}" aria-pressed="${!!SW.panels[k]}" data-pc="${k}">${k}</button>`).join('')}</div><span class="hint" style="margin:0">Panel counts the sweep tries. Tick "Sweep this" to use them.</span>` : ''}
     <div class="dpjoy"><div class="joy" id="dpJoy" title="Pull the knob: up/down changes the value, left/right the sweep range. Further = faster."><div class="knob" id="dpKnob"></div></div>
       <label style="font-size:12px">change by <input type="number" id="dpUnit" list="dpUnits" step="any" min="0" style="width:70px"> ${v.unit}<datalist id="dpUnits">${UNIT_CHOICES[kindOf(key)].map(u => `<option value="${u}"></option>`).join('')}</datalist></label></div>
     <div class="btns"><button type="button" class="btn ghost sm" id="dpShow">Show in the panel</button><button type="button" class="btn acc sm" data-level="main" id="dpClose">Done</button></div>`;
+  pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-labelledby', 'dpTitle');   // named by its value, not modal (#900, WCAG 4.1.2)
   pop.hidden = false; placePop(pop);
   $('dpGrip').addEventListener('pointerdown', ev => {
     ev.preventDefault(); ev.stopPropagation();
     const g = $('dpGrip'); g.setPointerCapture(ev.pointerId);
     const r = pop.parentElement.getBoundingClientRect(), x0 = ev.clientX - pop.offsetLeft, y0 = ev.clientY - pop.offsetTop, top = popOnTop(pop);
     const mv = e => { if (top) { fitPop(pop, e.clientX - x0, e.clientY - y0); return; } pop.style.left = Math.max(0, Math.min(r.width - 60, e.clientX - x0)) + 'px'; pop.style.top = Math.max(0, Math.min(r.height - 30, e.clientY - y0)) + 'px'; };
-    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); S.popPos = [(pop.offsetLeft - (top ? r.left : 0)) / r.width, (pop.offsetTop - (top ? r.top : 0)) / r.height]; save(); };
+    const up = () => { g.removeEventListener('pointermove', mv); g.removeEventListener('pointerup', up); if (pop.hidden || !g.isConnected) return; /* closed while the grip was held: its place stays (#900) */ S.popPos = [(pop.offsetLeft - (top ? r.left : 0)) / r.width, (pop.offsetTop - (top ? r.top : 0)) / r.height]; save(); };
     g.addEventListener('pointermove', mv); g.addEventListener('pointerup', up);
   });
   const kind = kindOf(key);
@@ -264,7 +265,7 @@ function openDimPop(key) {
   if ($('dpChips')) $('dpChips').addEventListener('click', ev => {
     const b = ev.target.closest('[data-pc]'); if (!b) return;
     const src = [...$('swPanels').querySelectorAll('button')].find(x => x.textContent === b.dataset.pc); if (src) src.click();
-    b.classList.toggle('on', !!SW.panels[b.dataset.pc]);
+    refreshPop();
   });
   joystick(key);
   if ($('dpMode')) { $('dpMode').value = S.dragMode; $('dpMode').addEventListener('change', () => { S.dragMode = $('dpMode').value; save(); }); }
@@ -276,7 +277,7 @@ function openDimPop(key) {
     closeAdj(); const det = F.inp.closest('details'); if (det) det.open = true;
     const row = F.inp.closest('.row') || F.inp; row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
   });
-  $('dpClose').addEventListener('click', closeAdj);
+  $('dpClose').addEventListener('click', leaveAdj);
   $('drawWrap').classList.add('adjusting');
   refreshPop();
   // opened from a 3D ✎ tag by the keyboard: the tags are drawn again next, so that tag goes away with its focus. Focus goes into the editor
@@ -295,11 +296,19 @@ function followBox(q) { if (document.activeElement !== q || q.value === q.agreed
 function refreshPop() {   // keep the editor's boxes in step with a drag, an Undo, an opened bridge
   if (!adj) return; const F = dimFields(adj.key);
   if ($('dpVal')) followBox($('dpVal'));
-  if ($('dpChips')) $('dpChips').querySelectorAll('[data-pc]').forEach(b => b.classList.toggle('on', !!SW.panels[b.dataset.pc]));
+  if ($('dpChips')) $('dpChips').querySelectorAll('[data-pc]').forEach(b => { const on = !!SW.panels[b.dataset.pc]; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   if ($('dpSw')) $('dpSw').checked = swOn(F.sw);
   if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(followBox);
 }
 function closeAdj() { const was = adj && adj.key; adj = null; const pop = $('dimPop'); pop.hidden = true; cancelAnimationFrame(popRaf); pop.removeAttribute('popover'); pop.style.cssText = ''; $('drawWrap').classList.remove('adjusting'); document.querySelectorAll('.dimlab.act').forEach(g => g.classList.remove('act')); if (was && typeof draw3D === 'function') draw3D(); }
+// Esc and Done (#900, UI-W8): focus that was inside the editor goes back to its 3D ✎ tag. The tags are drawn again as it closes, and once more
+// when a number still being typed is entered, so the box is left first and the tag is looked up last
+function leaveAdj() {
+  const a = document.activeElement, key = adj && $('dimPop').contains(a) ? adj.key : null; closeAdj();
+  const tag = () => document.querySelector(`.d3labs [data-var="${key}"]`);
+  if (!key || !tag() || !tag().getClientRects().length) return;   // Truss 2D: its tags can't take focus yet
+  a.blur(); const t = tag(); if (t) t.focus({ preventScroll: true });
+}
 // it is above the windows now, so it closes when the keyboard takes focus on to a control outside it (UI-W8): it never hides the control that
 // has focus (WCAG 2.4.11). Its own ✎ tag, the picture and a toast don't count as outside; a mouse press has its own rule (the click listener below)
 document.addEventListener('focusin', ev => {
@@ -498,8 +507,11 @@ $('infoBox').addEventListener('mousedown', ev => ev.preventDefault());   // a pr
 // the box is above the windows now, so it closes when focus moves on: it never hides the control that has focus (WCAG 2.4.11)
 document.addEventListener('focusin', ev => { if (!ev.target.closest('#infoBox') && !ev.target.closest('#infoBtn')) $('infoBox').hidden = true; });
 $('infoBtn').addEventListener('click', ev => { ev.stopPropagation(); $('infoBox').hidden = !$('infoBox').hidden; });
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { closeAdj(); $('infoBox').hidden = true; } });
-document.addEventListener('click', ev => { if (adj && ev.isTrusted && ev.target.isConnected && !ev.target.closest('#drawWrap') && !ev.target.closest('#dimPop') && !ev.target.closest('#c3d') && !ev.target.closest('.d3labs') && !ev.target.closest('#dock')) closeAdj(); if (ev.isTrusted && !ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });   // ⓘ: only a person's click; the start-up sweep's own $('runSweep').click() bubbles here too (as BPD-39)
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape') { leaveAdj(); $('infoBox').hidden = true; } });
+// a click outside the editor closes it. The click's own path says where it was: the top bar and a toast draw their keys again on the press, so
+// the key itself may be gone from the page by now (#234)
+const POP_INSIDE = '#drawWrap, #dimPop, #c3d, .d3labs, #dock, .te-toast';
+document.addEventListener('click', ev => { if (adj && ev.isTrusted && !ev.composedPath().some(e => e.matches && e.matches(POP_INSIDE))) closeAdj(); if (ev.isTrusted && !ev.target.closest('.infobox') && !ev.target.closest('.infobtn')) $('infoBox').hidden = true; });   // ⓘ: only a person's click; the start-up sweep's own $('runSweep').click() bubbles here too (as BPD-39)
 var v2 = { zoom: 1, px: 0, py: 0 };
 // results written over the drawing (an HTML layer, so the drawing keeps its size); determinacy sits top left, clear of the view pad
 // in full screen the View bar and the options bar float over the top of the bridge; the results sit just below them
