@@ -50,6 +50,14 @@ function paintSheet() {
 $('sheetCsv').addEventListener('click', () => { if (!sweepCtx || !sweepCtx.sheet) { toast('Run a sweep first.', true); return; } saveFile(fileBase() + '_sweep_sheet.csv', sheetCSV(sweepCtx.sheet)); });
 // re-check the pass rules on results already computed: forces scale with the load, so this is exact and instant
 $('rcGo').addEventListener('click', () => {
+  // BPD-73 (#217): during a run the rows are still the last run's, but the rules (sweepCtx) are already the new run's, so nothing is scored.
+  // facts().busy, not live(): live() says 'none' while the full search finds its best-trade lines. The open pop-up covers the toast, so the
+  // words are in its note too, until the run ends.
+  if (SweepState.facts().busy) {
+    const m = $('rcMsg'), w = TrussStrings.t('sweepsheet.recheck.running'); toast(w, true);
+    if (m.textContent !== w) { m.textContent = w; const t = setInterval(() => { if (SweepState.facts().busy) return; clearInterval(t); if (m.textContent === w) m.textContent = ''; }, 200); }
+    return;
+  }
   if (!sweepAll.length || !sweepCtx) { toast('Run a sweep first.', true); return; }
   const FS = +$('rcFS').value, bk = +$('rcBook').value, defl = +$('rcDefl').value, ov = +$('rcOv').value;
   if (!(FS > 0 && bk > 0 && defl > 0 && ov >= 0)) { toast('Each rule needs a number above 0.', true); return; }
