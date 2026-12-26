@@ -213,6 +213,37 @@ async function dragBack() {
       say(`'${what}' half typed (${half}) isn't overwritten, and ${half}5 goes in`, mid === half && got === half + '5' && held(z), { mid, z });
     }
 
+    // RMA-112 (#509): a box of the editor always shows the number in use once it is entered, emptied or undone. Real keys
+    { const count = () => p.evaluate(() => document.getElementById('sweepCount').textContent), FROM = '#dimPop [data-t="0"]', TO = '#dimPop [data-t="1"]', STEP = '#dimPop [data-t="s"]';
+      const step = () => p.evaluate(() => [document.getElementById('swHs').value, document.querySelector('#dimPop [data-t="s"]').value].join());
+      const type = async (sel, v, key) => { await p.click(sel); await p.press(sel, 'Control+a'); if (v) await p.keyboard.type(v); else await p.keyboard.press('Delete'); await p.keyboard.press(key); await p.waitForTimeout(200); };
+      await set({ v: 70, on: true, from: 10, to: 100 }); await p.waitForTimeout(1100); await said(); const n0 = await count(), s0 = await step();
+      const setStep = () => p.evaluate(v => { const e = document.querySelector('#dimPop [data-t="s"]'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, s0.split(',')[0]);
+      for (const [what, sel, key] of [['value', '#dpVal', 'Tab'], ['value', '#dpVal', 'Enter'], ['from', FROM, 'Tab'], ['to', TO, 'Tab'], ['step', STEP, 'Tab']]) {
+        await type(sel, '', key); const z = await at(), l = await said(), n = await count(), s = await step();
+        say(`'${what}' emptied, then ${key}: the old number is back in the box and in Inputs, ${n0}, no toast`, z.v === '70' && range(z) === '10 to 100, on' && held(z) && s === s0 && n === n0 && l.length === 0, { z, s, n, l });
+        await set({ v: 70, from: 10, to: 100 }); await setStep(); await p.waitForTimeout(1100); await said();   // so one that fails doesn't fail the next
+      }
+      await type('#dpVal', '75', 'Tab'); { const z = await at(), l = await said(); say("75 typed in 'value', then Tab: h is 75, with one toast", z.v === '75' && held(z) && l.join() === 'Changed h 70 → 75', { z, l }); }
+      // the cursor stays in the box after Enter: the box still follows the Undo, and the next arrow key counts from the real number
+      await set({ v: 70 }); await p.waitForTimeout(1100); await type('#dpVal', '80', 'Enter');
+      { const u = await undoBtn(); await p.focus('#dpVal'); await p.keyboard.press('ArrowUp'); const z = await at(); say("80, Enter, the toast's Undo: the box says 70, and ArrowUp gives 71", u.v === '70' && held(u) && z.v === '71' && held(z), { u, z }); }
+      await set({ v: 70 }); await p.waitForTimeout(1100); await type('#dpVal', '9999', 'Enter');
+      { const z = await at(), u = await undoBtn(); say("9999, Enter: the box says 200, the number in use, and 70 after Undo", z.v === '200' && held(z) && u.v === '70' && held(u), { z, u }); }
+      // a range typed here gets a toast, as the same change in Inputs does (UI-W10)
+      for (const [what, sel, v, was] of [['from', FROM, '20', '10'], ['to', TO, '90', '100'], ['step', STEP, '7', s0.split(',')[0]]]) {
+        await p.waitForTimeout(1100); await said(); await type(sel, v, 'Tab'); const l = await said(), n = await count(); if (l.length) await undoBtn(); const z = await at(), s = await step(), n1 = await count();
+        say(`'${what}' ${v}: one toast, and its Undo puts back ${was}, in both boxes and in the count`, l.length === 1 && l[0].endsWith(` ${was} → ${v}`) && n !== n0 && range(z) === '10 to 100, on' && held(z) && s === s0 && n1 === n0, { l, n, z, s, n1 });
+        await set({ from: 10, to: 100 }); await setStep();
+      }
+      // the panel counts are buttons: one switched off in Inputs goes dark here too
+      const chip3 = () => p.evaluate(() => { const b = document.querySelector('#dpChips [data-pc="3"]'); return b ? b.classList.contains('on') : null; });
+      const press3 = () => p.evaluate(() => [...document.querySelectorAll('#swPanels button')].find(x => x.textContent === '3').click());
+      if (await p.evaluate(() => [...document.querySelectorAll('.dimlab[data-var="panels"], .d3labs [data-var="panels"]')].some(e => e.getBoundingClientRect().width > 0))) {
+        await p.click('#dpClose'); await open('panels'); const c0 = await chip3(); await press3(); const c1 = await chip3(); await press3(); const c2 = await chip3();
+        say('panel count 3 switched off and on in Inputs: its button here follows', c0 !== null && c1 === !c0 && c2 === c0, { c0, c1, c2 }); await p.click('#dpClose'); await open('height');
+      } else say('set-up: the panels tag is on screen', false, 'none'); }
+
     // the other ✎ tags this view shows (a length, an angle, a count ...), each from its own value: up and back, then sideways and back
     const tags = { overlap: 'O', supportOffset: 'S', panels: 'N', ratio: 'R', sideAngle: 'A', curve: 'D', topEnd: 'T', botEnd: 'Q', width3d: 'W', tilt3d: 'Y' }, tried = [];
     for (const [key, k] of Object.entries(tags)) {
