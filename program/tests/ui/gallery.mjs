@@ -113,9 +113,10 @@ try {
   check(`the section has one card per 'not built' or 'partly' row of the two maps (${WANT.ui.length} UI + ${WANT.art.length} ART)`, nb.rules.length === WANT.ui.length + WANT.art.length && JSON.stringify(nb.ui) === JSON.stringify(WANT.ui) && JSON.stringify(nb.art) === JSON.stringify(WANT.art), `${nb.ui.length} + ${nb.art.length}`);
   check('the maps in the page are the repo\'s files as built (read at build time, never hand-copied)', nb.maps && nb.maps.ui === MAP_TEXT.ui && nb.maps.art === MAP_TEXT.art);
   check('grouped by map, UI first then ART, and the section ends the gallery', nb.atEnd && nb.rules.join() === nb.ui.concat(nb.art).join());
-  const tagRe = /^NOT BUILT · (#\d+.*|no issue) · .+$/;
-  const badTag = nb.cards.filter(c => !tagRe.test(c.tag) || !c.text.includes(c.rule));
-  check("each card names its rule and says 'NOT BUILT · #issue · target'", badTag.length === 0, badTag.slice(0, 3).map(c => c.rule + ': ' + c.tag).join(' | '));
+  const tagRe = { partly: /^PARTLY BUILT · (#\d+.*|no issue) · .+$/, 'not-built': /^NOT BUILT · (#\d+.*|no issue) · .+$/ };
+  check("the maps give at least one 'not built' card and one 'partly' card, so both headings are checked (#912)", Object.keys(tagRe).every(s => nb.cards.some(c => c.status === s)));
+  const badTag = nb.cards.filter(c => !tagRe[c.status].test(c.tag) || !c.text.includes(c.rule));
+  check("each card names its rule and says 'NOT BUILT · #issue · target', or 'PARTLY BUILT · ...' on a 'partly' row (#912)", badTag.length === 0, badTag.slice(0, 3).map(c => c.rule + ': ' + c.tag).join(' | '));
   const rowOf = (md, rule) => md.split('\n').find(l => l.split('|')[1] && l.split('|')[1].trim() === rule).split('|').map(x => x.trim());
   const badCell = nb.cards.filter(c => { const r = rowOf(c.rule.startsWith('UI') ? MAP_TEXT.ui : MAP_TEXT.art, c.rule); const iss = /^[—-]$/.test(r[4]) ? 'no issue' : r[4];
     return !c.tag.includes(iss) || !c.tag.endsWith(/^[—-]$/.test(r[5]) ? 'no target' : r[5]) || (r[3].toLowerCase() === 'partly') !== (c.status === 'partly'); });
