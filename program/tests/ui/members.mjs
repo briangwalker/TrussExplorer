@@ -2,7 +2,8 @@
 //  1. its CSV is byte for byte the app's own "Copy table as CSV" (csvText(), less its "# " header lines);
 //  2. the table, mounted on the stage with the shared table piece: every member, highest use first, hover / arrows / Enter
 //     light a row and report it (UI-H4), light(k) from outside, one Tab stop, T/C in the app's colours (UI-A18),
-//     text 13 px or more and 4.5 : 1 or better, in light and dark.
+//     text 13 px or more and 4.5 : 1 or better, in light and dark;
+//  3. C, T, their words and 'fails' at 4.5 : 1 or better in every built-in theme but OG, on plain, striped, hovered and picked rows (#741).
 //   node tests/ui/members.mjs
 import { serve, browser, openPage, checker } from './harness.mjs';
 
@@ -129,8 +130,36 @@ try {
     const mine = low.bad.filter(x => !x.app), app = low.bad.filter(x => x.app);
     check(`${scheme}: table text is 13 px or more (UI-T1)`, low.small.length === 0, low.small.slice(0, 3).join(' | '));
     check(`${scheme}: table text is at least 4.5 : 1, zebra and lit rows too (ART-C1)`, mine.length === 0, mine.slice(0, 4).map(x => x.t).join(' | '));
-    // KNOWN (CODE-T3): the C (--comp) reads 4.41 : 1 on Notebook's zebra rows, in the app as well as here, light and dark alike (#741, RMA-77)
-    check(`${scheme}: the app's T/C and fail colours read at 4.5 : 1`, app.length === 0, app.slice(0, 3).map(x => x.t).join(' | '), '#741');
+    check(`${scheme}: the app's T/C and fail colours read at 4.5 : 1`, app.length === 0, app.slice(0, 3).map(x => x.t).join(' | '));
+    // ---------- 3. the same letters in every built-in theme (#741); not OG, which is frozen with its known contrast gaps (ART-K15) ----------
+    // the default theme hid Blueprint's 1.2 : 1, and the walk above skips see-through grounds, which hid Notebook's lit row
+    await d.evaluate(() => {
+      // no member fails on the first bridge, so every row that doesn't say so gets the table's own 'fails' mark
+      document.querySelectorAll('#mvT tbody tr[data-key]').forEach(tr => { if (!tr.querySelector('.mv-fail')) tr.querySelector('.mv-bar').parentNode.insertAdjacentHTML('beforeend', ' <b class="mv-fail">✕ fails</b>'); }); });
+    const themes = await d.$$eval('#themeSel option', o => o.map(x => x.value).filter(v => v !== 'og'));
+    check(`${scheme}: all five built-in themes besides OG are measured`, themes.length >= 5 && themes.includes('blueprint'), themes.join(' '));
+    for (const theme of themes) {
+      await d.evaluate(id => { const s = document.getElementById('themeSel'); s.value = id; s.dispatchEvent(new Event('change', { bubbles: true })); }, theme);
+      await d.waitForFunction(id => document.getElementById('stage').dataset.theme === id, theme);
+      const m = await d.evaluate(() => {
+        const P = window.TrussPieces, low = {}, rows = [...document.querySelectorAll('#mvT tbody tr[data-key]')];
+        // the ground as it is seen: every see-through layer up to the first solid one, laid over each other
+        const ground = el => { const up = []; for (let e = el; e; e = e.parentElement) { const v = (getComputedStyle(e).backgroundColor.match(/[\d.]+/g) || []).map(Number); if (v.length < 3) continue; const al = v.length > 3 ? v[3] : 1; if (al > 0) up.push([v, al]); if (al === 1) break; }
+          return up.reduceRight((g, [v, al]) => g.map((c, i) => v[i] * al + c * (1 - al)), [255, 255, 255]); };
+        const rgb = v => 'rgb(' + v.map(x => Math.round(x)).join(',') + ')';
+        const take = name => rows.forEach((tr, i) => { const on = name || (i % 2 ? 'striped' : 'plain');
+          for (const [kind, q] of [['C', '.mv-tc.tc-C'], ['T', '.mv-tc.tc-T'], ['word', '.mv-tc:not(.tc-0) .mv-w'], ['fails', '.mv-fail']]) {
+            const e = tr.querySelector(q); if (!e) continue;
+            const r = P.contrast(rgb(getComputedStyle(e).color.match(/[\d.]+/g).slice(0, 3).map(Number)), rgb(ground(e))), k = `${kind} on ${on}`;
+            low[k] = Math.min(low[k] ?? 99, r); } });
+        rows.forEach(tr => { tr.classList.remove('lit'); tr.setAttribute('aria-selected', 'false'); }); take();
+        rows.forEach(tr => tr.classList.add('lit')); take('hovered');
+        rows.forEach(tr => { tr.classList.remove('lit'); tr.setAttribute('aria-selected', 'true'); }); take('picked');
+        return low;
+      });
+      const all = Object.entries(m).sort((x, y) => x[1] - y[1]), under = all.filter(x => x[1] < 4.5), say = l => l.map(([k, r]) => `${k} ${r.toFixed(2)}`).join(' | ');
+      check(`${scheme}, ${theme}: C, T, their words and 'fails' read at 4.5 : 1 on plain, striped, hovered and picked rows (#741, ART-C1)`, all.length === 16 && under.length === 0, all.length === 16 ? say(under.length ? under : all.slice(0, 1)) : `${all.length} of 16 pairs found: ${say(all)}`);
+    }
     await d.close();
   }
 } finally { await b.close(); srv.close(); }
