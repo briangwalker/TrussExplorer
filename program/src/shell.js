@@ -1350,7 +1350,8 @@ if (!SH_CLASSIC) {
   // there (between the sweep bar and the right-edge stack, or above the bar when there is no gap). A long toast that fits nowhere at its
   // own width wraps to the widest gap. Placement only: nothing is saved, and the boxes keep their own look (sheets.js, ui.html).
   // a chart canvas takes the keyboard (UI-K3, tabindex 0) but is the picture under everything, not a control to keep clear of (BPD-36, #648)
-  const TOAST_CTL = 'button, input, select, textarea, summary, a[href], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"]):not(canvas), .chartstate';
+  // nor are the drawing's ✎ tags, which are part of that picture (#900)
+  const TOAST_CTL = 'button, input, select, textarea, summary, a[href], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"]):not(canvas):not(.dimlab), .chartstate';
   function toastObstacles(skip) {   // skip: the boxes that don't count, with what is in them
     const out = [], vw = innerWidth, vh = innerHeight;
     const vis = e => { if (!e || !e.isConnected || e.closest('[hidden]')) return null; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;

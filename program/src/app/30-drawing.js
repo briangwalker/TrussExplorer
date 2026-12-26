@@ -119,6 +119,13 @@ function sweepGhosts(Y, legY, size, step) {
   if (swOn('N')) { const ns = Object.keys(SW.panels).filter(k => SW.panels[k]); if (ns.length) { out.push(`<text data-keep="legend" data-legend="N" x="${-48}" y="${legAt(row)}" font-size="${size}" fill="var(--g8)" font-family="${F}">sweep panels: ${ns.join(', ')}</text>`); row++; } }
   return out.join('');
 }
+// what a screen reader says for a ✎ tag (UI-D1, #900): the words seen on it first (WCAG 2.5.3), the unit after the number, then what it is
+const TAGNAMES = {
+  height: ['mm', ', top chord height at mid-span'], topEnd: ['mm', ', top chord at the desk edges'], botEnd: ['mm', ', bottom chord at the desk edges'],
+  curve: ['mm', ', bottom chord at mid-span'], overlap: ['mm', ' onto each desk'], deskPanels: ['mm', ' onto each desk, set by the panels on each desk'],
+  supportOffset: ['mm', ' from the desk edge'], panels: ['', ' across the span'], ratio: ['', ', panel width, centre ÷ end'], sideAngle: ['', ', angle of the sides'],
+};
+function tagName(key, text) { const [unit, what] = TAGNAMES[key]; return (unit ? text.replace(/\d[\d.,]*/, n => n + ' ' + unit) : text) + what; }
 // k >= 1 enlarges the labels' text and boxes together (UI-D7: Home keeps drawing text at 8 px or more on screen)
 function dimLabels(Y, vx0, vx1, k) {
   const out = [], F = 'IBM Plex Mono, monospace', labs = [];
@@ -152,7 +159,7 @@ function dimLabels(Y, vx0, vx1, k) {
   });
   labs.forEach(L => {
     if (Math.abs(L.y - L.y0) > 0.5) out.push(`<line x1="${L.x0 + L.w / 2}" y1="${L.y - 1.2}" x2="${L.ax}" y2="${L.ay}" stroke="var(--accent)" stroke-width=".3" stroke-dasharray="1 .8" pointer-events="none"/>`);
-    out.push(`<g class="dimlab" data-var="${L.key}"><title>Click to change ${L.tx.slice(2).split(' ')[0]}</title><rect x="${L.x0}" y="${L.y - 4.4 * k}" width="${L.w}" height="${6.2 * k}" rx="1.4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width=".5"/><text x="${L.x0 + L.w / 2}" y="${L.y}" font-size="${3.9 * k}" font-weight="600" text-anchor="middle" fill="var(--accent)" font-family="${F}">${L.tx}</text></g>`);
+    out.push(`<g class="dimlab" data-var="${L.key}" role="button" tabindex="0" aria-label="${tagName(L.key, L.tx.slice(2))}"><path class="tagring" display="none" fill="none"/><rect x="${L.x0}" y="${L.y - 4.4 * k}" width="${L.w}" height="${6.2 * k}" rx="1.4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width=".5"><title>Click to change ${L.tx.slice(2).split(' ')[0]}</title></rect><text pointer-events="none" x="${L.x0 + L.w / 2}" y="${L.y}" font-size="${3.9 * k}" font-weight="600" text-anchor="middle" fill="var(--accent)" font-family="${F}">${L.tx}</text></g>`);
   });
   return out.join('');
 }
@@ -267,6 +274,9 @@ function openDimPop(key) {
     const src = [...$('swPanels').querySelectorAll('button')].find(x => x.textContent === b.dataset.pc); if (src) src.click();
     refreshPop();
   });
+  // a number still being typed is entered as Shift+Tab leaves its box, which draws the 2D tags again, and the next stop back is one of them: it is
+  // entered first, so focus lands on a tag that is still there
+  $('dpVal').addEventListener('keydown', ev => { const q = $('dpVal'); if (ev.key === 'Tab' && ev.shiftKey && q.value !== q.agreed) { q.blur(); q.focus({ preventScroll: true }); } });
   joystick(key);
   if ($('dpMode')) { $('dpMode').value = S.dragMode; $('dpMode').addEventListener('change', () => { S.dragMode = $('dpMode').value; save(); }); }
   $('dpVal').inUse = F.inp; if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(q => { q.inUse = $('sw' + F.sw + q.dataset.t); });
@@ -280,10 +290,10 @@ function openDimPop(key) {
   $('dpClose').addEventListener('click', leaveAdj);
   $('drawWrap').classList.add('adjusting');
   refreshPop();
-  // opened from a 3D ✎ tag by the keyboard: the tags are drawn again next, so that tag goes away with its focus. Focus goes into the editor
-  // (WCAG 2.1.1); left on the page, the next Tab would land on another tag and the focusin rule below would close the editor
+  // opened from a ✎ tag by the keyboard, in 2D or 3D: focus goes into the editor (UI-D1, WCAG 2.1.1). The 3D tags are drawn again next, so that
+  // tag goes away with its focus; left on the page, the next Tab would land on another tag and the focusin rule below would close the editor
   const from = document.activeElement;
-  if (popOnTop(pop) && from && from.matches('.d3lab:focus-visible')) $('dpVal').focus({ preventScroll: true });
+  if (popOnTop(pop) && from && from.matches('.d3lab:focus-visible, .dimlab:focus-visible')) $('dpVal').focus({ preventScroll: true });
 }
 // the editor's number boxes (#509): 'value', and the sweep's from / to / step. Each shows the number in use, which is in its box in Inputs
 // (inUse, set as the editor opens: closing it with the cursor in a box sends that box's 'change' when adj is already null)
@@ -301,12 +311,12 @@ function refreshPop() {   // keep the editor's boxes in step with a drag, an Und
   if ($('dpTrio')) $('dpTrio').querySelectorAll('input').forEach(followBox);
 }
 function closeAdj() { const was = adj && adj.key; adj = null; const pop = $('dimPop'); pop.hidden = true; cancelAnimationFrame(popRaf); pop.removeAttribute('popover'); pop.style.cssText = ''; $('drawWrap').classList.remove('adjusting'); document.querySelectorAll('.dimlab.act').forEach(g => g.classList.remove('act')); if (was && typeof draw3D === 'function') draw3D(); }
-// Esc and Done (#900, UI-W8): focus that was inside the editor goes back to its 3D ✎ tag. The tags are drawn again as it closes, and once more
+// Esc and Done (#900, UI-W8): focus that was inside the editor goes back to its ✎ tag, the one on screen (2D or 3D). The tags are drawn again as it closes, and once more
 // when a number still being typed is entered, so the box is left first and the tag is looked up last
 function leaveAdj() {
   const a = document.activeElement, key = adj && $('dimPop').contains(a) ? adj.key : null; closeAdj();
-  const tag = () => document.querySelector(`.d3labs [data-var="${key}"]`);
-  if (!key || !tag() || !tag().getClientRects().length) return;   // Truss 2D: its tags can't take focus yet
+  const tag = () => [...document.querySelectorAll(`.d3labs [data-var="${key}"], #draw .dimlab[data-var="${key}"]`)].find(t => t.getClientRects().length);
+  if (!key || !tag()) return;
   a.blur(); const t = tag(); if (t) t.focus({ preventScroll: true });
 }
 // it is above the windows now, so it closes when the keyboard takes focus on to a control outside it (UI-W8): it never hides the control that
@@ -658,9 +668,25 @@ function homeClear(svg, design, opts, d) {
 // UI-D7 text floors at Home (ui-spec 1.5.12): the callouts (both lines) and the sweep legend at 10 px or more on screen, other drawing text at 8 px
 var TEXTFLOOR = { result: 10, other: 8 };
 function v2Box() { return renderDrawing.home || renderDrawing.base; }
+// the focus ring of the ✎ tag with focus (UI-K4, #900): 3 px clear of the tag on screen, whatever the zoom. An outline won't do in an svg: it is
+// measured in the drawing's units and rounded down to whole ones. shell.css draws it, 3 px wide
+function tagRing() {
+  const g = document.activeElement, m = g && g.matches('#draw .dimlab') && $('draw').getScreenCTM(); if (!m || !(m.a > 0)) return;
+  const q = g.querySelector('rect'), [x, y, w, h] = ['x', 'y', 'width', 'height'].map(n => +q.getAttribute(n)), p = 4.5 / m.a;   // 3 px, and half the line
+  g.querySelector('.tagring').setAttribute('d', `M${x - p} ${y - p}h${w + 2 * p}v${h + 2 * p}h${-w - 2 * p}z`);
+}
+$('draw').addEventListener('focusin', ev => {
+  const g = ev.target; if (!g.matches('.dimlab')) return;
+  // the keyboard reached a tag that zoom or pan has put outside the picture: bring it to the middle (WCAG 2.4.7)
+  const r = g.getBoundingClientRect(), b = $('draw').getBoundingClientRect(), m = $('draw').getScreenCTM();
+  if (g.matches(':focus-visible') && m && m.a > 0 && (r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom)) {
+    v2.px += (b.left + b.right - r.left - r.right) / 2 / m.a; v2.py += (b.top + b.bottom - r.top - r.bottom) / 2 / m.a; applyV2();
+  } else tagRing();
+});
+window.addEventListener('resize', () => requestAnimationFrame(tagRing));
 function applyV2() {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
-  $('draw').setAttribute('viewBox', `${(b[0] + (b[2] - w) / 2 - v2.px).toFixed(2)} ${(b[1] + (b[3] - h) / 2 - v2.py).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`);
+  $('draw').setAttribute('viewBox', `${(b[0] + (b[2] - w) / 2 - v2.px).toFixed(2)} ${(b[1] + (b[3] - h) / 2 - v2.py).toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)}`); tagRing();
 }
 function nav2D(d) {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
@@ -685,11 +711,16 @@ function renderDrawing(target, design, opts) {
   opts = Object.assign(main ? { hl: hlElem, ghosts: S.showGhosts !== false, dims: S.showDims !== false, results: true, fit: true } : { hl: -1, ghosts: false, dims: false, results: false, fit: false }, opts);
   let d = drawingSVG(design || currentDesign(), opts);
   if (!main) { svg.setAttribute('viewBox', d.base.join(' ')); svg.innerHTML = d.svg; return; }
+  const had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.var : null;   // the ✎ tag with focus: it is drawn again
   svg.innerHTML = d.svg;
   if (opts.fit && d.home) d = homeClear(svg, design || currentDesign(), opts, d);   // BPD-41: UI-D7, the PIP sits over the picture
   renderDrawing.base = d.base; renderDrawing.home = d.home || null; applyV2(); paintResOverlay();
   svg.dataset.homeFit = d.home ? JSON.stringify({ s: d.home.s, s0: d.home.s0, s12: d.home.s12 }) : '';   // read by tests/ui/pip.mjs (BPD-41)
-  svg.querySelectorAll('.dimlab').forEach(g => { if (adj && g.dataset.var === adj.key) g.classList.add('act'); g.addEventListener('click', ev => { ev.stopPropagation(); openDimPop(g.dataset.var); }); });
+  svg.querySelectorAll('.dimlab').forEach(g => { if (adj && g.dataset.var === adj.key) g.classList.add('act'); g.addEventListener('click', ev => { ev.stopPropagation(); openDimPop(g.dataset.var); });
+    g.addEventListener('keydown', ev => { if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.ctrlKey || ev.altKey || ev.metaKey) return; ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) openDimPop(g.dataset.var); });
+  });
+  svg.setAttribute('role', svg.querySelector('.dimlab') ? 'group' : 'img');   // an 'img' holds no controls: a screen reader may skip what is in one (WCAG 4.1.2)
+  if (had) (svg.querySelector(`.dimlab[data-var="${had}"]`) || $('drawWrap')).focus({ preventScroll: true });   // a tag that is gone leaves focus on the picture, never on <body> (UI-K2)
   svg.querySelectorAll('.mem').forEach(l => {
     l.addEventListener('mouseenter', () => highlight(+l.dataset.k));
     l.addEventListener('mouseleave', () => highlight(-1));
