@@ -269,6 +269,7 @@ function paintChartState(cv, kind) {
     if (had) {
       if (!cv.hasAttribute('tabindex')) cv.setAttribute('tabindex', '-1');
       cv.focus({ preventScroll: true });
+      el = box.querySelector(':scope > .chartstate');   // focusing the chart paints it, and that paint has built the new banner already: one, not two
       // a run is on (the 'sweeping' state, e.g. Go in the full-search dialog from the quick-look banner, #578): Run sweep is switched off,
       // so focus goes to the bar's Cancel search when it shows, else it stays on the chart until the run ends (focusHold, above)
       setTimeout(() => {
@@ -298,7 +299,55 @@ function paintChartState(cv, kind) {
   // the chart's one live region (csLive) reads the banner's words; the no-sweep note is not a status and leaves it empty
   const say = kind === 'stale' || quick ? msg : '';
   if (lv && lv.textContent !== say && !kbOn(cv)) lv.textContent = say;
+  stateClear.on(cv);
 }
+// UIE-32 (#839, UI-S5, UI-W16): in the window layout the out-of-date, quick-look and sweeping banners have one fixed place (shell.css), and
+// the windows lie over the chart. Where something would cover the banner (noteBoxes), it moves sideways, as little as it can; only when it
+// fits nowhere at its own width is it made narrower, so its words wrap and it grows upward. Where nothing covers it, or no place is clear,
+// it keeps shell.css's place. Only its style changes: it is never built again, so focus stays on its key and nothing is read out twice.
+const stateClear = (() => {
+  const GAP = 8, MIN = 140, seen = new Map(); let timer = 0;   // 140: the key's words on one line, and the banner's padding
+  const noteOf = cv => { const el = cv.parentElement.querySelector(':scope > .chartstate'); return el && el.dataset.kind !== 'no-sweep' && el.closest('.fsfill') ? el : null; };
+  const sig = (cv, over) => over ? [cv.clientWidth, cv.clientHeight].concat(over.flatMap(q => [q.l, q.t, q.r, q.b])).map(Math.round).join() : '';
+  const set = (el, l, w) => Object.assign(el.style, l === null ? { left: '', width: '', maxWidth: '', transform: '' } : { left: l + 'px', width: w + 'px', maxWidth: 'none', transform: 'none' });
+  function place(cv, el, over) {
+    const c = cv.getBoundingClientRect(), x0 = c.left - el.parentElement.getBoundingClientRect().left;   // the canvas's px (noteBoxes) to the box's
+    const at = () => { const r = el.getBoundingClientRect(); return { l: r.left - c.left, t: r.top - c.top, r: r.right - c.left, b: r.bottom - c.top }; };
+    const hit = n => over.some(q => q.l < n.r && q.r > n.l && q.t < n.b && q.b > n.t);
+    // the free stretches [left, right] beside everything that reaches into the band [t, b]
+    const free = (t, b) => {
+      const out = []; let x = GAP;
+      over.filter(q => q.t < b + GAP && q.b > t - GAP).sort((p, q) => p.l - q.l).forEach(q => { if (q.l - GAP > x) out.push([x, q.l - GAP]); x = Math.max(x, q.r + GAP); });
+      if (c.width - GAP > x) out.push([x, c.width - GAP]);
+      return out;
+    };
+    set(el, null); const n = at(); if (!hit(n)) return;
+    const w = Math.ceil(n.r - n.l), spot = g => Math.max(g[0], Math.min(g[1] - w, n.l));
+    const wide = free(n.t, n.b).filter(g => g[1] - g[0] >= w).sort((p, q) => Math.abs(spot(p) - n.l) - Math.abs(spot(q) - n.l))[0];
+    if (wide) { set(el, Math.floor(spot(wide)) + x0, w); return; }
+    // narrower: the widest stretch first; being taller it may reach something higher up, so what is left of that stretch is tried after it
+    const todo = free(n.t, n.b);
+    for (let i = 0; todo.length && i < 12; i++) {
+      const g = todo.sort((p, q) => (q[1] - q[0]) - (p[1] - p[0])).shift(), l = Math.ceil(g[0]), gw = Math.min(w, Math.floor(g[1]) - l); if (gw < MIN) break;
+      set(el, l + x0, gw); const m = at();
+      if (m.t >= 0 && !hit(m)) return;
+      free(m.t, m.b).forEach(q => { const a = Math.max(q[0], g[0]), b = Math.min(q[1], g[1]); if (b - a < g[1] - g[0] - 1) todo.push([a, b]); });
+    }
+    set(el, null);
+  }
+  function run(cv, el, force) {
+    const over = noteBoxes(cv, true), now = sig(cv, over); if (!over || (!force && now === seen.get(cv))) return;
+    const was = el.getBoundingClientRect(); seen.set(cv, now); place(cv, el, over);
+    // a toast keeps clear of the banner (UI-W10), but is placed only when the stage is laid out: if the banner moved, lay it out again
+    const is = el.getBoundingClientRect(), sh = window.__shell;
+    if ((Math.abs(is.left - was.left) > 1 || Math.abs(is.top - was.top) > 1 || Math.abs(is.width - was.width) > 1) && sh && sh.layout
+      && [...document.querySelectorAll('#stage .te-toast')].some(t => !t.hidden && t.textContent.trim() !== '')) sh.layout();
+  }
+  // a window can open, fold or move without the chart being painted again: while a banner is up, look every 250 ms (as noteWatch does)
+  const tick = () => { timer = 0; let up = false; seen.forEach((v, cv) => { const el = noteOf(cv); if (!el) { seen.delete(cv); return; } up = true; if (!document.hidden) run(cv, el); }); if (up) arm(); };
+  const arm = () => { if (!timer) timer = setTimeout(tick, 250); };
+  return { on(cv) { const el = noteOf(cv); if (!el) return; if (!seen.has(cv)) seen.set(cv, ''); run(cv, el, true); arm(); } };
+})();
 // UIE-12b: the 'sweeping' banner, no button (nothing to press while it runs; Cancel search stays in the bar). Its count moves at most once
 // a second (UI-K4); the chart's one live region (csLive) gets its own words once per run, read politely, never the moving count.
 const fmtN = v => (+v || 0).toLocaleString('en-US');
@@ -315,6 +364,7 @@ function paintSweeping(cv, box, el, lv) {
   }
   const say = csT('chart.state.sweepingSay');
   if (lv && lv.textContent !== say && !kbOn(cv)) lv.textContent = say;
+  stateClear.on(cv);
 }
 // redraw the chart on screen as designs finish. The sweep runs on this same thread and a draw repaints every finished design, so the live
 // draws are held to a budget (#585 MUST, TE-B-933): at most one a second, and never closer than nine times the last draw's own cost apart,
@@ -455,10 +505,10 @@ const SMALL_P = { l: 40, r: 8, t: 8, b: 20 };
 // BPD-70 (#857, UI-S5): the 'no design passes' note is drawn on the chart, and the shell's windows lie over the chart. So it goes in the free part.
 // noteBoxes: what lies over this chart now (windows, top bar, results card, edge tabs, the view pad, the chart's own notices), in the
 // canvas's px; null while the chart has no place on screen.
-function noteBoxes(cv) {
+function noteBoxes(cv, noState) {   // noState: without the chart's own state banner (stateClear places it by these)
   if (!cv.getClientRects().length) return null;
   const c = cv.getBoundingClientRect(), st = cv.closest('#stage');
-  const els = [...cv.parentElement.querySelectorAll(':scope > .navpad, :scope > .chartstate, :scope > .allhid')].concat(st ? [...st.querySelectorAll('.s-pan, .tabE, #shellNav')] : []);
+  const els = [...cv.parentElement.querySelectorAll(':scope > .navpad, :scope > .allhid' + (noState ? '' : ', :scope > .chartstate'))].concat(st ? [...st.querySelectorAll('.s-pan, .tabE, #shellNav')] : []);
   return els.filter(e => !e.contains(cv) && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').map(e => e.getBoundingClientRect())
     .filter(r => r.width > 0 && r.height > 0 && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom)
     .map(r => ({ l: r.left - c.left, t: r.top - c.top, r: r.right - c.left, b: r.bottom - c.top }));
