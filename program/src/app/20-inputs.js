@@ -346,6 +346,8 @@ function mountSliders() {
     // ⇄ is read from the switch itself, not S.swOn: a real click or Space runs the paint microtask between listeners, before the app's
     // own change handler has set S.swOn, so S.swOn still held the previous state (UI Designer and QA MUST on #711 at fbeca2b, UI-I11)
     if (k) { const cb = swBox(k); o.swept = cb ? cb.checked : swOn(k); o.from = +$('sw' + k + '0').value; o.to = +$('sw' + k + '1').value; o.sstep = +$('sw' + k + 's').value; }
+    // UI-I5 (BPD-79, #131): how many of the range's values run, from the sweep planner itself, so the readout never does its own sum
+    if (o.swept) { const q = sweepAsked(k); o.count = q && { run: q.run, asked: q.asked }; }
     return o;
   }
   function onInput(key, e) {
@@ -380,7 +382,9 @@ function mountSliders() {
     // with the limits boxes (?limits=1) the row's box is − 70 mm +, wider than the 72 px column: the column fits it, so the slider
     // never lies under its − button (found by filebad.mjs: the pink zone took the box's click)
     const sd = r.closest('.slide'); if (sd && sd.querySelector('.te-num')) sd.style.gridTemplateColumns = 'minmax(0, 1fr) auto';
-    items.set(key, { el, api: P.mountSlider(el, { unit: '', onInput: e => onInput(key, e) }) });
+    const api = P.mountSlider(el, { unit: '', onInput: e => onInput(key, e) });
+    if (st.count) api.paint(st);   // sliderHTML() doesn't know the sweep's count
+    items.set(key, { el, api });
   }
   function paintAll() { queued = false; if (busy) return; for (const [key, it] of items) { try { it.api.paint(stateOf(key)); } catch (e) {} } }
   function refresh() { if (queued) return; queued = true; Promise.resolve().then(paintAll); }
@@ -412,6 +416,10 @@ function mountSliders() {
   // the sweep boxes and switches, and the number boxes, moved by hand or by the app's events
   document.addEventListener('input', ev => { if (ev.target && /^(sw[A-Z][01s]|swOn[A-Z]|swVaryOv)$/.test(ev.target.id || '')) refresh(); }, true);
   document.addEventListener('change', () => refresh(), true);
+  // and once more after the app's own handlers: the count (UI-I5) reads S.swOn and the chosen chips, which a real click or Space sets only
+  // after the capture phase's paint. A pattern chip counts too: with Warren alone no design reads the side angle, so 0 of its values run.
+  document.addEventListener('change', () => refresh());
+  document.addEventListener('click', ev => { if (ev.composedPath().some(n => n.classList && n.classList.contains('swblock'))) refresh(); });   // the path, because a chip may be drawn again by its own click
   let was = sliderLook();
   const rebuild = () => { was = sliderLook(); for (const key of SLIDE_KEYS) build(key); };
   document.addEventListener('te-slider-look', rebuild);
