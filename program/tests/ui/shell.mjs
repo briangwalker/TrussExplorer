@@ -775,6 +775,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`#911 ${w}x${h}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
+  {
+    const u = await openPage(b, srv.url, { width: 640, height: 712 }), T = '.tabE[data-tab="inputs"]';
+    const look = () => u.evaluate(() => { const W = document.getElementById('win-inputs'), r = W.getBoundingClientRect(); return { peek: W.classList.contains('peek'), t: r.top, b: r.bottom, barB: document.getElementById('shellNav').getBoundingClientRect().bottom, inW: W.contains(document.activeElement), tab: document.activeElement.dataset.tab || '' }; });
+    const fits = z => z.peek && z.b <= 712 - 12 + 0.5 && z.t >= z.barB;
+    await u.evaluate(() => __shell.setState('inputs', 'T')); await u.mouse.move(600, 400); await u.waitForTimeout(400); await u.hover(T); await u.waitForTimeout(500);
+    const z0 = await look(); await u.setViewportSize({ width: 1219, height: 712 }); await u.waitForTimeout(500);
+    const z1 = await look(); await u.mouse.move(900, 500); await u.waitForTimeout(600); await u.hover(T); await u.waitForTimeout(500);
+    const z2 = await look();
+    check('peek of Inputs, 640 to 1219 px wide: it ends 12 px or more above the page\'s bottom, below the top bar, before, after, and opened again', fits(z0) && fits(z1) && fits(z2), JSON.stringify([z0, z1, z2]));
+    await u.evaluate(() => [...document.querySelectorAll('#win-inputs .s-bd :is(input,button)')].find(e => e.getClientRects().length).focus()); await u.mouse.move(900, 500); await u.waitForTimeout(700);
+    const z3 = await look(); await u.keyboard.press('Escape'); await u.waitForTimeout(100); const z4 = await look();
+    check('peek of Inputs: it stays while focus is in it; Esc closes it and focus goes to its tab', z3.peek && z3.inW && !z4.peek && z4.tab === 'inputs' && await st(u, 'inputs') === 'T', JSON.stringify([z3, z4]));
+    check('peek of Inputs, widened: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- ?layout=classic keeps the v61 page ----------
   const c = await openPage(b, srv.url + '?layout=classic');
   check('?layout=classic: the v61 page, no #stage', await c.evaluate(() => !document.getElementById('stage') && !window.SHELL_ON) && await visible(c, 'header.top'));

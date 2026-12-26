@@ -81,6 +81,23 @@ try {
   await p.click('#win-inputs .s-ph .wt');
   check('a click on the peek keeps it open (UI-W9)', await attr(p, '#win-inputs', 'data-state') === 'W' && !(await p.evaluate(() => document.getElementById('win-inputs').classList.contains('peek'))));
   check('after the peek is kept, the window goes back to its own home (top 220 px here)', (await rect(p, '#win-inputs')).split(',')[1] === '220', await rect(p, '#win-inputs'));
+  // ---------- a peek stays while focus is in it, and Esc closes it (WCAG 2.4.3, 1.4.13; QA on #923) ----------
+  {
+    const peek = () => p.evaluate(() => document.getElementById('win-inputs').classList.contains('peek')), onTab = () => p.evaluate(() => document.activeElement.dataset.tab === 'inputs');
+    const open = async () => { await p.mouse.move(700, 450); await p.waitForTimeout(150); await p.hover('.tabE[data-tab="inputs"]'); await p.waitForTimeout(150); };
+    await p.evaluate(() => { document.activeElement.blur(); W.inputs.setState('T'); }); await open();
+    const o1 = await peek(); await p.keyboard.press('Escape');
+    check('Esc closes a peek while the pointer still rests on its tab, with focus nowhere', o1 && !(await peek()));
+    await open(); await p.focus('#chip'); await p.mouse.move(700, 450); await p.waitForTimeout(250);
+    check('a peek stays while focus is in it, though the pointer has left', await peek() && await p.evaluate(() => document.activeElement.id === 'chip'));
+    await p.keyboard.press('Escape');
+    check('Esc in a peek closes it, and focus goes to its tab', !(await peek()) && await onTab() && await attr(p, '#win-inputs', 'data-state') === 'T');
+    await open(); await p.focus('#chip'); await p.mouse.move(700, 450); await p.waitForTimeout(150); await p.focus('#run'); await p.waitForTimeout(250);
+    check('when focus leaves a peek the pointer has left, it closes', !(await peek()) && await p.evaluate(() => document.activeElement.id === 'run'));
+    await open(); await p.evaluate(() => POP.open(document.getElementById('pop'), document.getElementById('run'))); await p.focus('#inPop'); await p.keyboard.press('Escape');
+    check('Esc with a pop-up open closes the pop-up first, not the peek', await peek() && !(await shown(p, '#pop')));
+    await p.evaluate(() => W.inputs.setState('W')); await p.mouse.move(700, 450);
+  }
   await p.evaluate(() => W.sweep.setState('T')); await p.click('.tabE[data-tab="sweep"]');
   check('clicking an edge tab opens the window in words and moves focus into it', await attr(p, '#win-sweep', 'data-state') === 'W' && await p.evaluate(() => document.getElementById('win-sweep').contains(document.activeElement)));
   check('every change is reported to the caller (onState), so it can be saved per view (UI-A9)', await p.evaluate(() => log.includes('inputs:I') && log.includes('inputs:T') && log.includes('sweep:W')));

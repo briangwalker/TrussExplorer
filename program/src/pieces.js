@@ -422,6 +422,7 @@ function install(doc) {
 const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); return () => el.removeEventListener(ev, fn, o); };
 
 // A window and its edge tab. opts.onState(newState, id) is called after every change (the caller saves it).
+// opts.held(): true while the caller keeps the peek open itself (shell.js's pressed peek); its closing and place are then the caller's.
 // Returns { get state, setState(st), destroy() }.
 function mountWindow(win, tab, opts) {
   opts = opts || {};
@@ -435,6 +436,7 @@ function mountWindow(win, tab, opts) {
     if (!tab) return;
     const home = win.dataset.home, P = win.offsetParent || win.parentElement, pw = P.clientWidth, ph = P.clientHeight, GAP = 8;
     if (!saved) saved = { left: win.style.left, right: win.style.right, top: win.style.top, bottom: win.style.bottom };
+    if (home === 'left' || home === 'right') win.style.bottom = 'auto';   // measure its own height, not the one its home's top and bottom stretch it to
     const t = { l: tab.offsetLeft, t: tab.offsetTop, w: tab.offsetWidth, h: tab.offsetHeight }, w = win.offsetWidth, h = win.offsetHeight;
     const clampX = x => Math.max(0, Math.min(pw - w, x)), clampY = y => Math.max(0, Math.min(ph - (opts.peekPad || 0) - h, y));   // peekPad: px kept free under a peek
     const pos = { left: 'auto', right: 'auto', top: 'auto', bottom: 'auto' };
@@ -465,12 +467,25 @@ function mountWindow(win, tab, opts) {
     if (win.classList.contains('peek')) setState('W');   // a click on a peek keeps it open (UI-W9)
   }));
   if (tab) {
-    const unpeek = () => { clearTimeout(peekT); peekT = setTimeout(() => { if (!win.matches(':hover') && !tab.matches(':hover')) { win.classList.remove('peek'); paint(); } }, opts.unpeekMs == null ? 400 : opts.unpeekMs); };
+    const peeking = () => win.classList.contains('peek') && !(opts.held && opts.held()), focusIn = () => win.contains(document.activeElement);
+    // a peek stays while focus is in it (WCAG 2.4.3): else focus would fall to the page when the pointer moves off
+    const unpeek = () => { clearTimeout(peekT); peekT = setTimeout(() => { if (!win.matches(':hover') && !tab.matches(':hover') && !focusIn()) { win.classList.remove('peek'); paint(); } }, opts.unpeekMs == null ? 400 : opts.unpeekMs); };
     off.push(on(tab, 'click', () => { setState('W'); const f = win.querySelector('.s-bd :is(button,input,select,[tabindex="0"])'); if (f) f.focus({ preventScroll: true }); }));
     off.push(on(tab, 'mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (win.dataset.state === 'T') { win.classList.add('peek'); paint(); placePeek(); } }, opts.peekMs == null ? 220 : opts.peekMs); }));
     off.push(on(tab, 'mouseleave', unpeek));
     off.push(on(win, 'mouseleave', () => { if (win.classList.contains('peek')) unpeek(); }));
     off.push(on(win, 'mouseenter', () => clearTimeout(peekT)));
+    off.push(on(win, 'focusout', ev => { if (peeking() && !win.contains(ev.relatedTarget)) unpeek(); }));
+    // Esc closes a peek without moving the pointer (WCAG 1.4.13). With focus in it or on its tab the key is the peek's alone, and focus goes
+    // to the tab; with focus anywhere else, whatever has focus hears Esc first, and a pop-up that takes the key keeps it.
+    const esc = own => ev => {
+      if (ev.key !== 'Escape' || ev.defaultPrevented || !peeking() || (focusIn() || document.activeElement === tab) !== own) return;
+      ev.preventDefault(); if (own) ev.stopPropagation();
+      const had = focusIn(); clearTimeout(peekT); win.classList.remove('peek'); paint(); if (had) tab.focus({ preventScroll: true });
+    };
+    off.push(on(document, 'keydown', esc(true), true)); off.push(on(document, 'keydown', esc(false)));
+    // the page or the window changes size under an open peek: place it again, so it still ends inside the stage (UI-W9, UI-W17)
+    if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => { if (peeking()) placePeek(); }); ro.observe(win); if (win.parentElement) ro.observe(win.parentElement); off.push(() => ro.disconnect()); }
   }
   // UI-W20: a window drawn with data-movable moves by its ⋮⋮ grip (UIE-23, TE-B-1628); windows without it never move
   const grip = win.hasAttribute('data-movable') ? win.querySelector('.s-ph .grip') : null;
