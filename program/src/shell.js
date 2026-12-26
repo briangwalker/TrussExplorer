@@ -1305,9 +1305,9 @@ if (!SH_CLASSIC) {
     pipTabOpen();
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
     // RMA-115 (#659, UI-W16, UI-W20): once moved, it is held below the top bar and lies above the other windows, so its grip can always be
-    // reached; still under an edge tab, a peek, a pop-up and the full-screen Inputs page. Back home it is a window at rest again
-    // Its own edge tab goes with it: later on the page, so on top of it, and never hidden (UI-W7)
-    PIP.style.zIndex = pipTab.style.zIndex = pipAt && !inPage ? '78' : '';
+    // reached. It gets the windows' own layer (76) and is above them only because #win-pip comes after them in the page: keep it last. The edge
+    // tabs (77 up; its own tab joins them here, UI-W7), peeks, pop-ups and the Inputs page stay above it. Back home it is at rest again
+    PIP.style.zIndex = pipAt && !inPage ? '76' : ''; pipTab.style.zIndex = PIP.style.zIndex ? '77' : '';
     if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
       const w = PIP.offsetWidth, h = PIP.offsetHeight, y = Math.max(top0, Math.min(vh - h, pipAt.y));
       // folded Inputs' tab on the left edge (its top is set below): beside it, not under it, where it would cover the title row
