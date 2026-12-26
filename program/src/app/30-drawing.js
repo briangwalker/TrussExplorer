@@ -817,11 +817,28 @@ function drawingSVG(design, opts) {
     if (s.pin) o.push(`<path d="M${x} ${Y(0)} l-4 6 h8 Z" fill="var(--ink)"/>`);
     else o.push(`<circle cx="${x}" cy="${Y(0) + 3.2}" r="3" fill="var(--ink)"/>`);
   });
-  (res.lifted || []).forEach(s => {
-    const [x] = tr.nodes[s.node];
-    o.push(`<circle cx="${x}" cy="${Y(0) + 3.2}" r="3" fill="none" stroke="var(--warn)" stroke-width=".8" stroke-dasharray="1.4 1"/>`);
-    o.push(t(x, Y(0) + 13, 'lifts off', 3.8, 'middle', 'var(--warn)'));
-  });
+  // RMA-119 (#539, UI-D6): 'lifts off' stands beside its dashed circle, on the side away from the bridge. If a ✎ tag, a node number, a mark
+  // or another word is there, it keeps that side and moves down to the first line that is clear (UI Designer, TE-B-2186); the tags never move.
+  if ((res.lifted || []).length) {
+    const lS = fl(3.8, TEXTFLOOR.other), dS = fl(5, TEXTFLOOR.other), nS = fl(4.6, TEXTFLOOR.other);
+    const word = (x, y, n, size, end) => ({ l: end ? x - 0.6 * size * n : x, r: end ? x : x + 0.6 * size * n, t: y - 0.75 * size, b: y + 0.1 * size });
+    const taken = [word(x0 + 6, Y(-22), 4, dS), word(x1 - 6, Y(-22), 4, dS, true)];   // DESK, twice
+    if (Tt > 0) { const n = `table top ${Tt.toFixed(0)} mm`.length; taken.push(word(x0 + 6, Y(-Tt) + 6, n, lS), word(x1 - 6, Y(-Tt) + 6, n, lS, true)); }
+    if (S.showIds) tr.nodes.forEach((n, i) => { if (n[1] < Math.max(+S.height, 0) - 0.01) taken.push(word(n[0] + 3.5, Y(n[1]) + 9.5, String(i).length, nS)); });
+    act.concat(res.lifted).forEach(s => { const x = tr.nodes[s.node][0]; taken.push({ l: x - 4, r: x + 4, t: Y(0), b: Y(0) + 6.4 }); });
+    if (opts.dims) for (const m of dimLabels(Y, x0, x1, fl(3.9, TEXTFLOOR.other) / 3.9).matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g))
+      taken.push({ l: +m[1], r: +m[1] + +m[3], t: +m[2], b: +m[2] + +m[4] });
+    const lW = 0.6 * lS * 9;
+    res.lifted.forEach(s => {
+      // where the picture ends close by (a phone, the small view) the word stops at the table's break line, and goes under its circle instead
+      const [x] = tr.nodes[s.node], left = x < 100, wx = left ? Math.max(x - 5, tx0 + 4 + lW) : Math.min(x + 5, tx1 - 4 - lW), at = y => word(wx, y, 9, lS, left);
+      let y = Y(0) + 4.1;
+      for (let n = 0; n < 120 && taken.some(k => { const w = at(y); return w.l < k.r + 0.5 && w.r > k.l - 0.5 && w.t < k.b + 0.95 && w.b > k.t - 0.95; }); n++) y += 0.5;
+      taken.push(at(y));
+      o.push(`<circle cx="${x}" cy="${Y(0) + 3.2}" r="3" fill="none" stroke="var(--warn)" stroke-width=".8" stroke-dasharray="1.4 1"/>`);
+      o.push(t(wx, y, 'lifts off', 3.8, left ? 'end' : 'start', 'var(--warn)'));
+    });
+  }
   tr.nodes.forEach((n, i) => {
     const loose = !ok && res.loose && res.loose.includes(i);
     o.push(`<circle data-n="${i}" cx="${n[0]}" cy="${Y(n[1])}" r="${loose ? 3.2 : 1.9}" fill="${loose ? 'var(--bad)' : 'var(--sheet)'}" stroke="var(--ink)" stroke-width=".7"/>`);
