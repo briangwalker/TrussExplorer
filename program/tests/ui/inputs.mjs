@@ -757,8 +757,9 @@ try {
     }
     s = await says('supportOffset');
     check(L + "390 x 844, wireframe: support distance 0 to 100 reads '0→100 · 6 of 11', inside its slider", s.seen && !s.cut && s.ro === '0→100 · 6 of 11' && s.to === '50, 0 → 100 · step 10 = 6 of 11 values', JSON.stringify(s));
-    await range('H', 12.5, 130.25, 0.125); await q.waitForTimeout(120); s = await says('height');
-    check(L + "390 x 844, wireframe: where the short form is too wide as well, only the count, '400 of 943'", s.seen && !s.cut && s.ro === '400 of 943' && / = 400 of 943 values$/.test(s.to), JSON.stringify(s));
+    // in a 90 px slider, so that the short form is too wide in any mono font (CI's fonts differ from a person's)
+    await range('H', 12.5, 130.25, 0.125); await q.evaluate(() => { document.querySelector('.te-slider[data-for="height"]').style.maxWidth = '90px'; }); await q.waitForTimeout(200); s = await says('height');
+    check(L + "390 x 844, wireframe, a 90 px slider: where the short form is too wide as well, only the count, '400 of 943'", s.seen && !s.cut && s.ro === '400 of 943' && / = 400 of 943 values$/.test(s.to), JSON.stringify(s));
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }

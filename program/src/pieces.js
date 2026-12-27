@@ -655,9 +655,10 @@ function mountLook(el, opts) {
     // var(--te-strong) rim (ART-C2, WCAG 1.4.11; Graphics + QA MUST on #711). --te-strong is checked at 3:1 on every theme's surface.
     if (look === 'b') { if (contrast(KEY_INK, groundOf(el)) < 3) d.ground = 'dark'; else delete d.ground; }
   }
-  // The swept line is never cut (UI-I1). Where it is wider than the slider its spaces close up, by 60 % at most, so the words stay apart, and its letters by a hair.
-  // If that isn't enough it takes the range chip's short form, '0→130 · 14' or '0→100 · 6 of 11', and last the count alone; these may
-  // close up their letters more. The ends' spoken text keeps the full words.
+  // The swept line is never cut (UI-I1). Where a 'K of N values' line is wider than the slider its spaces close up, by 60 % at most, so the
+  // words stay apart, and its letters by a hair. A plain count isn't squeezed: near the limit the font's rounding would decide its form.
+  // If the line still doesn't fit it takes the range chip's short form, '0→130 · 14' or '0→100 · 6 of 11', and last the count alone; these
+  // may close up their letters more. The ends' spoken text keeps the full words.
   function fitReadout() {
     const n = q('.ro'); n.style.wordSpacing = n.style.letterSpacing = '';
     if (!st.swept) return;
@@ -667,6 +668,7 @@ function mountLook(el, opts) {
     for (const words of [full, `${rangeText(st.from, st.to, st.count).replace(' → ', '→')} · ${c}`, c]) {
       n.textContent = words; n.style.wordSpacing = n.style.letterSpacing = '';
       const wide = n.scrollWidth, over = wide - el.clientWidth; if (over <= 0) return;
+      if (words === full && (!st.count || st.count.run === st.count.asked)) continue;
       const gaps = words.split(' ').length - 1, word = gaps ? Math.min(over / gaps, 0.35 * px, 0.6 * wide / words.length) : 0;
       const rest = over - word * gaps, letter = Math.min(rest / words.length, (words === full ? 0.01 : 0.06) * px);
       if (word > 0) n.style.wordSpacing = `${-word}px`; if (letter > 0) n.style.letterSpacing = `${-letter}px`;
