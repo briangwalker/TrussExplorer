@@ -25,3 +25,6 @@
 #stage[data-theme="blueprint"] .te-tbl .mv-bar:empty{background:transparent}
 /* UI-K4 (WCAG 1.4.11): the ring of a ✎ tag in Truss 2D is drawn on the desk, where the amber --te-focus is under 3 : 1; the theme's ink reads there */
 #stage[data-theme="blueprint"] #draw .dimlab:focus-visible .tagring{stroke:var(--te-ink)}
+/* ART-C1 (art-spec 1.0.34): the results Σ writes over the drawing: green and magenta don't read on navy, so the number takes the same light ground.
+   Only a number with a pass or fail colour: with no result it is in the ink, which reads on navy. The edge is a shadow: no box changes size (UI-T2). */
+#stage[data-theme="blueprint"] .resov b:is([style*="--ok"],[style*="--bad"]){background:#f2f6ff;box-shadow:0 0 0 2px #f2f6ff;border-radius:1px}
