@@ -171,6 +171,24 @@ async function pinned() {
     check(t + 'Load by Shift+Tab, up the whole list: each one and its ring wholly below the header', up.seen >= n - 2 && !up.bad.length, JSON.stringify({ n, ...up }));
     check(t + 'Load by Tab, down the whole list: the same', down.seen >= n - 2 && !down.bad.length, JSON.stringify({ n, ...down }));
   }
+  // ---------- (12) the Base radios by the arrow keys ----------
+  // each radio reached by ArrowDown or ArrowUp, through 25 rows, shows whole with its ring (UI-K4, WCAG 2.4.11; RMA-123, TE-B-2204, #934)
+  // each press draws the table again; the two frames after that are when shell.js gives new buttons their class, which can still move the rows
+  await p.setViewportSize({ width: 1857, height: 960 }); await p.evaluate(() => __shell.applyTheme('wireframe')); await p.waitForTimeout(400); await settle(p);
+  const nr = (await at(p)).rows, cut = [], reached = new Set(); let presses = 0, moreBelow = 0;
+  await p.evaluate(() => { document.querySelector('#histTbl input[data-b="0"]').click(); }); await settle(p);
+  await p.evaluate(() => { for (let e = document.getElementById('histTbl'); e; e = e.parentElement) e.scrollTop = 0; document.querySelector('#histTbl input[data-b="0"]').focus({ preventScroll: true }); });
+  for (const [key, step] of [['ArrowDown', 1], ['ArrowUp', -1]]) for (let i = 1; i < nr; i++) {
+    const want = step > 0 ? i : nr - 1 - i;
+    await p.evaluate(() => { document.querySelector('#histTbl tbody').id = 'histOld'; });
+    await p.keyboard.press(key); presses++;
+    await p.waitForFunction(() => !document.getElementById('histOld'), null, { timeout: 5000 });
+    await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(r)))));
+    const g = await look(), on = await p.evaluate(() => { const a = document.activeElement; return a.matches('#histTbl input[data-b]:checked') ? +a.dataset.b : -1; });
+    if (on === want) reached.add(on); else cut.push([key, want, 'focus on', on]);
+    moreBelow = Math.max(moreBelow, g.more); if (g.above < -0.5 || g.below < -0.5) cut.push([key, on, g.above, g.below]);
+  }
+  check('1857x960: wireframe, ArrowDown and ArrowUp through 25 rows: each Base radio and its ring show whole, between the header and the lower edge', nr === 25 && reached.size === nr && moreBelow > 50 && !cut.length, JSON.stringify({ nr, presses, reached: reached.size, moreBelow, cut }));
   check('no page errors (the header row)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
