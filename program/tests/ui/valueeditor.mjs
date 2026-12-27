@@ -90,6 +90,8 @@ try {
   await p.close();
   await dragBack();
   await closing();
+  await tags2D();
+  await tagsPip();
 } finally { await b.close(); srv.close(); }
 
 // RMA-109 (#509, UI-I8): the ✎ editor's drag on the app's own drawing and on the 3D bridge. Back at its start it puts back exactly
@@ -320,6 +322,52 @@ async function closing() {
       say('a key that is off is at full strength: opacity 1, the same text colour as one that is on', !!look[1] && look[0] === look[1] && look[1].startsWith('1,'), look); }
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
   }
+}
+// RMA-118 (#900 point 3, UI-D1, UI-K4, WCAG 2.1.1): the ✎ tags of Truss 2D take the keyboard. Real keys at 1366x768
+async function tags2D() {
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(600);
+  const say = (what, ok, info) => check(`#900 Truss 2D tags: ${what}`, ok, JSON.stringify(info));
+  const now = () => p.evaluate(() => { const e = document.activeElement; return { shut: document.getElementById('dimPop').hidden, tag: e.matches('#draw .dimlab') ? e.dataset.var : null, on: e.id || e.tagName, h: document.getElementById('height').value }; });
+  const tag = key => p.evaluate(k => { const g = document.querySelector(`#draw .dimlab[data-var="${k}"]`); if (g) g.focus(); }, key);
+  // each tag's first words are the ones seen on it, and nothing is said twice
+  const names = await p.evaluate(() => [...document.querySelectorAll('#draw .dimlab')].map(g => ({ key: g.dataset.var, seen: g.querySelector('text').textContent.slice(2), name: g.getAttribute('aria-label') || '', ok: g.getAttribute('role') === 'button' && g.tabIndex === 0 })));
+  say('every tag shown is a button, a Tab stop, and has a name that starts as the tag does', names.length >= 8 && names.every(t => t.ok && t.name.split(' ')[0] === t.seen.split(' ')[0] && t.name.length > t.seen.length), names);
+  const role = await p.getAttribute('#draw', 'role'); say("the drawing that holds them is a group, not an 'img'", role === 'group', role);
+  const h = await p.getByRole('button', { name: 'h 70 mm, top chord height at mid-span', exact: true }).count(); say('h is read as "h 70 mm, top chord height at mid-span"', h === 1, h);
+  { const seen = []; await tag(names[0].key); for (let i = 1; i < names.length; i++) { await p.keyboard.press('Tab'); seen.push((await now()).tag); } say('Tab goes from tag to tag', seen.join() === names.slice(1).map(t => t.key).join(), seen); }
+  for (const [key, press, how] of [['height', 'Enter', 'Esc'], ['panels', 'Space', 'Done']]) {
+    await tag(key); await p.keyboard.press(press); await p.waitForTimeout(150); const was = await now();
+    if (!was.shut) { if (how === 'Done') await p.focus('#dpClose'); await p.keyboard.press(how === 'Done' ? 'Enter' : 'Escape'); await p.waitForTimeout(200); } const z = await now();
+    say(`${key}: ${press} opens the editor in its value box, ${how} gives focus back`, !was.shut && was.on === 'dpVal' && z.shut && z.tag === key, { was, z });
+  }
+  // a number still being typed is entered on the way out, which draws the tags again
+  for (const [n, press] of [['66', 'Escape'], ['77', 'Shift+Tab']]) {
+    await tag('height'); await p.keyboard.press('Enter'); await p.waitForTimeout(100); if ((await now()).on === 'dpVal') { await p.keyboard.press('Control+a'); await p.keyboard.type(n); await p.keyboard.press(press); await p.waitForTimeout(200); }
+    const z = await now(); say(`${n} typed, then ${press}: it goes in, and focus is on a tag`, z.shut && z.h === n && !!z.tag, z);
+  }
+  // the ring, on screen, at Home and zoomed in: a zoomed-away tag comes into the picture
+  const ring = () => p.evaluate(() => { const g = document.activeElement, q = g.querySelector('.tagring'); if (!q) return null; const c = getComputedStyle(q), r = q.getBoundingClientRect(), t = g.querySelector('rect').getBoundingClientRect(), d = document.getElementById('draw').getBoundingClientRect();
+    return { show: c.display !== 'none', w: c.strokeWidth, fixed: c.vectorEffect, dash: c.strokeDasharray !== 'none', gap: +(t.left - r.left).toFixed(1), inside: t.left >= d.left && t.right <= d.right && t.top >= d.top && t.bottom <= d.bottom }; });
+  await tag('ratio'); await p.keyboard.press('Shift+Tab'); const r0 = await ring();
+  for (let i = 0; i < 5; i++) await p.keyboard.press('+'); await p.keyboard.press('Tab'); const r1 = await ring();
+  const good = r => !!r && r.show && r.w === '3px' && r.fixed === 'non-scaling-stroke' && r.inside && r.gap >= 4 && r.gap <= 7;
+  say('the focus ring is 3 px on screen, clear of the tag, at Home and zoomed in', good(r0) && good(r1), { r0, r1 }); await p.keyboard.press('Home');
+  // a tag that goes away while it has focus
+  const shape = flat => p.evaluate(f => [...document.querySelectorAll('#topShape button')].find(x => (x.dataset.v === 'flat') === f).click(), flat);
+  await shape(false); await tag('topEnd'); const t0 = await now(); await shape(true); const t1 = await now();
+  say('a tag that goes away leaves focus on the picture', t0.tag === 'topEnd' && t1.on === 'drawWrap', { t0, t1 });
+  say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+}
+// the tags are part of the picture, not controls to keep clear of: the small view opens where it does with the tags switched off
+async function tagsPip() {
+  const at = [];
+  for (const on of [true, false]) {
+    const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(600);
+    if (!on) await p.evaluate(() => { const c = document.getElementById('showDims'); c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true })); });
+    for (const s of ['a:2', 't:2']) { await p.click(`#shellNav [data-sw="${s}"]`); await p.waitForTimeout(900); }
+    at.push(await p.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(); return [document.querySelectorAll('#draw .dimlab').length, [r.left, r.top, r.width, r.height].map(Math.round).join()]; })); await p.close();
+  }
+  check('#900 Truss 2D tags: Truss, Analysis, Truss: the small view is where it is with no tags', at[0][0] >= 8 && at[1][0] === 0 && at[0][1] === at[1][1] && !at[0][1].endsWith(',0,0'), JSON.stringify(at));
 }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} value editor checks pass`);
