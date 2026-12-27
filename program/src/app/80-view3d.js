@@ -867,6 +867,9 @@ function renderHistory() {
   tb.querySelectorAll('input[data-b]').forEach(el => el.addEventListener('change', () => { S.histBase = list[+el.dataset.b].when; save(); renderHistory(); }));
   tb.querySelectorAll('button[data-h]').forEach(el => el.addEventListener('click', () => { const q = list[+el.dataset.h]; applyBridge(q.bridge, 'before loading a bridge from the history'); toast(`Loaded the bridge from ${new Date(q.when).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`); window.scrollTo({ top: 0, behavior: 'smooth' }); }));
   tb._marking = false;   // this table is new: a load draws it twice in one go, and the flag left up by the first would leave the second unmarked
+  // the Load buttons get the shell's class now, not a frame later (tagAll() in shell.js): it makes them, and so their rows, taller, and
+  // every row above would push the control out of the box after the list has scrolled (#934, UI-K4, WCAG 2.4.11)
+  if (at && document.body.classList.contains('shell')) tb.querySelectorAll('.btn').forEach(e => e.classList.add('s-b'));
   if (at) markSame(tb);   // now, not a moment later by its observer: its ' =' headers can make the rows taller, after the list has scrolled
   if (at) { const row = [...tb.rows].find(x => x.dataset.when === when), el = row && row.querySelector(kind); if (el) el.focus({ preventScroll: true });
     if (el && follow) boxes.forEach(x => { x.scrollTop += midY(el) - y0; }); }   // each box takes what the one inside it couldn't
