@@ -346,7 +346,8 @@ async function textUndo() {
       ["'value' emptied, Enter, Ctrl+Z twice, Tab: 70 all the way", VAL, ['Delete', 'Enter', Z, Z, 'Tab'], ['|70', '70|70', '70|70', '70|70', '70|70 left']],
       ['9999, Enter, then Ctrl+Z is the toast\'s Undo: 70, and still 70 after another and Tab', VAL, ['9999', 'Enter', Z, Z, 'Tab'], ['9999|70', '200|200', '70|70', '70|70', '70|70 left']],
       ['the same with ⌘Z', VAL, ['85', 'Enter', 'Meta+z', 'Tab'], ['85|70', '85|85', '70|70', '70|70 left']],
-      ['85 half typed: Ctrl+Z takes back the typing only', VAL, ['85', Z, 'Tab'], ['85|70', '70|70', '70|70 left']],
+      // one digit: Chromium takes back two typed digits sometimes in one go and sometimes one at a time
+      ['8 half typed: Ctrl+Z takes back the typing only', VAL, ['8', Z, 'Tab'], ['8|70', '70|70', '70|70 left']],
       ['85, Enter, 0 half typed: the first Ctrl+Z takes back the 0, the second the 85', VAL, ['85', 'Enter', '0', Z, Z, 'Tab'], ['85|70', '85|85', '850|85', '85|85', '70|70', '70|70 left']],
       ['after an Undo, Ctrl+Y and Ctrl+Shift+Z bring nothing back', VAL, ['85', 'Enter', Z, 'Control+y', 'Control+Shift+z', 'Tab'], ['85|70', '85|85', '70|70', '70|70', '70|70', '70|70 left']],
       ["'from' emptied, Enter, Ctrl+Z, Tab: 10 all the way", FROM, ['Delete', 'Enter', Z, 'Tab'], ['|10', '10|10', '10|10', '10|10 left']],
