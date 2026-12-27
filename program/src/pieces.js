@@ -655,15 +655,23 @@ function mountLook(el, opts) {
     // var(--te-strong) rim (ART-C2, WCAG 1.4.11; Graphics + QA MUST on #711). --te-strong is checked at 3:1 on every theme's surface.
     if (look === 'b') { if (contrast(KEY_INK, groundOf(el)) < 3) d.ground = 'dark'; else delete d.ground; }
   }
-  // 'K of N values' is longer than the plain count: where it is wider than the slider (the mono themes in the Inputs window) its spaces
-  // close up, then its letters a little, so its first number isn't cut off at the window's edge. The words and their size stay.
+  // The swept line is never cut (UI-I1). Where it is wider than the slider its spaces close up, by 60 % at most, so the words stay apart, and its letters by a hair.
+  // If that isn't enough it takes the range chip's short form, '0→130 · 14' or '0→100 · 6 of 11', and last the count alone; these may
+  // close up their letters more. The ends' spoken text keeps the full words.
   function fitReadout() {
     const n = q('.ro'); n.style.wordSpacing = n.style.letterSpacing = '';
-    if (!st.swept || !st.count || st.count.run === st.count.asked || !el.clientWidth) return;
-    const over = n.scrollWidth - el.clientWidth; if (over <= 0) return;
-    const px = parseFloat(el.ownerDocument.defaultView.getComputedStyle(n).fontSize), gaps = n.textContent.split(' ').length - 1;
-    const word = Math.min(over / gaps, 0.35 * px), rest = over - word * gaps;
-    n.style.wordSpacing = `${-word}px`; if (rest > 0) n.style.letterSpacing = `${-Math.min(rest / n.textContent.length, 0.06 * px)}px`;
+    if (!st.swept) return;
+    const full = readoutText(st.from, st.to, st.sstep, true, st.count), c = st.count ? countText(st.count) : String(sliderCount(st.from, st.to, st.sstep));
+    n.textContent = full; if (!el.clientWidth) return;
+    const px = parseFloat(el.ownerDocument.defaultView.getComputedStyle(n).fontSize);
+    for (const words of [full, `${rangeText(st.from, st.to, st.count).replace(' → ', '→')} · ${c}`, c]) {
+      n.textContent = words; n.style.wordSpacing = n.style.letterSpacing = '';
+      const wide = n.scrollWidth, over = wide - el.clientWidth; if (over <= 0) return;
+      const gaps = words.split(' ').length - 1, word = gaps ? Math.min(over / gaps, 0.35 * px, 0.6 * wide / words.length) : 0;
+      const rest = over - word * gaps, letter = Math.min(rest / words.length, (words === full ? 0.01 : 0.06) * px);
+      if (word > 0) n.style.wordSpacing = `${-word}px`; if (letter > 0) n.style.letterSpacing = `${-letter}px`;
+      if (rest - letter * words.length < 0.5) return;
+    }
   }
   function emit(end) {
     const r = snap(st.value);
@@ -737,7 +745,9 @@ function mountLook(el, opts) {
     if ('count' in o) st.count = o.count || null;
     if (st.swept && o.from != null && o.to != null) { st.from = snap(Math.min(o.from, o.to)).value; st.to = snap(Math.max(o.from, o.to)).value; }
     if (!st.swept) st.from = st.to = st.value;
-    if (look === 'a' && st.swept && st.from === st.to) st.swept = false;   // A can't show an empty range: it is the block
+    // while the app sweeps, the look stays open, also when both ends land on one spot (the whole range past a wall): 'not swept' is for ⇄ off (UI-I1)
+    // two ends on one spot at the slider's upper limit: only 'from' can move from there, so it lies on top for the mouse
+    th('from').style.zIndex = st.swept && st.from === st.to && st.to >= snap(spec.max).value ? '1' : '';
     paintDom();
   }
   paintDom();

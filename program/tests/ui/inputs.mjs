@@ -714,6 +714,21 @@ try {
     }
     await range('H', 0, 130, 10); await q.waitForTimeout(120); await q.focus('.te-slider[data-for="height"] .th[data-end="to"]'); await q.keyboard.press('ArrowLeft'); await q.waitForTimeout(120); s = await says('height');
     check(L + "then ← on the to end: the line follows the handle, '0 → 119 · step 10 = 12 values'", is(s, '0 → 119 · step 10 = 12 values', 0, 119), JSON.stringify(s));
+    // BPD-81 (TE-B-2206, #131; UI-I1 1.5.59): a range wholly past the wall is still a range, both ends together at the wall; 'not swept' is for ⇄ off
+    const shut = key => q.evaluate(k => { const el = document.querySelector(`.te-slider[data-for="${k}"]`), v = el.querySelector('.th[data-end="val"]'); return { ro: el.querySelector('.ro').textContent, val: !v.hidden && v.getAttribute('aria-valuetext'), ends: [...el.querySelectorAll('.th[data-end="from"], .th[data-end="to"]')].filter(n => !n.hidden).length }; }, key);
+    for (const [k, key, name, r, words, at] of [['S', 'supportOffset', 'support distance', [60, 100, 10], '60 → 100 · step 10 = 1 of 5 values', 50], ['H', 'height', 'h', [125, 140, 5], '125 → 140 · step 5 = 4 values', 120]]) {
+      await range(k, ...r); await q.waitForTimeout(120); s = await says(key); const on = await shut(key);
+      check(L + `${name} ${r[0]} to ${r[1]}, all past the slider's end: '${words}' in the readout and on both handles, both at ${at}, no block (UI-I1)`, is(s, words, at, at) && on.ends === 2 && !on.val, JSON.stringify([s, on]));
+      await press('swOn' + k); const off = await shut(key);
+      check(L + `${name}: ⇄ off, the block says 'one value · not swept' as before`, off.ro === 'one value · not swept' && /, one value, not swept$/.test(off.val) && off.ends === 0, JSON.stringify(off));
+      await press('swOn' + k);
+    }
+    {   // the two ends lie on one spot there; the mouse gets the one that can move
+      const el = q.locator('.te-slider[data-for="supportOffset"]'); await el.scrollIntoViewIfNeeded(); await q.waitForTimeout(100);
+      const x = await el.locator('.th[data-end="from"]').boundingBox(); if (x) { await q.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await q.mouse.down(); await q.mouse.move(x.x - 60, x.y + 12, { steps: 4 }); await q.mouse.up(); } await q.waitForTimeout(120);
+      const r = await q.evaluate(() => ({ on: document.getElementById('swOnS').checked, f: +document.getElementById('swS0').value, t: document.getElementById('swS1').value }));
+      check(L + "both ends at the wall: a drag to the left moves the from end, 'to' stays 100 and ⇄ on", !!x && r.on && r.f < 50 && r.t === '100', JSON.stringify(r));
+    }
     // the mono themes: the longer words are wider than the slider, and their first number was cut off at the window's left edge
     for (const [f, t, st] of [[10, 100, 0.1], [12, 87, 0.125]]) {
       await range('H', f, t, st); await q.evaluate(() => __shell.previewTheme('wireframe')); await q.waitForTimeout(200); s = await says('height');
@@ -734,6 +749,16 @@ try {
     check(L + "a pattern chip changes the side angle's count: '= 0 of 5 values' with Warren alone", is(s, '50 → 90 · step 10 = 0 of 5 values', 50, 90), JSON.stringify(s));
     await press('swOnP'); s = await says('sideAngle');
     check(L + "and '= 5 values' again once the patterns aren't swept", is(s, '50 → 90 · step 10 = 5 values', 50, 90), JSON.stringify(s));
+    // BPD-81, on a phone: a line wider than the slider takes the range chip's short form, never cut; the handles keep the full words
+    await range('H', 0, 130, 10); await range('S', 0, 100, 10); await q.setViewportSize({ width: 390, height: 844 }); await q.evaluate(() => __shell.setState('inputs', 'W'));
+    for (const th of ['notebook-calc', 'wireframe']) {
+      await q.evaluate(t => __shell.previewTheme(t), th); await q.waitForTimeout(300); const h = await says('height');
+      check(L + `390 x 844, ${th}: h 0 to 130 reads '0→130 · 14', whole; the handles say all of it`, h.seen && !h.cut && h.ro === '0→130 · 14' && h.to === '120, 0 → 130 · step 10 = 14 values', JSON.stringify(h));
+    }
+    s = await says('supportOffset');
+    check(L + "390 x 844, wireframe: support distance 0 to 100 reads '0→100 · 6 of 11', inside its slider", s.seen && !s.cut && s.ro === '0→100 · 6 of 11' && s.to === '50, 0 → 100 · step 10 = 6 of 11 values', JSON.stringify(s));
+    await range('H', 12.5, 130.25, 0.125); await q.waitForTimeout(120); s = await says('height');
+    check(L + "390 x 844, wireframe: where the short form is too wide as well, only the count, '400 of 943'", s.seen && !s.cut && s.ro === '400 of 943' && / = 400 of 943 values$/.test(s.to), JSON.stringify(s));
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }
