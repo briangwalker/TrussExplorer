@@ -488,6 +488,49 @@ async function rangeDrags(url) {
   await knob([[0, -9], [9, 0]]); await undone('value and range in one press of the joystick', a, c => `Changed h ${a.h} → ${c.h} and its sweep ${a.from} to ${a.to} → ${c.from} to ${c.to}`);
   check('range drags: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// RMA-120 (TE-B-2192, #509, UI-W10): the wheel over the drawing walks the sweep's step. One roll gives one toast when it rests, and Undo puts back
+// the step, the saved step and the count; turned in mid-drag, one toast and one Undo hold the step and what the drag moved. A real mouse at 1366x768
+async function wheelStep(url) {
+  const p = await openPage(b, url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => { window.__said = []; const T = __shell.toasts, s0 = T.show; T.show = function (m) { window.__said.push(m.text); return s0.call(this, m); }; });
+  const said = () => p.evaluate(() => window.__said.splice(0)), eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const at = () => p.evaluate(() => { const v = i => document.getElementById(i).value; return { h: v('height'), from: v('swH0'), to: v('swH1'), step: v('swHs'), saved: ['swH0', 'swH1', 'swHs'].map(i => __dbg.S.swVals[i]).join(), n: document.getElementById('sweepCount').textContent }; });
+  const undone = async (what, a, words) => {
+    const c = await at(), l = await said(), want = words(c);
+    check(`${what}: one toast, "${want}"`, c.step !== a.step && l.length === 1 && l[0] === want, JSON.stringify({ a, c, l }));
+    await p.keyboard.press('Control+z'); await p.waitForTimeout(250); const u = await at(), l2 = await said();
+    check(`${what}: one Ctrl+Z puts everything back, with no new toast`, eq(u, a) && l2.length === 0, JSON.stringify({ a, u, l2 }));
+  };
+  // both ends and the step hold a saved number from here on
+  for (const [id, v] of [['swH0', '10'], ['swH1', '100'], ['swHs', '1'], ['swHs', '2']]) { await p.evaluate(i => { const e = document.getElementById(i); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); }, id); await p.keyboard.press('Control+a'); await p.keyboard.type(v); await p.keyboard.press('Tab'); await p.waitForTimeout(150); }
+  const tag = await p.evaluate(() => { const g = document.querySelector('.dimlab[data-var="height"]').getBoundingClientRect(); return [g.left + g.width / 2, g.top + g.height / 2]; });
+  await p.mouse.click(tag[0], tag[1]); await p.waitForTimeout(1200); await said();
+  const [x, y] = await p.evaluate(() => { for (let y = 520; y > 300; y -= 20) for (let x = 683; x > 480; x -= 20) { const e = document.elementFromPoint(x, y); if (e && e.closest('#drawWrap') && !e.closest('.dimpop, .dimlab, .infobtn, .infobox, .navpad, .mem, button')) return [x, y]; } return null; });
+  await p.mouse.move(x, y); const a = await at(), REST = 1200, stepOnly = c => `Changed h sweep step ${a.step} → ${c.step}`;
+  const notch = async (d, ms = 100) => { await p.mouse.wheel(0, d); await p.waitForTimeout(ms); };
+
+  await notch(-100, REST); await undone('one notch of the wheel', a, stepOnly);
+  await notch(-100); await notch(-100); await notch(-100, REST); await undone('three notches, one roll', a, stepOnly);
+  await notch(-100, 60); const m = await at(), before = await said(); await p.keyboard.press('Control+z'); await p.waitForTimeout(REST); const k = await said();
+  check('Ctrl+Z before the wheel rests: the toast comes at the key, and the step is put back', m.step !== a.step && before.length === 0 && eq(k, [stepOnly(m)]) && eq(await at(), a), JSON.stringify({ m, before, k }));
+  await notch(-100, 150); const mid = await at(); await notch(100, REST); const back = await said();
+  check('the wheel there and back: no toast, the step as it was', mid.step !== a.step && eq(await at(), a) && back.length === 0, JSON.stringify({ mid, back }));
+  // in mid-drag: sideways (the range), up (the value), and sideways there and back
+  const drag = async (moves, end = 0) => { await p.mouse.move(x, y); await p.mouse.down(); for (const [dx, dy] of moves) { await p.mouse.move(x + dx, y + dy); await p.waitForTimeout(80); } await notch(-100, end || 700); };
+  await drag([[20, 0], [40, 0]]); const early = await said(); await p.mouse.up(); await p.waitForTimeout(300);
+  check('the wheel in mid-drag: no toast while the pointer is down', early.length === 0, JSON.stringify(early));
+  await undone('the wheel in mid-drag, the range', a, c => `Changed h sweep ${a.from} to ${a.to} → ${c.from} to ${c.to}, step ${a.step} → ${c.step}`);
+  await drag([[20, 0], [40, 0]], 50); await p.mouse.up(); await p.waitForTimeout(REST);
+  await undone('let go before the wheel rests', a, c => `Changed h sweep ${a.from} to ${a.to} → ${c.from} to ${c.to}, step ${a.step} → ${c.step}`);
+  await drag([[0, -20], [0, -40]]); await p.mouse.up(); await p.waitForTimeout(300);
+  await undone('the wheel in mid-drag, the value', a, c => `Changed h ${a.h} → ${c.h} and its sweep step ${a.step} → ${c.step}`);
+  await drag([[20, 0], [40, 0], [20, 0], [0, 0]]); await p.mouse.up(); await p.waitForTimeout(300); await undone('the wheel in a drag there and back', a, stepOnly);
+  // a bridge that opens in mid-roll drops what was kept
+  await notch(-100, 50); await openH(p, 60); await p.waitForTimeout(REST); const o = await at(), lo = await said();
+  await p.keyboard.press('Control+z'); await p.waitForTimeout(250);
+  check('a bridge opened in mid-roll: no change toast, and Ctrl+Z changes nothing', !lo.some(t => /^Changed/.test(t)) && o.h === '60' && eq(await at(), o), JSON.stringify({ lo, o }));
+  check('the wheel: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 // #908 (UIE-33, WCAG 4.1.3): with no words #toast stays rendered, so a screen reader knows the status line before its first words come, and
 // nothing of it shows: a 0 x 0 box, no shadow. With words it is seen. Every built-in theme, light and dark, and the classic page
 async function emptyToast() {
@@ -540,6 +583,7 @@ try {
   await drags(srv.url);
   await rangeUndo(srv.url);
   await rangeDrags(srv.url);
+  await wheelStep(srv.url);
   await emptyToast();
   await emptyUndo({ width: 1366, height: 768 }, 'light'); await emptyUndo({ width: 390, height: 844 }, 'dark');
 } finally { await b.close(); srv.close(); }

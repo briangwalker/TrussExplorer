@@ -20,6 +20,8 @@
 // #509 (RMA-117): a sweep range is one input: its two ends and its sweep switch. A typed range names the input it belongs to
 // ("Changed h sweep from 10 → 20"), and one drag of a range gives one toast ("Changed h sweep 10 to 100 → 15 to 105", or
 // "off → 63 to 77" when it turned the sweep on), whose Undo puts back both ends and the switch.
+// #509 (RMA-120): the wheel over the drawing walks the sweep's step. One roll is one change: when it rests, one toast ("Changed h sweep
+// step 1.25 → 5"). Turned in mid-drag, the drag's own toast tells the step too, on release or when the wheel rests, whichever is later.
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
@@ -38,6 +40,11 @@
   const down = new Set();          // the person's pointers that are down now (#509)
   const held = new Map();          // control id -> { box, name, was }: changed by a script while a pointer is down, not told yet
   const ranges = new Map();        // an input's id -> { k, was }: its sweep range as it was when the pointer that moved it went down
+  const steps = new Map();         // a sweep's letter -> { box, was }: its step as it was when the wheel began to turn
+  const REST_MS = 400;             // no notch for this long: the wheel rests
+  let wheel = false, rolling = false, rollRaf = 0, rollT = 0;   // wheel: a real wheel event is being handled now
+  document.addEventListener('wheel', ev => { if (!ev.isTrusted || !ready()) return; wheel = true; setTimeout(() => { wheel = false; }, 0); }, { capture: true, passive: true });
+  const rest = () => { cancelAnimationFrame(rollRaf); clearTimeout(rollT); rolling = false; };
   let settleRaf = 0;
   // a drag's last step can still wait for its frame when the pointer goes up. This callback is asked for before the step's own (the
   // document hears the move first), so in that frame the step is known to be the drag's; a click in between isn't
@@ -47,17 +54,17 @@
   document.addEventListener('pointerdown', ev => {
     if (!ev.isTrusted) return;
     if (ev.isPrimary) down.clear();   // a first finger or a new mouse press: any older one is over, even if its end never came
-    settle();
+    settle(true);
     if (ready()) down.add(ev.pointerId);
   }, true);
   const lift = ev => {
     if (!ev.isTrusted || !down.delete(ev.pointerId) || down.size) return;
     // the drag's last step is already waiting for the next frame when the pointer goes up; this one runs right after it
-    cancelAnimationFrame(settleRaf); settleRaf = requestAnimationFrame(settle);
+    cancelAnimationFrame(settleRaf); settleRaf = requestAnimationFrame(() => settle());
   };
   document.addEventListener('pointerup', lift, true); document.addEventListener('pointercancel', lift, true);
   document.addEventListener('pointermove', ev => { if (down.size && ev.buttons === 0) lift(ev); }, true);   // its end was never sent here
-  document.addEventListener('keydown', ev => { if (ev.isTrusted) settle(); }, true);   // a key right after the drag finds its toast up
+  document.addEventListener('keydown', ev => { if (ev.isTrusted) settle(true); }, true);   // a key right after the drag, or in mid-roll, finds its toast up
   ['pointerdown', 'pointerup', 'keydown', 'keyup', 'touchstart', 'touchend', 'input'].forEach(n =>
     document.addEventListener(n, ev => {
       if (!ev.isTrusted || !ready()) return;
@@ -98,16 +105,40 @@
     pane.querySelectorAll('input, select').forEach(el => { if (!skip.has(el.id)) seen(el); });
     if (shown && !shown.still()) { const s = shown; shown = null; s.close(); }
   }
-  // the pointer is up: tell what changed while it was down, in one toast (#509)
-  function settle() {
+  // the pointer is up and the wheel rests: tell what they changed, in one toast (#509). now: a new press or key doesn't wait for the wheel
+  function settle(now) {
     if (down.size) return;
     cancelAnimationFrame(settleRaf); cancelAnimationFrame(lateRaf); late = false;
+    if (rolling && !now) return;   // rest() comes, and settles
+    rest();
     const moved = [...ranges].map(([key, r]) => ({ key, ...r, now: rangeNow(r.k) })).filter(r => !sameRange(r.was, r.now)); ranges.clear();
     // one press can move the input's value too (the joystick up, then sideways; a slider's end pushed past the other): the same toast tells both
     moved.forEach(r => { const h = held.get(r.key); if (h && !same(h.was, val(h.box))) { r.value = h; held.delete(r.key); } });
+    const rolled = [...steps].map(([k, s]) => ({ k, ...s, now: val(s.box) })).filter(s => !same(s.was, s.now)); steps.clear();
+    const alone = rolled.filter(s => {   // the step goes with its input's range or value when the same press moved one
+      const r = moved.find(m => m.k === s.k), key = inputOf(s.k), h = key && held.get(key);
+      if (r) r.step = s; else if (h && !same(h.was, val(h.box))) { held.delete(key); tellValueStep(h, s); } else return true;
+      return false;
+    });
     const all = [...held.values()]; held.clear();
     all.forEach(({ box, name, was }) => { const now = val(box); if (!same(was, now)) tell(box, name, was, now); });
     moved.forEach(tellRange);
+    alone.forEach(s => tell(s.box, nameOf(s.box), s.was, s.now));
+  }
+  // the wheel wrote a step box (30-drawing.js sends 'input' only): keep the step it began at, and tell it when the wheel rests
+  pane.addEventListener('input', ev => {
+    const el = ev.target, m = !ev.isTrusted && !undoing && wheel && isBox(el) && /^sw([A-Z])s$/.exec(el.id); if (!m || !last.has(el.id)) return;
+    if (!steps.has(m[1])) steps.set(m[1], { box: el, was: last.get(el.id) });
+    last.set(el.id, val(el));
+    if (shown && !shown.still()) { const s = shown; shown = null; s.close(); }
+    // the time is counted from the frame after this notch's redraw, which can be slow: a notch that waits behind it still belongs to the roll
+    rest(); rolling = true; rollRaf = requestAnimationFrame(() => { rollT = setTimeout(() => { rolling = false; settle(); }, REST_MS); });
+  });
+  const put = (box, x) => { setInput(box, x, 'input'); box.dispatchEvent(new Event('change', { bubbles: true })); };
+  function tellValueStep(h, s) {   // one press moved the value, and the wheel its sweep's step
+    const v = val(h.box);
+    show(`${h.name} ${h.was} → ${v} and its sweep step`, s.was, s.now, () => { undoing = true; try { put(s.box, s.was); put(h.box, h.was); } finally { undoing = false; } },
+      () => same(val(h.box), v) && same(val(s.box), s.now));
   }
   // a sweep range: its two ends and whether it is swept
   const rangeNow = k => ({ from: val($('sw' + k + '0')), to: val($('sw' + k + '1')), on: swBox(k).checked });
@@ -124,24 +155,24 @@
     return true;
   }
   pane.addEventListener('input', rangeStep);   // the ✎ editor's drag writes the two ends with 'input' only
-  function tellRange({ key, k, was, now, value }) {
+  function tellRange({ key, k, was, now, value, step }) {
     const f = $('sw' + k + '0'), t = $('sw' + k + '1'), sw = swBox(k), inp = $(key), v = val(inp);
     const words = r => r.on ? `${r.from} to ${r.to}` : 'off';
     const one = !value && was.on && now.on && (same(was.from, now.from) ? t : same(was.to, now.to) ? f : null);   // one end only: as a typed one
-    const put = (box, x) => { setInput(box, x, 'input'); box.dispatchEvent(new Event('change', { bubbles: true })); };
     show(one ? nameOf(one) : value ? `${ownName(inp)} ${value.was} → ${v} and its sweep` : `${ownName(inp)} sweep`, one ? was[one === t ? 'to' : 'from'] : words(was), one ? val(one) : words(now), () => {
       undoing = true;
       try {
         if (sw.checked !== was.on) { sw.checked = was.on; sw.dispatchEvent(new Event('change', { bubbles: true })); }   // first: turned on, a range of one point opens (20-inputs.js)
         put(f, was.from); put(t, was.to);
+        if (step) put(step.box, step.was);
         if (value) put(value.box, value.was);
       } finally { undoing = false; }
-    }, () => sameRange(rangeNow(k), now) && (!value || same(val(inp), v)));
+    }, () => sameRange(rangeNow(k), now) && (!value || same(val(inp), v)) && (!step || same(val(step.box), step.now)), step ? `, step ${step.was} → ${step.now}` : '');
   }
-  function show(name, from, to, undo, still) {
+  function show(name, from, to, undo, still, more = '') {
     const T = sh(); if (!T) return;
     // Undo acts only while the box still shows what this change made it; else the app has set it since, and it closes
-    const text = `Changed ${name} ${from} → ${to}`;
+    const text = `Changed ${name} ${from} → ${to}${more}`;
     const h = T.show({ text, undo: () => { const s = shown; shown = null; if (s === me && still()) undo(); } });
     // close only this toast: never one another piece of the app has shown since, or one that has already faded
     const mine = () => { const e = T.el, t = e && !e.hidden && e.querySelector('.te-toast-t'); return !!t && t.textContent === text; };
@@ -154,7 +185,7 @@
   // wrapped by 95-keep-safe.js); this wrapper only acts after it returns and changes nothing it does.
   function landed() {
     pane.querySelectorAll('input, select').forEach(seen);   // the whole bridge is the app's: every box, the focused one too
-    held.clear(); ranges.clear();   // what a drag changed before it landed was the older bridge's (#501, #509)
+    held.clear(); ranges.clear(); steps.clear(); rest();   // what a drag or the wheel changed before it landed was the older bridge's (#501, #509)
     if (shown) { const s = shown; shown = null; s.close(); }
   }
   if (typeof applyBridge === 'function') {
