@@ -532,7 +532,8 @@ $('runSweep').addEventListener('click', () => {
     const noResN = why.noRes || 0;   // UI-I10: no result is its own count, never a fail (none: 0, and with the flag off the line is as before)
     $('sweepMsg').textContent = `${passing.length.toLocaleString()} of ${list.length.toLocaleString()} pass · ${(all.length - passing.length - noResN).toLocaleString()} fail a check · ${'noRes' in why ? `${noResN.toLocaleString()} ${noResWords(why)} · ` : ''}${unstable.toLocaleString()} unstable. ${passing.length ? `Showing the ${sweepRows.length} that use the least wood. The Wood vs load charts below now use these designs.` : 'No design passes every check.'}${whyText(why, all.length)}`;
     lastSig = sigAtStart; sweepMode = 'sweep'; paintBigMode();
-    renderSweep(); drawTrackers(); sweepBusy = false; $('runSweep').disabled = false; if (had) focusBack($('sweepCount'), $('runSweep')); checkStale();
+    sweepBusy = false;   // before the drawing, as the full search does: a chart drawn while busy never says 'out of date' (#970)
+    renderSweep(); drawTrackers(); $('runSweep').disabled = false; if (had) focusBack($('sweepCount'), $('runSweep')); checkStale();
   };
   $('sweepMsg').textContent = 'Running…'; $('sweepBar').style.width = '0';
   setTimeout(step, 0);
