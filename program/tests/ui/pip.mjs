@@ -1053,6 +1053,22 @@ await Promise.all([[1024, 600, 'notebook-calc'], [1024, 600, 'notebook-calc-calc
   check(`${tag}: folding the small view gives the key its room back, with the focus its tab had`, !!m.key && !m.tab && m.inKey && m.key.b - m.key.t > 60, JSON.stringify(m));
   check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
+// ---------- #658 (UI-W16, UI-W7): on a small, short window (a phone on its side) nothing lies on the small view's tab, open or folded ----------
+await Promise.all([[844, 390, 'notebook-calc'], [700, 360, 'notebook-calc'], [667, 375, 'wireframe']].map(async ([w, h, theme]) => {
+  const p = await openPage(b, srv.url, { width: w, height: h });
+  await p.evaluate(t => { __shell.applyTheme(t); __shell.state.pipFirst = 2; }, theme);
+  for (const pl of ['truss', 'analysis']) for (const v of ['W', 'T']) {
+    await p.evaluate(([a, s]) => { __shell.go(a); __shell.setState('drawing', 'W'); __shell.setState('pip', s); }, [pl, v]); await p.mouse.move(3, h - 3); await settle(p);
+    const tag = `#658 ${w}x${h} ${theme} ${pl}, the small view ${v === 'W' ? 'open' : 'folded'}`, m = await p.evaluate(KEY);
+    const under = await p.evaluate(() => { const T = document.querySelector('.tabE[data-tab="pip"]'), r = T.getBoundingClientRect(), o = [];
+      for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) { const e = document.elementFromPoint(r.left + r.width * i / 10, r.top + r.height * j / 10); if (!T.contains(e)) o.push(e ? e.className || e.id || e.tagName : 'none'); } return r.width > 0 ? o : ['no tab']; });
+    check(`${tag}: its tab is on top at all 81 points looked at (UI-W7)`, under.length === 0, JSON.stringify([...new Set(under)]));
+    check(`${tag}: the Drawing or Chart key tab, where it shows, is whole, on top and 8 px clear of it (UI-W16)`, !m.tab || (m.whole && m.top && gap8(m.tab, m.pipTab)), JSON.stringify([m.tab, m.pipTab]));
+    await p.click('.tabE[data-tab="pip"]', { timeout: 3000 }).catch(() => {}); await settle(p);
+    check(`${tag}: a click on it ${v === 'W' ? 'folds' : 'opens'} the small view`, await p.evaluate(() => __shell.state.w[__shell.state.place].pip) === (v === 'W' ? 'T' : 'W'));
+  }
+  check(`#658 ${w}x${h} ${theme}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}));
 {   // the Architecture Lead's SHOULD on #819: a browser that refuses the picture's style sheet loses only that picture
   const p = await openPage(b, srv.url, { width: 1440, height: 900 });
   await p.evaluate(() => { __shell.setState('pip', 'W'); window.CSSStyleSheet = class { constructor() { throw new Error('refused'); } }; }); await settle(p);

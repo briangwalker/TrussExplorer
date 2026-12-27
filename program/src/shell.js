@@ -1192,18 +1192,22 @@ if (!SH_CLASSIC) {
     // view, and View options ends higher when the two need it (its body scrolls)
     dT.classList.remove('tab-low');
     if (!dT.hidden) {
-      const end = pipBox ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35);
+      const end = pipBox ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
       if (t + h > end) {
         if (dTop + h <= end) t = end - h;
         else {
-          dT.classList.add('tab-low'); const low = dT.offsetHeight, stop = pipBox ? pipTop - 8 : end;
+          // the small view's tab: beside its open window it takes the right edge's 28 px, so this one lies 8 px left of it; folded it lies
+          // on the bottom edge, so this one ends 8 px above it (#658, UI-W16: nothing covers that tab)
+          const pTab = !pipTab.hidden;
+          dT.classList.add('tab-low'); const low = dT.offsetHeight, stop = pipBox ? pipTop - 8 : pTab ? Math.min(end, tabTop - 8) : end;
           if (dTop + low > stop && anal && shown('view') && !V.classList.contains('peek')) {
             V.style.maxHeight = Math.max(0, Math.floor(stop - low - 8 - vTop)) + 'px'; dTop = Math.ceil(V.getBoundingClientRect().bottom) + 8;
           }
           t = dTop;
+          if (pipBox && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
         }
       }
-      dT.style.top = t + 'px';
+      dT.style.top = t + 'px'; dT.style.right = dR + 'px';
     }
     // focus follows it to its tab, and back to the window when there is room again: never <body> (UI-K2, WCAG 2.4.3)
     if (dFit && D.hidden && D.contains(dFoc)) dT.focus({ preventScroll: true });
@@ -1310,8 +1314,8 @@ if (!SH_CLASSIC) {
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
     // RMA-115 (#659, UI-W16, UI-W20): once moved, it is held below the top bar and lies above the other windows, so its grip can always be
     // reached. It gets the windows' own layer (76) and is above them only because #win-pip comes after them in the page: keep it last. The edge
-    // tabs (77 up; its own tab joins them here, UI-W7), peeks, pop-ups and the Inputs page stay above it. Back home it is at rest again
-    PIP.style.zIndex = pipAt && !inPage ? '76' : ''; pipTab.style.zIndex = PIP.style.zIndex ? '77' : '';
+    // tabs (77 up; its own tab too, UI-W7), peeks, pop-ups and the Inputs page stay above it. Back home it is at rest again
+    PIP.style.zIndex = pipAt && !inPage ? '76' : '';
     if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
       const w = PIP.offsetWidth, h = PIP.offsetHeight, y = Math.max(top0, Math.min(vh - h, pipAt.y));
       // folded Inputs' tab on the left edge (its top is set below): beside it, not under it, where it would cover the title row

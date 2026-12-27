@@ -429,7 +429,7 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
    The layer order, set once here: stage < scene < PIP < windows < dialogs. The scene (the picture, UI-A3) is the base layer; the PIP sits
    over it and under every window (76), edge tab (77, 80), the top bar (80) and the dialogs and sheets (86 and up). Placement is shell.js layout(). */
 #stage{--te-z-scene:0;--te-z-pip:70;--te-z-win:76;--te-z-dialog:86}
-#stage #win-pip,#stage #win-pip.peek,#stage .tabE[data-tab="pip"]{z-index:var(--te-z-pip)}
+#stage #win-pip,#stage #win-pip.peek{z-index:var(--te-z-pip)}   /* its tab keeps the edge tabs' layer (77): no window at rest covers it (#658, UI-W16) */
 #stage #win-pip{max-width:none;max-height:none}
 #stage #win-pip>.s-bd{display:flex;flex-direction:column;gap:2px;padding:4px 8px 6px;overflow:hidden}
 #stage #win-pip :is(.te-pip-draw,.te-pip-view3){display:block;flex:1 1 auto;min-height:0;width:100%;height:100%}
