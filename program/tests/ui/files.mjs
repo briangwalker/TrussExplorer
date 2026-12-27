@@ -492,6 +492,52 @@ try {
     check('RMA-107: the v61 layout, no script errors', v.errs.length === 0, v.errs.slice(0, 2).join(' | '));
     await v.close();
   }
+  // ---------- BPD-77 (SEC-024): a sweep file picked while a run is on isn't opened, and a message says why; after the run it opens
+  {
+    const srvR = await serve(undefined, { shell: true }), p = await openPage(b, srvR.url, { width: 1366, height: 768 }); await waitRows(p);
+    const SAID = 'A sweep is running, so that sweep file wasn\'t opened. Open it again when the sweep is done.';
+    const idle = () => p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+    await idle();
+    // the file: 12 designs of this page judged at FS 7, and one row with no numbers, so that its 'left out' note would show if it were opened
+    const doc = await p.evaluate(async () => {
+      __dbg.S.autoRerun = false;
+      const c = JSON.parse(JSON.stringify(__dbg.ctx)); c.FS = 7; if (c.sheet) c.sheet.FS = 7; delete c.base;
+      const d = { format: 'se310-truss-sweep', version: 1, name: 'Mid-run', savedAt: new Date().toISOString(), message: '', mode: 'sweep', ctx: c, sheet: c.sheet, rows: JSON.parse(JSON.stringify(__dbg.rows.slice(0, 12))) };
+      const t = await TrussFormats.toTsweep(JSON.parse(JSON.stringify(d))); d.rows.push({ wood: 'x' });
+      window.__files = { json: new File([JSON.stringify(d)], 'mid.sweep.json'), tsweep: new File([t.bytes], 'mid.tsweep') };
+      // start a run and pick the file in the same task; look in the moment the page answers the pick (a quick look can be over a few ms later),
+      // or, with no answer, as soon as anything has changed or the run is over
+      window.__midRun = async (go, kind) => {
+        const $ = id => document.getElementById(id), T = $('toast'), dt = new DataTransfer(); dt.items.add(window.__files[kind]);
+        document.activeElement && document.activeElement.blur(); T.textContent = ''; $('sweepFileBox').hidden = true; await 0; const rows = __dbg.rows;
+        go(); const rules = JSON.stringify(__dbg.ctx), busy0 = $('runSweep').disabled;
+        $('filePick').files = dt.files; $('filePick').dispatchEvent(new Event('change'));
+        const same = () => __dbg.rows === rows && JSON.stringify(__dbg.ctx) === rules && $('sweepFileBox').hidden;
+        let hit = null; const look = () => { hit = hit || { busy: busy0 && $('runSweep').disabled, said: T.textContent, role: T.getAttribute('role'), same: same(), rows: __dbg.rows.length }; };
+        const eye = new MutationObserver(look); eye.observe(T, { childList: true, characterData: true, subtree: true });
+        while (!hit) { if (!same() || !$('runSweep').disabled) look(); await new Promise(r => setTimeout(r, 2)); }
+        eye.disconnect(); return hit;
+      };
+      return d;
+    });
+    const tell = () => p.evaluate(() => ({ n: __dbg.rows.length, FS: __dbg.ctx.FS, own: __dbg.S.mat.FS, pass: __dbg.rows.filter(r => r.passes).length, box: document.getElementById('sweepFileBox').hidden }));
+    for (const [run, kind, name] of [['sweep', 'json', 'a sweep'], ['pilot', 'tsweep', 'a quick look'], ['full', 'json', 'a full search']]) {
+      const h = await p.evaluate(([run, kind]) => { const $ = id => document.getElementById(id); return __midRun({ sweep: () => $('runSweep').click(), pilot: () => $('bigSearch').click(),
+        full: () => { $('bigFull').click(); const e = $('bigHrs'); e.value = '0'; e.dispatchEvent(new Event('change')); $('bigGo').click(); } }[run], kind); }, [run, kind]);
+      check(`BPD-77: a sweep file picked during ${name} isn't opened: the designs and rules stay, and no box says it came from a file`, h.busy && h.same, JSON.stringify(h));
+      check(`BPD-77: during ${name} the message says why and what to do, and nothing else`, h.busy && h.said === SAID && h.role === 'status', JSON.stringify(h));
+      await idle(); await p.waitForTimeout(200);
+      const e = await tell();
+      check(`BPD-77: after ${name} its designs and rules are its own`, e.n > 12 && e.FS === e.own && e.FS !== 7 && e.box, JSON.stringify(e));
+      if (run === 'pilot') await p.waitForSelector('#bigFull', { state: 'attached', timeout: 120000 });
+      await p.evaluate(() => { document.getElementById('rcInputs').checked = false; document.getElementById('rcGo').click(); }); const r = await tell();
+      check(`BPD-77: after ${name} a re-check with the same rules leaves the pass count as it was`, r.pass === e.pass && r.n === e.n && r.FS === e.FS, JSON.stringify([e, r]));
+    }
+    await open(p, 'sweep', write('mid.sweep.json', doc)); const o = await tell();
+    check('BPD-77: picked again after the run, the file opens with its own designs and rules', o.n === 12 && o.FS === 7 && !o.box, JSON.stringify(o));
+    check('BPD-77: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close(); srvR.close();
+  }
 } finally {
   await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true });
 }
