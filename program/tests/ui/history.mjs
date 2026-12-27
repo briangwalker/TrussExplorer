@@ -11,7 +11,6 @@
 //      also after Load by Enter; a mouse press doesn't move the table (UI-K4, WCAG 2.4.11; RMA-100, TE-B-2089)
 //  (10) the header row stays while the rows scroll, at the four sizes of UI-A24, and a Load reached by Tab or Shift+Tab is wholly below
 //      it (UI-A24, UI-S6, WCAG 2.4.11; UIE-36, TE-B-2185, #918)
-//  (13) each Base radio's spoken name says which bridge it is, and a name with quotes, < and & stays text (UI-K4, WCAG 2.4.6; RMA-124, TE-B-2208)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -191,6 +190,7 @@ async function pinned() {
   }
   check('1857x960: wireframe, ArrowDown and ArrowUp through 25 rows: each Base radio and its ring show whole, between the header and the lower edge', nr === 25 && reached.size === nr && moreBelow > 50 && !cut.length, JSON.stringify({ nr, presses, reached: reached.size, moreBelow, cut }));
   // ---------- (13) the Base radios' spoken names ----------
+  // each one says which bridge it is, and a design name with quotes, < and & stays text (UI-K4, WCAG 2.4.6; RMA-124, TE-B-2208)
   // Entry B gets a name with quotes, < and &; the app reads it as ODD_READ reads a saved time: look-alikes for quotes and brackets, & left alone
   await redraw(p, () => p.evaluate(k => {
     const l = JSON.parse(localStorage.getItem(k)); l.find(q => q.name === 'Entry B').name = `Entry B"'><b id="oddName">x</b>&amp;<`;
