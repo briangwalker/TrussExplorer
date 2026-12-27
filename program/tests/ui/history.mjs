@@ -203,6 +203,10 @@ async function pinned() {
   check("each Base radio's spoken name holds its own row's design name and time", plain.length === 23 && plain.every(r => r.says === `Compare the others with this one: ${entry(r)}, ${r.when}`) && new Set(said.map(r => r.says)).size === said.length, JSON.stringify([said.length, plain.length, ...said.slice(0, 3)]));
   const oddOne = said.find(r => r.design.startsWith('Entry B”')), tag = await p.evaluate(() => !!document.getElementById('oddName'));
   check('a design name with quotes, < and & is only text in the spoken name too: the whole row, no new element', !!oddOne && oddOne.cells === 12 && !tag && oddOne.says === `Compare the others with this one: Entry B”’›‹b id=”oddName”›x‹/b›&amp;‹, ${oddOne.when}`, JSON.stringify({ tag, ...oddOne }));
+  // the Load buttons too: the word on the button first, then the same name and time as the row's radio (WCAG 2.5.3; RMA-126, TE-B-2212)
+  const loads = await p.evaluate(() => [...document.querySelectorAll('#histTbl tbody tr')].map(r => { const e = r.querySelector('button[data-h]'); return { says: e.getAttribute('aria-label'), word: e.textContent, tip: e.title }; }));
+  check("each Load button's spoken name is 'Load: ' and its own row's design name and time, the odd name as text only; its word and hover text stay", loads.length === said.length && loads.every((l, i) => l.word === 'Load' && l.tip === 'Change your bridge back to this one'
+    && l.says === `Load: ${said[i] === oddOne ? 'Entry B”’›‹b id=”oddName”›x‹/b›&amp;‹' : entry(said[i]) || said[i].design.split(' · ')[0]}, ${said[i].when}`) && new Set(loads.map(l => l.says)).size === loads.length, JSON.stringify(loads.slice(0, 3)));
   check('no page errors (the header row)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
