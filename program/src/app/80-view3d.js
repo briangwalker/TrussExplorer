@@ -852,12 +852,13 @@ function renderHistory() {
     const ratio = i === bi || Math.abs(dC) < 1e-6 ? '—' : (dW / dC).toFixed(1) + ' mm';
     const tm = new Date(q.when), shown = `${tm.toLocaleDateString([], { month: 'short', day: 'numeric' })} ${tm.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
     // the radio's name says which bridge it is, so a screen reader moving by arrow key tells the rows apart (UI-K4, WCAG 2.4.6)
+    // Load's name does too, after the word on the button (WCAG 2.5.3)
     return `<tr class="${i === bi ? 'base' : ''}" data-when="${escH(q.when)}"><td><input type="radio" name="base" data-b="${i}" ${i === bi ? 'checked' : ''} aria-label="Compare the others with this one: ${escH(q.name)}, ${escH(shown)}"></td>
       <td class="l">${shown}</td><td class="l">${escH(q.name)} · ${escH(bridgeLine(q.bridge))}</td><td class="l">${escH(q.why)}</td>
       <td>${r.wood.toFixed(0)}</td><td>${(+r.capKg).toFixed(1)}</td><td>${r.deflection != null ? (+r.deflection).toFixed(3) : '—'}</td><td>${r.passes ? 'yes' : 'no'}</td>
       <td class="${dW < 0 ? 'pos' : dW > 0 ? 'neg' : ''}">${i === bi ? '—' : (dW > 0 ? '+' : '') + dW.toFixed(0) + ' mm (' + (dWp > 0 ? '+' : '') + dWp.toFixed(1) + '%)'}</td>
       <td class="${dC > 0 ? 'pos' : dC < 0 ? 'neg' : ''}">${i === bi ? '—' : (dC > 0 ? '+' : '') + dC.toFixed(1) + '%'}</td><td>${ratio}</td>
-      <td><button type="button" class="btn ghost sm" data-level="quiet" data-h="${i}" title="Change your bridge back to this one">Load</button></td></tr>`;
+      <td><button type="button" class="btn ghost sm" data-level="quiet" data-h="${i}" aria-label="Load: ${escH(q.name)}, ${escH(shown)}" title="Change your bridge back to this one">Load</button></td></tr>`;
   };
   const list = readBackups().filter(q => { try { return !!(q.sum && q.sum.wood) && !!rowOf(q, 1, 0, q.sum); } catch (e) { return false; } });
   if (!list.length) { tb.innerHTML = '<tbody><tr><td class="l">No bridges in the history yet. It fills itself as you work: a copy is saved before every reset, preset or file load, and after each change you make.</td></tr></tbody>'; return; }
