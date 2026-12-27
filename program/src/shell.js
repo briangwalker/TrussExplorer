@@ -596,7 +596,7 @@ if (!SH_CLASSIC) {
     pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
   }
   const pieceWin = {};
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => id === 'drawing' && !!keyPeek, popOpen: () => ['dimPop', 'infoBox'].some(x => $(x) && !$(x).hidden), onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
