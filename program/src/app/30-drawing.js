@@ -288,6 +288,20 @@ function openDimPop(key) {
     const row = F.inp.closest('.row') || F.inp; row.scrollIntoView({ behavior: 'smooth', block: 'center' }); row.classList.add('flash'); setTimeout(() => row.classList.remove('flash'), 1600);
   });
   $('dpClose').addEventListener('click', leaveAdj);
+  // Ctrl+Z / ⌘Z in one of these boxes (#739, UI-I8, UI-W10). The page writes into the box that has focus, and the browser's text undo would then
+  // replay old typing on top of that (70 → 7070). So while the box shows the number it last agreed on with the bridge, the key presses the toast's
+  // own Undo, if one is up, and the browser's undo and redo do nothing. While a number is half typed, the browser's own undo stays
+  [$('dpVal'), ...pop.querySelectorAll('#dpTrio input')].forEach(q => {
+    const agreed = () => q.value === q.agreed;
+    q.addEventListener('keydown', ev => {
+      const k = String(ev.key).toLowerCase(), z = k === 'z';
+      if (ev.altKey || !(ev.ctrlKey || ev.metaKey) || !(z || (k === 'y' && ev.ctrlKey && !ev.metaKey)) || !agreed()) return;
+      ev.preventDefault();
+      const box = z && !ev.shiftKey && window.__shell && window.__shell.toasts && window.__shell.toasts.el, undo = box && !box.hidden && box.querySelector('[data-undo]');
+      if (undo) undo.click();
+    });
+    q.addEventListener('beforeinput', ev => { if (/^history(Undo|Redo)$/.test(ev.inputType) && agreed()) ev.preventDefault(); });   // the same from the browser's own menu
+  });
   $('drawWrap').classList.add('adjusting');
   refreshPop();
   // opened from a ✎ tag by the keyboard, in 2D or 3D: focus goes into the editor (UI-D1, WCAG 2.1.1). The 3D tags are drawn again next, so that
