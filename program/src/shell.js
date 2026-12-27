@@ -1204,6 +1204,8 @@ if (!SH_CLASSIC) {
             V.style.maxHeight = Math.max(0, Math.floor(stop - low - 8 - vTop)) + 'px'; dTop = Math.ceil(V.getBoundingClientRect().bottom) + 8;
           }
           t = dTop;
+          // ...and never on the open small view's title row, whose keys stay free (UI Designer on #959): 8 px below it
+          if (pipBox && pipOpen) { const tl = pipTop + PIP.querySelector('.s-ph').offsetHeight + 8; if (t + low + 8 > pipTop && t < tl) t = tl; }
           if (pipBox && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
         }
       }
