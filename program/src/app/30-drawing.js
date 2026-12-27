@@ -550,15 +550,28 @@ function fsTopPad() {
 }
 function paintResOverlay() {
   let ov = $('resOv'); if (!ov) { ov = document.createElement('div'); ov.id = 'resOv'; ov.className = 'resov'; $('drawWrap').appendChild(ov); }
-  ov.hidden = !(S.resOnDraw && res && res.stable); if (ov.hidden) return;
+  ov.style.cssText = ''; ov.hidden = !(S.resOnDraw && res && res.stable); if (ov.hidden) return;
   ov.style.setProperty('--ovtop', fsTopPad() + 'px');
   const nr = noResultNow(), need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS, c = ok => nr ? 'var(--ink)' : ok ? 'var(--ok)' : 'var(--bad)';   // UI-I10: no pass or fail colour without a result
   const box = (cls, big, small, col) => `<div class="${cls}"><b style="color:${col}">${big}</b><span>${small}</span></div>`;
+  const wood = box('bl', `${res.wood.toFixed(0)} mm`, 'wood used ΣL', 'var(--accent)');
+  const cap = nr ? box('tc', '—', 'capacity · ' + noResultWords(nr), 'var(--ink)')   // UI-I10: never a kg while there is no result
+    : box('tc', `${res.capKg.toFixed(1)} kg`, `capacity · needs ${need.toFixed(1)}`, c(res.capKg >= need - 1e-9));
+  // UI-A13 (1.5.60, #860): where the windows leave Home a free part, the callouts already give the determinacy and the deflection, so only the
+  // wood and the capacity are added, side by side 8 px under the callouts. The place comes from the Home box, not from where the callout is on
+  // the screen now, so zoom and pan don't move them. A flex row, so a font that loads late can't push one box over the other
+  const home = renderDrawing.home, det = home && $('draw').querySelector('[data-callout="det"] rect');
+  if (det) {
+    const at = k => +det.getAttribute(k), a = $('draw').getBoundingClientRect(), o = ov.getBoundingClientRect();
+    ov.innerHTML = wood + cap;
+    ov.style.cssText = `display:flex;align-items:flex-start;gap:8px;padding:${(at('y') + at('height') - home[1]) * home.s + a.top - o.top + 8}px 0 0 ${(at('x') - home[0]) * home.s + a.left - o.left}px`;
+    [...ov.children].forEach(e => { e.style.cssText = 'position:static;transform:none;flex:none;text-align:left;background:var(--sheet)'; });
+    return;
+  }
   ov.innerHTML = box('tl', `${res.m + res.r} vs ${2 * res.j}`, `m + r vs 2j · ${res.det}`, 'var(--ink)')
-    + (nr ? box('tc', '—', 'capacity · ' + noResultWords(nr), 'var(--ink)')   // UI-I10: never a kg while there is no result
-      : box('tc', `${res.capKg.toFixed(1)} kg`, `capacity · needs ${need.toFixed(1)}`, c(res.capKg >= need - 1e-9)))
+    + cap
     + box('bc', `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, c(res.deflOK))
-    + box('bl', `${res.wood.toFixed(0)} mm`, 'wood used ΣL', 'var(--accent)');
+    + wood;
 }
 // ---------- UI-D7: Home frames the drawing in the part of the stage the windows leave free in their DEFAULT homes (#503)
 // The free box is worked out from where the shell puts the windows by default (the Drawing window as icons on the right under the
