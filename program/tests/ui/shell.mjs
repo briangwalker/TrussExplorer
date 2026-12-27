@@ -788,6 +788,16 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.evaluate(() => [...document.querySelectorAll('#win-inputs .s-bd :is(input,button)')].find(e => e.getClientRects().length).focus()); await u.mouse.move(900, 500); await u.waitForTimeout(700);
     const z3 = await look(); await u.keyboard.press('Escape'); await u.waitForTimeout(100); const z4 = await look();
     check('peek of Inputs: it stays while focus is in it; Esc closes it and focus goes to its tab', z3.peek && z3.inW && !z4.peek && z4.tab === 'inputs' && await st(u, 'inputs') === 'T', JSON.stringify([z3, z4]));
+    // QA's MUST on #941: Esc never applies a number that is typed but not entered
+    const val = () => u.evaluate(() => [document.getElementById('height').value, __dbg.S.height].join('|')), h0 = await val(), got = [];
+    for (const n of ['85', '500']) {
+      await u.mouse.move(900, 500); await u.waitForTimeout(500); await u.hover(T); await u.waitForTimeout(450); await u.focus('#height'); await u.keyboard.press('Control+a'); await u.keyboard.type(n);
+      await u.keyboard.press('Escape'); const a = await look(); got.push(await val(), a.peek && a.inW); await u.keyboard.press('Escape'); await u.waitForTimeout(100); const z = await look(); got.push(await val(), !z.peek && z.tab === 'inputs');
+    }
+    check('peek of Inputs: 85 or 500 typed in h, Esc gives the old number back, the next Esc closes the peek, and h never changes', got.length === 8 && got.every(x => x === true || x === h0), JSON.stringify([h0, got]));
+    await u.evaluate(() => document.activeElement.blur()); await u.mouse.move(900, 500); await u.waitForTimeout(500); await u.evaluate(() => { document.getElementById('infoBox').hidden = false; }); await u.hover(T); await u.waitForTimeout(450);
+    const e0 = await look(); await u.keyboard.press('Escape'); const e1 = await look(), shut = await u.evaluate(() => document.getElementById('infoBox').hidden); await u.keyboard.press('Escape'); const e2 = await look();
+    check('peek of Inputs with a pop-up open: the first Esc closes the pop-up only, the second the peek', e0.peek && e1.peek && shut && !e2.peek, JSON.stringify([e0.peek, e1.peek, shut, e2.peek]));
     check('peek of Inputs, widened: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 

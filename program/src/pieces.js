@@ -422,6 +422,7 @@ function install(doc) {
 const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); return () => el.removeEventListener(ev, fn, o); };
 
 // A window and its edge tab. opts.onState(newState, id) is called after every change (the caller saves it).
+// opts.popOpen(): true while a pop-up that Esc closes is open somewhere else; Esc then closes that, and not a peek.
 // opts.held(): true while the caller keeps the peek open itself (shell.js's pressed peek); its closing and place are then the caller's.
 // Returns { get state, setState(st), destroy() }.
 function mountWindow(win, tab, opts) {
@@ -477,13 +478,26 @@ function mountWindow(win, tab, opts) {
     off.push(on(win, 'mouseenter', () => clearTimeout(peekT)));
     off.push(on(win, 'focusout', ev => { if (peeking() && !win.contains(ev.relatedTarget)) unpeek(); }));
     // Esc closes a peek without moving the pointer (WCAG 1.4.13). With focus in it or on its tab the key is the peek's alone, and focus goes
-    // to the tab; with focus anywhere else, whatever has focus hears Esc first, and a pop-up that takes the key keeps it.
-    const esc = own => ev => {
-      if (ev.key !== 'Escape' || ev.defaultPrevented || !peeking() || (focusIn() || document.activeElement === tab) !== own) return;
-      ev.preventDefault(); if (own) ev.stopPropagation();
-      const had = focusIn(); clearTimeout(peekT); win.classList.remove('peek'); paint(); if (had) tab.focus({ preventScroll: true });
-    };
-    off.push(on(document, 'keydown', esc(true), true)); off.push(on(document, 'keydown', esc(false)));
+    // to the tab; with focus anywhere else, whatever has focus hears Esc first, and a pop-up that is open (opts.popOpen) keeps the key.
+    // A number typed but not applied yet is never applied by Esc (QA on #941): the first Esc gives the old one back, by the box's own rule
+    // if it has one, and the next Esc closes the peek.
+    let typed = null;   // { box, was }: the box being typed in, and its value before
+    off.push(on(win, 'beforeinput', ev => { const b = ev.target; if (b.matches('input,textarea') && (!typed || typed.box !== b)) typed = { box: b, was: b.value }; }));
+    ['change', 'focusout'].forEach(e => off.push(on(win, e, () => { typed = null; })));
+    let back = null, kept = false;
+    const shut = () => { const had = focusIn(); clearTimeout(peekT); win.classList.remove('peek'); paint(); if (had) tab.focus({ preventScroll: true }); };
+    off.push(on(document, 'keydown', ev => {
+      back = null; kept = false; if (ev.key !== 'Escape' || ev.isComposing || ev.defaultPrevented || !peeking()) return;
+      const a = document.activeElement;
+      if (typed && typed.box === a && a.value !== typed.was) { back = typed; typed = null; return; }
+      if (focusIn() || a === tab) { ev.preventDefault(); ev.stopPropagation(); shut(); return; }
+      kept = !!(opts.popOpen && opts.popOpen());   // asked now: the pop-up may close before the key comes back up
+    }, true));
+    off.push(on(document, 'keydown', ev => {
+      if (ev.key !== 'Escape' || ev.isComposing || ev.defaultPrevented || !peeking() || kept) return;
+      ev.preventDefault();
+      if (back) { back.box.value = back.was; back.box.dispatchEvent(new Event('input', { bubbles: true })); back = null; } else shut();
+    }));
     // the page or the window changes size under an open peek: place it again, so it still ends inside the stage (UI-W9, UI-W17)
     if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => { if (peeking()) placePeek(); }); ro.observe(win); if (win.parentElement) ro.observe(win.parentElement); off.push(() => ro.disconnect()); }
   }
