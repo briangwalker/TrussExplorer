@@ -127,8 +127,9 @@ const TAGNAMES = {
 };
 function tagName(key, text) { const [unit, what] = TAGNAMES[key]; return (unit ? text.replace(/\d[\d.,]*/, n => n + ' ' + unit) : text) + what; }
 // k >= 1 enlarges the labels' text and boxes together (UI-D7: Home keeps drawing text at 8 px or more on screen)
+// Gives { svg, boxes }: the markup, and each tag's box { l, r, t, b } for words that must stay clear of the tags (RMA-122)
 function dimLabels(Y, vx0, vx1, k) {
-  const out = [], F = 'IBM Plex Mono, monospace', labs = [];
+  const out = [], F = 'IBM Plex Mono, monospace', labs = [], boxes = [];
   k = Math.max(1, k || 1);
   const lab = (x, y, text, key, anchor) => {
     const tx = '✎ ' + text, w = (tx.length * 2.3 + 4) * k, x0 = anchor === 'end' ? x - w : anchor === 'start' ? x : x - w / 2;
@@ -158,10 +159,12 @@ function dimLabels(Y, vx0, vx1, k) {
     placed.push(L);
   });
   labs.forEach(L => {
+    const top = L.y - 4.4 * k, high = 6.2 * k;
+    boxes.push({ l: L.x0, r: L.x0 + L.w, t: top, b: top + high });
     if (Math.abs(L.y - L.y0) > 0.5) out.push(`<line x1="${L.x0 + L.w / 2}" y1="${L.y - 1.2}" x2="${L.ax}" y2="${L.ay}" stroke="var(--accent)" stroke-width=".3" stroke-dasharray="1 .8" pointer-events="none"/>`);
-    out.push(`<g class="dimlab" data-var="${L.key}" role="button" tabindex="0" aria-label="${tagName(L.key, L.tx.slice(2))}"><path class="tagring" display="none" fill="none"/><rect x="${L.x0}" y="${L.y - 4.4 * k}" width="${L.w}" height="${6.2 * k}" rx="1.4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width=".5"><title>Click to change ${L.tx.slice(2).split(' ')[0]}</title></rect><text pointer-events="none" x="${L.x0 + L.w / 2}" y="${L.y}" font-size="${3.9 * k}" font-weight="600" text-anchor="middle" fill="var(--accent)" font-family="${F}">${L.tx}</text></g>`);
+    out.push(`<g class="dimlab" data-var="${L.key}" role="button" tabindex="0" aria-label="${tagName(L.key, L.tx.slice(2))}"><path class="tagring" display="none" fill="none"/><rect x="${L.x0}" y="${top}" width="${L.w}" height="${high}" rx="1.4" fill="var(--accent-soft)" stroke="var(--accent)" stroke-width=".5"><title>Click to change ${L.tx.slice(2).split(' ')[0]}</title></rect><text pointer-events="none" x="${L.x0 + L.w / 2}" y="${L.y}" font-size="${3.9 * k}" font-weight="600" text-anchor="middle" fill="var(--accent)" font-family="${F}">${L.tx}</text></g>`);
   });
-  return out.join('');
+  return { svg: out.join(''), boxes };
 }
 const DIMVARS = {
   height: { label: 'h · top chord height at mid-span', unit: 'mm', sw: 'H' },
@@ -865,8 +868,10 @@ function drawingSVG(design, opts) {
     if (s.pin) o.push(`<path d="M${x} ${Y(0)} l-4 6 h8 Z" fill="var(--ink)"/>`);
     else o.push(`<circle cx="${x}" cy="${Y(0) + 3.2}" r="3" fill="var(--ink)"/>`);
   });
+  const tags = opts.dims ? dimLabels(Y, x0, x1, fl(3.9, TEXTFLOOR.other) / 3.9) : null;   // worked out once: 'lifts off' keeps clear of the boxes, the markup is drawn last
   // RMA-119 (#539, UI-D6): 'lifts off' stands beside its dashed circle, on the side away from the bridge. If a ✎ tag, a node number, a mark
   // or another word is there, it keeps that side and moves down to the first line that is clear (UI Designer, TE-B-2186); the tags never move.
+  // RMA-122 (TE-B-2201): words that end more than 3 text heights down start with their joint's number, '10 lifts off', when the numbers show.
   if ((res.lifted || []).length) {
     const lS = fl(3.8, TEXTFLOOR.other), dS = fl(5, TEXTFLOOR.other), nS = fl(4.6, TEXTFLOOR.other);
     const word = (x, y, n, size, end) => ({ l: end ? x - 0.6 * size * n : x, r: end ? x : x + 0.6 * size * n, t: y - 0.75 * size, b: y + 0.1 * size });
@@ -874,17 +879,21 @@ function drawingSVG(design, opts) {
     if (Tt > 0) { const n = `table top ${Tt.toFixed(0)} mm`.length; taken.push(word(x0 + 6, Y(-Tt) + 6, n, lS), word(x1 - 6, Y(-Tt) + 6, n, lS, true)); }
     if (S.showIds) tr.nodes.forEach((n, i) => { if (n[1] < Math.max(+S.height, 0) - 0.01) taken.push(word(n[0] + 3.5, Y(n[1]) + 9.5, String(i).length, nS)); });
     act.concat(res.lifted).forEach(s => { const x = tr.nodes[s.node][0]; taken.push({ l: x - 4, r: x + 4, t: Y(0), b: Y(0) + 6.4 }); });
-    if (opts.dims) for (const m of dimLabels(Y, x0, x1, fl(3.9, TEXTFLOOR.other) / 3.9).matchAll(/<rect x="([^"]+)" y="([^"]+)" width="([^"]+)" height="([^"]+)"/g))
-      taken.push({ l: +m[1], r: +m[1] + +m[3], t: +m[2], b: +m[2] + +m[4] });
-    const lW = 0.6 * lS * 9;
+    if (tags) taken.push(...tags.boxes);
     res.lifted.forEach(s => {
       // where the picture ends close by (a phone, the small view) the word stops at the table's break line, and goes under its circle instead
-      const [x] = tr.nodes[s.node], left = x < 100, wx = left ? Math.max(x - 5, tx0 + 4 + lW) : Math.min(x + 5, tx1 - 4 - lW), at = y => word(wx, y, 9, lS, left);
-      let y = Y(0) + 4.1;
-      for (let n = 0; n < 120 && taken.some(k => { const w = at(y); return w.l < k.r + 0.5 && w.r > k.l - 0.5 && w.t < k.b + 0.95 && w.b > k.t - 0.95; }); n++) y += 0.5;
-      taken.push(at(y));
+      const [x] = tr.nodes[s.node], left = x < 100, y0 = Y(0) + 4.1;
+      const find = words => {
+        const lW = 0.6 * lS * words.length, wx = left ? Math.max(x - 5, tx0 + 4 + lW) : Math.min(x + 5, tx1 - 4 - lW), at = y => word(wx, y, words.length, lS, left);
+        let y = y0;
+        for (let n = 0; n < 120 && taken.some(k => { const w = at(y); return w.l < k.r + 0.5 && w.r > k.l - 0.5 && w.t < k.b + 0.95 && w.b > k.t - 0.95; }); n++) y += 0.5;
+        return { words, wx, y, box: at(y) };
+      };
+      let put = find('lifts off');
+      if (S.showIds && put.y - y0 > 3 * lS) put = find(`${s.node} lifts off`);
+      taken.push(put.box);
       o.push(`<circle cx="${x}" cy="${Y(0) + 3.2}" r="3" fill="none" stroke="var(--warn)" stroke-width=".8" stroke-dasharray="1.4 1"/>`);
-      o.push(t(wx, y, 'lifts off', 3.8, left ? 'end' : 'start', 'var(--warn)'));
+      o.push(t(put.wx, put.y, put.words, 3.8, left ? 'end' : 'start', 'var(--warn)'));
     });
   }
   tr.nodes.forEach((n, i) => {
@@ -975,7 +984,7 @@ function drawingSVG(design, opts) {
   }
   // swept ranges as dashed outlines, then the clickable dimension labels (main view only: they read the screen's sweep and editor)
   if (opts.ghosts) o.push(gh);
-  if (opts.dims) o.push(dimLabels(Y, x0, x1, fl(3.9, TEXTFLOOR.other) / 3.9));
+  if (tags) o.push(tags.svg);
   return { svg: o.join(''), base, home, place };
 }
 function memWOf(s, e) { return s.mat.b * (e.n === 4 && e.bundle === 'compact' ? 2 : e.n); }
