@@ -482,16 +482,17 @@ function mountWindow(win, tab, opts) {
     // Esc closes a peek without moving the pointer (WCAG 1.4.13). With focus in it or on its tab the key is the peek's alone, and focus goes
     // to the tab; with focus anywhere else, whatever has focus hears Esc first, and a pop-up that is open (opts.popOpen) keeps the key.
     // A number typed but not applied yet is never applied by Esc (QA on #941): the first Esc gives the old one back, by the box's own rule
-    // if it has one, and the next Esc closes the peek.
-    let typed = null;   // { box, was }: the box being typed in, and its value before
+    // if it has one, and the next Esc closes the peek. If another number came into use while the box had focus (a bridge was
+    // opened), Esc gives that one (#947): box.inUse, the text the page would have put in the box; it is cleared when a number is entered.
+    let typed = null;   // { box, was }: the box being typed in, and the value Esc gives back
     off.push(on(win, 'beforeinput', ev => { const b = ev.target; if (b.matches('input,textarea') && (!typed || typed.box !== b)) typed = { box: b, was: b.value }; }));
-    ['change', 'focusout'].forEach(e => off.push(on(win, e, () => { typed = null; })));
+    ['change', 'focusout'].forEach(e => off.push(on(win, e, ev => { typed = null; if (e === 'change') ev.target.inUse = null; })));
     let back = null, kept = false;
     const shut = () => { const had = focusIn(); clearTimeout(peekT); win.classList.remove('peek'); paint(); if (had) tab.focus({ preventScroll: true }); };
     off.push(on(document, 'keydown', ev => {
       back = null; kept = false; if (ev.key !== 'Escape' || ev.isComposing || ev.defaultPrevented || !peeking()) return;
       const a = document.activeElement;
-      if (typed && typed.box === a && a.value !== typed.was) { back = typed; typed = null; return; }
+      if (typed && typed.box === a) { if (a.inUse != null) typed.was = a.inUse; if (a.value !== typed.was) { back = typed; typed = null; return; } }
       if (focusIn() || a === tab) { ev.preventDefault(); ev.stopPropagation(); shut(); return; }
       kept = !!(opts.popOpen && opts.popOpen());   // asked now: the pop-up may close before the key comes back up
     }, true));
