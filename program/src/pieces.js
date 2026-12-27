@@ -215,7 +215,8 @@ function sliderCount(from, to, step) {
 // chip says it. from and to (optional) are the range asked: the words give it, also where the slider's own end stops at a wall (UI-I1)
 const countText = c => (c.run === c.asked ? String(c.run) : `${c.run} of ${c.asked}`);
 const rangeText = (lo, hi, c) => (c && c.from != null && c.to != null ? `${num(Math.min(c.from, c.to))} → ${num(Math.max(c.from, c.to))}` : `${num(lo)} → ${num(hi)}`);
-const readoutText = (lo, hi, ss, swept, count) => (swept ? `${rangeText(lo, hi, count)} · step ${num(ss)} = ${count ? countText(count) : sliderCount(lo, hi, ss)} values` : 'one value · not swept');
+const countWords = n => `${n} ${n === '1' ? 'value' : 'values'}`;   // '1 value', but '1 of 5 values' (UI-I1)
+const readoutText = (lo, hi, ss, swept, count) => (swept ? `${rangeText(lo, hi, count)} · step ${num(ss)} = ${countWords(count ? countText(count) : String(sliderCount(lo, hi, ss)))}` : 'one value · not swept');
 function lookHTML(o) {
   const look = o.look, sv = sliderValue(o.value, o), u = o.unit ? ' ' + o.unit : '';
   const swept = o.from != null && o.to != null;
