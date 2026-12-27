@@ -124,6 +124,12 @@ function diagIcon(code) {
   if (code === 'H' || code === 'X') l.push('<line x1="2" y1="22" x2="32" y2="2"/>');
   return `<svg viewBox="0 0 34 24" aria-hidden="true">${box}<g stroke="currentColor" stroke-width="2.2" stroke-linecap="round">${l.join('')}</g></svg>`;
 }
+// a chip's own press draws its group again: the chip at the same place takes the focus back, or a key press drops it to the page (#943, WCAG 2.4.3)
+function redrawChips(el, draw) {
+  const at = [...el.children].indexOf(document.activeElement);
+  el.innerHTML = ''; draw();
+  const b = at >= 0 && el.children[at]; if (b) b.focus({ preventScroll: true });
+}
 function chip(code, label, title, opts) {
   const b = document.createElement('button');
   b.type = 'button'; b.className = 'chip' + (code !== 'N' ? ' on' : '') + (opts && opts.desk ? ' desk' : '');
@@ -132,8 +138,8 @@ function chip(code, label, title, opts) {
   b.title = title;
   return b;
 }
-function renderDiagChips() {
-  const el = $('diagChips'); el.innerHTML = '';
+function renderDiagChips() { const el = $('diagChips'); redrawChips(el, () => fillDiagChips(el)); }
+function fillDiagChips(el) {
   const merged = tr && tr.info.merged, app = hasApp();
   if (app) {
     const c = S.approachDiag;
@@ -160,8 +166,8 @@ function vChip(on, label, title, desk) {
   b.innerHTML = `<svg viewBox="0 0 34 24" aria-hidden="true"><line x1="2" y1="2" x2="32" y2="2" stroke="currentColor" stroke-opacity=".35"/><line x1="2" y1="22" x2="32" y2="22" stroke="currentColor" stroke-opacity=".35"/>${on ? '<line x1="17" y1="2" x2="17" y2="22" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>' : '<line x1="17" y1="2" x2="17" y2="22" stroke="currentColor" stroke-width="1" stroke-dasharray="2 3"/>'}</svg><span>${label}</span>`;
   b.title = title; return b;
 }
-function renderVertChips() {
-  const el = $('vertChips'); el.innerHTML = '';
+function renderVertChips() { const el = $('vertChips'); redrawChips(el, () => fillVertChips(el)); }
+function fillVertChips(el) {
   if (hasApp()) {
     if (tr.deskPanels >= 2) {
       const b0 = vChip(S.deskVert, 'Desk', 'Verticals at the other joints on the desks', true);

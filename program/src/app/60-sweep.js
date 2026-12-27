@@ -33,14 +33,14 @@ function loadsFor(shape, x, s = S) {
 }
 S.focus = Array.isArray(S.focus) ? S.focus : [];
 function toggleChips(id, obj, labels) {
-  const el = $(id); el.innerHTML = '';
-  Object.keys(obj).forEach(k => {
+  const el = $(id);
+  redrawChips(el, () => Object.keys(obj).forEach(k => {
     const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (obj[k] ? ' on' : '');
     b.setAttribute('aria-pressed', String(obj[k])); b.style.minWidth = '38px'; b.style.padding = '6px 8px';
     b.textContent = labels ? labels[k] : k;
     b.addEventListener('click', () => { obj[k] = !obj[k]; S.swSel = SW; save(); toggleChips(id, obj, labels); updateSweepCount(); if (tr) renderDrawing(); });
     el.appendChild(b);
-  });
+  }));
 }
 if (S.swSel) { ['panels', 'patterns', 'verts', 'claw', 'brace', 'loadShape', 'stickGroups', 'brace3', 'choice'].forEach(g => { if (S.swSel[g]) Object.keys(SW[g]).forEach(k => { if (k in S.swSel[g]) SW[g][k] = !!S.swSel[g][k]; }); }); }
 toggleChips('swPanels', SW.panels); toggleChips('swPatterns', SW.patterns, PNAME); toggleChips('swVerts', SW.verts, { all: 'All', none: 'None' });
