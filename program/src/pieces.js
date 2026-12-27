@@ -211,7 +211,9 @@ function sliderCount(from, to, step) {
   if (!isFinite(a) || !isFinite(b)) return 0;
   return s > 0 ? Math.floor((b - a) / s + 1e-9) + 1 : 1;
 }
-const readoutText = (lo, hi, ss, swept) => (swept ? `${num(lo)} → ${num(hi)} · step ${num(ss)} = ${sliderCount(lo, hi, ss)} values` : 'one value · not swept');
+// count: { run, asked }, the app's own count of the sweep (UI-I5): 'K of N values' when fewer run than were asked, as the range chip says it
+const countText = c => (c.run === c.asked ? String(c.run) : `${c.run} of ${c.asked}`);
+const readoutText = (lo, hi, ss, swept, count) => (swept ? `${num(lo)} → ${num(hi)} · step ${num(ss)} = ${count ? countText(count) : sliderCount(lo, hi, ss)} values` : 'one value · not swept');
 function lookHTML(o) {
   const look = o.look, sv = sliderValue(o.value, o), u = o.unit ? ' ' + o.unit : '';
   const swept = o.from != null && o.to != null;
@@ -436,7 +438,7 @@ function mountWindow(win, tab, opts) {
     const home = win.dataset.home, P = win.offsetParent || win.parentElement, pw = P.clientWidth, ph = P.clientHeight, GAP = 8;
     if (!saved) saved = { left: win.style.left, right: win.style.right, top: win.style.top, bottom: win.style.bottom };
     const t = { l: tab.offsetLeft, t: tab.offsetTop, w: tab.offsetWidth, h: tab.offsetHeight }, w = win.offsetWidth, h = win.offsetHeight;
-    const clampX = x => Math.max(0, Math.min(pw - w, x)), clampY = y => Math.max(0, Math.min(ph - h, y));
+    const clampX = x => Math.max(0, Math.min(pw - w, x)), clampY = y => Math.max(0, Math.min(ph - (opts.peekPad || 0) - h, y));   // peekPad: px kept free under a peek
     const pos = { left: 'auto', right: 'auto', top: 'auto', bottom: 'auto' };
     if (home === 'left') { pos.left = (t.l + t.w + GAP) + 'px'; pos.top = clampY(t.t) + 'px'; }
     else if (home === 'right') { pos.right = (pw - t.l + GAP) + 'px'; pos.top = clampY(t.t) + 'px'; }
@@ -583,7 +585,9 @@ function mountSlider(el, opts) {
 // Shift + ← the 'from' end (the sweep is on). With the mouse: drag an end; drag A's block apart (the end you drag goes where you drop
 // it, the other stays at the single value). A handle stops at a wall either way (UI-I3); past a course rule it goes on, marked (UI-I2).
 // opts.onInput({ end: 'val' | 'from' | 'to' | 'open' | 'close', value, from, to, swept, overRule, atWall }).
-// Returns { set(end, v), get(end), paint({ value, from, to, swept, wall: { lo, hi }, sstep }) (no onInput: the app's own writes), destroy }.
+// Returns { set(end, v), get(end), paint({ value, from, to, swept, wall: { lo, hi }, sstep, count }) (no onInput: the app's own writes), destroy }.
+// count ({ run, asked } or null) is how many values the app's sweep runs of the range; the readout and the ends' spoken text say it
+// (UI-I5). The slider's own moves drop it, so an old count never stands beside a new range; without one the readout counts by itself.
 const KEY_INK = '#1d2a1e';   // B's value key face (ART-W3)
 // the opaque colour under an element: every background stacked under it, see-through ones laid over the next, on white
 function groundOf(el) {
@@ -602,14 +606,14 @@ function mountLook(el, opts) {
   const step = spec.step || (spec.max - spec.min) / 100, noSweep = d.nosweep != null;
   const snap = v => sliderValue(v, spec);
   function paintDom() {
-    const open = st.swept, ro = readoutText(st.from, st.to, st.sstep, open);
+    const open = st.swept, ro = readoutText(st.from, st.to, st.sstep, open, st.count);
     const place = (n, v) => { if (n) n.style.left = num(pct(v, spec)) + '%'; };
     const span = n => { if (!n) return; const a = pct(st.from, spec), b = pct(st.to, spec); n.style.left = num(a) + '%'; n.style.width = num(b - a) + '%'; n.hidden = !open; };
     for (const e of ['from', 'to']) { const t = th(e); t.hidden = !open; t.setAttribute('aria-valuenow', String(st[e])); t.setAttribute('aria-valuetext', `${num(st[e])}${unit}, ${ro}`); place(t, st[e]); }
     const v = th('val'); v.hidden = look === 'a' && open; v.setAttribute('aria-valuenow', String(st.value)); place(v, st.value);
     v.setAttribute('aria-valuetext', look === 'a' ? `${num(st.value)}${unit}, one value, not swept` : `${num(st.value)}${unit}`);
     span(q('.band')); span(q('.stick'));
-    q('.ro').textContent = ro;
+    q('.ro').textContent = ro; fitReadout();
     for (const e of ['from', 'to', 'val']) { const n = q(`.ev[data-for="${e}"]`); if (!n) continue; n.textContent = String(num(st[e === 'val' ? 'value' : e])); place(n, st[e === 'val' ? 'value' : e]); n.hidden = e === 'val' ? open : !open; }
     if (open) d.swept = ''; else delete d.swept;
     // marked at a wall when the value sits on it (UI-I3), and pink past a course rule (UI-I2)
@@ -619,20 +623,30 @@ function mountLook(el, opts) {
     // var(--te-strong) rim (ART-C2, WCAG 1.4.11; Graphics + QA MUST on #711). --te-strong is checked at 3:1 on every theme's surface.
     if (look === 'b') { if (contrast(KEY_INK, groundOf(el)) < 3) d.ground = 'dark'; else delete d.ground; }
   }
+  // 'K of N values' is longer than the plain count: where it is wider than the slider (the mono themes in the Inputs window) its spaces
+  // close up, then its letters a little, so its first number isn't cut off at the window's edge. The words and their size stay.
+  function fitReadout() {
+    const n = q('.ro'); n.style.wordSpacing = n.style.letterSpacing = '';
+    if (!st.swept || !st.count || st.count.run === st.count.asked || !el.clientWidth) return;
+    const over = n.scrollWidth - el.clientWidth; if (over <= 0) return;
+    const px = parseFloat(el.ownerDocument.defaultView.getComputedStyle(n).fontSize), gaps = n.textContent.split(' ').length - 1;
+    const word = Math.min(over / gaps, 0.35 * px), rest = over - word * gaps;
+    n.style.wordSpacing = `${-word}px`; if (rest > 0) n.style.letterSpacing = `${-Math.min(rest / n.textContent.length, 0.06 * px)}px`;
+  }
   function emit(end) {
     const r = snap(st.value);
     if (opts.onInput) opts.onInput({ end, value: st.value, from: st.swept ? st.from : null, to: st.swept ? st.to : null, swept: st.swept, overRule: r.overRule, atWall: r.atWall });
   }
   const focusOn = e => { const t = th(e); if (t && !t.hidden && el.ownerDocument.activeElement !== t) t.focus(); };
   function close(v) { st.swept = false; st.value = v; st.from = st.to = v; paintDom(); emit('close'); }
-  function open(a, b, focusEnd) { st.swept = true; st.from = a; st.to = b; paintDom(); emit('open'); if (focusEnd) focusOn(focusEnd); }
+  function open(a, b, focusEnd) { st.count = null; st.swept = true; st.from = a; st.to = b; paintDom(); emit('open'); if (focusEnd) focusOn(focusEnd); }
   // returns true when A closed to its block
   function setEnd(end, raw) {
     const r = snap(raw); if (!r.ok) return false;
     let v = r.value;
     if (end === 'from') v = Math.min(v, st.to); else v = Math.max(v, st.from);
     if (v === st[end]) return false;
-    st[end] = v;
+    st[end] = v; st.count = null;
     if (look === 'a' && st.from === st.to) { const had = el.contains(el.ownerDocument.activeElement); close(v); if (had) focusOn('val'); return true; }
     paintDom(); emit(end); return false;
   }
@@ -688,12 +702,15 @@ function mountLook(el, opts) {
     if (o.sstep > 0) { st.sstep = +o.sstep; d.sstep = String(num(o.sstep)); }
     if (o.value != null && isFinite(+o.value)) st.value = snap(o.value).value;
     if (o.swept != null) st.swept = !!o.swept;
+    if ('count' in o) st.count = o.count || null;
     if (st.swept && o.from != null && o.to != null) { st.from = snap(Math.min(o.from, o.to)).value; st.to = snap(Math.max(o.from, o.to)).value; }
     if (!st.swept) st.from = st.to = st.value;
     if (look === 'a' && st.swept && st.from === st.to) st.swept = false;   // A can't show an empty range: it is the block
     paintDom();
   }
   paintDom();
+  // a slider painted while its group is closed has no width to fit to: fit it when it gets one
+  const sized = new el.ownerDocument.defaultView.ResizeObserver(fitReadout); sized.observe(el); offs.push(() => sized.disconnect());
   return { set: (end, v) => (end === 'val' ? setVal(v) : setEnd(end, v)), get: e => (e === 'val' ? st.value : e === 'swept' ? st.swept : st.swept ? st[e] : null), paint, destroy() { offs.forEach(f => f()); } };
 }
 

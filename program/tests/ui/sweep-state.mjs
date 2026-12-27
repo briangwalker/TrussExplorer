@@ -164,6 +164,33 @@ try {
   const foldC = await p.evaluate(() => { const d = document.getElementById('s-sweep'), L = document.getElementById('bigLive'), was = d ? d.open : null; if (d) d.open = false;
     const r = { parent: L.parentElement.tagName, folded: d ? !d.open : null, rendered: L.getClientRects().length > 0 && L.checkVisibility() }; if (d) d.open = was; return r; });
   check('UIE-16: with the classic sweep section folded, #bigLive is a child of <body> and still rendered (so it is read)', foldC.parent === 'BODY' && foldC.folded === true && foldC.rendered, JSON.stringify(foldC));
+  // BPD-76 (TE-B-2172, Math's finding on #904): a run puts its rules beside the old rows at its start, and its own rows come only at its end. One that ends
+  // without new rows (a cancel, an error) gives the old rules back, so 'Re-check results' scores the old rows by the rules they were made with.
+  // Each case: a sweep of its own, then twice the FS in Inputs, the run, then a re-check with the rules from before the run, which must leave every deflection as it was.
+  const rulesOf = () => p.evaluate(() => { const c = __dbg.ctx; return { FS: c.FS, bookKg: c.bookKg, defl: c.defl, minOv: c.minOv }; });
+  const twiceFS = () => p.evaluate(() => { __dbg.S.mat.FS = __dbg.ctx.FS * 2; });
+  const idleAgain = () => p.waitForFunction(() => !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden, null, { timeout: 240000 });
+  const recheckSame = r => p.evaluate(r => { const D = __dbg.rows.map(q => q.D), v = { rcFS: r.FS, rcBook: r.bookKg, rcDefl: r.defl, rcOv: r.minOv };
+    document.getElementById('rcInputs').checked = false; for (const k in v) document.getElementById(k).value = String(v[k]);
+    document.getElementById('rcGo').click(); return { n: D.length, moved: __dbg.rows.filter((q, i) => q.D !== D[i]).length }; }, r);
+  for (const [name, start] of [
+    // the charts and the data sheet are painted once in mid-run, as an open window does, so the sheet has shown the run's own rules
+    ['a cancelled quick look', () => { document.getElementById('bigSearch').click(); __dbg.drawTrackers(); document.getElementById('bigCancel').click(); }],
+    // the sweep's progress bar goes missing once the run has started, so its first step throws
+    ['a sweep that stops on an error', () => { const e = document.getElementById('sweepBar'); document.getElementById('runSweep').click(); __dbg.drawTrackers(); e.id = 'sweepBarGone'; setTimeout(() => { e.id = 'sweepBar'; }, 400); }],
+  ]) {
+    await p.evaluate(() => document.getElementById('runSweep').click()); await idleAgain();
+    const was = await rulesOf(); await twiceFS();
+    await p.evaluate(start); await idleAgain(); await p.waitForTimeout(500);
+    const now = await rulesOf(), sheet = await p.evaluate(() => (/rules: FS ([\d.]+)/.exec(document.getElementById('sheetBody').textContent) || [])[1]);
+    check(`BPD-76: after ${name} the rules beside the old rows are the ones from before, on the data sheet too`, JSON.stringify(now) === JSON.stringify(was) && +sheet === was.FS, JSON.stringify({ was, now, sheet }));
+    const rc = await recheckSame(was);
+    check(`BPD-76: after ${name} a re-check with those same rules leaves every deflection as it was`, rc.n > 0 && rc.moved === 0, JSON.stringify(rc));
+    await p.evaluate(FS => { __dbg.S.mat.FS = FS; }, was.FS);
+  }
+  const FS0 = (await rulesOf()).FS; await twiceFS(); await pilot();
+  const FS1 = (await rulesOf()).FS;
+  check('BPD-76: after a finished quick look the rules are the new ones', FS1 === FS0 * 2, JSON.stringify({ FS0, FS1 }));
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 

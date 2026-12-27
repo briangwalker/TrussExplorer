@@ -689,6 +689,48 @@ try {
     await o.close();
   }
 
+  // ---------- BPD-79 (TE-B-2188, #131; UI-I1, UI-I5): in the Inputs WINDOW a swept range says how many of its values run, in the readout
+  // under the slider and in what its handles say; the numbers are sweepAsked()'s, as on the Inputs page's range chip ----------
+  {
+    const q = await openPage(b, srv.url, { width: 1366, height: 768 }), L = 'asked and run in the window: ';
+    await q.waitForFunction(() => document.querySelectorAll('.te-slider[data-for]').length === 11, null, { timeout: 15000 });
+    await q.evaluate(() => { __dbg.S.autoRerun = false; for (const k of ['H', 'S', 'A', 'P']) { const c = document.getElementById('swOn' + k); if (c.checked) c.click(); } });
+    const range = (k, f, t, s) => q.evaluate(([k, ...v]) => ['0', '1', 's'].forEach((e, i) => { const x = document.getElementById('sw' + k + e); x.value = String(v[i]); x.dispatchEvent(new Event('input', { bubbles: true })); }), [k, f, t, s]);
+    const press = async id => { await q.focus('#' + id); await q.keyboard.press('Space'); await q.waitForTimeout(120); };   // a real key press, as a person turns ⇄ on
+    const says = key => q.evaluate(k => { const el = document.querySelector(`.te-slider[data-for="${k}"]`), ro = el.querySelector('.ro'), v = e => el.querySelector(`.th[data-end="${e}"]`).getAttribute('aria-valuetext');
+      const g = document.createRange(); g.selectNodeContents(ro); const w = g.getBoundingClientRect(), box = el.getBoundingClientRect();   // shown: the words stay between the slider's ends, so the window never cuts them
+      return { ro: ro.textContent, from: v('from'), to: v('to'), seen: box.width > 0, cut: ro.scrollWidth > ro.clientWidth || w.left < box.left - 1 || w.right > box.right + 1 }; }, key);
+    const is = (s, words, from, to) => s.ro === words && s.from === `${from}, ${words}` && s.to === `${to}, ${words}` && !s.cut;
+    await range('H', 10, 100, 0.1); await press('swOnH'); let s = await says('height');
+    check(L + "h 10 to 100 by 0.1, ⇄ on by Space: '= 400 of 901 values' in the readout and on both handles, not cut", is(s, '10 → 100 · step 0.1 = 400 of 901 values', 10, 100), JSON.stringify(s));
+    await range('H', 10, 100, 10); await q.waitForTimeout(120); s = await says('height');
+    check(L + "h 10 to 100 by 10: all of them run, so '= 10 values' as before", is(s, '10 → 100 · step 10 = 10 values', 10, 100), JSON.stringify(s));
+    await range('S', 0, 100, 10); await press('swOnS'); s = await says('supportOffset');
+    check(L + "support distance 0 to 100 by 10: '= 6 of 11 values' in the readout and on both handles", is(s, '0 → 50 · step 10 = 6 of 11 values', 0, 50), JSON.stringify(s));
+    // the mono themes: the longer words are wider than the slider, and their first number was cut off at the window's left edge
+    for (const [f, t, st] of [[10, 100, 0.1], [12, 87, 0.125]]) {
+      await range('H', f, t, st); await q.evaluate(() => __shell.previewTheme('wireframe')); await q.waitForTimeout(200); s = await says('height');
+      check(L + `Wireframe: '${s.ro}' isn't cut`, s.seen && !s.cut && / = 400 of \d+ values$/.test(s.ro), JSON.stringify(s));
+    }
+    await q.evaluate(() => { const d = document.getElementById('g-geo'); d.open = false; }); await range('H', 10, 100, 0.1); await q.waitForTimeout(150);
+    await q.evaluate(() => { const d = document.getElementById('g-geo'); d.open = true; }); await q.waitForTimeout(150); s = await says('height');
+    check(L + "Wireframe: nor when it was painted while its group was closed", s.seen && !s.cut && is(s, '10 → 100 · step 0.1 = 400 of 901 values', 10, 100), JSON.stringify(s));
+    await q.evaluate(() => __shell.previewTheme('notebook-calc')); await q.waitForTimeout(150);
+    // moving an end by key counts the new range at once: 10 → 99 by 0.1 asks for 891
+    await range('H', 10, 100, 0.1); await q.focus('.te-slider[data-for="height"] .th[data-end="to"]'); await q.keyboard.press('ArrowLeft'); await q.waitForTimeout(120); s = await says('height');
+    check(L + "← on the to end: '10 → 99 · step 0.1 = 400 of 891 values'", is(s, '10 → 99 · step 0.1 = 400 of 891 values', 10, 99), JSON.stringify(s));
+    // the count follows what else decides it: with Warren the only pattern in the sweep, no design reads the side angle
+    await range('A', 50, 90, 10); await press('swOnA'); await press('swOnP');
+    const chips = q.locator('.swblock[data-k="P"] button');
+    for (let i = 0; i < await chips.count(); i++) { const c = await chips.nth(i).evaluate(e => ({ warren: /warren/i.test(e.textContent), on: e.classList.contains('on') })); if (c.warren !== c.on) { await chips.nth(i).focus(); await q.keyboard.press('Enter'); } }
+    await q.waitForTimeout(120); s = await says('sideAngle');
+    check(L + "a pattern chip changes the side angle's count: '= 0 of 5 values' with Warren alone", is(s, '50 → 90 · step 10 = 0 of 5 values', 50, 90), JSON.stringify(s));
+    await press('swOnP'); s = await says('sideAngle');
+    check(L + "and '= 5 values' again once the patterns aren't swept", is(s, '50 → 90 · step 10 = 5 values', 50, 90), JSON.stringify(s));
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
+
   // ---------- BPD-47 (#215 step 8b-3; UI-S3, UI-I6, ART-H1 to H4, TE-B-1787): each card on the full-screen Inputs page shows its theme's
   // category picture, and touching an input lights its parts. Notebook + Calculator, light and dark, at 1440 x 900 with the page open.
   {

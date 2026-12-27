@@ -10,9 +10,8 @@ const probe = () => {
   const svg = document.getElementById('draw');
   const box = el => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; };
   const texts = [...svg.querySelectorAll('text')].filter(t => t.getBoundingClientRect().width > 0).map(t => ({ s: t.textContent.slice(0, 24), ...box(t) }));
-  // the three drawn here (callouts, the books line, the two labels moved off x = 100) must clear every other text; 'lifts off' crowding the
-  // node numbers and the overlap tag is older (filed as a UI-D6 follow-up) and is only counted
-  const mine = s => /^(determinacy|mid-span|fits|books ·|50 mm max|clear span)|[✓✕]|\bvs\b/.test(s);
+  // the ones drawn here (callouts, the books line, the two labels moved off x = 100, 'lifts off' since RMA-119) must clear every other text
+  const mine = s => /^(lifts off|determinacy|mid-span|fits|books ·|50 mm max|clear span)|[✓✕]|\bvs\b/.test(s);
   let overlap = [], older = 0;
   for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) {
     const a = texts[i], c = texts[j], ix = Math.min(a.x + a.w, c.x + c.w) - Math.max(a.x, c.x), iy = Math.min(a.y + a.h, c.y + c.h) - Math.max(a.y, c.y);
@@ -81,6 +80,30 @@ try {
         span.every(q => q.pic && q.drawn >= 0.8 * q.slot) && span[0].drawn < span[1].drawn && span[1].drawn < span[2].drawn, JSON.stringify(span));
     }
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
+  // RMA-119 (#539, UI-D6): 'lifts off' stands beside its dashed circle on the outer side, or lower on that side, and touches no other text, no
+  // ✎ tag and no window; on a phone, where the picture ends right there, it is not cut off
+  const liftProbe = () => {
+    const svg = document.getElementById('draw'), bx = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sb = bx(svg);
+    const hit = (a, c) => Math.min(a.r, c.r) - Math.max(a.l, c.l) > 0.8 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 0.8;
+    const texts = [...svg.querySelectorAll('text')].filter(e => e.getBoundingClientRect().width > 0), lifts = texts.filter(e => e.textContent === 'lifts off'), bad = [];
+    const other = texts.map(e => ({ e, k: e.textContent.slice(0, 20), ...bx(e) })).concat([...svg.querySelectorAll('.dimlab rect')].map(e => ({ e, k: 'tag ' + e.parentNode.dataset.var, ...bx(e) })))
+      .concat([...document.querySelectorAll('#stage .s-pan')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ e, k: 'window ' + e.dataset.win, ...bx(e) })));
+    lifts.forEach(e => { const a = bx(e); other.forEach(o => { if (o.e !== e && hit(a, o)) bad.push('on ' + o.k); });
+      if (a.l < sb.l || a.r > sb.r) bad.push('cut off at the edge'); });
+    return { n: lifts.length, want: (__dbg.res.lifted || []).length, bad };
+  };
+  for (const vp of [{ width: 1366, height: 768 }, { width: 1024, height: 768 }, { width: 390, height: 844 }]) {
+    const p = await openPage(b, srv.url, vp); await p.waitForTimeout(500);
+    const put = (id, v) => p.evaluate(([id, v]) => { const e = document.getElementById(id); e.value = v; ['input', 'change'].forEach(k => e.dispatchEvent(new Event(k, { bubbles: true }))); }, [id, v]);
+    for (const [what, id, v, back] of [['the default bridge'], ['support distance 20', 'supportOffset', 20, 0], ['overlap 10', 'overlap', 10]]) {
+      if (id) { await put(id, v); await p.waitForTimeout(300); }
+      const r = await p.evaluate(liftProbe);
+      check(`${vp.width}x${vp.height}, ${what}: 'lifts off' is there and touches no text, ✎ tag or window (UI-D6, #539)`, r.n >= 2 && r.n === r.want && r.bad.length === 0, `${r.n} of ${r.want} · ${r.bad.slice(0, 4).join('; ')}`);
+      if (back != null) { await put(id, back); await p.waitForTimeout(200); }
+    }
+    check(`${vp.width}x${vp.height}: no script errors ('lifts off')`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
   // UI-D7 (#503, BPD-16): Home, the first view and a new bridge fit the drawing, its labels, the sweep legend and the three callouts into the

@@ -756,6 +756,25 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
   check('phone: no script errors', q.errs.length === 0, q.errs.slice(0, 2).join(' | '));
   await q.close();
 
+  // ---------- #911 (UI-W9, UI-W17, UI-A24): the peek of folded Inputs ends inside the page and scrolls inside itself ----------
+  for (const [w, h] of [[1366, 768], [1024, 600]]) {
+    const u = await openPage(b, srv.url, { width: w, height: h });
+    for (const at of ['truss', 'analysis']) {
+      await u.mouse.move(w - 5, h - 5); await u.evaluate(x => { __shell.go(x); __shell.setState('inputs', 'T'); }, at); await u.waitForTimeout(500);
+      await u.hover('.tabE[data-tab="inputs"]'); await u.waitForTimeout(500);
+      const look = () => u.evaluate(() => { const W = document.getElementById('win-inputs'), r = W.getBoundingClientRect(), t = document.querySelector('.tabE[data-tab="inputs"]').getBoundingClientRect(), bar = document.getElementById('shellNav').getBoundingClientRect();
+        return { peek: W.classList.contains('peek'), l: r.left, t: r.top, b: r.bottom, tabR: t.right, barB: bar.bottom, st: W.querySelector('.s-bd').scrollTop, page: scrollY + document.scrollingElement.scrollTop }; });
+      const a = await look(), tag = `#911 ${w}x${h} ${at}`;
+      check(`${tag}: the peek of Inputs ends 12 px or more above the page's bottom, below the top bar, beside its tab`, a.peek && a.b <= h - 12 + 0.5 && a.t >= a.barB && a.l >= a.tabR, JSON.stringify(a));
+      await u.mouse.move(a.l + 60, a.t + 200, { steps: 4 }); await u.mouse.wheel(0, 300); await u.waitForTimeout(300);
+      const z = await look();
+      check(`${tag}: the wheel scrolls inside the peek, and the page stays`, z.peek && z.st > a.st + 100 && z.page === 0, JSON.stringify(z));
+      await u.mouse.click(a.l + 120, a.t + 20); await u.waitForTimeout(300);
+      check(`${tag}: a click on the peek keeps it open`, await st(u, 'inputs') === 'W' && !(await look()).peek);
+    }
+    check(`#911 ${w}x${h}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- ?layout=classic keeps the v61 page ----------
   const c = await openPage(b, srv.url + '?layout=classic');
   check('?layout=classic: the v61 page, no #stage', await c.evaluate(() => !document.getElementById('stage') && !window.SHELL_ON) && await visible(c, 'header.top'));

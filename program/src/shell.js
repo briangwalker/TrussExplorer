@@ -596,7 +596,7 @@ if (!SH_CLASSIC) {
     pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
   }
   const pieceWin = {};
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -844,7 +844,7 @@ if (!SH_CLASSIC) {
     function show() {
       if (first) { first = false; ['sheetBox', 'rulesBox'].forEach(id => { $(id).open = true; }); }   // both parts open the first time; then as the person leaves them
       open = true; pop.showPopover(); btn.setAttribute('aria-expanded', 'true'); btn.textContent = '▴';
-      place(); pop.focus({ preventScroll: true });
+      place(); pop.scrollTop = 0; /* from its top: a re-check scrolls it to its answer (85-sweep-sheets.js) */ pop.focus({ preventScroll: true });
     }
     btn.addEventListener('click', () => { if (open) close(true); else show(); });
     // Download the sheet asks for a file name in a dialog, which this pop-up would lie over: it closes first, with focus on the ▾, so the dialog
@@ -1219,8 +1219,10 @@ if (!SH_CLASSIC) {
     const vB = !anal && shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
     // inputs on the left edge, under the view options
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
-    if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: 'none' });
-    else Object.assign(I.style, { width: iW + 'px' });
+    // The piece gives a peek a top but no bottom, so the height the open window may have at most is its cap too: it scrolls inside (#911, UI-A24)
+    const iMax = Math.max(40, vh - top0 - M) + 'px';
+    if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: iMax });
+    else Object.assign(I.style, { width: iW + 'px', maxHeight: iMax });
     if (inPage) Object.assign(I.style, { left: M + 'px', top: top0 + 'px', bottom: M + 'px', width: (vw - 2 * M) + 'px', right: 'auto', maxHeight: 'none' });
     // sweep at the bottom, beside the inputs
     // UI-W15 (#534): the bar is up to 640 px AND never wider than 40 % of the stage; its count line ellipsises. Its floor is what the
@@ -1350,7 +1352,8 @@ if (!SH_CLASSIC) {
   // there (between the sweep bar and the right-edge stack, or above the bar when there is no gap). A long toast that fits nowhere at its
   // own width wraps to the widest gap. Placement only: nothing is saved, and the boxes keep their own look (sheets.js, ui.html).
   // a chart canvas takes the keyboard (UI-K3, tabindex 0) but is the picture under everything, not a control to keep clear of (BPD-36, #648)
-  const TOAST_CTL = 'button, input, select, textarea, summary, a[href], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"]):not(canvas), .chartstate';
+  // nor are the drawing's ✎ tags, which are part of that picture (#900)
+  const TOAST_CTL = 'button, input, select, textarea, summary, a[href], [role="tab"], [role="switch"], [tabindex]:not([tabindex="-1"]):not(canvas):not(.dimlab), .chartstate';
   function toastObstacles(skip) {   // skip: the boxes that don't count, with what is in them
     const out = [], vw = innerWidth, vh = innerHeight;
     const vis = e => { if (!e || !e.isConnected || e.closest('[hidden]')) return null; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0)) return null;
