@@ -189,6 +189,18 @@ async function pinned() {
     moreBelow = Math.max(moreBelow, g.more); if (g.above < -0.5 || g.below < -0.5) cut.push([key, on, g.above, g.below]);
   }
   check('1857x960: wireframe, ArrowDown and ArrowUp through 25 rows: each Base radio and its ring show whole, between the header and the lower edge', nr === 25 && reached.size === nr && moreBelow > 50 && !cut.length, JSON.stringify({ nr, presses, reached: reached.size, moreBelow, cut }));
+  // ---------- (13) the Base radios' spoken names ----------
+  // each one says which bridge it is, and a design name with quotes, < and & stays text (UI-K4, WCAG 2.4.6; RMA-124, TE-B-2208)
+  // Entry B gets a name with quotes, < and &; the app reads it as ODD_READ reads a saved time: look-alikes for quotes and brackets, & left alone
+  await redraw(p, () => p.evaluate(k => {
+    const l = JSON.parse(localStorage.getItem(k)); l.find(q => q.name === 'Entry B').name = `Entry B"'><b id="oddName">x</b>&amp;<`;
+    localStorage.setItem(k, JSON.stringify(l)); window.dispatchEvent(new Event('resize'));
+  }, BKEY));
+  const said = await p.evaluate(() => [...document.querySelectorAll('#histTbl tbody tr')].map(r => ({ says: r.querySelector('input[data-b]').getAttribute('aria-label'), when: r.cells[1].textContent, design: r.cells[2].textContent, cells: r.cells.length })));
+  const entry = r => (r.design.match(/^Entry [A-Z](?= · )/) || [''])[0], plain = said.filter(entry);
+  check("each Base radio's spoken name holds its own row's design name and time", plain.length === 23 && plain.every(r => r.says === `Compare the others with this one: ${entry(r)}, ${r.when}`) && new Set(said.map(r => r.says)).size === said.length, JSON.stringify([said.length, plain.length, ...said.slice(0, 3)]));
+  const oddOne = said.find(r => r.design.startsWith('Entry B”')), tag = await p.evaluate(() => !!document.getElementById('oddName'));
+  check('a design name with quotes, < and & is only text in the spoken name too: the whole row, no new element', !!oddOne && oddOne.cells === 12 && !tag && oddOne.says === `Compare the others with this one: Entry B”’›‹b id=”oddName”›x‹/b›&amp;‹, ${oddOne.when}`, JSON.stringify({ tag, ...oddOne }));
   check('no page errors (the header row)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
