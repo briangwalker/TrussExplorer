@@ -11,6 +11,8 @@
 //      also after Load by Enter; a mouse press doesn't move the table (UI-K4, WCAG 2.4.11; RMA-100, TE-B-2089)
 //  (10) the header row stays while the rows scroll, at the four sizes of UI-A24, and a Load reached by Tab or Shift+Tab is wholly below
 //      it (UI-A24, UI-S6, WCAG 2.4.11; UIE-36, TE-B-2185, #918)
+//  (11) a short window (UI-A24; UIE-37, TE-B-2197, #918): at 1024 x 600 the list takes the box beside View options and shows 3 whole rows,
+//      clear of every window; the help text folds behind an ⓘ only where 3 rows wouldn't show, and the ⓘ and Esc work by key
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -166,7 +168,7 @@ async function pinned() {
     const a = await look(); await p.mouse.move(a.x, a.y); await p.mouse.wheel(0, 200); await p.waitForTimeout(300);
     const z = await look();
     check(t + 'the list scrolled: the header row and the keys are where they were, and the page has not moved', z.left > 50 && Math.abs(z.head - a.head) <= 1 && Math.abs(z.keys - a.keys) <= 1 && z.page.every(v => v === 0), JSON.stringify({ a, z }));
-    check(t + `whole rows show when the tab opens; the help text ${h > 600 ? 'shows' : 'is folded'}`, a.rows >= 2 && a.help === h > 600, JSON.stringify({ rows: a.rows, help: a.help }));
+    check(t + 'at least 3 whole rows and the help text show when the tab opens', a.rows >= 3 && a.help, JSON.stringify({ rows: a.rows, help: a.help }));
     const n = (await at(p)).rows, up = await walk('Shift+Tab', n - 1, n - 1), down = await walk('Tab', 0, n);
     check(t + 'Load by Shift+Tab, up the whole list: each one and its ring wholly below the header', up.seen >= n - 2 && !up.bad.length, JSON.stringify({ n, ...up }));
     check(t + 'Load by Tab, down the whole list: the same', down.seen >= n - 2 && !down.bad.length, JSON.stringify({ n, ...down }));
@@ -202,6 +204,41 @@ async function pinned() {
   const oddOne = said.find(r => r.design.startsWith('Entry B”')), tag = await p.evaluate(() => !!document.getElementById('oddName'));
   check('a design name with quotes, < and & is only text in the spoken name too: the whole row, no new element', !!oddOne && oddOne.cells === 12 && !tag && oddOne.says === `Compare the others with this one: Entry B”’›‹b id=”oddName”›x‹/b›&amp;‹, ${oddOne.when}`, JSON.stringify({ tag, ...oddOne }));
   check('no page errors (the header row)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+}
+
+// ---------- (11) a short window ----------
+async function short() {
+  const p = await openPage(bCopySoon, srv.url, { width: 1024, height: 600 });
+  await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
+  await seed(p, 24);
+  const look = () => p.evaluate(() => {
+    const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, on = e => !!e && !e.hidden && e.getClientRects().length > 0;
+    const T = document.getElementById('histTbl'), w = T.parentElement, P = w.parentElement, L = R(P), v = R(w), low = Math.min(v.t + w.clientHeight, L.b), i = document.getElementById('histHelpBtn');
+    const over = ['win-view', 'win-pip', 'win-sweep', 'win-inputs', ...document.querySelectorAll('.tabE')].map(e => typeof e === 'string' ? document.getElementById(e) : e)
+      .filter(e => { if (!on(e)) return false; const q = R(e); return q.l < L.r && q.r > L.l && q.t < L.b && q.b > L.t; }).map(e => e.id || e.dataset.tab);
+    return { rows: [...T.tBodies[0].rows].filter(r => R(r).b <= low + 1).length, box: [L.l, L.t, L.r, L.b].map(Math.round), over, pip: on(document.getElementById('win-pip')),
+      help: on(document.getElementById('histHelp')), info: on(i), open: i && i.getAttribute('aria-expanded'), focus: document.activeElement.id, page: document.scrollingElement.scrollHeight - innerHeight };
+  });
+  const set = async (w, h, st, th) => {
+    await p.setViewportSize({ width: w, height: h }); await p.evaluate(([st, th]) => { __shell.applyTheme(th); for (const k in st) __shell.setState(k, st[k]); }, [st, th]);
+    await p.waitForTimeout(500); await settle(p); return look();
+  };
+  for (const th of ['notebook-calc', 'wireframe', 'blueprint']) for (const pip of ['W', 'T']) {
+    const g = await set(1024, 600, { pip, inputs: 'T', view: 'W' }, th);
+    check(`1024x600 ${th}, small view ${pip === 'W' ? 'open' : 'folded'}: 3 whole rows at first, and the list is clear of every window`, g.rows >= 3 && !g.over.length && g.pip === (pip === 'W') && g.page === 0, JSON.stringify(g));
+  }
+  // Inputs open: no narrower box is wide enough, and at 768 px high the folded text makes room for the 3rd row
+  let g = await set(1366, 768, { pip: 'W', inputs: 'W', view: 'W' }, 'notebook-calc');
+  check('1366x768, Inputs open: the help text is folded behind the ⓘ, and 3 whole rows show', g.rows >= 3 && !g.help && g.info && g.open === 'false', JSON.stringify(g));
+  await p.focus('#clearLog'); await p.keyboard.press('Tab'); const at0 = await look();
+  await p.keyboard.press('Enter'); await p.waitForTimeout(200); g = await look();
+  check('Tab from Clear history reaches the ⓘ, and Enter opens the text with focus still on it', at0.focus === 'histHelpBtn' && g.help && g.open === 'true' && g.focus === 'histHelpBtn', JSON.stringify({ at0, g }));
+  await p.keyboard.press('Tab'); await p.keyboard.press('Escape'); await p.waitForTimeout(200); g = await look();
+  check('Esc in the tab closes it, and focus goes back to the ⓘ', !g.help && g.open === 'false' && g.focus === 'histHelpBtn' && g.rows >= 3, JSON.stringify(g));
+  g = await set(1440, 900, { inputs: 'T' }, 'notebook-calc');
+  check('a taller window: the text shows, the ⓘ is gone, and focus is on Log current design, not lost', g.help && !g.info && g.focus === 'logDesign', JSON.stringify(g));
+  check('no page errors (a short window)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
 
@@ -302,6 +339,7 @@ try {
     await p.close();
   })]);
   await pinned();   // on its own, after the others: it presses about 200 keys
+  await short();
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} history checks passed`);
