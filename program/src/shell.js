@@ -1044,6 +1044,46 @@ if (!SH_CLASSIC) {
     }
     return low;
   }
+  // UIE-37 (TE-B-2197, #918, UI-A24): lays Design history out in the first of its boxes (the full width, then the narrower one) that shows 3
+  // whole rows, or all of a shorter list. Where neither does, the help text folds behind the ⓘ beside the keys and both are tried again; where 3
+  // still don't fit, or the person opens the folded text, the list keeps the height of 3 rows and the whole tab scrolls inside itself.
+  // The rows are measured, so it holds in every theme. It writes nothing while neither the boxes nor the table have changed
+  const histTb = $('histTbl'), histInfo = $('histHelpBtn');
+  function histFit(hp, boxes) {
+    const wrap = histTb.parentElement, open = histInfo.getAttribute('aria-expanded') === 'true';
+    const key = () => JSON.stringify([boxes, open, stage.dataset.theme, histTb.offsetWidth, histTb.offsetHeight]);
+    if (hp.dataset.vfit === key()) return;
+    const f = document.activeElement, at = [hp.scrollTop, wrap.scrollTop, wrap.scrollLeft];
+    const seen = () => { const c = f.getBoundingClientRect(); return [hp, wrap].every(x => { const v = x.getBoundingClientRect(); return c.top >= v.top && c.bottom <= v.bottom; }); };
+    const follow = wrap.contains(f) && seen();
+    const rows = [...histTb.rows].filter(r => r.parentElement.tagName === 'TBODY').slice(0, 3), end = r => r.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top - wrap.clientTop + wrap.scrollTop;
+    const put = (b, help) => {
+      Object.assign(hp.style, { position: 'absolute', top: b.top + 'px', left: b.left + 'px', right: b.right + 'px', bottom: b.bottom + 'px', width: 'auto', height: 'auto', paddingTop: '8px', paddingBottom: '8px' });
+      hp.dataset.help = help; return rows.filter(r => end(r) <= wrap.clientHeight + 1).length;
+    };
+    hp.dataset.vfit = '1'; delete hp.dataset.short; wrap.style.height = '';
+    let best = null;
+    for (const help of ['', 'fold']) for (const b of boxes) {
+      if (best && best.n >= rows.length) break;
+      const n = put(b, help), h = n ? 0 : hp.clientHeight;   // no row in either: the taller box
+      if (!best || n > best.n || (n === best.n && h > best.h)) best = { b, help, n, h };
+    }
+    const fold = best.help === 'fold' || best.n < rows.length;
+    if (put(best.b, !fold ? '' : open ? 'open' : 'fold') < rows.length) { wrap.style.height = Math.ceil(end(rows[rows.length - 1]) + wrap.offsetHeight - wrap.clientHeight) + 8 + 'px'; hp.dataset.short = '1'; }
+    // a control brought into view stops clear of the pinned header row, however many lines its words take (WCAG 2.4.11)
+    wrap.style.scrollPaddingTop = (histTb.tHead ? histTb.tHead.offsetHeight : 0) + 8 + 'px';
+    histInfo.hidden = !fold; if (!fold && f === histInfo) $('logDesign').focus({ preventScroll: true });
+    [hp.scrollTop, wrap.scrollTop, wrap.scrollLeft] = at;
+    if (follow && !seen()) f.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    hp.dataset.vfit = key();
+  }
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (histTb.closest('[data-vfit]')) layoutSoon(); }).observe(histTb);   // drawn again with taller, shorter, more or fewer rows
+  const histHelp = on => { histInfo.setAttribute('aria-expanded', String(on)); layout(); };
+  histInfo.addEventListener('click', () => histHelp(histInfo.getAttribute('aria-expanded') !== 'true'));
+  histTb.closest('[data-panel="hist"]').addEventListener('keydown', ev => {   // Esc closes the opened text first
+    if (ev.key !== 'Escape' || histInfo.hidden || histInfo.getAttribute('aria-expanded') !== 'true') return;
+    ev.preventDefault(); ev.stopPropagation(); histHelp(false); histInfo.focus();
+  });
   function layout() {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
@@ -1290,8 +1330,9 @@ if (!SH_CLASSIC) {
     // its own box. Other tabs keep their own fit (the charts, and the Members table's memFit).
     { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && shown('view') ? Math.ceil(V.getBoundingClientRect().bottom) : vRB;
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
-      let low = 0;
-      if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) low = Math.max(low, Math.ceil(vh - r.top + 8)); }
+      const lows = [];
+      if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) lows.push({ l: r.left, r: r.right, up: Math.ceil(vh - r.top + 8) }); }
+      const low = Math.max(0, ...lows.map(o => o.up));
       // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
       // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
       let lft = 0;
@@ -1300,10 +1341,18 @@ if (!SH_CLASSIC) {
         const it = tabs.inputs;
         if (it && !it.hidden && it.getClientRects().length) { const r = it.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.left < vw / 2) lft = Math.max(lft, Math.ceil(r.right) + 8); }
       }
-      const key = want + '/' + low + '/' + lft;
+      // UIE-37 (TE-B-2197, #918, UI-A24): the narrower box beside the right-edge stack, for a short window: from under the top row to 8 px above
+      // the bottom windows that reach into its own width, and 8 px left of the stack. histFit() below picks the box
+      const boxes = [{ top: want, left: lft, right: 0, bottom: low }];
+      if (want) {
+        let end = padLeft || vw;
+        for (const e of [V, tabs.view, D, dT]) if (e && !e.hidden && e.getClientRects().length) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.left > lft) end = Math.min(end, Math.floor(r.left)); }
+        end -= 8;
+        if (end - lft >= Math.min(480, vw * 0.85)) boxes.push({ top: Math.max(top0, badgeB_ ? Math.ceil(badgeB_) + 8 : 0), left: lft, right: vw - end, bottom: Math.max(0, ...lows.filter(o => o.l < end && o.r > lft).map(o => o.up)) });
+      }
       for (const e of document.querySelectorAll('[data-panel="hist"]')) {
-        if (e === hp && want) { if (e.dataset.vfit !== key) { e.dataset.vfit = key; Object.assign(e.style, { position: 'absolute', top: want + 'px', left: lft + 'px', right: '0px', bottom: low + 'px', width: 'auto', height: 'auto', paddingTop: '8px', paddingBottom: '8px' }); } }
-        else if (e.dataset.vfit) { delete e.dataset.vfit; ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); }
+        if (e === hp && want) histFit(e, boxes);
+        else if (e.dataset.vfit) { ['vfit', 'help', 'short'].forEach(k => delete e.dataset[k]); ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); $('histTbl').parentElement.removeAttribute('style'); $('histHelpBtn').hidden = true; }
       }
     }
     pipTabOpen();

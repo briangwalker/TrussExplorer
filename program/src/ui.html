@@ -1001,10 +1001,11 @@ body.hidesame table .samecol { display: none; }
           </div>
 
           <div data-panel="hist" hidden>
-            <p class="note" style="margin:0 0 8px">Every bridge you have had, newest first. It fills itself: a copy is saved before every reset, preset or file load, and about 15 seconds after you stop changing things. Pick a row as the base (the radio button) to compare the others with it: how much wood changed for each 1% change in capacity. "Load" takes you back to that bridge.</p>
+            <p class="note" id="histHelp" style="margin:0 0 8px">Every bridge you have had, newest first. It fills itself: a copy is saved before every reset, preset or file load, and about 15 seconds after you stop changing things. Pick a row as the base (the radio button) to compare the others with it: how much wood changed for each 1% change in capacity. "Load" takes you back to that bridge.</p>
             <div class="btns" style="margin-bottom:10px">
               <button type="button" class="btn acc sm" data-level="main" id="logDesign">Log current design</button>
               <button type="button" class="btn ghost sm" data-level="quiet" id="clearLog">Clear history</button>
+              <button type="button" id="histHelpBtn" aria-expanded="false" aria-controls="histHelp" aria-label="Help on Design history" hidden>ⓘ</button>
               <span class="note" id="histMsg"></span>
             </div>
             <div class="tablewrap"><table id="histTbl"></table></div>
