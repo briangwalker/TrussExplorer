@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.17 · 2026-12-26 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.32**
+**Version 1.18 · 2026-12-27 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.33**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -14,7 +14,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 - **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target alpha has passed, is a gate finding: a SHOULD, not a HOLD unless Brian has scheduled it.
 - **Changing it:** Graphics updates the map on an `art/` PR whenever a rule is built, changed or added, in the same PR as the art-spec change when there is one. It needs the FVL's creative A2.
 
-**Count (1.17):** 99 rules. 60 built, 23 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11, 1.13 and 1.17 change-log lines were re-checked. (1.13 to 1.16: 59 built, 24 partly.) **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
+**Count (1.17, unchanged in 1.18):** 99 rules. 60 built, 23 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11, 1.13 and 1.17 change-log lines were re-checked. (1.13 to 1.16: 59 built, 24 partly.) **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
 
 ## ART-P · Principles
 
@@ -91,7 +91,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-W1 | Wood tray (default) | built | — | — | the stick in a tray is slider A, in the Inputs window and the range pop-up (2a04211) |
+| ART-W1 | Wood tray (default) | built | — | — | the stick in a tray is slider A, in the Inputs window and the range pop-up (2a04211); with ⇄ on, two ends on one spot stay sawn ends, not the block (#957) |
 | ART-W2 | Paper labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider C left the setting (D48.1 b) |
 | ART-W3 | Calculator | partly | #210 | to set (PM) | Calculator screen look in Notebook; calculator window look (ART-O2) not built; slider B's LCD-ink value key (no wood, D48.1 b) not built, goes with UIE-22 |
 | ART-W4 | Tape labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider D left the setting (D48.1 b) |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.18 · 2026-12-27** ART-W1's note names #957, for art-spec 1.0.33. No status changes, so the count stands. Graphics Designer II.
 - **1.17 · 2026-12-26** ART-P7 partly → built (#930 is merged): 60 built, 23 partly. For art-spec 1.0.32. No other row changes. Graphics Designer II.
 - **1.16 · 2026-12-26** The rows TE-B-2176 names, before the beta.2 gate: ART-P7 stays partly (beta.2); ART-P8 goes to `to set (PM)`; ART-K2 names #221; ART-C5 goes to beta.4, like UI-C2 and UI-C3. ART-C1's note, for art-spec 1.0.31 (#741). No status or count changes. Graphics Designer II.
 - **1.15 · 2026-12-26** The notes of ART-M1 (#895 and #902 are merged; only the switch-on at beta.4 is left) and ART-M3 (#844 is merged). Read in the code at 376b1cf. No status, target or count changes; art-spec stays 1.0.30. Graphics Designer II.
