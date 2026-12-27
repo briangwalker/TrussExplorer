@@ -32,6 +32,27 @@ try {
   await start('80'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp'); const k0 = await three();
   check('the arrow keys step the number in the box as before', k0 === '82|82|82', k0);
 
+  // #960 (UI-I3): after Enter or Tab a box shows the number the bridge uses, also when what was typed is past a limit or is refused
+  const box = id => p.evaluate(id => { const e = document.getElementById(id), S = __dbg.S; return [e.value, String({ E: S.mat.E, FS: S.mat.FS }[id] ?? S[id]), document.activeElement === e].join('|'); }, id);
+  const enter = async (id, s, key) => { await p.focus('#' + id); await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); if (s) await p.keyboard.type(s); await p.keyboard.press(key); await p.waitForTimeout(100); return box(id); };
+  await p.evaluate(() => document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }));
+  for (const [id, name, typed, used] of [['height', 'h', '300', '200'], ['panels', 'panels', '40', '12'], ['E', 'E', '20000', '10000']]) {
+    await start('70'); const e = await enter(id, typed, 'Enter'), t = await (async () => { await p.keyboard.press('Tab'); return box(id); })();
+    check(`${name} ${typed}, past its limit, then Enter: the box says ${used} as the bridge does, keeps focus, and still does after Tab`, e === `${used}|${used}|true` && t === `${used}|${used}|false`, JSON.stringify([e, t]));
+    await enter(id, '5', 'Tab'); const u = await enter(id, typed, 'Tab');
+    check(`${name} ${typed}, then Tab alone: ${used} too`, u === `${used}|${used}|false`, u);
+  }
+  await start('70'); await enter('height', '300', 'Enter'); await p.keyboard.type('66'); await p.keyboard.press('Enter'); const l0 = await three();
+  check('after 300 and Enter the 200 is selected: 66 typed next replaces it', l0 === '66|66|66', l0);
+  await start('70'); await enter('height', '300', 'Enter'); await open(); const l1 = await three();
+  check('after 300 and Enter, a bridge that opens replaces the number', l1 === '57|57|57', l1);
+  for (const key of ['Enter', 'Tab']) {
+    await enter('FS', '2.5', 'Tab'); const r0 = await enter('FS', '-3', key), r1 = await enter('FS', '', key);
+    check(`the factor of safety -3, or emptied, then ${key}: not a number it takes, so the box goes back to 2.5`, [r0, r1].every(r => r === `2.5|2.5|${key === 'Enter'}`), JSON.stringify([r0, r1]));
+  }
+  await enter('FS', '-3', 'Enter'); await p.evaluate(() => { __dbg.S.mat.FS = 2; }); await open(); const l2 = await box('FS'), fs = l2.split('|');
+  check('and that box follows the next bridge that opens', fs[0] === fs[1] && fs[2] === 'true', l2);
+
   await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
   const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);
   check('the design\'s name follows the file too, with the cursor in its box', !!n0[0] && n0[0] === n0[1], JSON.stringify(n0));

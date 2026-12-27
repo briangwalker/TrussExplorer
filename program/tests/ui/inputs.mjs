@@ -723,6 +723,10 @@ try {
       check(L + `${name}: ⇄ off, the block says 'one value · not swept' as before`, off.ro === 'one value · not swept' && /, one value, not swept$/.test(off.val) && off.ends === 0, JSON.stringify(off));
       await press('swOn' + k);
     }
+    for (const look of ['b', 'a']) {   // BPD-83 (UI-I1): a range of one value says '1 value', on both looks; '1 of 5 values' above stays
+      await q.evaluate(l => { __dbg.S.sliderLook = l; document.dispatchEvent(new CustomEvent('te-slider-look')); }, look); await range('H', 60, 60, 10); await q.waitForTimeout(150); s = await says('height');
+      check(L + `slider ${look.toUpperCase()}: h 60 to 60 reads '60 → 60 · step 10 = 1 value', on the line and in both handles' words`, is(s, '60 → 60 · step 10 = 1 value', 60, 60), JSON.stringify(s));
+    }
     {   // the two ends lie on one spot there; the mouse gets the one that can move
       const el = q.locator('.te-slider[data-for="supportOffset"]'); await el.scrollIntoViewIfNeeded(); await q.waitForTimeout(100);
       const x = await el.locator('.th[data-end="from"]').boundingBox(); if (x) { await q.mouse.move(x.x + x.width / 2, x.y + x.height / 2); await q.mouse.down(); await q.mouse.move(x.x - 60, x.y + 12, { steps: 4 }); await q.mouse.up(); } await q.waitForTimeout(120);

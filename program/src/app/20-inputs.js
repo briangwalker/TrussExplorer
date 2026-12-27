@@ -282,8 +282,14 @@ function setVal(id, v) {
   const el = $(id), t = v !== null && typeof v === 'object' ? plainText(v) : v, s = t == null ? '' : String(t), on = document.activeElement === el;
   if (on && (el.value === s || (el.type === 'number' && el.value !== '' && +el.value === +s))) el.agreed = el.value;
   else if (!on || el.value === el.agreed) { el.value = t; el.agreed = el.value; if (on && el.type !== 'range') el.select(); }
-  el.inUse = on ? s : null;
+  el.inUse = on ? s : null; el.entered = false;
 }
+// Enter or Tab in a number box ends the typing (#960, UI-I3): the box then shows the number the bridge uses. The first listener runs before
+// the box's own handler: what was typed counts as agreed, so setVal() above may write over it when the bridge stops at a limit (300 → 200).
+// The second runs after it: a number the handler refused (nothing, or one below 0) changed nothing, so the boxes are painted from the bridge
+// again. Only boxes setVal() fills have 'agreed'; a sweep range's boxes don't, and keep what was typed.
+$('inputsPane').addEventListener('change', ev => { const el = ev.target; if (el.type === 'number' && el.agreed != null) { el.agreed = el.value; el.entered = true; } }, true);
+$('inputsPane').addEventListener('change', ev => { const el = ev.target; if (!el.entered) return; el.entered = false; if (!update.failed) { paintInputs(); paint3Inputs(); } });
 
 // ---------- step 8 ahead (TE-B-494): the number rows on the limits table, OFF until step 8 (#215) turns the flag on ----------
 // ?limits=1 turns it on for the tests. The app's own boxes stay (hidden) and keep every handler above; see src/limitrows.js.
