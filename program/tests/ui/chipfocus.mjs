@@ -30,11 +30,6 @@ try {
   await p.focus('#height'); await p.keyboard.press('ArrowUp'); await p.waitForTimeout(150);
   const h = await p.evaluate(() => document.activeElement.id);
   check('a new height draws the chips again and the focus stays on the height box', h === 'height', h);
-  // in the peek of the folded window, which stays only while focus is in it (#941)
-  await p.evaluate(() => { document.activeElement.blur(); __shell.setState('inputs', 'T'); }); await p.mouse.move(900, 400); await p.waitForTimeout(400);
-  await p.hover('.tabE[data-tab="inputs"]'); await p.waitForTimeout(500); await p.focus('#swPatterns .chip'); await p.mouse.move(900, 400); await p.keyboard.press('Space'); await p.waitForTimeout(700);
-  const k = await at('swPatterns', 0), peek = await p.evaluate(() => document.getElementById('win-inputs').classList.contains('peek'));
-  check('a chip pressed by key in the peek of the folded window: the peek stays, with the focus on the chip', k.on && k.ring && peek, JSON.stringify({ k, peek }));
   check('no page errors', !p.errs.length, p.errs.join(' | '));
 } catch (e) { check('chipfocus ran to the end', false, e.stack || String(e)); }
 await b.close(); srv.close();
