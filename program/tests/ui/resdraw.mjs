@@ -87,7 +87,7 @@ try {
   const liftProbe = () => {
     const svg = document.getElementById('draw'), bx = el => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, sb = bx(svg);
     const hit = (a, c) => Math.min(a.r, c.r) - Math.max(a.l, c.l) > 0.8 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 0.8;
-    const texts = [...svg.querySelectorAll('text')].filter(e => e.getBoundingClientRect().width > 0), lifts = texts.filter(e => e.textContent === 'lifts off'), bad = [];
+    const texts = [...svg.querySelectorAll('text')].filter(e => e.getBoundingClientRect().width > 0), lifts = texts.filter(e => /^(\d+ )?lifts off$/.test(e.textContent)), bad = [];
     const other = texts.map(e => ({ e, k: e.textContent.slice(0, 20), ...bx(e) })).concat([...svg.querySelectorAll('.dimlab rect')].map(e => ({ e, k: 'tag ' + e.parentNode.dataset.var, ...bx(e) })))
       .concat([...document.querySelectorAll('#stage .s-pan')].filter(e => e.getBoundingClientRect().width > 0).map(e => ({ e, k: 'window ' + e.dataset.win, ...bx(e) })));
     lifts.forEach(e => { const a = bx(e); other.forEach(o => { if (o.e !== e && hit(a, o)) bad.push('on ' + o.k); });
@@ -104,6 +104,30 @@ try {
       if (back != null) { await put(id, back); await p.waitForTimeout(200); }
     }
     check(`${vp.width}x${vp.height}: no script errors ('lifts off')`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
+  // RMA-122 (TE-B-2201, UI-D6 1.5.58): 'lifts off' more than 3 of its own text heights below its usual place (beside its circle) starts with the
+  // number written at that joint; nearer words stay plain, and with the node numbers off all do. Measured on screen, circle by circle.
+  const farProbe = () => {
+    const svg = document.getElementById('draw'), k = svg.getScreenCTM().a, mid = e => { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; };
+    const words = [...svg.querySelectorAll('text')].filter(e => /^(\d+ )?lifts off$/.test(e.textContent) && e.getBoundingClientRect().width > 0);
+    return (__dbg.res.lifted || []).map(({ node }, i) => {   // one circle and one line of words per lifted joint, drawn in this order
+      const c = mid(svg.querySelector(`circle[data-n="${node}"]`)), e = words[i], ring = [...svg.querySelectorAll('circle[stroke="var(--warn)"]')].map(mid).find(q => Math.abs(q.x - c.x) < 1);
+      return { node, said: e ? e.textContent : '', drop: e && ring ? +((mid(e).y - ring.y) / (+e.getAttribute('font-size') * k)).toFixed(1) : null };
+    });
+  };
+  for (const vp of [{ width: 1366, height: 768 }, { width: 1024, height: 600 }]) {
+    const tag = `${vp.width}x${vp.height}, support distance 20`, p = await openPage(b, srv.url, vp); await p.waitForTimeout(500);
+    await p.evaluate(() => { const e = document.getElementById('supportOffset'); e.value = 20; ['input', 'change'].forEach(k => e.dispatchEvent(new Event(k, { bubbles: true }))); }); await p.waitForTimeout(300);
+    const r = await p.evaluate(farProbe), l = await p.evaluate(liftProbe), ten = r.find(q => q.node === 10);
+    // the words' middle is within 0.3 text heights of the circle's at the usual place, so 2.6 and 3.4 leave the limit itself out
+    check(`${tag}: joint 10's words are far below its circle and say '10 lifts off' (UI-D6)`, !!ten && ten.drop > 3.4 && ten.said === '10 lifts off', JSON.stringify(r));
+    check(`${tag}: words 3 text heights down or less stay plain, words further down name their own joint (UI-D6)`, r.length >= 3 && r.every(q => q.drop !== null && (q.drop > 3.4 ? q.said === `${q.node} lifts off` : q.drop > 2.6 || q.said === 'lifts off')) && r.some(q => q.said === 'lifts off'), JSON.stringify(r));
+    check(`${tag}: the numbered words touch no text, ✎ tag or window (UI-D6)`, l.n === l.want && l.bad.length === 0, `${l.n} of ${l.want} · ${l.bad.slice(0, 4).join('; ')}`);
+    await p.evaluate(() => { const e = document.getElementById('showIds'); e.checked = false; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(300);
+    const off = await p.evaluate(farProbe);
+    check(`${tag}, node numbers off: all the words stay plain (UI-D6)`, off.length >= 3 && off.every(q => q.said === 'lifts off') && off.some(q => q.drop > 3.4), JSON.stringify(off));
+    check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
   // UI-D7 (#503, BPD-16): Home, the first view and a new bridge fit the drawing, its labels, the sweep legend and the three callouts into the
