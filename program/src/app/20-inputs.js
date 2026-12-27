@@ -275,8 +275,15 @@ function updateAll() {
   save();
 }
 let res2d = null;
-// a box only ever gets text (SEC-011). The box a person is in keeps what they type; what the bridge has instead waits in el.inUse, for Esc (#947)
-function setVal(id, v) { const el = $(id), t = v !== null && typeof v === 'object' ? plainText(v) : v; if (document.activeElement !== el) { el.value = t; el.inUse = null; } else el.inUse = t == null ? '' : String(t); }
+// a box only ever gets text (SEC-011). The box a person is in keeps what they type, and what the bridge has instead waits in el.inUse,
+// for Esc (#947). With nothing half typed it follows too (#950): its text is then still the one it last agreed on with the bridge
+// (el.agreed), as in the ✎ editor's boxes (followBox). The new number is selected, so that what is typed next replaces it.
+function setVal(id, v) {
+  const el = $(id), t = v !== null && typeof v === 'object' ? plainText(v) : v, s = t == null ? '' : String(t), on = document.activeElement === el;
+  if (on && (el.value === s || (el.type === 'number' && el.value !== '' && +el.value === +s))) el.agreed = el.value;
+  else if (!on || el.value === el.agreed) { el.value = t; el.agreed = el.value; if (on && el.type !== 'range') el.select(); }
+  el.inUse = on ? s : null;
+}
 
 // ---------- step 8 ahead (TE-B-494): the number rows on the limits table, OFF until step 8 (#215) turns the flag on ----------
 // ?limits=1 turns it on for the tests. The app's own boxes stay (hidden) and keep every handler above; see src/limitrows.js.

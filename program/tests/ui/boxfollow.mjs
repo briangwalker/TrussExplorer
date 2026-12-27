@@ -1,0 +1,43 @@
+// A number box that has focus follows the bridge while nothing is half typed in it (#950): a bridge file that opens, or an Undo,
+// shows its number there too. What a person is typing is kept, and Esc and Enter work on it as before (#947, UI-W9).
+//   node tests/ui/boxfollow.mjs
+import { serve, browser, openPage, checker } from './harness.mjs';
+
+const srv = await serve(undefined, { shell: true }), b = await browser();
+const check = checker('box follows: '), file = new URL('../Partner_test.bridge.json', import.meta.url).pathname;   // h 57
+try {
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await p.waitForTimeout(300);
+  const three = () => p.evaluate(() => [document.getElementById('height').value, document.getElementById('heightR').value, __dbg.S.height].join('|'));
+  const on = () => p.evaluate(() => document.activeElement.id);
+  const start = async v => { await p.evaluate(v => { document.activeElement.blur(); const h = document.getElementById('height'); h.value = v; h.dispatchEvent(new Event('change', { bubbles: true })); }, v); await p.waitForTimeout(100); await p.focus('#height'); };
+  const open = async () => { await p.evaluate(() => { document.getElementById('filePick').value = ''; }); await p.setInputFiles('#filePick', file); await p.waitForTimeout(800); };
+  const type = async s => { await p.keyboard.press('Control+a'); await p.keyboard.type(s); };
+
+  await start('80'); await open();
+  const a0 = await three(), f0 = await on(); await p.keyboard.press('Tab'); const a1 = await three();
+  check('nothing typed: the box says the opened bridge\'s 57 at once, keeps focus, and Tab changes nothing', a0 === '57|57|57' && f0 === 'height' && a1 === '57|57|57', JSON.stringify([a0, f0, a1]));
+
+  await start('80'); await open(); await p.keyboard.type('66'); await p.keyboard.press('Enter'); const c0 = await three();
+  check('typed right after the bridge opened: the new number replaces 57, it isn\'t added to it', c0 === '66|66|66', c0);
+
+  await start('80'); await type('85'); await p.keyboard.press('Enter'); await open(); const d0 = await three();
+  check('a number already entered counts as nothing half typed: the box follows', d0 === '57|57|57', d0);
+
+  await start('80'); await type('85'); await open(); const e0 = await three(); await p.keyboard.press('Tab'); const e1 = await three();
+  check('85 half typed: it is kept while the bridge opens, and Tab enters it', e0 === '85|57|57' && e1 === '85|85|85', JSON.stringify([e0, e1]));
+
+  await start('80'); await type('80'); await p.keyboard.press('Backspace'); await open(); const g0 = await three();
+  check('8 left of a half-typed 80: it is kept too', g0 === '8|57|57', g0);
+
+  await start('80'); await p.keyboard.press('ArrowUp'); await p.keyboard.press('ArrowUp'); const k0 = await three();
+  check('the arrow keys step the number in the box as before', k0 === '82|82|82', k0);
+
+  await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
+  const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);
+  check('the design\'s name follows the file too, with the cursor in its box', !!n0[0] && n0[0] === n0[1], JSON.stringify(n0));
+  check('no page errors', !p.errs.length, p.errs.join(' | '));
+} catch (e) { check('boxfollow ran to the end', false, e.stack || String(e)); }
+await b.close(); srv.close();
+const bad = check.results.filter(r => !r.ok).length;
+console.log(`${check.results.length - bad}/${check.results.length} box follow checks passed`);
+process.exit(bad ? 1 : 0);
