@@ -706,7 +706,14 @@ try {
     await range('H', 10, 100, 10); await q.waitForTimeout(120); s = await says('height');
     check(L + "h 10 to 100 by 10: all of them run, so '= 10 values' as before", is(s, '10 → 100 · step 10 = 10 values', 10, 100), JSON.stringify(s));
     await range('S', 0, 100, 10); await press('swOnS'); s = await says('supportOffset');
-    check(L + "support distance 0 to 100 by 10: '= 6 of 11 values' in the readout and on both handles", is(s, '0 → 50 · step 10 = 6 of 11 values', 0, 50), JSON.stringify(s));
+    // BPD-80 (TE-B-2198, #131; UI-I1 1.5.57): the words give the range asked, also where the slider's own end stops at a wall (50, and 120 for h)
+    check(L + "support distance 0 to 100 by 10: '0 → 100 · step 10 = 6 of 11 values' in the readout and on both handles, the 'to' handle at its wall, 50", is(s, '0 → 100 · step 10 = 6 of 11 values', 0, 50), JSON.stringify(s));
+    for (const [f, t] of [[0, 130], [130, 0]]) {
+      await range('H', f, t, 10); await q.waitForTimeout(120); s = await says('height');
+      check(L + `h ${f} to ${t} by 10: '0 → 130 · step 10 = 14 values' in the readout and on both handles, the 'to' handle at the slider's end, 120`, is(s, '0 → 130 · step 10 = 14 values', 0, 120), JSON.stringify(s));
+    }
+    await range('H', 0, 130, 10); await q.waitForTimeout(120); await q.focus('.te-slider[data-for="height"] .th[data-end="to"]'); await q.keyboard.press('ArrowLeft'); await q.waitForTimeout(120); s = await says('height');
+    check(L + "then ← on the to end: the line follows the handle, '0 → 119 · step 10 = 12 values'", is(s, '0 → 119 · step 10 = 12 values', 0, 119), JSON.stringify(s));
     // the mono themes: the longer words are wider than the slider, and their first number was cut off at the window's left edge
     for (const [f, t, st] of [[10, 100, 0.1], [12, 87, 0.125]]) {
       await range('H', f, t, st); await q.evaluate(() => __shell.previewTheme('wireframe')); await q.waitForTimeout(200); s = await says('height');

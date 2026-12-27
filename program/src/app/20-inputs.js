@@ -352,8 +352,9 @@ function mountSliders() {
     // ⇄ is read from the switch itself, not S.swOn: a real click or Space runs the paint microtask between listeners, before the app's
     // own change handler has set S.swOn, so S.swOn still held the previous state (UI Designer and QA MUST on #711 at fbeca2b, UI-I11)
     if (k) { const cb = swBox(k); o.swept = cb ? cb.checked : swOn(k); o.from = +$('sw' + k + '0').value; o.to = +$('sw' + k + '1').value; o.sstep = +$('sw' + k + 's').value; }
-    // UI-I5 (BPD-79, #131): how many of the range's values run, from the sweep planner itself, so the readout never does its own sum
-    if (o.swept) { const q = sweepAsked(k); o.count = q && { run: q.run, asked: q.asked }; }
+    // UI-I5 (BPD-79, #131): how many of the range's values run, from the sweep planner itself, so the readout never does its own sum;
+    // and the range asked, which the readout says also where the slider's end stops at a wall (UI-I1; BPD-80)
+    if (o.swept) { const q = sweepAsked(k); o.count = q && { run: q.run, asked: q.asked, from: q.from, to: q.to }; }
     return o;
   }
   function onInput(key, e) {

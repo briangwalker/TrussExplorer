@@ -211,9 +211,11 @@ function sliderCount(from, to, step) {
   if (!isFinite(a) || !isFinite(b)) return 0;
   return s > 0 ? Math.floor((b - a) / s + 1e-9) + 1 : 1;
 }
-// count: { run, asked }, the app's own count of the sweep (UI-I5): 'K of N values' when fewer run than were asked, as the range chip says it
+// count: { run, asked, from, to }, the app's own count of the sweep (UI-I5): 'K of N values' when fewer run than were asked, as the range
+// chip says it. from and to (optional) are the range asked: the words give it, also where the slider's own end stops at a wall (UI-I1)
 const countText = c => (c.run === c.asked ? String(c.run) : `${c.run} of ${c.asked}`);
-const readoutText = (lo, hi, ss, swept, count) => (swept ? `${num(lo)} → ${num(hi)} · step ${num(ss)} = ${count ? countText(count) : sliderCount(lo, hi, ss)} values` : 'one value · not swept');
+const rangeText = (lo, hi, c) => (c && c.from != null && c.to != null ? `${num(Math.min(c.from, c.to))} → ${num(Math.max(c.from, c.to))}` : `${num(lo)} → ${num(hi)}`);
+const readoutText = (lo, hi, ss, swept, count) => (swept ? `${rangeText(lo, hi, count)} · step ${num(ss)} = ${count ? countText(count) : sliderCount(lo, hi, ss)} values` : 'one value · not swept');
 function lookHTML(o) {
   const look = o.look, sv = sliderValue(o.value, o), u = o.unit ? ' ' + o.unit : '';
   const swept = o.from != null && o.to != null;
@@ -615,8 +617,8 @@ function mountSlider(el, opts) {
 // it, the other stays at the single value). A handle stops at a wall either way (UI-I3); past a course rule it goes on, marked (UI-I2).
 // opts.onInput({ end: 'val' | 'from' | 'to' | 'open' | 'close', value, from, to, swept, overRule, atWall }).
 // Returns { set(end, v), get(end), paint({ value, from, to, swept, wall: { lo, hi }, sstep, count }) (no onInput: the app's own writes), destroy }.
-// count ({ run, asked } or null) is how many values the app's sweep runs of the range; the readout and the ends' spoken text say it
-// (UI-I5). The slider's own moves drop it, so an old count never stands beside a new range; without one the readout counts by itself.
+// count ({ run, asked, from, to } or null) is how many values the app's sweep runs of the range, and the range asked; the readout and the
+// ends' spoken text say them (UI-I5, UI-I1). The slider's own moves drop it, so an old count never stands beside a new range; without one the readout counts by itself.
 const KEY_INK = '#1d2a1e';   // B's value key face (ART-W3)
 // the opaque colour under an element: every background stacked under it, see-through ones laid over the next, on white
 function groundOf(el) {
