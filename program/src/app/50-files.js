@@ -248,6 +248,9 @@ $('filePick').addEventListener('change', async () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     return;
   }
+  // BPD-77 (SEC-024): while a run is on, a sweep file isn't opened, so a run's designs always stand beside that run's own rules. Asked here,
+  // after the file has been read and before anything on the page changes; facts().busy covers the sweep, the quick look and the full search
+  if (SweepState.facts().busy) { toast(TrussStrings.t('files.sweep.running'), true); return; }
   // every result row needs its numbers: rows with a missing or non-numeric one were left out by formats.js, and that is said
   let errNote = '';   // the last magenta toast this open gave, so the panels note below joins it instead of replacing it
   if (o.rowsDropped) toast(errNote = `${o.rowsDropped.toLocaleString()} of ${o.rowsIn.toLocaleString()} rows in that file were incomplete and were left out.`, true);

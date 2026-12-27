@@ -15,6 +15,7 @@ const TEXT = Object.freeze({
   'toast.key.undoMac': '⌘Z',
   'sweepsheet.pop.name': 'Sweep data sheet and re-check',   // the count line's ▾ and its pop-up (UI-W6)
   'sweepsheet.recheck.running': 'A sweep is running. Re-check when it is done.',   // Re-check results, pressed in mid-run (BPD-73)
+  'files.sweep.running': 'A sweep is running, so that sweep file wasn\'t opened. Open it again when the sweep is done.',   // a sweep file picked in mid-run (BPD-77)
   // the sweep bar (src/sweepbar.js; UI-A2, UI-S5, UI-S9): one line per state; {n}, {total}, {eta} are filled in by TrussSweepBar; plain text only
   'sweepbar.state.idle': 'Run a sweep to list the best designs here.',
   'sweepbar.state.pilotRunning': 'Pilot: {n} of {total} designs…',
