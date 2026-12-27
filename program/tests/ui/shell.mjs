@@ -795,6 +795,15 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.keyboard.press('Escape'); const a = await look(); got.push(await val(), a.peek && a.inW); await u.keyboard.press('Escape'); await u.waitForTimeout(100); const z = await look(); got.push(await val(), !z.peek && z.tab === 'inputs');
     }
     check('peek of Inputs: 85 or 500 typed in h, Esc gives the old number back, the next Esc closes the peek, and h never changes', got.length === 8 && got.every(x => x === true || x === h0), JSON.stringify([h0, got]));
+    // #947 (Black Hat on #941): a bridge with h 57 opens while 85 is half typed, or in the box just before the typing; Esc gives the number in use
+    const use = () => u.evaluate(() => [document.getElementById('height').value, document.getElementById('heightR').value, __dbg.S.height].join('|')), file = new URL('../Partner_test.bridge.json', import.meta.url).pathname;
+    for (const first of [false, true]) {
+      await u.evaluate(() => { document.activeElement.blur(); const h = document.getElementById('height'); h.value = '70'; h.dispatchEvent(new Event('change', { bubbles: true })); }); await u.mouse.move(900, 500); await u.waitForTimeout(500); await u.hover(T); await u.waitForTimeout(450); await u.focus('#height');
+      const open = async () => { await u.evaluate(() => { document.getElementById('filePick').value = ''; }); await u.setInputFiles('#filePick', file); await u.waitForTimeout(800); }, type = async () => { await u.keyboard.press('Control+a'); await u.keyboard.type('85'); };
+      if (first) { await open(); await type(); } else { await type(); await open(); }
+      const o0 = await use(), i0 = await look(); await u.keyboard.press('Escape'); const o1 = await use(), i1 = await look(); await u.keyboard.press('Escape'); await u.waitForTimeout(100); const o2 = await use(), i2 = await look();
+      check(`#947 peek of Inputs: a bridge opened ${first ? 'just before' : 'while'} 85 is typed in h: Esc gives its h, 57, and the next Esc closes the peek and changes nothing`, o0 === '85|57|57' && i0.peek && i0.inW && o1 === '57|57|57' && i1.peek && i1.inW && o2 === '57|57|57' && !i2.peek && i2.tab === 'inputs', JSON.stringify([o0, o1, o2, i0, i1, i2]));
+    }
     await u.evaluate(() => document.activeElement.blur()); await u.mouse.move(900, 500); await u.waitForTimeout(500); await u.evaluate(() => { document.getElementById('infoBox').hidden = false; }); await u.hover(T); await u.waitForTimeout(450);
     const e0 = await look(); await u.keyboard.press('Escape'); const e1 = await look(), shut = await u.evaluate(() => document.getElementById('infoBox').hidden); await u.keyboard.press('Escape'); const e2 = await look();
     check('peek of Inputs with a pop-up open: the first Esc closes the pop-up only, the second the peek', e0.peek && e1.peek && shut && !e2.peek, JSON.stringify([e0.peek, e1.peek, shut, e2.peek]));

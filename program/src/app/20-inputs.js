@@ -269,7 +269,8 @@ function updateAll() {
   save();
 }
 let res2d = null;
-function setVal(id, v) { const el = $(id); if (document.activeElement !== el) el.value = v !== null && typeof v === 'object' ? plainText(v) : v; }   // a box only ever gets text (SEC-011)
+// a box only ever gets text (SEC-011). The box a person is in keeps what they type; what the bridge has instead waits in el.inUse, for Esc (#947)
+function setVal(id, v) { const el = $(id), t = v !== null && typeof v === 'object' ? plainText(v) : v; if (document.activeElement !== el) { el.value = t; el.inUse = null; } else el.inUse = t == null ? '' : String(t); }
 
 // ---------- step 8 ahead (TE-B-494): the number rows on the limits table, OFF until step 8 (#215) turns the flag on ----------
 // ?limits=1 turns it on for the tests. The app's own boxes stay (hidden) and keep every handler above; see src/limitrows.js.
