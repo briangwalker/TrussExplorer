@@ -540,16 +540,15 @@ body.shell tr.empty>td,body.shell tr.empty>td *{-webkit-user-select:none;user-se
    in OG; its line is a shadow, because the cells' own border scrolls away with the rows. A control brought into view stops 8 px clear of
    the header (WCAG 2.4.11).
    UIE-37 (TE-B-2197): histFit() in shell.js sets data-help and data-short. Where 3 rows wouldn't show, the help text folds behind the ⓘ
-   beside the keys (as on Members) and opens under them, so the ⓘ doesn't move; where 3 still don't fit, the list is 3 rows high and the
-   whole page scrolls inside itself */
+   beside the keys (as on Members) and opens under them (moved there in the page too, UIE-38), so the ⓘ doesn't move; where 3 still
+   don't fit, the list is 3 rows high and the whole page scrolls inside itself */
 #fsFill > [data-panel="hist"][data-vfit]:not([hidden]){display:flex;flex-direction:column;isolation:isolate}
 #fsFill > [data-panel="hist"][data-vfit]>*{flex:none}
-#fsFill > [data-panel="hist"][data-vfit]>.tablewrap{flex:1 1 0;min-height:0;overflow:auto;box-sizing:border-box;padding-bottom:8px;scroll-padding:41px 8px 8px;order:2}
+#fsFill > [data-panel="hist"][data-vfit]>.tablewrap{flex:1 1 0;min-height:0;overflow:auto;box-sizing:border-box;padding-bottom:8px;scroll-padding:41px 8px 8px}
 /* the first row can't scroll further down and the last no further up, so they keep room for a whole focus ring (7 px) themselves */
 #fsFill > [data-panel="hist"][data-vfit] #histTbl tbody>tr:first-child>td{padding-top:8px}
 #fsFill > [data-panel="hist"][data-vfit] #histTbl thead{position:sticky;top:0;z-index:1;background:var(--te-surface-2);box-shadow:0 1px 0 var(--te-line)}
 #fsFill > [data-panel="hist"][data-help="fold"]>#histHelp{display:none}
-#fsFill > [data-panel="hist"][data-help="open"]>#histHelp{order:1}
 #fsFill > [data-panel="hist"][data-short]>.tablewrap{flex:none}
 #histHelpBtn{min-width:24px;min-height:24px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 /* BPD-62 (#144; UI-M4, UI-A11): the state badge while the bridge is restless, under the results card. Theme tokens only; z under the card's 80 */

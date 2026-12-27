@@ -1048,7 +1048,9 @@ if (!SH_CLASSIC) {
   // whole rows, or all of a shorter list. Where neither does, the help text folds behind the ⓘ beside the keys and both are tried again; where 3
   // still don't fit, or the person opens the folded text, the list keeps the height of 3 rows and the whole tab scrolls inside itself.
   // The rows are measured, so it holds in every theme. It writes nothing while neither the boxes nor the table have changed
-  const histTb = $('histTbl'), histInfo = $('histHelpBtn');
+  const histTb = $('histTbl'), histInfo = $('histHelpBtn'), histText = $('histHelp'), histKeys = histInfo.parentElement;
+  // UIE-38 (TE-B-2210, WCAG 1.3.2): opened behind the ⓘ, the text comes after the keys in the page as it does on screen; else before them
+  const histUnder = on => { if ((histKeys.nextElementSibling === histText) !== on) histKeys[on ? 'after' : 'before'](histText); };
   function histFit(hp, boxes) {
     const wrap = histTb.parentElement, open = histInfo.getAttribute('aria-expanded') === 'true';
     const key = () => JSON.stringify([boxes, open, stage.dataset.theme, histTb.offsetWidth, histTb.offsetHeight]);
@@ -1068,7 +1070,7 @@ if (!SH_CLASSIC) {
       const n = put(b, help), h = n ? 0 : hp.clientHeight;   // no row in either: the taller box
       if (!best || n > best.n || (n === best.n && h > best.h)) best = { b, help, n, h };
     }
-    const fold = best.help === 'fold' || best.n < rows.length;
+    const fold = best.help === 'fold' || best.n < rows.length; histUnder(fold && open);
     if (put(best.b, !fold ? '' : open ? 'open' : 'fold') < rows.length) { wrap.style.height = Math.ceil(end(rows[rows.length - 1]) + wrap.offsetHeight - wrap.clientHeight) + 8 + 'px'; hp.dataset.short = '1'; }
     // a control brought into view stops clear of the pinned header row, however many lines its words take (WCAG 2.4.11)
     wrap.style.scrollPaddingTop = (histTb.tHead ? histTb.tHead.offsetHeight : 0) + 8 + 'px';
@@ -1078,7 +1080,14 @@ if (!SH_CLASSIC) {
     hp.dataset.vfit = key();
   }
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (histTb.closest('[data-vfit]')) layoutSoon(); }).observe(histTb);   // drawn again with taller, shorter, more or fewer rows
-  const histHelp = on => { histInfo.setAttribute('aria-expanded', String(on)); layout(); };
+  // UIE-38 (TE-B-2210): in a very low tab the text would open below the visible part, so its first line is scrolled into view, as little as it
+  // takes and inside the tab only; closing brings the ⓘ back into view the same way. The focus stays where it is
+  const histHelp = on => {
+    histInfo.setAttribute('aria-expanded', String(on)); layout();
+    const hp = histInfo.closest('[data-panel]'), g = document.createRange(); g.selectNodeContents(histText);
+    const r = on ? g.getClientRects()[0] : histInfo.getBoundingClientRect(), v = hp.getBoundingClientRect(); if (!r) return;
+    if (r.bottom > v.bottom) hp.scrollTop += Math.ceil(r.bottom - v.bottom); else if (r.top < v.top) hp.scrollTop -= Math.ceil(v.top - r.top);
+  };
   histInfo.addEventListener('click', () => histHelp(histInfo.getAttribute('aria-expanded') !== 'true'));
   histTb.closest('[data-panel="hist"]').addEventListener('keydown', ev => {   // Esc closes the opened text first
     if (ev.key !== 'Escape' || histInfo.hidden || histInfo.getAttribute('aria-expanded') !== 'true') return;
@@ -1358,7 +1367,7 @@ if (!SH_CLASSIC) {
       }
       for (const e of document.querySelectorAll('[data-panel="hist"]')) {
         if (e === hp && want) histFit(e, boxes);
-        else if (e.dataset.vfit) { ['vfit', 'help', 'short'].forEach(k => delete e.dataset[k]); ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); $('histTbl').parentElement.removeAttribute('style'); $('histHelpBtn').hidden = true; }
+        else if (e.dataset.vfit) { ['vfit', 'help', 'short'].forEach(k => delete e.dataset[k]); ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); $('histTbl').parentElement.removeAttribute('style'); $('histHelpBtn').hidden = true; histUnder(false); }
       }
     }
     pipTabOpen();
