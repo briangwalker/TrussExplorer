@@ -92,6 +92,7 @@ try {
   await closing();
   await textUndo();
   await tags2D();
+  await tagsRedraw();
   await tagsPip();
 } finally { await b.close(); srv.close(); }
 
@@ -358,6 +359,35 @@ async function tags2D() {
   await shape(false); await tag('topEnd'); const t0 = await now(); await shape(true); const t1 = await now();
   say('a tag that goes away leaves focus on the picture', t0.tag === 'topEnd' && t1.on === 'drawWrap', { t0, t1 });
   say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+}
+// RMA-121 (#900, UI-K4): a redraw gives focus back to a tag that was panned away from, and the picture stays; Tab still centres
+async function tagsRedraw() {
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(600);
+  const say = (what, ok, info) => check(`#900 Truss 2D tags: ${what}`, ok, JSON.stringify(info)), key = k => p.keyboard.press(k);
+  const now = () => p.evaluate(() => { const e = document.activeElement, t = e.matches('#draw .dimlab'), r = e.getBoundingClientRect(), d = document.getElementById('draw').getBoundingClientRect();
+    return { tag: t ? e.dataset.var : null, at: document.getElementById('draw').getAttribute('viewBox').split(' ').map(Number), h: document.getElementById('height').value,
+      inside: r.left >= d.left && r.right <= d.right && r.top >= d.top && r.bottom <= d.bottom, off: [(r.left + r.right - d.left - d.right) / 2, (r.top + r.bottom - d.top - d.bottom) / 2].map(Math.round), ring: t && getComputedStyle(e.querySelector('.tagring')).stroke }; });
+  await p.evaluate(() => document.querySelector('#draw .dimlab[data-var="height"]').focus());
+  await key('Enter'); await p.waitForTimeout(100); await key('Control+a'); await p.keyboard.type('80'); await key('Enter'); await key('Escape'); await p.waitForTimeout(200);
+  for (let i = 0; i < 5; i++) await key('+'); for (let i = 0; i < 8; i++) await key('ArrowLeft');
+  const a = await now(); await key('Control+z'); await p.waitForTimeout(300); const z = await now();
+  // the new height may change the fitted box a little; the jump to the tag is hundreds of pixels
+  say('panned away from h, then Ctrl+Z: the value goes back, focus stays on h, the picture stays', a.tag === 'height' && a.h === '80' && !a.inside && z.tag === 'height' && z.h === '70' && !z.inside && Math.abs(z.at[0] - a.at[0]) < a.at[2] * .1, { a, z });
+  await key('Tab'); await key('Shift+Tab'); await p.waitForTimeout(100); const t = await now();
+  say('Tab, then Shift+Tab, still brings h to the middle', t.tag === 'height' && t.inside && t.off.every(v => Math.abs(v) <= 3), t);
+  // zoomed right in, h near the right edge: a new height from Inputs moves its tag out: it is brought back, as before
+  for (let i = 0; i < 6; i++) await key('+'); await key('Tab'); await key('Shift+Tab'); await key('ArrowLeft'); await key('ArrowLeft'); const c = await now();
+  await p.evaluate(() => { const h = document.getElementById('height'); h.value = '100'; h.dispatchEvent(new Event('input', { bubbles: true })); h.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(300); const n = await now();
+  say('a tag in the picture that a new value pushes out is brought back', c.inside && n.tag === 'height' && n.h === '100' && n.inside && n.off.every(v => Math.abs(v) <= 3) && c.off[0] > 300, { c, n });
+  const ink = [];
+  for (const th of ['blueprint', 'wireframe']) {
+    await p.evaluate(x => __shell.applyTheme(x), th); await p.waitForTimeout(300);
+    await p.evaluate(() => { if (!document.activeElement.matches('#draw .dimlab')) document.querySelector('#draw .dimlab[data-var="height"]').focus(); });
+    ink.push(await p.evaluate(() => { const s = document.getElementById('stage'), i = document.createElement('i'), v = n => { i.style.color = `var(${n})`; return getComputedStyle(i).color; }; s.append(i);
+      const o = [getComputedStyle(document.activeElement.querySelector('.tagring')).stroke, v('--te-ink'), v('--te-focus')]; i.remove(); return o; }));
+  }
+  say("the ring is the theme's ink in Blueprint, and its focus colour in Wireframe", ink[0][0] === ink[0][1] && ink[0][1] !== ink[0][2] && ink[1][0] === ink[1][2], ink);
+  say('panned and drawn again: no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
 }
 // the tags are part of the picture, not controls to keep clear of: the small view opens where it does with the tags switched off
 async function tagsPip() {

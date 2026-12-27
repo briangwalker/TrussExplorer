@@ -23,3 +23,5 @@
 /* ART-W14 (#924): the use bar's green and magenta don't read on navy either, so its track is the same light ground; the fill keeps its meaning colour */
 #stage[data-theme="blueprint"] .te-tbl .mv-bar{background:#f2f6ff;border-color:#f2f6ff}
 #stage[data-theme="blueprint"] .te-tbl .mv-bar:empty{background:transparent}
+/* UI-K4 (WCAG 1.4.11): the ring of a ✎ tag in Truss 2D is drawn on the desk, where the amber --te-focus is under 3 : 1; the theme's ink reads there */
+#stage[data-theme="blueprint"] #draw .dimlab:focus-visible .tagring{stroke:var(--te-ink)}

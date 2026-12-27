@@ -689,11 +689,13 @@ function tagRing() {
   const q = g.querySelector('rect'), [x, y, w, h] = ['x', 'y', 'width', 'height'].map(n => +q.getAttribute(n)), p = 4.5 / m.a;   // 3 px, and half the line
   g.querySelector('.tagring').setAttribute('d', `M${x - p} ${y - p}h${w + 2 * p}v${h + 2 * p}h${-w - 2 * p}z`);
 }
+function tagOutside(g) { const r = g.getBoundingClientRect(), b = $('draw').getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }
+var tagStays = false;   // true while a redraw gives focus back to a tag the person had panned or zoomed away from: the picture stays where they put it (RMA-121)
 $('draw').addEventListener('focusin', ev => {
   const g = ev.target; if (!g.matches('.dimlab')) return;
   // the keyboard reached a tag that zoom or pan has put outside the picture: bring it to the middle (WCAG 2.4.7)
   const r = g.getBoundingClientRect(), b = $('draw').getBoundingClientRect(), m = $('draw').getScreenCTM();
-  if (g.matches(':focus-visible') && m && m.a > 0 && (r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom)) {
+  if (!tagStays && g.matches(':focus-visible') && m && m.a > 0 && tagOutside(g)) {
     v2.px += (b.left + b.right - r.left - r.right) / 2 / m.a; v2.py += (b.top + b.bottom - r.top - r.bottom) / 2 / m.a; applyV2();
   } else tagRing();
 });
@@ -726,6 +728,7 @@ function renderDrawing(target, design, opts) {
   let d = drawingSVG(design || currentDesign(), opts);
   if (!main) { svg.setAttribute('viewBox', d.base.join(' ')); svg.innerHTML = d.svg; return; }
   const had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.var : null;   // the ✎ tag with focus: it is drawn again
+  const away = !!had && tagOutside(document.activeElement);   // measured before the redraw: a tag that a new value pushes out is still brought back
   svg.innerHTML = d.svg;
   if (opts.fit && d.home) d = homeClear(svg, design || currentDesign(), opts, d);   // BPD-41: UI-D7, the PIP sits over the picture
   renderDrawing.base = d.base; renderDrawing.home = d.home || null; applyV2(); paintResOverlay();
@@ -734,7 +737,7 @@ function renderDrawing(target, design, opts) {
     g.addEventListener('keydown', ev => { if ((ev.key !== 'Enter' && ev.key !== ' ') || ev.ctrlKey || ev.altKey || ev.metaKey) return; ev.preventDefault(); ev.stopPropagation(); if (!ev.repeat) openDimPop(g.dataset.var); });
   });
   svg.setAttribute('role', svg.querySelector('.dimlab') ? 'group' : 'img');   // an 'img' holds no controls: a screen reader may skip what is in one (WCAG 4.1.2)
-  if (had) (svg.querySelector(`.dimlab[data-var="${had}"]`) || $('drawWrap')).focus({ preventScroll: true });   // a tag that is gone leaves focus on the picture, never on <body> (UI-K2)
+  if (had) { tagStays = away; try { (svg.querySelector(`.dimlab[data-var="${had}"]`) || $('drawWrap')).focus({ preventScroll: true }); } finally { tagStays = false; } }   // a tag that is gone leaves focus on the picture, never on <body> (UI-K2)
   svg.querySelectorAll('.mem').forEach(l => {
     l.addEventListener('mouseenter', () => highlight(+l.dataset.k));
     l.addEventListener('mouseleave', () => highlight(-1));
