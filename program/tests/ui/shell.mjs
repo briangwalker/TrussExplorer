@@ -7,6 +7,8 @@ const srv = await serve(undefined, { shell: true });
 const b = await browser();
 const check = checker();
 const rect = (p, q) => p.evaluate(q => { const e = document.querySelector(q); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height }; }, q);
+// the icon that has the focus in a window's icons: { ic, pressed }, or { ic: null, on } when the focus is elsewhere
+const iconFocus = (p, w) => p.evaluate(w => { const a = document.activeElement; return a.closest(`#win-${w} .s-icons`) ? { ic: a.dataset.ic, pressed: a.getAttribute('aria-pressed') } : { ic: null, on: a.id || a.tagName }; }, w);
 const st = (p, w) => p.evaluate(w => __shell.state.w[__shell.state.place][w], w);
 const visible = (p, q) => p.evaluate(q => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }, q);
 // UIE-14 (TE-B-901): a focus ring measured on the pixels (QA's method, TE-B-887 (2)). Shoot the control and 8 px around it unfocused,
@@ -109,6 +111,11 @@ try {
   { const was = await p.isChecked('#showIds'); await p.click('#win-drawing .s-icons [data-ic="showIds"]'); await p.waitForTimeout(200);
     check('an icon flips its toggle, and the toggle piece follows', (await p.isChecked('#showIds')) === !was && (await p.getAttribute('#win-drawing .s-icons [data-ic="showIds"]', 'aria-pressed')) === String(!was) && (await p.getAttribute('#tg-showIds', 'aria-checked')) === String(!was));
     await p.click('#win-drawing .s-icons [data-ic="showIds"]'); await p.waitForTimeout(150); }
+  // RMA-129 (TE-B-2224, #978, WCAG 2.4.3): a switch pressed by key keeps the focus, though the icons are painted again
+  for (const key of ['Space', 'Enter']) {   // the second press puts the switch back
+    const was = await p.isChecked('#showIds'); await p.focus('#win-drawing .s-icons [data-ic="showIds"]'); await p.keyboard.press(key); await p.waitForTimeout(200);
+    const f = await iconFocus(p, 'drawing');
+    check(`UI-K2: ${key} on a Drawing icon flips it and the focus stays on it`, (await p.isChecked('#showIds')) === !was && f.ic === 'showIds' && f.pressed === String(!was), JSON.stringify(f)); }
   await p.click('#win-drawing [data-step="grow"]'); await p.waitForTimeout(300);
   { const d = await rect(p, '#win-drawing'), vw = await p.evaluate(() => innerWidth);
     check('UI-W5: › grows it to words, at the right edge', await st(p, 'drawing') === 'W' && await visible(p, '#tg-showDims') && d.r >= vw - 14 && d.l > vw / 2, JSON.stringify(d)); }
@@ -186,6 +193,13 @@ try {
   check('Analysis 3D: the 3D trade-off chart', await p.evaluate(() => __dbg.S.tab === 'c3' && document.getElementById('fsFill').contains(document.getElementById('c3Canvas'))));
   await p.click('#shellNav [data-sw="a:2"]'); await p.waitForTimeout(500);
   await p.screenshot({ path: path.join(SHOTS, 'shell-analysis.png') });
+  // RMA-129 (#978): the same for View options' table icons; the open table and the window's words are put back after
+  { const t0 = await p.getAttribute('#trackTabs [role="tab"][aria-selected="true"]', 'data-t'), t1 = await p.getAttribute('#trackTabs [role="tab"][aria-selected="false"]', 'data-t'), v0 = await st(p, 'view');
+    await p.evaluate(() => { __shell.setState('view', 'I'); }); await p.waitForTimeout(300);
+    await p.focus(`#win-view .s-icons [data-ic="t:${t1}"]`); await p.keyboard.press('Enter'); await p.waitForTimeout(400);
+    const f = await iconFocus(p, 'view');
+    check("UI-K2: Enter on a table icon in Analysis opens that table and the focus stays on the icon", f.ic === 't:' + t1 && f.pressed === 'true' && (await p.getAttribute(`#trackTabs [data-t="${t1}"]`, 'aria-selected')) === 'true', JSON.stringify(f));
+    await p.evaluate(([t, v]) => { document.querySelector(`#trackTabs [data-t="${t}"]`).click(); __shell.setState('view', v); }, [t0, v0]); await p.waitForTimeout(300); }
   await p.click('#navBack'); await p.waitForTimeout(600);
   check('← goes back to Truss', await p.evaluate(() => __shell.state.place === 'truss' && document.getElementById('fsFill').contains(document.getElementById('drawWrap'))));
   // the top bar folds too

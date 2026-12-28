@@ -724,9 +724,10 @@ if (!SH_CLASSIC) {
   }
   function paintIcons(id) {
     if (id === 'drawing' && place() === 'analysis' && paintKey()) return;
-    const box = wins[id].querySelector('.s-icons'), list = icons(id);
+    const box = wins[id].querySelector('.s-icons'), list = icons(id), at = box.contains(document.activeElement) ? document.activeElement.dataset.ic : null;
     box.setAttribute('aria-label', WIN[id].title() + ' (icons)');
     box.innerHTML = list.map(x => `<button type="button" class="s-ic${x.on ? ' on' : ''}" data-ic="${escH(x.ic)}" title="${escH(x.label)}" aria-label="${escH(x.label)}"${x.on != null ? ` aria-pressed="${!!x.on}"` : ''}>${escH(x.g)}</button>`).join('');
+    if (at != null) { const f = [...box.children].find(e => e.dataset.ic === at); if (f) f.focus({ preventScroll: true }); }   // a repaint keeps the focus (UI-K2, WCAG 2.4.3; RMA-129, #978)
   }
   // BPD-60 (#794, UI-W11): folded, the Chart key shows one swatch per group, read off the open key's own legend: its order, colours, names
   // and hidden groups. A group's swatch is a toggle that presses that group in the key; a swatch the key can't switch (Group by nothing, a
