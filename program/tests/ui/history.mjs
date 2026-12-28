@@ -16,6 +16,8 @@
 //  (12) the text the ⓘ opens comes after the keys in the page as on screen, and its first line is scrolled into view (WCAG 1.3.2; UIE-38, TE-B-2210)
 //  (13) a phone held sideways, the small view open: the list ends beside it, and a Load reached by Tab is whole, its ring included, and on
 //      top (UI-A24, UI-W23, WCAG 2.4.11; UIE-39, TE-B-2213)
+//  (14) there, with Inputs in words too: it shows as its icons, the Loads are whole, › opens the words as a peek, and folding the small view gives
+//      the words back; Esc also closes the peek with the focus outside it, and leaves the focus there (UI-W15, UI-W9, UI-A24; UIE-42, TE-B-2229)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -277,6 +279,32 @@ async function short() {
   // folded, the list is wide; opened again, it narrows, and the Load that has the focus comes along
   await set(844, 390, { pip: 'T' }, 'notebook-calc'); await p.focus('#histTbl button[data-h]'); await set(844, 390, { pip: 'W' }, 'notebook-calc'); const k = await key();
   check('844x390: opening the small view keeps the focused Load whole and on top', k.ok, JSON.stringify(k));
+  // (14) Inputs asked for in words there (UIE-42, TE-B-2229): its tab gives the icons, › the words as a peek
+  const inp = () => p.evaluate(() => { const I = document.getElementById('win-inputs'), a = document.activeElement, r = I.getBoundingClientRect(), hit = [...document.querySelectorAll('#win-pip,#win-sweep')].some(e => { const q = e.getBoundingClientRect(); return q.width > 0 && q.left < r.right && q.right > r.left && q.top < r.bottom && q.bottom > r.top; });
+    return { shows: I.dataset.state + (I.classList.contains('peek') ? ' peek' : ''), saved: __shell.state.w.analysis.inputs, focus: I.contains(a) ? a.dataset.step || a.dataset.ic || a.tagName : a.tagName, hit }; });
+  const press = async k => { await p.keyboard.press(k); await p.waitForTimeout(300); return inp(); };
+  for (const [w, h] of [[740, 360], [800, 430]]) {
+    const t = `${w}x${h}, the small view open: `; await set(w, h, { pip: 'W', inputs: 'T', view: 'T' }, 'notebook-calc');
+    await p.focus('.tabE[data-tab="inputs"]'); let i = await press('Enter'); await settle(p); g = await look();
+    check(t + "Enter on Inputs' tab shows its icons, saved as words, the focus on ›, and the list is clear of every window", i.shows === 'I' && i.saved === 'W' && i.focus === 'grow' && !g.over.length && g.page === 0, JSON.stringify({ i, g }));
+    i = await press('Enter'); const e = await press('Escape');
+    check(t + '› opens the words as a peek clear of the small view and the sweep bar, and Esc gives the icons back with the focus on ›', i.shows === 'W peek' && i.focus === 'shrink' && !i.hit && e.shows === 'I' && e.saved === 'W' && e.focus === 'grow', JSON.stringify({ i, e }));
+    // the focus moved out of the peek by Shift+Tab: a key under it is hidden, so Esc closes the peek and leaves the focus there (UI-W9, WCAG 2.4.11; QA on #1004)
+    const under = () => p.evaluate(() => { const a = document.activeElement, r = a.getBoundingClientRect(), e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return { on: a.id || a.name || a.tagName, hid: !!e && document.getElementById('win-inputs').contains(e) }; });
+    await p.evaluate(() => { const i = document.getElementById('histHelpBtn'); if (i.getAttribute('aria-expanded') === 'true') i.click(); });   // left open by (12): its text would take the first Esc
+    await press('Enter'); let u = await under(); for (let n = 0; n < 60 && u.on !== 'logDesign'; n++) { await p.keyboard.press('Shift+Tab'); u = await under(); }
+    const u1 = (await inp()).shows; i = await press('Escape'); const u2 = await under();
+    check(t + 'with the focus on Log current design, under the peek, Esc closes the peek and the focus stays there, in view', u.on === 'logDesign' && u.hid && u1 === 'W peek' && i.shows === 'I' && i.saved === 'W' && u2.on === 'logDesign' && !u2.hid, JSON.stringify({ u, u1, i, u2 }));
+    await p.focus('#histTbl input[name="base"]'); const ks = []; for (let n = 0; n < 5; n++) { await p.keyboard.press('Tab'); ks.push(await key()); }
+    check(t + 'each Load reached by Tab is whole, its ring included, and on top', ks.every(k => k.ok) && new Set(ks.map(k => k.on)).size === 5, JSON.stringify(ks));
+    await p.focus('#win-inputs [data-ic="g2"]'); await set(w, h, { pip: 'T' }, 'notebook-calc'); i = await inp();
+    check(t + "folding it gives Inputs' words back, and the focus goes from a section's icon to that section", i.shows === 'W' && i.saved === 'W' && i.focus === 'SUMMARY', JSON.stringify(i));
+  }
+  // View options' pressed peek shares that rule
+  await set(844, 390, { pip: 'W', inputs: 'T', view: 'W' }, 'notebook-calc'); await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
+  const vp = () => p.evaluate(() => ({ peek: document.getElementById('win-view').classList.contains('peek'), on: document.activeElement.id })), v0 = await vp();
+  await p.focus('#logDesign'); const v1 = await vp(); await press('Escape'); const v2 = await vp();
+  check("844x390: View options' peek also closes by Esc with the focus outside it, and the focus stays there", v0.peek && v1.peek && v1.on === 'logDesign' && !v2.peek && v2.on === 'logDesign', JSON.stringify([v0, v1, v2]));
   check('no page errors (a short window)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }

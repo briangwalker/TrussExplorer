@@ -596,7 +596,8 @@ if (!SH_CLASSIC) {
     pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
   }
   const pieceWin = {};
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => id === 'drawing' && !!keyPeek, popOpen: () => ['dimPop', 'infoBox'].some(x => $(x) && !$(x).hidden), onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; paintWins(); } }); });
+  const popOpen = () => ['dimPop', 'infoBox'].some(x => $(x) && !$(x).hidden);   // a pop-up that takes Esc before a peek does (UI-W9)
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -637,7 +638,7 @@ if (!SH_CLASSIC) {
     if (!focus) return;
     if (swapped) { paintPip(); const f = place() === 'truss' ? pipPic() : pipFull, g = onScreen(f) ? f : pipTab; if (onScreen(g)) { g.focus({ preventScroll: true }); return; } }   // UI-K2: back on the control that swapped
     const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
-    const t = [pageBtn, tabs.inputs, menuBtn].find(vis); if (t) t.focus({ preventScroll: true });
+    const t = [pageBtn, inFit && wins.inputs.querySelector('.s-ph [data-step="grow"]'), tabs.inputs, menuBtn].find(vis); if (t) t.focus({ preventScroll: true });
   }
   pageBtn.addEventListener('click', ev => { ev.stopPropagation(); if (inPage) closePage(true); else openPage(); });
   pageX.addEventListener('click', ev => { ev.stopPropagation(); closePage(true); });
@@ -700,7 +701,7 @@ if (!SH_CLASSIC) {
       else { setState('pip', 'T'); t.focus({ preventScroll: true }); }
       return;
     }
-    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); const k = wins[id].querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true }); return; }
+    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); const k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (k) k.focus({ preventScroll: true }); return; }
     const i = ev.target.closest('.s-icons [data-ic]'); if (i) iconAct(i.closest('.s-pan').dataset.win, i.dataset.ic);
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
@@ -757,7 +758,7 @@ if (!SH_CLASSIC) {
   function growSweep() {
     sweepAsked = true; layout();
     const st = S.shell.w[place()], I = wins.inputs;
-    if (wins.sweep.dataset.fit === 'I' && st.inputs === 'W' && I.dataset.empty !== '1' && !I.classList.contains('peek')) setState('inputs', 'I');
+    if (wins.sweep.dataset.fit === 'I' && st.inputs === 'W' && !inFit && I.dataset.empty !== '1' && !I.classList.contains('peek')) setState('inputs', 'I');
     layout();
     if (wins.sweep.dataset.fit === 'I') { sweepPeek = innerWidth; layout(); }
     const f = $('sweepMore'); if (f) f.focus({ preventScroll: true });
@@ -964,14 +965,59 @@ if (!SH_CLASSIC) {
     if (!viewPeek) return;
     viewPeek = ''; wins.view.classList.remove('peek'); layout();
   }
-  const FITPEEK = [['drawing', () => keyPeek, endKeyPeek], ['view', () => viewPeek, endViewPeek]];
+  // ---------- UIE-42 (TE-B-2229; UI-W15 1.5.63 and 1.5.64, UI-A24): Inputs in words beside the open small view, on Design history ----------
+  // Where the two would leave the list no room for a Load key (layout() below), Inputs shows as its icons. Only what is shown changes: the
+  // saved state stays words. Asked for there (› or an icon; a press on its tab gives the icons), the words open as a peek over the list until
+  // Esc, a press outside it, or room for them. In memory only
+  let inFit = '', inTry = '';   // the stage and windows (fitKey) Inputs is fitted to its icons for, or ''; and the ones the words were last tried in
+  let inPeek = false, inAsk = false;   // the words were asked for; a press inside the window is being handled
+  wins.inputs.addEventListener('click', () => { inAsk = true; setTimeout(() => { inAsk = false; }, 0); }, true);
+  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && w.pip === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing, w.sweep].join() : ''; };
+  // draws Inputs as fitted (its icons, or the peek) or, on = false, as its saved state again
+  function fitInputs(on) {
+    const I = wins.inputs, st = S.shell.w[place()].inputs, W = on ? inPeek : st === 'W', first = on && !I.dataset.fit;
+    I.dataset.fit = on ? 'I' : ''; if (!inPage) I.dataset.state = on ? (W ? 'W' : 'I') : st;
+    I.classList.toggle('peek', on && W); I.style.backgroundColor = on && W ? 'rgb(from var(--te-panel) r g b / 1)' : ''; I.style.opacity = on && W ? '1' : '';   // it lies over words: a solid ground (UI-W17, ART-K2)
+    I.hidden = I.dataset.empty === '1' || (!on && st === 'T' && !inPage);
+    I.querySelector('.s-ph [data-step="shrink"]').hidden = on && !W; I.querySelector('.s-ph [data-step="grow"]').hidden = W;
+    if (first) paintIcons('inputs');
+  }
+  // UI-K2, WCAG 2.4.3: the focus follows a switch between words and icons: a section and its icon, else the window's own key
+  let inFoc = null;   // the control in Inputs that has the focus, or lost it only because it was hidden (Chromium then drops it to the page)
+  wins.inputs.addEventListener('focusin', ev => { inFoc = ev.target; });
+  wins.inputs.addEventListener('focusout', ev => { if (ev.relatedTarget || ev.target.getClientRects().length) inFoc = null; });
+  function fitFocus() {
+    const I = wins.inputs, a = document.activeElement, f = a && a !== document.body ? a : inFoc; if (!f || !I.contains(f) || f.getClientRects().length) return;
+    const secs = [...R.pane.querySelectorAll(':scope > details.grp')], k = f.dataset.ic ? +f.dataset.ic.slice(1) : secs.findIndex(d => d.contains(f)), words = I.dataset.state === 'W';
+    const t = [k < 0 ? null : words ? secs[k] && secs[k].querySelector('summary') : I.querySelector(`.s-icons [data-ic="g${k}"]`), ...I.querySelectorAll('.s-ph [data-step]'), tabs.inputs].find(e => e && e.getClientRects().length);
+    if (t) t.focus({ preventScroll: true });
+  }
+  function endInPeek() { if (inPeek) { inPeek = false; layout(); } }
+  // a number typed but not entered is never applied by Esc: the first Esc gives the old one back, the next closes the peek (as pieces.js does)
+  let typedIn = null, backIn = null;
+  wins.inputs.addEventListener('beforeinput', ev => { const b = ev.target; if (b.matches('input,textarea') && (!typedIn || typedIn.box !== b)) typedIn = { box: b, was: b.value }; });
+  ['change', 'focusout'].forEach(e => wins.inputs.addEventListener(e, () => { typedIn = null; }));
+  document.addEventListener('keydown', ev => {
+    if (ev.key !== 'Escape' || !backIn || ev.defaultPrevented) return;
+    ev.preventDefault(); backIn.box.value = backIn.was; backIn.box.dispatchEvent(new Event('input', { bubbles: true })); backIn = null;
+  });
+  const escTyped = () => {
+    const a = document.activeElement, t = typedIn; backIn = null; if (!t || t.box !== a) return false;
+    const was = a.inUse != null ? a.inUse : t.was; if (a.value === was) return false;
+    backIn = { box: a, was }; typedIn = null; return true;
+  };
+  const FITPEEK = [['drawing', () => keyPeek, endKeyPeek], ['view', () => viewPeek, endViewPeek], ['inputs', () => inPeek && !!inFit, endInPeek]];
   FITPEEK.forEach(([id, on, end]) => {
     const inIt = n => wins[id].contains(n) || tabs[id].contains(n);
-    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on() && inIt(document.activeElement)) { ev.preventDefault(); ev.stopPropagation(); end(); } }, true);
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on() && inIt(document.activeElement) && !(id === 'inputs' && escTyped())) { ev.preventDefault(); ev.stopPropagation(); end(); } }, true);
+    // with the focus anywhere else, what has it hears Esc first, then an open pop-up; else the peek closes and the focus stays (UI-W9, WCAG 2.4.11), as in pieces.js
+    let mine = false;
+    document.addEventListener('keydown', ev => { mine = ev.key === 'Escape' && !ev.isComposing && on() && !inIt(document.activeElement) && !popOpen(); }, true);
+    document.addEventListener('keydown', ev => { if (mine && !ev.defaultPrevented && on()) { ev.preventDefault(); end(); } });
     document.addEventListener('pointerdown', ev => { if (on() && !inIt(ev.target)) end(); }, true);
   });
   // a peek that was pressed open stays when the pointer leaves it; the window piece closes only the hovered ones (UI-W9)
-  stage.addEventListener('mouseleave', ev => { if ((keyPeek && (ev.target === wins.drawing || ev.target === tabs.drawing)) || (viewPeek && (ev.target === wins.view || ev.target === tabs.view))) ev.stopPropagation(); }, true);
+  stage.addEventListener('mouseleave', ev => { if ((keyPeek && (ev.target === wins.drawing || ev.target === tabs.drawing)) || (viewPeek && (ev.target === wins.view || ev.target === tabs.view)) || (inPeek && (ev.target === wins.inputs || ev.target === tabs.inputs))) ev.stopPropagation(); }, true);
   // Beside the tab there is no room for that peek (that is why it is a tab), so it sits left of View options, the small view and the tab,
   // lined up with the tab's top as far as the stage allows, above the sweep bar where they share a column.
   // #962: View options' own peek the same way, left of the view control too.
@@ -1112,6 +1158,10 @@ if (!SH_CLASSIC) {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
     const eff = id => (st[id] === 'T' ? 'W' : st[id]);   // a peek shows the whole window
+    // UIE-42: fitted to its icons, Inputs stays so while nothing it was measured for has changed; else it is measured in words again (below)
+    const inWas = !!inFit || !!wins.inputs.dataset.fit; if (inFit && inFit !== fitKey()) inFit = '';
+    if (inFit || wins.inputs.dataset.fit) fitInputs(!!inFit);
+    if (inFit && wins.sweep.dataset.fit) wins.sweep.dataset.state = 'I';   // paintWins() shows its words until it is fitted again (below): the small view would dock to that width
     const navR = S.shell.bar === 'T' ? barTabBox.getBoundingClientRect() : nav.getBoundingClientRect();
     const barB = Math.max(navR.bottom, 44);
     // results card: in the top row, right of the bar, centred when there is room
@@ -1195,7 +1245,7 @@ if (!SH_CLASSIC) {
     // UI-W19: the 2D pad first, then the Drawing window (and its tab) 8 px below the pad's box; folding Drawing never moves the pad
     padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
-    const I = wins.inputs, iW = eff('inputs') === 'W' ? Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)) : 52;
+    const I = wins.inputs, iW = eff('inputs') === 'W' && !inFit ? Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)) : 52;
     const iShown = shown('inputs') && !inPage, leftUsed = iShown ? iW + 2 * M : 0;
     // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
@@ -1332,7 +1382,7 @@ if (!SH_CLASSIC) {
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
     // The piece gives a peek a top but no bottom, so the height the open window may have at most is its cap too: it scrolls inside (#911, UI-A24)
     const iMax = Math.max(40, vh - top0 - M) + 'px';
-    if (!I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: iMax });
+    if (inFit || !I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: iMax });
     else Object.assign(I.style, { width: iW + 'px', maxHeight: iMax });
     if (inPage) Object.assign(I.style, { left: M + 'px', top: top0 + 'px', bottom: M + 'px', width: (vw - 2 * M) + 'px', right: 'auto', maxHeight: 'none' });
     // sweep at the bottom, beside the inputs
@@ -1408,7 +1458,8 @@ if (!SH_CLASSIC) {
       // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
       let lft = 0;
       if (want) {
-        if (iShown && !I.classList.contains('peek') && I.getClientRects().length) lft = Math.max(lft, Math.ceil(I.getBoundingClientRect().right) + 8);
+        if (inFit) lft = M + iW + 8;   // its icons, also under the peek
+        else if (iShown && !I.classList.contains('peek') && I.getClientRects().length) lft = Math.max(lft, Math.ceil(I.getBoundingClientRect().right) + 8);
         const it = tabs.inputs;
         if (it && !it.hidden && it.getClientRects().length) { const r = it.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.left < vw / 2) lft = Math.max(lft, Math.ceil(r.right) + 8); }
       }
@@ -1423,6 +1474,9 @@ if (!SH_CLASSIC) {
         // key and its ring (a phone held sideways), neither box may run under it: the list ends 8 px left of it, however narrow, and scrolls
         // sideways. Only where not even the key fits there (110 px; Inputs open too, on such a phone) does it stay as it was
         const beside = !!pipBox && (pipBox.t <= vh * 0.4 || pipBox.t - 8 - want < 40), pEnd = beside ? Math.min(end, Math.floor(pipBox.l) - 8) : end, only = beside && pEnd - lft >= 110;
+        // UIE-42 (TE-B-2229, UI-W15 1.5.63): there Inputs in words shows as its icons. The words are tried twice first: the sweep bar's place, which
+        // the small view docks to, is known from the second pass on
+        if (beside && pipOpen && !only && iShown && !inFit && fitKey()) { if (inTry !== fitKey()) inTry = fitKey(); else { inFit = inTry; layout(); layout(); } return layout(); }   // again, as the bar moves, then the small view, and the list reads where that stands
         if (only) { end = pEnd; boxes.length = 0; }
         if (only || end - lft >= Math.min(480, vw * 0.85)) boxes.push({ top: Math.max(top0, badgeB_ ? Math.ceil(badgeB_) + 8 : 0), left: lft, right: vw - end, bottom: Math.max(0, ...lows.filter(o => o.l < end && o.r > lft).map(o => o.up)) });
       }
@@ -1431,6 +1485,11 @@ if (!SH_CLASSIC) {
         else if (e.dataset.vfit) { ['vfit', 'help', 'short'].forEach(k => delete e.dataset[k]); ['position', 'top', 'left', 'right', 'bottom', 'width', 'height', 'padding-top', 'padding-bottom'].forEach(k => e.style.removeProperty(k)); $('histTbl').parentElement.removeAttribute('style'); $('histHelpBtn').hidden = true; histUnder(false); }
       }
     }
+    if (!inFit) inPeek = false;
+    // the peek: the words' own width and never over the small view or the sweep bar
+    else if (inPeek && pipBox) Object.assign(I.style, { width: Math.floor(Math.min(WIN.inputs.w, vw * 0.4, pipBox.l - 8 - M)) + 'px', bottom: (W.getClientRects().length ? Math.max(M, Math.ceil(vh - W.getBoundingClientRect().top) + 8) : M) + 'px' });
+    if (inWas || inFit) fitFocus();
+    if (inWas && !inFit) layoutSoon();   // the words are back: the bar and the small view move once more
     pipTabOpen();
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
     // RMA-115 (#659, UI-W16, UI-W20): once moved, it is held below the top bar and lies above the other windows, so its grip can always be
