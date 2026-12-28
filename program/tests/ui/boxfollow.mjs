@@ -96,6 +96,22 @@ try {
   for (let i = 0; i < 4 && !h[h.length - 1].startsWith('80|'); i++) { await keyZ(); h.push(await box('height')); }
   check('85 half typed over 80, then Ctrl+Z: only the typing goes, back to 80, and the bridge keeps 80', h[0] === '85|80|true' && h.length > 1 && h[h.length - 1] === '80|80|true' && h.every(x => x.endsWith('|80|true')), JSON.stringify(h));
 
+  // BPD-86 (#974, UI-I8, UI-W10): the same in a sweep range's from, to and step boxes
+  await p.evaluate(() => { const c = document.getElementById('swOnH'); if (!c.checked) c.click(); });
+  const rng = id => p.evaluate(id => { const e = document.getElementById(id); return [e.value, __dbg.S.swVals[id], document.activeElement === e].join('|'); }, id);
+  const put = async (id, s) => { await p.focus('#' + id); await type(s); await p.keyboard.press('Enter'); await p.waitForTimeout(100); };
+  for (const [id, name, from, to, key] of [['swH0', 'from', '10', '20', 'Control+z'], ['swH1', 'to', '100', '90', 'Control+z'], ['swHs', 'step', '5', '2.5', 'Meta+z']]) {
+    await put(id, from); await p.keyboard.press('Tab'); await put(id, to); const e = await rng(id), up = await undoUp(); await keyZ(key); const z = await rng(id), gone = !(await undoUp());
+    check(`h's sweep ${name} ${from}, then ${to} and Enter, then ${key}: the box and the range say ${from}, focus stays, and the toast's Undo is used`, e === `${to}|${to}|true` && up && z === `${from}|${from}|true` && gone, JSON.stringify([e, up, z, gone]));
+    await keyZ(key); await keyZ('Control+Shift+z'); await keyZ('Control+y'); const n = await rng(id);
+    check('and with no Undo up, the undo and redo keys change nothing there', n === `${from}|${from}|true`, n);
+  }
+  await put('swH1', '90'); await type('85'); const v = [await rng('swH1')];
+  for (let i = 0; i < 4 && !v[v.length - 1].startsWith('90|'); i++) { await keyZ(); v.push(await rng('swH1')); }
+  check('85 half typed over a range\'s 90, then Ctrl+Z: only the typing goes, back to 90', v[0].startsWith('85|') && v.length > 1 && v[v.length - 1] === '90|90|true', JSON.stringify(v));
+  await put('swH1', '80'); await p.focus('#swHs'); await keyZ(); const w = [await rng('swH1'), await rng('swHs')];
+  check('in the next box the key does nothing to the box before', w[0] === '80|80|false' && w[1] === '5|5|true', JSON.stringify(w));
+
   await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
   const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);
   check('the design\'s name follows the file too, with the cursor in its box', !!n0[0] && n0[0] === n0[1], JSON.stringify(n0));
