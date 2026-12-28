@@ -174,7 +174,7 @@ if (!SH_CLASSIC) {
     growBar.hidden = st === 'W'; foldBar.setAttribute('aria-label', st === 'W' ? 'Shrink the top bar to icons' : 'Shrink the top bar to a tab');
     growBar.setAttribute('aria-label', 'Grow the top bar to words and icons');
     barTab.textContent = `› ${P === 'truss' ? 'Truss' : 'Analysis'} · ${(P === 'truss' ? S.anaMode === '3d' : S.tab === 'c3') ? '3D' : '2D'}`;
-    barTab.setAttribute('aria-label', 'Show the top bar');
+    barTab.setAttribute('aria-label', barTab.textContent.slice(2) + ', show the top bar');   // the words shown, without the ›, then what it does (#1010, WCAG 2.5.3)
     tagAll(); layoutSoon();
   }
   // UI-M5: a scene plays from here only, and only when the place changes: never from go() itself, which the small view's swap and ← call too.
