@@ -287,7 +287,7 @@ function setVal(id, v) {
 // Enter or Tab in a number box ends the typing (#960, UI-I3): the box then shows the number the bridge uses. The first listener runs before
 // the box's own handler: what was typed counts as agreed, so setVal() above may write over it when the bridge stops at a limit (300 → 200).
 // The second runs after it: a number the handler refused (one below 0) changed nothing, so the boxes are painted from the bridge
-// again. Only boxes setVal() fills have 'agreed'; a sweep range's boxes don't, and keep what was typed.
+// again. Only boxes setVal() fills have 'agreed'; a sweep range's boxes don't, and keep what was typed (emptied: see below).
 // A box left empty changes nothing: the number in use comes back (el.inUse, if a bridge opened meanwhile) and no handler hears of it, for whom
 // +'' would be a 0 nobody typed.
 $('inputsPane').addEventListener('change', ev => {
@@ -301,8 +301,16 @@ $('inputsPane').addEventListener('change', ev => { const el = ev.target; if (!el
 // presses the toast's own Undo, if one is up. In the next box it doesn't: the toast is about the box before (RMA-79). While a number is half
 // typed, the browser's own undo stays.
 // The same in a sweep range's from, to and step boxes (BPD-86). They have no el.agreed, or the listeners above would repaint them: for them,
-// typing holds the box that is being typed in and what it said before the first key, until the number is entered or the box is left.
+// typing holds the box that is being typed in and what it said before the first key (was), until the number is entered or the box is left.
+// now is what the typing has made of it: a box that says something else got it from a bridge that opened meanwhile, and was starts there.
 let justChanged = null, typing = null;
+// Left empty, such a box puts its number back too (BPD-88, UI-I3). The typing has already told the sweep +'' = 0, so 'input' tells it the
+// number again: the range and the count are what they were. No 'change' handler hears of it, so there is no toast.
+$('inputsPane').addEventListener('change', ev => {
+  const el = ev.target; if (el.value !== '' || !rangeBox(el) || !typing || typing.el !== el || typing.was === '') return;
+  const was = typing.was; ev.stopImmediatePropagation(); typing = null;
+  setInput(el, was, 'input'); if (document.activeElement === el) el.select();
+}, true);
 $('inputsPane').addEventListener('change', ev => { if (ev.target === document.activeElement) { justChanged = ev.target; typing = null; } });
 $('inputsPane').addEventListener('focusout', () => { justChanged = typing = null; });
 const rangeBox = el => /^sw[A-Z][01s]$/.test(el.id);
@@ -317,8 +325,9 @@ $('inputsPane').addEventListener('keydown', ev => {
 $('inputsPane').addEventListener('beforeinput', ev => {
   const el = ev.target;
   if (/^history(Undo|Redo)$/.test(ev.inputType)) { if (boxAgrees(el)) ev.preventDefault(); }   // the same from the browser's own menu
-  else if (rangeBox(el) && (!typing || typing.el !== el)) typing = { el, was: el.value };
+  else if (rangeBox(el) && (!typing || typing.el !== el || el.value !== typing.now)) typing = { el, was: el.value, now: el.value };
 });
+$('inputsPane').addEventListener('input', ev => { if (ev.isTrusted && typing && typing.el === ev.target) typing.now = ev.target.value; });
 
 // ---------- step 8 ahead (TE-B-494): the number rows on the limits table, OFF until step 8 (#215) turns the flag on ----------
 // ?limits=1 turns it on for the tests. The app's own boxes stay (hidden) and keep every handler above; see src/limitrows.js.

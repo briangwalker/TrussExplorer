@@ -1,6 +1,7 @@
 // A number box that has focus follows the bridge while nothing is half typed in it (#950): a bridge file that opens, or an Undo,
 // shows its number there too. What a person is typing is kept, and Esc and Enter work on it as before (#947, UI-W9).
 //   node tests/ui/boxfollow.mjs
+import { readFileSync } from 'fs';
 import { serve, browser, openPage, checker } from './harness.mjs';
 
 const srv = await serve(undefined, { shell: true }), b = await browser();
@@ -111,6 +112,21 @@ try {
   check('85 half typed over a range\'s 90, then Ctrl+Z: only the typing goes, back to 90', v[0].startsWith('85|') && v.length > 1 && v[v.length - 1] === '90|90|true', JSON.stringify(v));
   await put('swH1', '80'); await p.focus('#swHs'); await keyZ(); const w = [await rng('swH1'), await rng('swHs')];
   check('in the next box the key does nothing to the box before', w[0] === '80|80|false' && w[1] === '5|5|true', JSON.stringify(w));
+
+  // BPD-88 (UI-I3): an emptied from, to or step box puts the number in use back; the range and the count are what they were, and no toast
+  const clear = async () => { await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); }, count = () => p.evaluate(() => document.getElementById('sweepCount').textContent);
+  const quiet = () => p.evaluate(() => { const t = window.__shell.toasts.el; if (t) t.hidden = true; });
+  await put('swH0', '10'); await put('swH1', '100'); await put('swHs', '5'); await p.keyboard.press('Tab');
+  for (const [id, name, num, key] of [['swH0', 'from', '10', 'Tab'], ['swH1', 'to', '100', 'Enter'], ['swHs', 'step', '5', 'Tab']]) {
+    await quiet(); const c0 = await count(); await p.focus('#' + id); await clear(); const c1 = await count(); await p.keyboard.press(key); await p.waitForTimeout(100);
+    const e = await rng(id), c2 = await count(), up = await toastUp(); await p.keyboard.press('Tab'); await p.waitForTimeout(100); const e2 = await rng(id), c3 = await count(), up2 = await toastUp();
+    check(`h's sweep ${name} ${num}, emptied, then ${key}: ${num} again, the count as before, and no toast`, e === `${num}|${num}|${key === 'Enter'}` && c1 !== c0 && c2 === c0 && !up && e2 === `${num}|${num}|false` && c3 === c0 && !up2, JSON.stringify([e, c0, c1, c2, up, e2, c3, up2]));
+  }
+  await p.focus('#swH1'); await type('8'); await p.keyboard.press('Backspace'); await p.keyboard.press('Enter'); const x0 = await rng('swH1'); await p.keyboard.type('90'); await p.keyboard.press('Enter'); const x1 = await rng('swH1');
+  check('8 typed over its 100 and taken out again, then Enter: 100, not 8, and selected: 90 typed next replaces it', x0 === '100|100|true' && x1 === '90|90|true', JSON.stringify([x0, x1]));
+  const ranged = JSON.parse(readFileSync(file, 'utf8')); (ranged.bridge || ranged).swVals = { swH1: '70' };
+  await p.focus('#swH1'); await clear(); await p.setInputFiles('#filePick', { name: 'r.bridge.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ranged)) }); await p.waitForTimeout(800); const x3 = await rng('swH1'); await clear(); await p.keyboard.press('Tab'); const x2 = await rng('swH1');
+  check('emptied, a bridge with 70 there opens, emptied again, then Tab: its 70, not the number from before', x3 === '70|70|true' && x2 === '70|70|false', JSON.stringify([x3, x2]));
 
   await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
   const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);
