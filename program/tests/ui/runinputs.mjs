@@ -53,6 +53,19 @@ try {
       check(`${ana}: ${what} changed during ${NAMES[kind]}: the page keeps the new value and says the results are out of date`, r.ok && r.took && r.stale && r.same, JSON.stringify(r));
     }
   }
+  // RMA-127 (TE-B-2215, #217): the overlap warning at the end names the run's own overlap and minimum, not the page's new ones
+  const LOW = { overlap: 10, minOverlap: 20 }, WARN = 'every design will have 10 mm on each desk, under the 20 mm minimum, so none can pass.';
+  for (const [ana, kinds] of [['2d', ['sweep', 'pilot', 'full']], ['3d', ['sweep']]]) for (const kind of kinds) {
+    const out = await p.evaluate(async ([ana, kind, from, low]) => {
+      if (__dbg.S.anaMode !== ana) document.querySelector(`#anaSwitch [data-ana="${ana}"]`).click();
+      const go = async to => { put({ ...from, ...low }); if (kind === 'full') await run('pilot'); const r = await run(kind, to); return { ok: r.ok, took: !to || Object.entries(to).every(([i, v]) => +document.getElementById(i).value === v), n: r.rows.size, pass: r.pass, why: r.why }; };
+      return [await go(), await go({ overlap: 15 }), await go({ minOverlap: 5 })];
+    }, [ana, kind, FROM, LOW]);
+    const [ref, ov, mn] = out, show = r => JSON.stringify({ ...r, why: (r.why.match(/Warning:.*?pass\./) || ['no warning'])[0] });
+    check(`${ana}: overlap 10 under a minimum of 20, ${NAMES[kind]} left alone: none passes and the summary warns of it`, ref.ok && ref.n === 500 && ref.pass === 0 && ref.why.includes(WARN), show(ref));
+    check(`${ana}: the overlap changed to 15 during ${NAMES[kind]}: the warning is that of a run left alone`, ov.ok && ov.took && ov.pass === 0 && ov.why === ref.why, show(ov));
+    check(`${ana}: the minimum changed to 5 during ${NAMES[kind]}: the warning is that of a run left alone`, mn.ok && mn.took && mn.pass === 0 && mn.why === ref.why, show(mn));
+  }
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 } finally { await b.close(); srv.close(); }
