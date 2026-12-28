@@ -53,6 +53,38 @@ try {
       check(`${ana}: ${what} changed during ${NAMES[kind]}: the page keeps the new value and says the results are out of date`, r.ok && r.took && r.stale && r.same, JSON.stringify(r));
     }
   }
+  // RMA-127 (TE-B-2215, #217): the overlap warning at the end names the run's own overlap and minimum, not the page's new ones
+  const LOW = { overlap: 10, minOverlap: 20 }, WARN = 'every design will have 10 mm on each desk, under the 20 mm minimum, so none can pass.';
+  for (const [ana, kinds] of [['2d', ['sweep', 'pilot', 'full']], ['3d', ['sweep']]]) for (const kind of kinds) {
+    const out = await p.evaluate(async ([ana, kind, from, low]) => {
+      if (__dbg.S.anaMode !== ana) document.querySelector(`#anaSwitch [data-ana="${ana}"]`).click();
+      const go = async to => { put({ ...from, ...low }); if (kind === 'full') await run('pilot'); const r = await run(kind, to); return { ok: r.ok, took: !to || Object.entries(to).every(([i, v]) => +document.getElementById(i).value === v), n: r.rows.size, pass: r.pass, why: r.why }; };
+      return [await go(), await go({ overlap: 15 }), await go({ minOverlap: 5 })];
+    }, [ana, kind, FROM, LOW]);
+    const [ref, ov, mn] = out, show = r => JSON.stringify({ ...r, why: (r.why.match(/Warning:.*?pass\./) || ['no warning'])[0] });
+    check(`${ana}: overlap 10 under a minimum of 20, ${NAMES[kind]} left alone: none passes and the summary warns of it`, ref.ok && ref.n === 500 && ref.pass === 0 && ref.why.includes(WARN), show(ref));
+    check(`${ana}: the overlap changed to 15 during ${NAMES[kind]}: the warning is that of a run left alone`, ov.ok && ov.took && ov.pass === 0 && ov.why === ref.why, show(ov));
+    check(`${ana}: the minimum changed to 5 during ${NAMES[kind]}: the warning is that of a run left alone`, mn.ok && mn.took && mn.pass === 0 && mn.why === ref.why, show(mn));
+  }
+  // BPD-87 (TE-B-2231, #217): a full search starts only with the inputs its quick look had, also when one changes while its dialog is open
+  for (const [ana, id, to] of [['2d', 'FS', 5], ['2d', 'swH1', 90], ['3d', 'tilt3d', 8]]) {
+    const r = await p.evaluate(async ([ana, id, to, from]) => {
+      const $ = i => document.getElementById(i), old = $(id).value;
+      if (__dbg.S.anaMode !== ana) document.querySelector(`#anaSwitch [data-ana="${ana}"]`).click();
+      put(from); await run('pilot');
+      const shown = () => JSON.stringify([__dbg.sweepVersion, __dbg.rows, __dbg.ctx.FS, __dbg.ctx.defl, __dbg.ctx.bookKg]), was = shown();
+      $('bigFull').click(); put({ bigHrs: 0 }); const open = !$('bigModal').hidden;
+      put({ [id]: to }); $('bigGo').click();
+      const out = { open, took: +$(id).value === to, began: $('runSweep').disabled, msg: $('bigMsg').textContent, closed: $('bigModal').hidden };
+      while ($('runSweep').disabled) await new Promise(q => setTimeout(q, 5));
+      await new Promise(q => setTimeout(q, 200)); out.said = $('bigLive').textContent.includes('Inputs changed since the pilot.'); out.seen = $('bigMsg').getClientRects().length > 0; out.kept = shown() === was;
+      put({ [id]: old });   // set back: the same quick look may start its full search again
+      const again = await run('full'); return { ...out, again: again.ok && again.rows.size === 500 };
+    }, [ana, id, to, FROM]);
+    check(`${ana}: ${id} changed while the full search's dialog is open: Run starts nothing, and the message says why`, r.open && r.took && !r.began && r.closed && r.said && r.seen && r.msg === 'Inputs changed since the pilot. Run a new pilot first.', JSON.stringify(r));
+    check(`${ana}: ${id} changed while the full search's dialog is open: the quick look's rows and rules stay`, r.open && r.took && r.kept, JSON.stringify(r));
+    check(`${ana}: ${id} set back: the full search starts`, r.again, JSON.stringify(r));
+  }
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 } finally { await b.close(); srv.close(); }

@@ -286,18 +286,27 @@ function setVal(id, v) {
 }
 // Enter or Tab in a number box ends the typing (#960, UI-I3): the box then shows the number the bridge uses. The first listener runs before
 // the box's own handler: what was typed counts as agreed, so setVal() above may write over it when the bridge stops at a limit (300 → 200).
-// The second runs after it: a number the handler refused (nothing, or one below 0) changed nothing, so the boxes are painted from the bridge
+// The second runs after it: a number the handler refused (one below 0) changed nothing, so the boxes are painted from the bridge
 // again. Only boxes setVal() fills have 'agreed'; a sweep range's boxes don't, and keep what was typed.
-$('inputsPane').addEventListener('change', ev => { const el = ev.target; if (el.type === 'number' && el.agreed != null) { el.agreed = el.value; el.entered = true; } }, true);
+// A box left empty changes nothing: the number in use comes back (el.inUse, if a bridge opened meanwhile) and no handler hears of it, for whom
+// +'' would be a 0 nobody typed.
+$('inputsPane').addEventListener('change', ev => {
+  const el = ev.target; if (el.type !== 'number' || el.agreed == null) return;
+  if (el.value === '') { el.value = el.inUse != null ? el.inUse : el.agreed; el.agreed = el.value; if (document.activeElement === el) el.select(); ev.stopImmediatePropagation(); return; }
+  el.agreed = el.value; el.entered = true;
+}, true);
 $('inputsPane').addEventListener('change', ev => { const el = ev.target; if (!el.entered) return; el.entered = false; if (!update.failed) { paintInputs(); paint3Inputs(); } });
 // Ctrl+Z / ⌘Z in one of these boxes (#974, UI-I8, UI-W10), as in the ✎ editor's boxes (#739, 30-drawing.js): while the box shows the number it
 // last agreed on with the bridge, the browser's undo and redo do nothing, and right after a change in this box, with focus still in it, the key
 // presses the toast's own Undo, if one is up. In the next box it doesn't: the toast is about the box before (RMA-79). While a number is half
 // typed, the browser's own undo stays.
-let justChanged = null;
-$('inputsPane').addEventListener('change', ev => { if (ev.target === document.activeElement) justChanged = ev.target; });
-$('inputsPane').addEventListener('focusout', () => { justChanged = null; });
-const boxAgrees = el => el.type === 'number' && el.agreed != null && el.value === el.agreed;
+// The same in a sweep range's from, to and step boxes (BPD-86). They have no el.agreed, or the listeners above would repaint them: for them,
+// typing holds the box that is being typed in and what it said before the first key, until the number is entered or the box is left.
+let justChanged = null, typing = null;
+$('inputsPane').addEventListener('change', ev => { if (ev.target === document.activeElement) { justChanged = ev.target; typing = null; } });
+$('inputsPane').addEventListener('focusout', () => { justChanged = typing = null; });
+const rangeBox = el => /^sw[A-Z][01s]$/.test(el.id);
+const boxAgrees = el => el.type === 'number' && (rangeBox(el) ? !typing || typing.el !== el || el.value === typing.was : el.agreed != null && el.value === el.agreed);
 $('inputsPane').addEventListener('keydown', ev => {
   const k = String(ev.key).toLowerCase(), z = k === 'z';
   if (ev.altKey || !(ev.ctrlKey || ev.metaKey) || !(z || (k === 'y' && ev.ctrlKey && !ev.metaKey)) || !boxAgrees(ev.target)) return;
@@ -305,7 +314,11 @@ $('inputsPane').addEventListener('keydown', ev => {
   const box = z && ev.target === justChanged && !ev.shiftKey && window.__shell && window.__shell.toasts && window.__shell.toasts.el, undo = box && !box.hidden && box.querySelector('[data-undo]');
   if (undo) undo.click();
 });
-$('inputsPane').addEventListener('beforeinput', ev => { if (/^history(Undo|Redo)$/.test(ev.inputType) && boxAgrees(ev.target)) ev.preventDefault(); });   // the same from the browser's own menu
+$('inputsPane').addEventListener('beforeinput', ev => {
+  const el = ev.target;
+  if (/^history(Undo|Redo)$/.test(ev.inputType)) { if (boxAgrees(el)) ev.preventDefault(); }   // the same from the browser's own menu
+  else if (rangeBox(el) && (!typing || typing.el !== el)) typing = { el, was: el.value };
+});
 
 // ---------- step 8 ahead (TE-B-494): the number rows on the limits table, OFF until step 8 (#215) turns the flag on ----------
 // ?limits=1 turns it on for the tests. The app's own boxes stay (hidden) and keep every handler above; see src/limitrows.js.

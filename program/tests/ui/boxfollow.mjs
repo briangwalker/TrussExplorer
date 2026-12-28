@@ -53,6 +53,36 @@ try {
   await enter('FS', '-3', 'Enter'); await p.evaluate(() => { __dbg.S.mat.FS = 2; }); await open(); const l2 = await box('FS'), fs = l2.split('|');
   check('and that box follows the next bridge that opens', fs[0] === fs[1] && fs[2] === 'true', l2);
 
+  // #975: the arrow keys step a box up to the number the bridge takes; a box's own max or min is never tighter than that
+  await start('150'); await p.keyboard.press('ArrowUp'); const u0 = await box('height'); await start('150'); await p.keyboard.press('ArrowDown'); const u1 = await box('height');
+  await start('200'); await p.keyboard.press('ArrowUp'); const u2 = await box('height');
+  check('h 150: ArrowUp gives 151 and ArrowDown 149; at 200 it stays', u0 === '151|151|true' && u1 === '149|149|true' && u2 === '200|200|true', JSON.stringify([u0, u1, u2]));
+  const tight = await p.evaluate(() => {
+    const out = [], set = (e, v) => { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); return +e.value; };
+    document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click(); set(document.getElementById('height'), 200);
+    const els = [...document.querySelectorAll('#inputsPane input[type=number]')].filter(e => e.agreed != null);
+    for (const e of els) {
+      const was = e.value, hi = set(e, 1e6); set(e, was); const lo = set(e, -1e6); set(e, was);
+      if ((e.max !== '' && hi > +e.max) || (e.min !== '' && lo < +e.min)) out.push(`${e.id} ${e.min}..${e.max}, bridge ${lo}..${hi}`);
+    }
+    return { n: els.length, out };
+  });
+  check('no number box stops its arrow keys short of what the bridge takes', tight.n > 25 && !tight.out.length, JSON.stringify(tight));
+  // BPD-85 (UI-I3): an emptied box means nothing, never 0 or 1: the number in use comes back; a typed 0 still counts
+  const emptied = await p.evaluate(() => {
+    document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click();
+    const els = [...document.querySelectorAll('#inputsPane input[type=number]')].filter(e => e.agreed != null), out = [], S = () => JSON.stringify(__dbg.S);
+    for (const e of els) { const was = e.value, s = S(); e.value = ''; e.dispatchEvent(new Event('change', { bubbles: true })); if (was === '' || e.value !== was || S() !== s) out.push(`${e.id} ${was} -> ${e.value}`); }
+    return { n: els.length, out };
+  });
+  check('every number box, emptied, keeps its number, in the box and in the bridge', emptied.n > 25 && !emptied.out.length, JSON.stringify(emptied));
+  const book = () => p.evaluate(() => [document.getElementById('mBook2').value, __dbg.S.load.mBook2].join('|')), toastUp = () => p.evaluate(() => { const t = window.__shell.toasts.el; return !!t && !t.hidden; });
+  await enter('mBook2', '3', 'Tab'); await p.evaluate(() => { const t = window.__shell.toasts.el; if (t) t.hidden = true; });
+  const q0 = [await enter('mBook2', '', 'Enter') && await book(), await toastUp()]; await enter('mBook2', '0', 'Enter'); const q1 = await book();
+  check('Book 2 at 3 kg, emptied, then Enter: 3 again and no toast; 0 typed there gives 0', q0[0] === '3|3' && !q0[1] && q1 === '0|0', JSON.stringify([q0, q1]));
+  await start('80'); await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); await open(); await p.keyboard.press('Tab'); const q2 = await three();
+  check('emptied while a bridge opens, then Tab: the opened bridge\'s 57, not the 80 from before', q2 === '57|57|57', q2);
+
   // #974 (UI-I8, UI-W10): Ctrl+Z right after Enter does what the toast's Undo does, and focus stays; with a number half typed it undoes the typing
   const undoUp = () => p.evaluate(() => { const t = window.__shell.toasts.el; return !!t && !t.hidden && !!t.querySelector('[data-undo]'); });
   const keyZ = async k => { await p.keyboard.press(k || 'Control+z'); await p.waitForTimeout(200); };
@@ -65,6 +95,22 @@ try {
   await start('70'); await enter('height', '80', 'Enter'); await type('85'); const h = [await box('height')];   // the browser takes the typing back in steps: 85, 8, 80
   for (let i = 0; i < 4 && !h[h.length - 1].startsWith('80|'); i++) { await keyZ(); h.push(await box('height')); }
   check('85 half typed over 80, then Ctrl+Z: only the typing goes, back to 80, and the bridge keeps 80', h[0] === '85|80|true' && h.length > 1 && h[h.length - 1] === '80|80|true' && h.every(x => x.endsWith('|80|true')), JSON.stringify(h));
+
+  // BPD-86 (#974, UI-I8, UI-W10): the same in a sweep range's from, to and step boxes
+  await p.evaluate(() => { const c = document.getElementById('swOnH'); if (!c.checked) c.click(); });
+  const rng = id => p.evaluate(id => { const e = document.getElementById(id); return [e.value, __dbg.S.swVals[id], document.activeElement === e].join('|'); }, id);
+  const put = async (id, s) => { await p.focus('#' + id); await type(s); await p.keyboard.press('Enter'); await p.waitForTimeout(100); };
+  for (const [id, name, from, to, key] of [['swH0', 'from', '10', '20', 'Control+z'], ['swH1', 'to', '100', '90', 'Control+z'], ['swHs', 'step', '5', '2.5', 'Meta+z']]) {
+    await put(id, from); await p.keyboard.press('Tab'); await put(id, to); const e = await rng(id), up = await undoUp(); await keyZ(key); const z = await rng(id), gone = !(await undoUp());
+    check(`h's sweep ${name} ${from}, then ${to} and Enter, then ${key}: the box and the range say ${from}, focus stays, and the toast's Undo is used`, e === `${to}|${to}|true` && up && z === `${from}|${from}|true` && gone, JSON.stringify([e, up, z, gone]));
+    await keyZ(key); await keyZ('Control+Shift+z'); await keyZ('Control+y'); const n = await rng(id);
+    check('and with no Undo up, the undo and redo keys change nothing there', n === `${from}|${from}|true`, n);
+  }
+  await put('swH1', '90'); await type('85'); const v = [await rng('swH1')];
+  for (let i = 0; i < 4 && !v[v.length - 1].startsWith('90|'); i++) { await keyZ(); v.push(await rng('swH1')); }
+  check('85 half typed over a range\'s 90, then Ctrl+Z: only the typing goes, back to 90', v[0].startsWith('85|') && v.length > 1 && v[v.length - 1] === '90|90|true', JSON.stringify(v));
+  await put('swH1', '80'); await p.focus('#swHs'); await keyZ(); const w = [await rng('swH1'), await rng('swHs')];
+  check('in the next box the key does nothing to the box before', w[0] === '80|80|false' && w[1] === '5|5|true', JSON.stringify(w));
 
   await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
   const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);

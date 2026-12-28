@@ -22,10 +22,19 @@
 // "off → 63 to 77" when it turned the sweep on), whose Undo puts back both ends and the switch.
 // #509 (RMA-120): the wheel over the drawing walks the sweep's step. One roll is one change: when it rests, one toast ("Changed h sweep
 // step 1.25 → 5"). Turned in mid-drag, the drag's own toast tells the step too, on release or when the wheel rests, whichever is later.
+// #980 (UIE-40, UI-W10, WCAG 4.1.3): an Undo is spoken, not shown. #undoLive, a hidden live region that is in the page from the start, says
+// once what is back ("Undone: h is 70 again"), with the input's whole name also where the toast cuts it.
+// UIE-41 (#980): a sweep without an input of its own (total book mass, load position, the two stick sweeps) names its boxes by the sweep
+// ("Changed total book mass sweep from 1.5 → 1.6"), and a drop-down list is told by its label and its choices ("bow direction bow out → bow in").
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
   let undoing = false;             // an Undo in flight: its own change gets no toast
+  const live = document.createElement('span'); live.id = 'undoLive'; live.setAttribute('role', 'status'); live.setAttribute('aria-live', 'polite');
+  live.style.cssText = 'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0';   // as #bigLive
+  document.body.appendChild(live);
+  const SAID_MS = 4000; let saidT = 0;
+  const say = words => { clearTimeout(saidT); live.textContent = words; if (words) saidT = setTimeout(() => say(''), SAID_MS); };
   const GESTURE_MS = 1000;         // a synthetic change this soon after the person's own click or key is theirs
   let gestureAt = -Infinity;
   // start-up is finished once the starter sweep has run (95-keep-safe.js calls it when no sweep was restored) or once a
@@ -77,18 +86,26 @@
   const val = el => el.type === 'checkbox' ? (el.checked ? 'on' : 'off') : String(el.value);
   const same = (a, b) => a === b || (a !== '' && b !== '' && !isNaN(+a) && !isNaN(+b) && +a === +b);   // '72.0' is 72
   // the words: the row's label up to its " · " (h, L, Books …), else the control's own label or aria-label
-  function nameOf(el) {
+  // whole: the name as it is spoken, never cut (#980)
+  function nameOf(el, whole) {
     const m = /^sw([A-Z])([01s])$/.exec(el.id), key = m && inputOf(m[1]);   // a range's from / to / step box: its input's name first (#509)
-    return key ? `${ownName($(key))} sweep ${{ 0: 'from', 1: 'to', s: 'step' }[m[2]]}` : ownName(el);
+    const v = m && !key && SWV.find(x => x.k === m[1]);   // no such input: the sweep's own name (60-sweep.js), without its unit or note
+    return key || v ? `${key ? ownName($(key), whole) : cut(bare(v.name), whole)} sweep ${{ 0: 'from', 1: 'to', s: 'step' }[m[2]]}` : ownName(el, whole);
   }
+  const bare = t => t.replace(/ *\([^()]*\)$/, ''), cut = (t, whole) => whole || t.length <= 28 ? t : t.slice(0, 27) + '…';
+  // a label's words, without the choices of a list that stands inside it
+  const labelText = l => { const c = l.cloneNode(true); c.querySelectorAll('select').forEach(x => x.remove()); return c.textContent; };
+  // a value as the person reads it: a list's choice, not the value behind it
+  const word = (el, v) => { const o = el.tagName === 'SELECT' && [...el.options].find(x => x.value === v); return o ? o.textContent.trim() : v; };
   // the input a sweep letter belongs to, when it has a from / to range the drawing can drag (DIMVARS, 30-drawing.js)
   const inputOf = k => Object.keys(DIMVARS).find(key => DIMVARS[key].sw === k && !DIMVARS[key].chips && $(key) && $('sw' + k + '0'));
-  function ownName(el) {
+  function ownName(el, whole) {
     const row = el.closest('.row'), lbl = row && row.querySelector('.lbl');
     let t = lbl ? lbl.textContent : '';
-    if (!t) { const l = el.id && pane.querySelector(`label[for="${el.id}"]`); t = l ? l.textContent : (el.getAttribute('aria-label') || el.closest('label') && el.closest('label').textContent || el.id); }
+    if (!t) { const l = el.id && pane.querySelector(`label[for="${el.id}"]`); t = l ? labelText(l) : (el.getAttribute('aria-label') || el.closest('label') && labelText(el.closest('label')) || el.id); }
     t = String(t).trim().split(' · ')[0].trim();
-    return t.length > 28 ? t.slice(0, 27) + '…' : t;
+    if (whole) return bare(t);   // spoken without the unit or note that ends the label: "Brace depth below the top"
+    return cut(t);
   }
   const seen = el => { if (isBox(el)) last.set(el.id, val(el)); };
   pane.querySelectorAll('input, select').forEach(seen);
@@ -138,7 +155,7 @@
   function tellValueStep(h, s) {   // one press moved the value, and the wheel its sweep's step
     const v = val(h.box);
     show(`${h.name} ${h.was} → ${v} and its sweep step`, s.was, s.now, () => { undoing = true; try { put(s.box, s.was); put(h.box, h.was); } finally { undoing = false; } },
-      () => same(val(h.box), v) && same(val(s.box), s.now));
+      () => same(val(h.box), v) && same(val(s.box), s.now), `${nameOf(h.box, true)} is ${h.was} again, and its sweep step ${s.was}`);
   }
   // a sweep range: its two ends and whether it is swept
   const rangeNow = k => ({ from: val($('sw' + k + '0')), to: val($('sw' + k + '1')), on: swBox(k).checked });
@@ -159,6 +176,8 @@
     const f = $('sw' + k + '0'), t = $('sw' + k + '1'), sw = swBox(k), inp = $(key), v = val(inp);
     const words = r => r.on ? `${r.from} to ${r.to}` : 'off';
     const one = !value && was.on && now.on && (same(was.from, now.from) ? t : same(was.to, now.to) ? f : null);   // one end only: as a typed one
+    const back = value ? `${ownName(inp, true)} is ${value.was} again, and its sweep ${words(was)}${step ? `, step ${step.was}` : ''}`
+      : `${one ? `${nameOf(one, true)} is ${was[one === t ? 'to' : 'from']}` : `${ownName(inp, true)} sweep is ${words(was)}`} again${step ? `, and its step ${step.was}` : ''}`;
     show(one ? nameOf(one) : value ? `${ownName(inp)} ${value.was} → ${v} and its sweep` : `${ownName(inp)} sweep`, one ? was[one === t ? 'to' : 'from'] : words(was), one ? val(one) : words(now), () => {
       undoing = true;
       try {
@@ -167,13 +186,15 @@
         if (step) put(step.box, step.was);
         if (value) put(value.box, value.was);
       } finally { undoing = false; }
-    }, () => sameRange(rangeNow(k), now) && (!value || same(val(inp), v)) && (!step || same(val(step.box), step.now)), step ? `, step ${step.was} → ${step.now}` : '');
+    }, () => sameRange(rangeNow(k), now) && (!value || same(val(inp), v)) && (!step || same(val(step.box), step.now)), back, step ? `, step ${step.was} → ${step.now}` : '');
   }
-  function show(name, from, to, undo, still, more = '') {
+  // back: what the Undo puts back, in words, spoken once it has (#980)
+  function show(name, from, to, undo, still, back, more = '') {
     const T = sh(); if (!T) return;
+    say('');
     // Undo acts only while the box still shows what this change made it; else the app has set it since, and it closes
     const text = `Changed ${name} ${from} → ${to}${more}`;
-    const h = T.show({ text, undo: () => { const s = shown; shown = null; if (s === me && still()) undo(); } });
+    const h = T.show({ text, undo: () => { const s = shown; shown = null; if (s !== me || !still()) return; undo(); if (!still()) say(`Undone: ${back}`); } });   // an Undo that changed nothing says nothing
     // close only this toast: never one another piece of the app has shown since, or one that has already faded
     const mine = () => { const e = T.el, t = e && !e.hidden && e.querySelector('.te-toast-t'); return !!t && t.textContent === text; };
     const me = { still, close: () => { if (mine() && h && h.close) h.close(); } };
@@ -186,6 +207,7 @@
   function landed() {
     pane.querySelectorAll('input, select').forEach(seen);   // the whole bridge is the app's: every box, the focused one too
     held.clear(); ranges.clear(); steps.clear(); rest();   // what a drag or the wheel changed before it landed was the older bridge's (#501, #509)
+    say('');
     if (shown) { const s = shown; shown = null; s.close(); }
   }
   if (typeof applyBridge === 'function') {
@@ -213,13 +235,13 @@
   });
   // a box's change toast; its Undo puts the old value back through the box itself
   function tell(box, name, was, now) {
-    show(name, was, now, () => {
+    show(name, word(box, was), word(box, now), () => {
       undoing = true;
       try {
         if (box.type === 'checkbox') { box.checked = was === 'on'; box.dispatchEvent(new Event('change', { bubbles: true })); }
         else { setInput(box, was, 'input'); box.dispatchEvent(new Event('change', { bubbles: true })); }   // a sweep range saves and counts on 'input'; the order a real edit has
       } finally { undoing = false; }
-    }, () => same(val(box), now));
+    }, () => same(val(box), now), `${nameOf(box, true)} is ${word(box, was)} again`);
   }
   // segmented pickers (family, pattern, bottom …): the pressed button is the value
   pane.addEventListener('click', ev => {   // capture: read the pressed button before the picker's own handler repaints it
@@ -230,7 +252,7 @@
     const row = seg.closest('.row'), lbl = row && row.querySelector('.lbl');
     const name = (lbl ? lbl.textContent : seg.getAttribute('aria-label') || seg.id).trim().split(' · ')[0].trim();
     // after the click's own handler has repainted the pressed state
-    setTimeout(() => { if (b.getAttribute('aria-pressed') !== 'true') return; show(name, prev.textContent.trim(), b.textContent.trim(), () => { undoing = true; try { prev.click(); } finally { undoing = false; } }, () => b.isConnected && b.getAttribute('aria-pressed') === 'true'); }, 0);
+    setTimeout(() => { if (b.getAttribute('aria-pressed') !== 'true') return; show(name, prev.textContent.trim(), b.textContent.trim(), () => { undoing = true; try { prev.click(); } finally { undoing = false; } }, () => b.isConnected && b.getAttribute('aria-pressed') === 'true', `${name} is ${prev.textContent.trim()} again`); }, 0);
   }, true);
 })();
 // ---------- BPD-36 (#620 part 1; UI-H2, UI-W10): the app's one load listener on the PIP preview channel (TrussPreview) ----------

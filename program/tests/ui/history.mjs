@@ -218,6 +218,8 @@ async function pinned() {
 async function short() {
   const p = await openPage(bCopySoon, srv.url, { width: 1024, height: 600 });
   await waitRows(p); await p.waitForFunction(k => !!localStorage.getItem(k), BKEY, { timeout: 10000 });
+  // a fixed name: seed() reloads, and the page's own first copy carries it. With a short random one (Ivy, Oak) its row is 67 px, not 85, and the help text has room
+  await p.evaluate(() => { const e = document.getElementById('name'); e.value = 'Maple Pratt k3f9'; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); });
   await seed(p, 24);
   const look = () => p.evaluate(() => {
     const R = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, on = e => !!e && !e.hidden && e.getClientRects().length > 0;
