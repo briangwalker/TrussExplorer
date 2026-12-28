@@ -13,6 +13,7 @@
 //      it (UI-A24, UI-S6, WCAG 2.4.11; UIE-36, TE-B-2185, #918)
 //  (11) a short window (UI-A24; UIE-37, TE-B-2197, #918): at 1024 x 600 the list takes the box beside View options and shows 3 whole rows,
 //      clear of every window; the help text folds behind an ⓘ only where 3 rows wouldn't show, and the ⓘ and Esc work by key
+//  (12) the text the ⓘ opens comes after the keys in the page as on screen, and its first line is scrolled into view (WCAG 1.3.2; UIE-38, TE-B-2210)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -242,6 +243,18 @@ async function short() {
   check('Esc in the tab closes it, and focus goes back to the ⓘ', !g.help && g.open === 'false' && g.focus === 'histHelpBtn' && g.rows >= 3, JSON.stringify(g));
   g = await set(1440, 900, { inputs: 'T' }, 'notebook-calc');
   check('a taller window: the text shows, the ⓘ is gone, and focus is on Log current design, not lost', g.help && !g.info && g.focus === 'logDesign', JSON.stringify(g));
+  // (12) the opened text in the page's own order, and in view (UIE-38, TE-B-2210): Inputs and the small view open leave the tab 47 px
+  const text = () => p.evaluate(() => {
+    const h = document.getElementById('histHelp'), P = h.parentElement, g = document.createRange(), v = P.getBoundingClientRect(); g.selectNodeContents(h);
+    const l = g.getClientRects()[0], e = l && document.elementFromPoint(l.left + 9, (l.top + l.bottom) / 2);
+    return { order: [...P.children].map(c => c.id || c.className).join(' '), line: !!l && l.top >= v.top - 1 && l.bottom <= v.bottom + 1 && e === h, tab: Math.round(v.height), focus: document.activeElement.id, page: scrollY + document.getElementById('stage').scrollTop };
+  });
+  await set(1024, 600, { pip: 'W', inputs: 'W', view: 'W' }, 'notebook-calc');
+  await p.focus('#histHelpBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(200); let x = await text();
+  check('1024x600, Inputs and the small view open: Enter on the ⓘ brings the first line of the text into view, the focus stays on the ⓘ and the page stays put', x.line && x.focus === 'histHelpBtn' && x.page === 0, JSON.stringify(x));
+  check('opened, the text comes after the keys and before the table in the page too', x.order === 'btns histHelp tablewrap', x.order);
+  await set(1440, 900, { inputs: 'T' }, 'notebook-calc'); x = await text();
+  check('a taller window with the text still open: it stands before the keys again', x.order === 'histHelp btns tablewrap' && x.line, JSON.stringify(x));
   check('no page errors (a short window)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
