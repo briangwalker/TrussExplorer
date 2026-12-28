@@ -258,6 +258,12 @@ let liveRun = null; const liveFns = [];
 let ctxKept = null;
 function runRules(ctx) { if (!ctxKept) ctxKept = { ctx: sweepCtx }; sweepCtx = ctx; }
 function rulesBack() { if (!ctxKept) return; sweepCtx = ctxKept.ctx; ctxKept = null; try { drawTrackers(); } catch (e) { console.error(e); } }   // the data sheet and a chart drawn in mid-run showed the run's rules
+// Every design of a run is judged by the inputs as they were at the run's start (BPD-82, TE-B-2207), so a change in mid-run can't mix two sets
+// of rules in its rows. runInputs() takes the copy, once per run; withInputs(copy, fn) is fn with S standing for that copy while it runs, so all
+// that judges a design reads it (evalCandidate, countWhy, apply3D ...), and S is the page's own again before anything else can run.
+// fn must be synchronous, and only work out: never draw, save or set an input in it. S itself is the same object afterwards (shell.js holds it).
+const runInputs = () => structuredClone(S);
+const withInputs = (inputs, fn) => (...a) => { const page = S; S = inputs; try { return fn(...a); } finally { S = page; } };
 function liveStep(i) { if (!liveRun) return; liveRun.done = i; liveFns.forEach(f => { try { f(); } catch (e) {} }); }
 // ---------- SweepState: the one way to read or replace the sweep's results (#255 part B; #236 step 1)
 // Outside 60-sweep and 85-sweep-sheets, parts never name sweepAll / sweepRows / sweepCtx / sweepMode (tests/sweep-state.test.js).
@@ -505,14 +511,13 @@ $('runSweep').addEventListener('click', () => {
   sweepBusy = true; $('runSweep').disabled = true;
   if (had) holdFocus($('sweepCount'));
   const sigAtStart = sweepSig();
-  const all = []; let i = 0, unstable = 0;
+  const all = [], mine = runInputs(); let i = 0, unstable = 0;
   liveRun = { kind: 'sweep', rows: () => all, done: 0, total: list.length };
   const lims = sweepLimitsBase();   // null = flag off: no limits check, the same rows and text as before
   const why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0 } : {});   // why stable designs fail (one design can fail several)
   runRules({ bookKg: S.load.mBook1 + S.load.mBook2, FS: S.mat.FS, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap, sheet: sheetFor(sweepDims(), list.length, 'Sweep') });
   const step = () => { try { stepBody(); } catch (e) { searchFailed(e, `in the sweep at design ${i.toLocaleString()}`); } };
-  const stepBody = () => {
-    const end = Math.min(list.length, i + 250);
+  const judge = withInputs(mine, end => {
     for (; i < end; i++) {
       const c = list[i];
       const { t2, r2 } = evalCandidate(c);
@@ -523,6 +528,9 @@ $('runSweep').addEventListener('click', () => {
       if (nr) { row.passes = false; row.noResult = nr; }
       all.push(row);
     }
+  });
+  const stepBody = () => {
+    judge(Math.min(list.length, i + 250));
     liveStep(i);
     $('sweepBar').style.width = (100 * i / list.length).toFixed(1) + '%';
     if (i < list.length) { setTimeout(step, 0); return; }
@@ -667,12 +675,12 @@ $('bigSearch').addEventListener('click', () => {
   const sig = sweepSig();
   runRules({ bookKg: S.load.mBook1 + S.load.mBook2, FS: S.mat.FS, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap, sheet: sheet0 });
   const lims = sweepLimitsBase();   // null = flag off: the pilot as before (RMA-19)
-  const rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {});
+  const mine = runInputs(), rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {});
   const au = { n: 0, eqBad: 0, jointBad: 0, symN: 0, symBad: 0, worstEq: 0, worstJoint: 0, worstSym: 0, nan: 0 };
   let unstable = 0;
   liveRun = { kind: 'pilot', rows: () => rows, done: 0, total: n };
   const is3 = S.anaMode === '3d', st = is3 ? { ids: [], r2d: [], ms3: 0, both: 0, onlyIn2D: 0, onlyIn3D: 0, neither: 0, screenMiss: 0, screened: 0, unst3: 0, eqWorst: 0 } : null;
-  runChunks(n, k => {
+  runChunks(n, withInputs(mine, k => {
     const c = candAt(Dm, pick ? pick(k) : k);
     const { t2, r2 } = evalCandidate(c, '2d');
     const e3 = is3 ? [c, t2, r2, null] : null; if (is3) st.ids.push(e3);
@@ -685,10 +693,10 @@ $('bigSearch').addEventListener('click', () => {
     au.worstEq = Math.max(au.worstEq, ck.eq); au.worstJoint = Math.max(au.worstJoint, ck.joint);
     if (ck.eq > AUDIT_TOL) au.eqBad++; if (ck.joint > AUDIT_TOL) au.jointBad++;
     if (ck.sym !== null) { au.symN++; au.worstSym = Math.max(au.worstSym, ck.sym); if (ck.sym > AUDIT_TOL) au.symBad++; }
-  }, i => { liveStep(i); $('sweepBar').style.width = (100 * i / n).toFixed(1) + '%'; $('bigMsg').textContent = `Pilot: ${i.toLocaleString()} of ${n.toLocaleString()} designs…`; },
+  }), i => { liveStep(i); $('sweepBar').style.width = (100 * i / n).toFixed(1) + '%'; $('bigMsg').textContent = `Pilot: ${i.toLocaleString()} of ${n.toLocaleString()} designs…`; },
   (done, ms) => {
     liveRun = null;
-    if (is3 && !big.cancel) { pilot3D(Dm, done, ms, rows, why, unstable, au, sig, st, lims); return; }
+    if (is3 && !big.cancel) { pilot3D(Dm, done, ms, rows, why, unstable, au, sig, st, lims, mine); return; }
     big.running = false; sweepBusy = false;
     if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; bigSay('Pilot cancelled.'); setBigButtons(); pilotFocusBack(); rulesBack(); return; }
     big.pilot = { Dm, total: Dm.total, n: done, msPer: ms / Math.max(1, done), rows, why, unstable, au, sig };
@@ -699,12 +707,12 @@ $('bigSearch').addEventListener('click', () => {
   });
 });
 // stage 2 of a 3D pilot: the same designs solved in 3D, compared with their 2D results
-// lims (?limits=1): the 3D result goes through the same check as the 2D stage, so M2 reads the deck deflection (as the card, #528)
-function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims) {
+// mine: the inputs at the pilot's start, the same copy stage 1 used. lims (?limits=1): the 3D result goes through the same check as the 2D stage, so M2 reads the deck deflection (as the card, #528)
+function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims, mine) {
   const rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {}); let unstable = 0;
   liveRun = { kind: 'pilot', rows: () => rows, done: 0, total: st.ids.length };
   bigSay(`Pilot, stage 2 of 2 (3D): ${st.ids.length.toLocaleString()} designs`);
-  runChunks(st.ids.length, k => {
+  runChunks(st.ids.length, withInputs(mine, k => {
     const [c, t2, r2d, nr2] = st.ids[k];
     const t0 = performance.now();
     const r = r2d.stable ? upgrade3D(c, t2, r2d) : r2d;
@@ -717,7 +725,7 @@ function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims) {
     if (clearly2DFail(r2d)) { st.screened++; if (p3) st.screenMiss++; }
     if (!r.stable) { unstable++; return; }
     countWhy(why, r, nr3); const row = makeRow(c, t2, r); if (nr3) { row.passes = false; row.noResult = nr3; } rows.push(row);
-  }, i => { liveStep(i); $('sweepBar').style.width = (100 * i / st.ids.length).toFixed(1) + '%'; $('bigMsg').textContent = `Pilot, stage 2 of 2 (3D): ${i.toLocaleString()} of ${st.ids.length.toLocaleString()} designs…`; },
+  }), i => { liveStep(i); $('sweepBar').style.width = (100 * i / st.ids.length).toFixed(1) + '%'; $('bigMsg').textContent = `Pilot, stage 2 of 2 (3D): ${i.toLocaleString()} of ${st.ids.length.toLocaleString()} designs…`; },
   (done) => {
     liveRun = null; big.running = false; sweepBusy = false;
     if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; bigSay('Pilot cancelled.'); setBigButtons(); pilotFocusBack(); rulesBack(); return; }
@@ -831,7 +839,7 @@ function runFull(ck) {
   const Dm = P.Dm, n = ck ? ck.n : (big.hrs > 0 ? plannedN(P, P.msPer) : Math.min(P.total, S.bigCap, RUN_MAX)), pick = ck ? (ck.m != null ? (typeof ck.m === 'bigint' ? walkBig(ck.T, ck.m, ck.b) : walkFn(ck.total, ck.m, ck.b, !ck.wv)) : null) : sampleIdx(P.total, n, Dm);
   if (!ck && !(big.hrs > 0) && Math.min(P.total, S.bigCap) > RUN_MAX) toast(`One run is limited to ${RUN_MAX.toLocaleString()} designs, so this run samples ${RUN_MAX.toLocaleString()} of them.`);
   big.running = true; big.cancel = false; sweepBusy = true; setBigButtons();
-  const sig = P.sig, B = Math.min(n, BATCH);
+  const sig = P.sig, B = Math.min(n, BATCH), mine = runInputs();   // resumed: the inputs now; Resume is refused when the sweep's signature has changed
   const pre = ck ? !!ck.pre : (S.anaMode === '3d' && !!big.prescreen);
   runRules(ck ? ck.ctx : { bookKg: S.load.mBook1 + S.load.mBook2, FS: S.mat.FS, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap, sheet: sheetFor(Dm, n, pre ? 'Large search (3D, 2D pre-screen)' : S.anaMode === '3d' ? 'Large search (3D)' : 'Large search') });
   let idxA, woodA, capA, combA, flag;
@@ -859,7 +867,7 @@ function runFull(ck) {
   const groupDims = GROUP_DIMS.filter(varies);
   const keyOf = (c, g) => g === 'overlap' ? (c.overlap == null ? null : Math.round(c.overlap)) : g === 'supportOffset' ? Math.round(c.supportOffset) : c[g];
   // keep the best-trade designs of positions 0..count-1 of the current batch
-  const flushBatch = count => {
+  const flushBatch = withInputs(mine, count => {
     const pos = []; for (let k = 0; k < count; k++) if (flag[k] & 4) pos.push(k);
     const keep = new Set(frontPos(pos, woodA, capA)); frontPos(pos, woodA, combA).forEach(q => keep.add(q));
     groupDims.forEach(g => {
@@ -870,7 +878,7 @@ function runFull(ck) {
     });
     keep.forEach(q => { const id = idAt(idxA[q]), key = typeof id === 'bigint' ? id.toString() : id; if (kept.has(key)) return; const c = candAt(Dm, id); const { t2, r2 } = evalCandidate(c); const row = makeRow(c, t2, r2); const nr = r2.stable ? noResultFor(lims, c, t2, r2) : null; if (nr) { row.passes = false; row.noResult = nr; } kept.set(key, row); });
     flag.fill(0); oldIds = false;
-  };
+  });
   const eta = (i, ms) => i > start ? fmtTime((n - i) * ms / (i - start)) : '';
   let lastCk = performance.now();
   // idbPut waits for the database before it copies what it is given, and the search goes on meanwhile: so hand it copies, or the
@@ -881,7 +889,7 @@ function runFull(ck) {
       idxA: idxA.slice(0, L), woodA: woodA.slice(0, L), capA: capA.slice(0, L), combA: combA.slice(0, L), flag: flag.slice(0, L), kept: [...kept.values()], sample: sample.slice(), seen, unstable, passN, why: JSON.parse(JSON.stringify(why)), top: top.slice(), pre, screened }).catch(() => {});
   };
   const nb = Math.ceil(n / B);
-  runChunks(n, k => {
+  runChunks(n, withInputs(mine, k => {
     if (k - bStart >= B) { flushBatch(B); bStart = k; }
     const li = k - bStart;
     const id = pick ? pick(k) : k, c = candAt(Dm, id);
@@ -898,7 +906,7 @@ function runFull(ck) {
     if (row.passes) { passN++; if (top.length < 30 || row.wood < top[top.length - 1].wood) { top.push(row); top.sort((x, y) => x.wood - y.wood || x.util - y.util); if (top.length > 30) top.pop(); } }
     seen++;   // reservoir sample of the stable designs, for the grey cloud
     if (sample.length < RES) sample.push(row); else { const j = Math.floor(Math.random() * seen); if (j < RES) sample[j] = row; }
-  }, (i, ms) => { liveStep(i); $('sweepBar').style.width = (100 * i / n).toFixed(1) + '%'; $('bigMsg').textContent = `Full search: ${i.toLocaleString()} of ${n.toLocaleString()} designs${nb > 1 ? ` (batch ${Math.min(nb, Math.floor(i / B) + 1)} of ${nb})` : ''} · ${passN.toLocaleString()} pass so far · ${eta(i, ms)} left · progress saved, so a reload can resume`; if (performance.now() - lastCk > 6000 && i < n) checkpoint(i, ms); },
+  }), (i, ms) => { liveStep(i); $('sweepBar').style.width = (100 * i / n).toFixed(1) + '%'; $('bigMsg').textContent = `Full search: ${i.toLocaleString()} of ${n.toLocaleString()} designs${nb > 1 ? ` (batch ${Math.min(nb, Math.floor(i / B) + 1)} of ${nb})` : ''} · ${passN.toLocaleString()} pass so far · ${eta(i, ms)} left · progress saved, so a reload can resume`; if (performance.now() - lastCk > 6000 && i < n) checkpoint(i, ms); },
   (done, ms) => {
     liveRun = null; ms += msBefore;
     if (big.cancel) idbPut('ckpt', null).catch(() => {});
