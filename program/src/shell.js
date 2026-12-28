@@ -1154,6 +1154,7 @@ if (!SH_CLASSIC) {
     ev.preventDefault(); ev.stopPropagation(); histHelp(false); histInfo.focus();
   });
   // noRoom === true: this frame's first pass found less height for View options than its title row (#962), so this pass shows its tab
+  let histPip = null, histAgain = 0;   // the small view's top when the Design history list was fitted, and the extra passes since it last held
   function layout(noRoom, wasPeek, foc0) {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
@@ -1451,7 +1452,7 @@ if (!SH_CLASSIC) {
     // its own box. Other tabs keep their own fit (the charts, and the Members table's memFit).
     { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && vShown() ? Math.ceil(V.getBoundingClientRect().bottom) : vRB || (anal && vTabLow ? top0 - 8 : 0);
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
-      const lows = [];
+      const lows = []; histPip = want && pipOpen && !pipAt && !pipAway() ? PIP.getBoundingClientRect().top : null;
       if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) lows.push({ l: r.left, r: r.right, up: Math.ceil(vh - r.top + 8) }); }
       const low = Math.max(0, ...lows.map(o => o.up));
       // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
@@ -1513,6 +1514,9 @@ if (!SH_CLASSIC) {
       if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
       if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => { const had = pipIn(); pipToCorner(false); pipTabFocus(had); }); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
+    // UI-A24: the list was fitted to where the small view stood before this pass. When the sweep bar it docks to has changed since (its words for its
+    // icons, on a much smaller stage), the small view has moved: once more, at most twice in a row, so it can't go to and fro
+    if (histPip !== null && Math.abs(PIP.getBoundingClientRect().top - histPip) > 1 && histAgain < 2) { histAgain++; layoutSoon(); } else histAgain = 0;
     // the full results under the card
     const RS = wins.results;
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (Math.max(cardB, badgeB_) + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - Math.max(cardB, badgeB_) - 16) + 'px', bottom: 'auto', right: 'auto' });
