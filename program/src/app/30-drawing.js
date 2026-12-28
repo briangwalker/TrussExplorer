@@ -560,7 +560,9 @@ function paintResOverlay() {
   // UI-A13 (1.5.60, #860): where the windows leave Home a free part, the callouts already give the determinacy and the deflection, so only the
   // wood and the capacity are added, side by side 8 px under the callouts. The place comes from the Home box, not from where the callout is on
   // the screen now, so zoom and pan don't move them. A flex row, so a font that loads late can't push one box over the other
-  const home = renderDrawing.home, det = home && $('draw').querySelector('[data-callout="det"] rect');
+  // (RMA-128: while the view is zoomed or panned, it is the Home box for Inputs as it is now, not for Inputs as it was at the last fit)
+  const now = homeIn !== null && homeIn !== homeInputs() ? homeNow() : { home: renderDrawing.home, svg: $('draw') };
+  const home = now.home, det = home && now.svg.querySelector('[data-callout="det"] rect');
   if (det) {
     const at = k => +det.getAttribute(k), a = $('draw').getBoundingClientRect(), o = ov.getBoundingClientRect();
     ov.innerHTML = wood + cap;
@@ -572,6 +574,19 @@ function paintResOverlay() {
     + cap
     + box('bc', `D ${res.midDefl.toFixed(3)} mm`, `deflection · limit ${S.opts.deflLimit}`, c(res.deflOK))
     + wood;
+}
+// Where Home would put the drawing with Inputs (and the state badge) as they are now, while a zoomed or panned view keeps its own older fit
+// (UI-A13, UI-D7, #860): the same steps as renderDrawing() and Home, in a hidden copy of #draw. Nothing on the screen or in the page's
+// own fit changes: homeIn, homeBadge and homeClear's memo are put back. Costs one more drawing, so it is asked only when homeIn is out of date.
+function homeNow() {
+  const was = [homeIn, homeBadge, homeClearMemo], svg = $('draw').cloneNode(false); svg.removeAttribute('id');
+  svg.style.cssText += ';position:absolute;left:0;top:0;visibility:hidden;pointer-events:none'; $('drawWrap').appendChild(svg);
+  try {
+    homeIn = homeInputs(); homeBadge = homeBadgeBox();
+    const design = currentDesign(), opts = { hl: -1, ghosts: S.showGhosts !== false, dims: S.showDims !== false, results: true, fit: true };
+    let d = drawingSVG(design, opts); svg.innerHTML = d.svg; if (d.home) d = homeClear(svg, design, opts, d);
+    return { home: d.home || null, svg };
+  } finally { svg.remove(); [homeIn, homeBadge, homeClearMemo] = was; }
 }
 // ---------- UI-D7: Home frames the drawing in the part of the stage the windows leave free in their DEFAULT homes (#503)
 // The free box is worked out from where the shell puts the windows by default (the Drawing window as icons on the right under the
