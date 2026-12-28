@@ -88,7 +88,7 @@ This map has one line per `UI-` rule in [ui-spec.md](ui-spec.md). Each line says
 | UI-S6 | Analysis · tabs | partly | #211 | to set (PM) | the Members table is built: its columns, keys and CSV, the height it has (#698) and the whole width (#749). Left: the Winners tab. The tabs today are Trade-off chart, Design history, Required-wood curve and Members, and this rule has no Trade-off tab; Required wood goes in beta.3 (TE-B-1940). Was beta.2 |
 | UI-S7 | Compare | not built | #213 | beta.3 | target from the PM (TE-B-1877); ui-spec is checked against canvas boards 6 and 7 first (TE-B-1875) |
 | UI-S8 | Phone | partly | #219, #532 | to set (PM) | a phone starts with the picture; options as a bottom sheet and the PIP docked above the sweep bar are not built |
-| UI-S9 | Long jobs | partly | #996 | to set (PM) | Resume and the pilot are in the sweep bar. Left: *Inputs changed since the pilot* is cut off in the bar's row instead of standing whole, in the normal text colour, under the pilot box's keys (1.5.64, 1.5.65; TE-B-2239) |
+| UI-S9 | Long jobs | partly | #996 | to set (PM) | Resume and the pilot are in the sweep bar. Left: *Inputs changed since the pilot* is cut off in the bar's row instead of standing whole, in the normal text colour, under the pilot box's keys (1.5.64 to 1.5.66; TE-B-2239; #1012, in review) |
 | UI-S10 | What the Members tab also sets | built | — | — |  |
 
 ## UI-N · Navigation
