@@ -159,6 +159,27 @@ try {
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // RMA-128 (#860, UI-A13, UI-D7): zoomed in, then Inputs changed: the picture stays, and the two boxes go where Home puts them with Inputs as it is now
+  for (const [from, to] of [['I', 'W'], ['W', 'I']]) {
+    const tag = `1366x768, Σ on, zoomed in, Inputs ${from} -> ${to}`, p = await openPage(b, srv.url, { width: 1366, height: 768 }); await p.waitForTimeout(500);
+    // a toast on the page would lie over the boxes for up to a minute: hidden here, not waited for
+    const probe = () => p.evaluate(() => document.querySelectorAll('.te-toast').forEach(e => { e.style.display = 'none'; })).then(() => p.evaluate(sigmaProbe));
+    const nav = d => p.evaluate(d => document.querySelector(`#drawWrap .navpad [data-d="${d}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), d);
+    const view = () => p.evaluate(() => document.getElementById('draw').getAttribute('viewBox')), same = (a, c) => a.length === 2 && c.length === 2 && a.every((q, i) => ['l', 't', 'r', 'b'].every(k => Math.abs(q[k] - c[i][k]) < 0.6));
+    await p.evaluate(s => { const e = document.getElementById('resOnDraw'); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); __shell.setState('inputs', s); }, from);
+    await p.waitForTimeout(500);
+    await nav('home'); await nav('in'); await nav('in'); await p.waitForTimeout(200);
+    const v0 = await view(), r0 = await probe();
+    await p.evaluate(s => __shell.setState('inputs', s), to); await p.waitForTimeout(500);
+    const v1 = await view(), r1 = await probe(), under = r1.bad.filter(q => / under /.test(q));   // zoomed in, they may lie on the drawing's own texts
+    check(`${tag}: the picture doesn't move, and no copy of it is left behind (UI-D7)`, v1 === v0 && await p.evaluate(() => document.querySelectorAll('#drawWrap > svg').length === 1), `${v0} / ${v1}`);
+    check(`${tag}: both boxes have moved, whole and on top (UI-A13)`, r1.at.length === 2 && !same(r0.at, r1.at) && under.length === 0, under.slice(0, 4).join('; '));
+    await nav('home'); await p.waitForTimeout(300);
+    const r2 = await probe();
+    check(`${tag}: pressing Home moves the picture, not the boxes (UI-A13)`, await view() !== v1 && same(r1.at, r2.at), JSON.stringify([r1.at, r2.at]));
+    check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
   // UI-D7 (#503, BPD-16): Home, the first view and a new bridge fit the drawing, its labels, the sweep legend and the three callouts into the
   // stage area the windows leave free in their default homes (Inputs on the left, the sweep bar at the bottom, the view control and the
   // Drawing icons on the right), 16 px margin; moving or folding a window never refits; nothing sits on the books or the pile; phone fits the stage.

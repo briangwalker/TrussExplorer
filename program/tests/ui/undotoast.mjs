@@ -568,6 +568,50 @@ async function emptyUndo(size, colorScheme) {
   const h = await p.evaluate(() => __dbg.S.height); check(`${tag}: with no message Ctrl+Z changes nothing`, h === start + 5 && (await look()).hidden, String(h));
   check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// #980 (UIE-40, UI-W10, WCAG 4.1.3): an Undo is spoken once, in a live region nobody sees, with the input's whole name and its old value; when it puts
+// back more than one thing it says them all. Every live region but the toast's own box is watched
+async function undoSaid(url) {
+  const p = await openPage(b, url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => { window.__heard = []; const note = e => { const l = e && e.closest('[role="status"], [role="alert"], [aria-live]'); if (l && !l.closest('.te-toast') && l.textContent.trim()) window.__heard.push(l.textContent.trim()); };
+    new MutationObserver(ms => ms.forEach(m => note(m.target.nodeType === 1 ? m.target : m.target.parentElement))).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+  const heard = () => p.evaluate(() => window.__heard.splice(0).filter(t => /Undone/.test(t))), eq = (x, y) => JSON.stringify(x) === JSON.stringify(y);
+  const val = id => p.evaluate(i => document.getElementById(i).value, id), region = () => p.evaluate(() => { const l = document.getElementById('undoLive'); return l ? l.textContent : 'no region'; });
+  const focus = id => p.evaluate(i => { const e = document.getElementById(i); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); }, id);
+  const type = async (id, v, key = 'Tab') => { await focus(id); await p.keyboard.press('Control+a'); await p.keyboard.type(v); await p.keyboard.press(key); await p.waitForTimeout(200); };
+  const click = () => p.click('.te-toast [data-undo]', { timeout: 3000 }), ctrlZ = () => p.keyboard.press('Control+z');
+  const undo = async (what, how, want) => { const before = await heard(); await how(); await p.waitForTimeout(250); const l = await heard(); check(`#980, ${what}: said once, "${want}"`, before.length === 0 && eq(l, [want]), JSON.stringify({ before, l })); };
+
+  const r = await p.evaluate(() => { const l = document.getElementById('undoLive'); if (!l) return null; const q = l.getBoundingClientRect(), c = getComputedStyle(l); return { role: l.getAttribute('role'), text: l.textContent, w: q.width, h: q.height, shown: c.display !== 'none' && c.visibility === 'visible', clip: c.clipPath }; });
+  check('#980: the region is there before any Undo, a status with no words that nobody sees', !!r && r.role === 'status' && r.text === '' && r.w <= 1 && r.h <= 1 && r.shown && r.clip === 'inset(50%)', JSON.stringify(r));
+  const h = await val('height');
+  await type('height', String(+h + 10)); await undo('h by a click on Undo', click, `Undone: h is ${h} again`);
+  await type('height', String(+h + 10), 'Enter'); await undo('h by Ctrl+Z in its box', ctrlZ, `Undone: h is ${h} again`);
+  check('#980: focus stays in the box', await p.evaluate(() => document.activeElement.id) === 'height');
+  await type('height', String(+h + 5)); check('#980: the next change clears the words at once', await region() === '', await region());
+  await click(); await p.waitForTimeout(100); const on = await region(); await openH(p, 60); const off = await region();
+  check('#980: a bridge that opens clears them at once', /^Undone: h /.test(on) && off === '', JSON.stringify({ on, off }));
+  await type('braceDepth', '20'); await type('braceDepth', '25'); await heard(); await undo('a name the toast cuts is said whole', click, 'Undone: Brace depth below the top is 20 again');
+  await p.waitForTimeout(4200); check('#980: the words are gone after about 4 s', await region() === '', await region());
+
+  const fam = await p.evaluate(() => { const g = [...document.querySelectorAll('#bottom button[data-v]')], on = g.find(x => x.getAttribute('aria-pressed') === 'true'); for (let d = on.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; g.find(x => x !== on).dataset.pick = '1'; return on.textContent.trim(); });
+  await p.click('#bottom [data-pick]'); await p.waitForTimeout(300); await undo('a picker', click, `Undone: Bottom chord is ${fam} again`);
+  await focus('crossTies'); const tie = await p.evaluate(() => document.getElementById('crossTies').checked ? 'on' : 'off'); await p.keyboard.press('Space'); await p.waitForTimeout(200); await undo('a switch', click, `Undone: Count deck cross-ties in wood and mass is ${tie} again`);
+  for (const [id, v] of [['swH0', '10'], ['swH1', '100'], ['swHs', '1'], ['swHs', '2']]) await type(id, v);
+  await undo("a range's step", click, 'Undone: h sweep step is 1 again'); await type('swHs', '2');
+  await type('swH1', '95'); await undo("a range's end", click, 'Undone: h sweep to is 100 again');
+  const tag = await p.evaluate(() => { const g = document.querySelector('.dimlab[data-var="height"]').getBoundingClientRect(); return [g.left + g.width / 2, g.top + g.height / 2]; });
+  await p.mouse.click(tag[0], tag[1]); await p.waitForTimeout(1200); await heard();
+  const [x, y] = await p.evaluate(() => { for (let y = 520; y > 300; y -= 20) for (let x = 683; x > 480; x -= 20) { const e = document.elementFromPoint(x, y); if (e && e.closest('#drawWrap') && !e.closest('.dimpop, .dimlab, .infobtn, .infobox, .navpad, .mem, button')) return [x, y]; } return null; });
+  const drag = async (moves, wheel) => { await p.mouse.move(x, y); await p.mouse.down(); for (const [dx, dy] of moves) { await p.mouse.move(x + dx, y + dy); await p.waitForTimeout(80); } if (wheel) { await p.mouse.wheel(0, -100); await p.waitForTimeout(700); } await p.mouse.up(); await p.waitForTimeout(300); };
+  await drag([[20, 0], [40, 0]]); await undo('a dragged range', ctrlZ, 'Undone: h sweep is 10 to 100 again');
+  await drag([[20, 0], [40, 0]], true); await undo('a range and its step', ctrlZ, 'Undone: h sweep is 10 to 100 again, and its step 2');
+  await drag([[0, -20], [0, -40]], true); await undo('a value and its sweep step', ctrlZ, 'Undone: h is 60 again, and its sweep step 2');
+  const j = await p.locator('#dpJoy').boundingBox(), jx = j.x + j.width / 2, jy = j.y + j.height / 2;
+  await p.mouse.move(jx, jy); await p.mouse.down(); for (const [dx, dy] of [[0, -9], [9, 0]]) { await p.mouse.move(jx + dx, jy + dy); await p.waitForTimeout(500); } await p.mouse.up(); await p.waitForTimeout(250);
+  await undo('a value and its range', ctrlZ, 'Undone: h is 60 again, and its sweep 10 to 100');
+  await p.click('#dpSw'); await p.waitForTimeout(200); await drag([[20, 0], [40, 0]]); await undo('a range that was off', ctrlZ, 'Undone: h sweep is off again');
+  check('#980: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -584,6 +628,7 @@ try {
   await rangeUndo(srv.url);
   await rangeDrags(srv.url);
   await wheelStep(srv.url);
+  await undoSaid(srv.url);
   await emptyToast();
   await emptyUndo({ width: 1366, height: 768 }, 'light'); await emptyUndo({ width: 390, height: 844 }, 'dark');
 } finally { await b.close(); srv.close(); }
