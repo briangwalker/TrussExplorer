@@ -14,6 +14,8 @@
 //  (11) a short window (UI-A24; UIE-37, TE-B-2197, #918): at 1024 x 600 the list takes the box beside View options and shows 3 whole rows,
 //      clear of every window; the help text folds behind an ⓘ only where 3 rows wouldn't show, and the ⓘ and Esc work by key
 //  (12) the text the ⓘ opens comes after the keys in the page as on screen, and its first line is scrolled into view (WCAG 1.3.2; UIE-38, TE-B-2210)
+//  (13) a phone held sideways, the small view open: the list ends beside it, and a Load reached by Tab is whole, its ring included, and on
+//      top (UI-A24, UI-W23, WCAG 2.4.11; UIE-39, TE-B-2213)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -257,6 +259,24 @@ async function short() {
   check('opened, the text comes after the keys and before the table in the page too', x.order === 'btns histHelp tablewrap', x.order);
   await set(1440, 900, { inputs: 'T' }, 'notebook-calc'); x = await text();
   check('a taller window with the text still open: it stands before the keys again', x.order === 'histHelp btns tablewrap' && x.line, JSON.stringify(x));
+  // (13) beside the open small view (UIE-39, TE-B-2213): 5 presses of Tab from the first radio, and the key with its ring each time
+  const key = () => p.evaluate(() => {
+    const a = document.activeElement; if (!a.matches('#histTbl button[data-h]')) return { on: a.id || a.tagName, ok: false };
+    const R = e => e.getBoundingClientRect(), T = document.getElementById('histTbl'), w = T.parentElement, s = getComputedStyle(a), ring = s.outlineStyle === 'none' ? 0 : parseFloat(s.outlineWidth) + parseFloat(s.outlineOffset);
+    const c = R(a), v = R(w), P = R(w.parentElement), pip = R(document.getElementById('win-pip')), o = { l: c.left - ring, t: c.top - ring, r: c.right + ring, b: c.bottom + ring };
+    const whole = o.l >= v.left - .5 && o.r <= v.left + w.clientWidth + .5 && o.t >= Math.max(R(T.tHead.rows[0]).bottom, P.top) - .5 && o.b <= Math.min(v.top + w.clientHeight, P.bottom) + .5, clear = o.r <= pip.left || o.l >= pip.right || o.b <= pip.top || o.t >= pip.bottom;
+    const free = [[.5, .5], [.05, .1], [.95, .1], [.05, .9], [.95, .9]].filter(([x, y]) => a.contains(document.elementFromPoint(c.left + c.width * x, c.top + c.height * y))).length;
+    return { on: a.dataset.h, ring, whole, clear, free, ok: ring > 0 && whole && clear && free === 5 };
+  });
+  for (const [w, h] of [[844, 390], [700, 360]]) {
+    g = await set(w, h, { pip: 'W', inputs: 'T' }, 'notebook-calc'); const pl = await p.evaluate(() => Math.round(document.getElementById('win-pip').getBoundingClientRect().left));
+    check(`${w}x${h}, the small view open: the list ends 8 px left of it, clear of every window, and the page doesn't scroll`, g.pip && Math.abs(pl - 8 - g.box[2]) <= 1 && !g.over.length && g.page === 0, JSON.stringify({ g, pl }));
+    await p.focus('#histTbl input[name="base"]'); const ks = []; for (let i = 0; i < 5; i++) { await p.keyboard.press('Tab'); ks.push(await key()); }
+    check(`${w}x${h}: each Load reached by Tab is whole, its ring included, and on top`, ks.every(k => k.ok) && new Set(ks.map(k => k.on)).size === 5, JSON.stringify(ks));
+  }
+  // folded, the list is wide; opened again, it narrows, and the Load that has the focus comes along
+  await set(844, 390, { pip: 'T' }, 'notebook-calc'); await p.focus('#histTbl button[data-h]'); await set(844, 390, { pip: 'W' }, 'notebook-calc'); const k = await key();
+  check('844x390: opening the small view keeps the focused Load whole and on top', k.ok, JSON.stringify(k));
   check('no page errors (a short window)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
