@@ -53,6 +53,21 @@ try {
   await enter('FS', '-3', 'Enter'); await p.evaluate(() => { __dbg.S.mat.FS = 2; }); await open(); const l2 = await box('FS'), fs = l2.split('|');
   check('and that box follows the next bridge that opens', fs[0] === fs[1] && fs[2] === 'true', l2);
 
+  // #975: the arrow keys step a box up to the number the bridge takes; a box's own max or min is never tighter than that
+  await start('150'); await p.keyboard.press('ArrowUp'); const u0 = await box('height'); await start('150'); await p.keyboard.press('ArrowDown'); const u1 = await box('height');
+  await start('200'); await p.keyboard.press('ArrowUp'); const u2 = await box('height');
+  check('h 150: ArrowUp gives 151 and ArrowDown 149; at 200 it stays', u0 === '151|151|true' && u1 === '149|149|true' && u2 === '200|200|true', JSON.stringify([u0, u1, u2]));
+  const tight = await p.evaluate(() => {
+    const out = [], set = (e, v) => { e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); return +e.value; };
+    document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click(); set(document.getElementById('height'), 200);
+    const els = [...document.querySelectorAll('#inputsPane input[type=number]')].filter(e => e.agreed != null);
+    for (const e of els) {
+      const was = e.value, hi = set(e, 1e6); set(e, was); const lo = set(e, -1e6); set(e, was);
+      if ((e.max !== '' && hi > +e.max) || (e.min !== '' && lo < +e.min)) out.push(`${e.id} ${e.min}..${e.max}, bridge ${lo}..${hi}`);
+    }
+    return { n: els.length, out };
+  });
+  check('no number box stops its arrow keys short of what the bridge takes', tight.n > 25 && !tight.out.length, JSON.stringify(tight));
   // #974 (UI-I8, UI-W10): Ctrl+Z right after Enter does what the toast's Undo does, and focus stays; with a number half typed it undoes the typing
   const undoUp = () => p.evaluate(() => { const t = window.__shell.toasts.el; return !!t && !t.hidden && !!t.querySelector('[data-undo]'); });
   const keyZ = async k => { await p.keyboard.press(k || 'Control+z'); await p.waitForTimeout(200); };
