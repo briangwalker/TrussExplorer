@@ -347,6 +347,34 @@ for (const [w, h] of SIZES) {
   }
 }
 
+// ---------- RMA-132 (#693, UI-D7 (2) and (3)): there, Home also slides clear of the Drawing window's icons, and never shrinks the bridge under 150 px ----------
+// Truss 2D, starter bridge, PIP open. Red on ccc7736: 'fits' and the pile lay partly under the icons at both 600 px sizes, at 1100 the pile was cut
+// off and the right desk ended short of the picture's edge; at 1100 x 520 the bridge was 123 px wide, end joint to end joint.
+{
+  const look = () => {
+    const sv = document.getElementById('draw'), r = sv.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, k = sv.getScreenCTM().a, xs = __dbg.tr.nodes.map(n => n[0]);
+    const D = document.getElementById('win-drawing').getBoundingClientRect(), I = document.getElementById('win-inputs').getBoundingClientRect(), out = { box: [], icons: [], cut: [] };
+    const kept = [...sv.querySelectorAll('[data-callout] [data-keep], [data-pile]')];
+    kept.forEach(e => { const q = e.getBoundingClientRect(), c = e.closest('[data-callout]'), n = c ? c.dataset.callout : 'pile', g = c ? 0 : 8;
+      if (q.right + g > vw - 360 && q.bottom + g > vh - 240) out.box.push(n);
+      if (q.right > D.left && q.left < D.right && q.bottom > D.top && q.top < D.bottom) out.icons.push(n);
+      if (q.left < I.right || q.top < 0 || q.right > vw || q.bottom > vh) out.cut.push(n); });
+    return { ...out, n: kept.length, icW: Math.round(D.width), s: k, w: Math.round((Math.max(...xs) - Math.min(...xs)) * k), desk: Math.round(r.right - sv.querySelector('[data-break="right"]').getBoundingClientRect().right), fit: JSON.parse(sv.dataset.homeFit || 'null') };
+  };
+  for (const [w, h] of [[1100, 600], [1200, 600], [1100, 520]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    await p.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('pip', 'W'); }); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p);
+    const a = await p.evaluate(look), tag = `RMA-132 ${w}x${h} Truss 2D`, info = JSON.stringify(a);
+    if (h === 600) {
+      check(`${tag}: the three callouts and the pile are whole, right of Inputs, off the PIP's default box and off the Drawing window's icons`, a.n === 4 && a.icW > 0 && a.icW < 100 && !a.box.length && !a.icons.length && !a.cut.length, info);
+      check(`${tag}: the right desk runs to the picture's right edge (within 4 px)`, Math.abs(a.desk) <= 4, info);
+    } else check(`${tag}: clearing the box would take the bridge under 150 px, so Home stays at the first draw's alpha.12 fit (178 px, as before RMA-130)`, Math.abs(a.w - 178) <= 2, info);
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
+
 // ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });

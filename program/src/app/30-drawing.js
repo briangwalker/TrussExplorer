@@ -691,27 +691,32 @@ function homeScaleFor(items, lo, hi, f, b, pip) {
 // RMA-130 (#693): that same text makes the drawing's box taller at a smaller size, so the alpha.12 fit is lower there than on the first draw
 // (h.s12), and the search follows it down. Under h.s12 nothing may be cut off by the picture's edge more than it is at h.s12: the drawing slides
 // left for it (dx, screen px, inside the free area), or if there is no room for that, or no such size clears the box, Home stays at h.s12.
-var homeClearMemo = { key: '', cap: 0, dx: 0 };
+// RMA-132 (#693): under h.s12 it slides on, until the kept things also end 8 px left of the free area (the Drawing window's icons), as far as
+// there is room, and the tables are drawn for the moved view (pan). Under HOMEMIN px, end joint to end joint, Home stays at h.s12 too.
+var HOMEMIN = 150, homeClearMemo = { key: '', cap: 0, dx: 0, pan: 0 };
 function homeClear(svg, design, opts, d) {
   const pip = homePipBox(); if (!pip || !d.home) return d;
   const v = homeSlide(svg, d.home, pip); if (v) { d.home = v; return d; }
   const h = d.home, key = d.svg + JSON.stringify([h.f.l, h.f.t, h.f.r, h.f.b, h.f.svg.left, h.f.svg.top, h.f.svg.width, h.f.svg.height, pip.l, pip.t, pip.r, pip.b]);
-  const draw = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap, place: d.place })); svg.innerHTML = e.svg; return e; };
-  let lo = h.s12; const lo0 = lo, tryCap = cap => { const e = draw(cap); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
-  const keep = (cap, dx) => { homeClearMemo = { key, cap, dx }; const e = tryCap(cap)[0]; if (dx) e.home[0] += dx / e.home.s; return e; };
+  const draw = (cap, pan) => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap, place: d.place, pan })); svg.innerHTML = e.svg; return e; };
+  let lo = h.s12; const lo0 = lo, tryCap = (cap, pan) => { const e = draw(cap, pan); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
+  const keep = (cap, dx, pan) => { homeClearMemo = { key, cap, dx, pan }; const e = tryCap(cap, pan)[0]; if (dx) e.home[0] += dx / e.home.s; return e; };
   // how far each kept thing of the drawing e, in svg now, is past the picture's right, left, top and bottom edge (screen px)
   const past = e => { const [x, y, w, H] = e.home; return homeKeep(svg).map(i => [i.x + i.w - x - w, x - i.x, y - i.y, i.y + i.h - y - H].map(q => Math.max(0, q * e.home.s))); };
-  if (homeClearMemo.key === key) return keep(homeClearMemo.cap, homeClearMemo.dx);   // clear of the box or not, it was the answer
+  if (homeClearMemo.key === key) return keep(homeClearMemo.cap, homeClearMemo.dx, homeClearMemo.pan);   // clear of the box or not, it was the answer
+  const ends = design.tr.nodes.map(n => n[0]), span = Math.max(...ends) - Math.min(...ends);
   let cap = h.s, b = h.b, items = homeKeep(svg), e = d, prevS = h.s;
   for (let k = 0; k < 6; k++) {
     cap = Math.max(lo, Math.min(cap, homeScaleFor(items, lo, h.s, h.f, b, pip)));
+    if (cap < lo0 && cap * span < HOMEMIN) break;   // cap only gets smaller from here
     const r = tryCap(cap); e = r[0];
-    if (!r[1] && cap >= lo0) { homeClearMemo = { key, cap, dx: 0 }; return e; }
+    if (!r[1] && cap >= lo0) { homeClearMemo = { key, cap, dx: 0, pan: 0 }; return e; }
     if (!r[1]) {
-      const now = past(e), was = past(tryCap(lo0)[0]), more = k => Math.ceil(Math.max(0, ...now.map((p, n) => p[k] - (was[n] ? was[n][k] : 0))) - 0.01);
-      const dx = more(0), room = (h.f.r - h.f.l) / 2 - HOMEFIT.margin - e.home.b[2] * e.home.s / 2 - (e.home.slid ? e.home.slid[0] : 0);
-      if (dx > room || more(1) || more(2) || more(3)) break;
-      return keep(cap, dx);
+      const over = Math.max(...homeKeep(svg).map(i => (i.x + i.w - e.home[0]) * e.home.s)) + h.f.svg.left - (h.f.r - 8), now = past(e), was = past(tryCap(lo0)[0]), more = k => Math.ceil(Math.max(0, ...now.map((p, n) => p[k] - (was[n] ? was[n][k] : 0))) - 0.01);
+      const slid = e.home.slid ? e.home.slid[0] : 0, room = (h.f.r - h.f.l) / 2 - HOMEFIT.margin - e.home.b[2] * e.home.s / 2 - slid;
+      if (more(0) > room || more(1) || more(2) || more(3)) break;
+      const dx = Math.max(more(0), Math.min(Math.floor(room), Math.ceil(over)));
+      return keep(cap, dx, slid + dx);
     }
     lo = Math.min(lo, e.home.s12);
     if (cap <= lo) break;   // the alpha.12 fit is the floor
@@ -720,7 +725,7 @@ function homeClear(svg, design, opts, d) {
     items = r[1].length === prev.length && Math.abs(u1 - u0) > 1e-9 ? r[1].map((i, n) => Object.assign({}, i, { u: u1, d: ['x', 'y', 'w', 'h'].reduce((o, k) => (o[k] = (i[k] - prev[n][k]) / (u1 - u0), o), {}) })) : r[1];
     prevS = e.home.s; b = e.home.b; cap *= 0.9995;
   }
-  return keep(lo0, 0);
+  return keep(lo0, 0, 0);
 }
 // UI-D7 text floors at Home (ui-spec 1.5.12): the callouts (both lines) and the sweep legend at 10 px or more on screen, other drawing text at 8 px
 var TEXTFLOOR = { result: 10, other: 8 };
@@ -817,7 +822,8 @@ function drawingSVG(design, opts) {
   }
   if (!home || !home.wide) { legY = Math.max(100 + 2.5 + 4.2, +S.height + 12 + 13 + 2.4 + 4.2) + 2; legS = 3.8; legD = 5; cS = 3.5; vS = 4.7; kC = 1; }
   const kO = fl(1, TEXTFLOOR.other / 3.8);   // the 3.8 mm member and table words: their boxes grow with them
-  const tx0 = home ? Math.min(x0, home[0]) : x0, tx1 = home ? Math.max(x1, home[0] + home[2]) : x1;
+  // (opts.pan: homeClear then slides the view left by this many screen px, and the tables run to the edges of the moved view)
+  const pan = home && opts.pan ? opts.pan / home.s : 0, tx0 = home ? Math.min(x0, home[0] + pan) : x0, tx1 = home ? Math.max(x1, home[0] + home[2] + pan) : x1;
   const Y = y => yTop - y;
   const o = [];
   const MONO = 'IBM Plex Mono, monospace';
