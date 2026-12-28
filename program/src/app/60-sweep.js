@@ -833,6 +833,8 @@ function frontPos(pos, woodA, yA) {
 }
 function runFull(ck) {
   const P = ck ? { Dm: sweepDims(), total: ck.total, sig: sigNow(ck.sig) } : big.pilot; if (!P || big.running || sweepBusy) return;
+  // a new run belongs to the inputs its quick look had, as openBigModal() asks; the dialog may have been open a while. Resume has its own check
+  if (!ck && sweepSig() !== P.sig) { const m = 'Inputs changed since the pilot. Run a new pilot first.'; $('bigMsg').textContent = m; bigSay(m); return; }
   // big runs go in batches of BATCH designs: each batch keeps only its best-trade designs, then its memory is reused.
   // The best-trade lines of the whole run are the best of every batch's, so they stay exact.
   const BATCH = window.__batch || 2000000, RUN_MAX = 100000000;
