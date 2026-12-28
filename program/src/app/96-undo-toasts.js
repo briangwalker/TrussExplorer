@@ -24,6 +24,8 @@
 // step 1.25 → 5"). Turned in mid-drag, the drag's own toast tells the step too, on release or when the wheel rests, whichever is later.
 // #980 (UIE-40, UI-W10, WCAG 4.1.3): an Undo is spoken, not shown. #undoLive, a hidden live region that is in the page from the start, says
 // once what is back ("Undone: h is 70 again"), with the input's whole name also where the toast cuts it.
+// UIE-41 (#980): a sweep without an input of its own (total book mass, load position, the two stick sweeps) names its boxes by the sweep
+// ("Changed total book mass sweep from 1.5 → 1.6"), and a drop-down list is told by its label and its choices ("bow direction bow out → bow in").
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
@@ -87,17 +89,23 @@
   // whole: the name as it is spoken, never cut (#980)
   function nameOf(el, whole) {
     const m = /^sw([A-Z])([01s])$/.exec(el.id), key = m && inputOf(m[1]);   // a range's from / to / step box: its input's name first (#509)
-    return key ? `${ownName($(key), whole)} sweep ${{ 0: 'from', 1: 'to', s: 'step' }[m[2]]}` : ownName(el, whole);
+    const v = m && !key && SWV.find(x => x.k === m[1]);   // no such input: the sweep's own name (60-sweep.js), without its unit or note
+    return key || v ? `${key ? ownName($(key), whole) : cut(bare(v.name), whole)} sweep ${{ 0: 'from', 1: 'to', s: 'step' }[m[2]]}` : ownName(el, whole);
   }
+  const bare = t => t.replace(/ *\([^()]*\)$/, ''), cut = (t, whole) => whole || t.length <= 28 ? t : t.slice(0, 27) + '…';
+  // a label's words, without the choices of a list that stands inside it
+  const labelText = l => { const c = l.cloneNode(true); c.querySelectorAll('select').forEach(x => x.remove()); return c.textContent; };
+  // a value as the person reads it: a list's choice, not the value behind it
+  const word = (el, v) => { const o = el.tagName === 'SELECT' && [...el.options].find(x => x.value === v); return o ? o.textContent.trim() : v; };
   // the input a sweep letter belongs to, when it has a from / to range the drawing can drag (DIMVARS, 30-drawing.js)
   const inputOf = k => Object.keys(DIMVARS).find(key => DIMVARS[key].sw === k && !DIMVARS[key].chips && $(key) && $('sw' + k + '0'));
   function ownName(el, whole) {
     const row = el.closest('.row'), lbl = row && row.querySelector('.lbl');
     let t = lbl ? lbl.textContent : '';
-    if (!t) { const l = el.id && pane.querySelector(`label[for="${el.id}"]`); t = l ? l.textContent : (el.getAttribute('aria-label') || el.closest('label') && el.closest('label').textContent || el.id); }
+    if (!t) { const l = el.id && pane.querySelector(`label[for="${el.id}"]`); t = l ? labelText(l) : (el.getAttribute('aria-label') || el.closest('label') && labelText(el.closest('label')) || el.id); }
     t = String(t).trim().split(' · ')[0].trim();
-    if (whole) return t.replace(/ *\([^()]*\)$/, '');   // spoken without the unit or note that ends the label: "Brace depth below the top"
-    return t.length > 28 ? t.slice(0, 27) + '…' : t;
+    if (whole) return bare(t);   // spoken without the unit or note that ends the label: "Brace depth below the top"
+    return cut(t);
   }
   const seen = el => { if (isBox(el)) last.set(el.id, val(el)); };
   pane.querySelectorAll('input, select').forEach(seen);
@@ -227,13 +235,13 @@
   });
   // a box's change toast; its Undo puts the old value back through the box itself
   function tell(box, name, was, now) {
-    show(name, was, now, () => {
+    show(name, word(box, was), word(box, now), () => {
       undoing = true;
       try {
         if (box.type === 'checkbox') { box.checked = was === 'on'; box.dispatchEvent(new Event('change', { bubbles: true })); }
         else { setInput(box, was, 'input'); box.dispatchEvent(new Event('change', { bubbles: true })); }   // a sweep range saves and counts on 'input'; the order a real edit has
       } finally { undoing = false; }
-    }, () => same(val(box), now), `${nameOf(box, true)} is ${was} again`);
+    }, () => same(val(box), now), `${nameOf(box, true)} is ${word(box, was)} again`);
   }
   // segmented pickers (family, pattern, bottom …): the pressed button is the value
   pane.addEventListener('click', ev => {   // capture: read the pressed button before the picker's own handler repaints it
