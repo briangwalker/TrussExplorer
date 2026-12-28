@@ -781,7 +781,7 @@ function renderPilot() {
 let bigOpener = null;   // the control that opened the full-search dialog; it gets focus back when the dialog closes (UI-K2 / UI-W13, QA TE-B-850)
 function openBigModal() {
   const P = big.pilot; if (!P) return;
-  if (sweepSig() !== P.sig) { $('bigMsg').textContent = 'Inputs changed since the pilot. Run a new pilot first.'; return; }
+  if (sweepSig() !== P.sig) { const m = 'Inputs changed since the pilot. Run a new pilot first.'; $('bigMsg').textContent = m; if ($('bigModal').hidden) bigSay(m); return; }   // read out (UI-K4); on a time-limit change in the open dialog, Run says it
   const n = plannedN(P, P.msPer);
   const pre = P.st ? (n * (P.ms2per + (1 - P.st.screened / Math.max(1, P.n)) * P.ms3per)) : 0;
   $('bigModalText').innerHTML = (P.st ? `<b>3D search.</b> <label class="check"><input type="radio" name="bigHow" value="full" ${big.prescreen ? '' : 'checked'}> Solve every design in 3D (${fmtTime(n * P.msPer)})</label>
@@ -798,13 +798,14 @@ function openBigModal() {
   $('bigHrs').addEventListener('change', () => { S.bigHours = hoursOK($('bigHrs').value); save(); openBigModal(); });
 }
 // Closing the dialog puts focus back on its opener (the pilot box's 'Looks right' button or the chart's quick-look button, #573). If that
-// control is gone (the chart's banner leaves when the run starts), focus goes to Cancel search while a run is on, else to Large search.
+// control is gone (the chart's banner leaves when the run starts or an input changes), focus goes to Cancel search while a run is on, else to
+// Large search, or to Run sweep (its words or its ▶ icon) when Large search is folded away. Only to a control that shows, never to <body> (#996).
 function closeBigModal() {
   $('bigModal').hidden = true;
   const o = bigOpener; bigOpener = null;
-  const ok = e => e && e !== document.body && e.isConnected && !e.closest('[hidden]') && typeof e.focus === 'function';
-  const to = ok(o) ? o : !$('bigCancel').hidden ? $('bigCancel') : $('bigSearch');
-  try { to.focus(); } catch (e) {}
+  const ok = e => e && e !== document.body && !e.disabled && !e.closest('[hidden]') && e.getClientRects().length > 0 && typeof e.focus === 'function';
+  const to = [o, $('bigCancel'), $('bigSearch'), $('runSweep'), document.querySelector('#win-sweep [data-ic="run"]'), $('sweepSum')].find(ok);
+  if (to) to.focus();
 }
 $('bigNo').addEventListener('click', closeBigModal);
 // Tab and Shift+Tab stay inside the dialog (aria-modal; UI-K2; QA SHOULD on #578), wrapping between its first and last control the way
