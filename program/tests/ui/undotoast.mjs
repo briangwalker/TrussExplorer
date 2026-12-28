@@ -612,6 +612,25 @@ async function undoSaid(url) {
   await p.click('#dpSw'); await p.waitForTimeout(200); await drag([[20, 0], [40, 0]]); await undo('a range that was off', ctrlZ, 'Undone: h sweep is off again');
   check('#980: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// UIE-41 (#980, UI-W10): the toast and the spoken Undo name the input they mean: a box of a sweep that has no input of its own is named by its sweep, and
+// a drop-down list by its label and its choices
+async function undoNames(url) {
+  const p = await openPage(b, url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+  const focus = id => p.evaluate(i => { const e = document.getElementById(i); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); return document.activeElement === e; }, id);
+  const told = async (what, id, toastWords, undoWords, back) => { const t = await toast(p), at = () => p.evaluate(i => document.getElementById(i).value, id);
+    check(`UIE-41, ${what}: "${toastWords}"`, !!t && t.undo && t.text.startsWith(toastWords + 'Undo'), JSON.stringify(t));
+    await p.click('.te-toast [data-undo]', { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(200);
+    const said = await p.evaluate(() => document.getElementById('undoLive').textContent), v = await at(); check(`UIE-41, ${what}: "${undoWords}"`, said === undoWords && v === back, JSON.stringify({ said, v })); };
+  for (const [sw, id, was, now, name, cut = name] of [['swOnM', 'swM0', '1.5', '1.6', 'total book mass sweep from'], ['swOnX', 'swX1', '160', '150', 'load position sweep to'],
+    ['swOnK', 'swKs', '1', '2', 'sticks per member type sweep step'], ['swOnF', 'swF0', '1', '2', 'sticks in each focused member sweep from', 'sticks in each focused memb… sweep from']]) {
+    await focus(sw); if (!await p.evaluate(i => document.getElementById(i).checked, sw)) await p.keyboard.press('Space'); await p.waitForTimeout(200);
+    const there = await focus(id); await p.keyboard.press('Control+a'); await p.keyboard.type(now); await p.keyboard.press('Tab'); await p.waitForTimeout(200);
+    check(`UIE-41, ${id}: typed in its own box`, there, String(there)); await told(id, id, `Changed ${cut} ${was} → ${now}`, `Undone: ${name} is ${was} again`, was);
+  }
+  const there = await focus('impDir'); await p.keyboard.press('ArrowDown'); await p.waitForTimeout(200); check('UIE-41, the bow direction list: chosen by key', there, String(there));
+  await told('the bow direction list', 'impDir', 'Changed bow direction bow out → bow in', 'Undone: bow direction is bow out again', '1');
+  check('UIE-41: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -629,6 +648,7 @@ try {
   await rangeDrags(srv.url);
   await wheelStep(srv.url);
   await undoSaid(srv.url);
+  await undoNames(srv.url);
   await emptyToast();
   await emptyUndo({ width: 1366, height: 768 }, 'light'); await emptyUndo({ width: 390, height: 844 }, 'dark');
 } finally { await b.close(); srv.close(); }

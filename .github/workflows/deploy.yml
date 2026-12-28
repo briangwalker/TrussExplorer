@@ -2,7 +2,7 @@
 # - Runs ONLY on a release tag v*: when one is pushed by hand, or when release.yml starts it with workflow_dispatch
 #   ON the tag it has just made (TE-B-570: a tag made with GITHUB_TOKEN doesn't fire 'push: tags'). A dispatch on
 #   anything that isn't a v* tag stops before the build; the 'production' environment also allows only v* tags.
-# - The whole test suite runs first (four parts side by side); the upload job waits for it AND for Brian's approval
+# - The whole test suite runs first (five parts side by side); the upload job waits for it AND for Brian's approval
 #   (the 'production' environment has him as required reviewer, a wait timer, and the deploy secrets).
 # - It publishes only the built page and a generated .htaccess (program/deploy/make_site.py): no src, tests or .git.
 # - Each file is uploaded under a temporary name, then renamed over the live one, so a failed upload leaves the site as it was.
@@ -20,7 +20,7 @@ concurrency:
   group: deploy
   cancel-in-progress: false
 jobs:
-  # Every suite, as run_all.sh's parts 1/3, 2/3, 3/3 and the gallery test bench, side by side on four runners (Dev Lead,
+  # Every suite, as run_all.sh's parts 1/4 to 4/4 and the gallery test bench, side by side on five runners (Dev Lead,
   # TE-B-1521): the whole suite in one job, bench included since #674, no longer fits the 60-minute limit.
   test:
     name: test ${{ matrix.part }}
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        part: ['1/3', '2/3', '3/3', 'bench']
+        part: ['1/4', '2/4', '3/4', '4/4', 'bench']
     defaults:
       run:
         working-directory: program
