@@ -596,7 +596,8 @@ if (!SH_CLASSIC) {
     pipGrip.addEventListener('dblclick', () => { pipAt = null; layout(); });
   }
   const pieceWin = {};
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen: () => ['dimPop', 'infoBox'].some(x => $(x) && !$(x).hidden), onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
+  const popOpen = () => ['dimPop', 'infoBox'].some(x => $(x) && !$(x).hidden);   // a pop-up that takes Esc before a peek does (UI-W9)
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -1009,6 +1010,10 @@ if (!SH_CLASSIC) {
   FITPEEK.forEach(([id, on, end]) => {
     const inIt = n => wins[id].contains(n) || tabs[id].contains(n);
     document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on() && inIt(document.activeElement) && !(id === 'inputs' && escTyped())) { ev.preventDefault(); ev.stopPropagation(); end(); } }, true);
+    // with the focus anywhere else, what has it hears Esc first, then an open pop-up; else the peek closes and the focus stays (UI-W9, WCAG 2.4.11), as in pieces.js
+    let mine = false;
+    document.addEventListener('keydown', ev => { mine = ev.key === 'Escape' && !ev.isComposing && on() && !inIt(document.activeElement) && !popOpen(); }, true);
+    document.addEventListener('keydown', ev => { if (mine && !ev.defaultPrevented && on()) { ev.preventDefault(); end(); } });
     document.addEventListener('pointerdown', ev => { if (on() && !inIt(ev.target)) end(); }, true);
   });
   // a peek that was pressed open stays when the pointer leaves it; the window piece closes only the hovered ones (UI-W9)
