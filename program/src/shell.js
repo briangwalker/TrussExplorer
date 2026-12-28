@@ -675,7 +675,7 @@ if (!SH_CLASSIC) {
   // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
   const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
   let lastIn = null;
-  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } if (id === 'pip') { pipToCorner(false); if (pipGone()) S.shell.pipFirst = 2; } S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
+  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } if (id === 'pip') { pipToCorner(false); if (pipGone()) S.shell.pipFirst = 2; } if (id === 'view') viewPeek = v === 'W' ? place() : ''; S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
   function step(id, dir) {
     const cur = S.shell.w[place()][id];
     if (id === 'results') { setState(id, dir > 0 ? 'W' : 'T'); return; }
@@ -708,7 +708,7 @@ if (!SH_CLASSIC) {
   const unpeek = id => { clearTimeout(peekT); peekT = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover'))) { wins[id].classList.remove('peek'); layout(); } }, 280); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
-    t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });
+    t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
@@ -954,21 +954,33 @@ if (!SH_CLASSIC) {
   // changes: the saved state stays, so a taller stage or a folded small view gives the window back. Asking for it there (its tab) never does
   // nothing: the words open as a peek until Esc, a press outside it, or room for the window.
   let keyPeek = '';   // the place whose peek was asked for by a press, or '' (in memory only, like sweepPeek)
+  let viewPeek = '';   // the same for View options in Analysis (#962)
   function endKeyPeek() {
     if (!keyPeek) return;
     keyPeek = ''; wins.drawing.classList.remove('peek'); layout();   // focus inside it goes to its tab (layout)
   }
-  document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && keyPeek && [wins.drawing, tabs.drawing].some(e => e.contains(document.activeElement))) { ev.preventDefault(); ev.stopPropagation(); endKeyPeek(); } }, true);
-  document.addEventListener('pointerdown', ev => { if (keyPeek && ![wins.drawing, tabs.drawing].some(e => e.contains(ev.target))) endKeyPeek(); }, true);
+  function endViewPeek() {
+    if (!viewPeek) return;
+    viewPeek = ''; wins.view.classList.remove('peek'); layout();
+  }
+  const FITPEEK = [['drawing', () => keyPeek, endKeyPeek], ['view', () => viewPeek, endViewPeek]];
+  FITPEEK.forEach(([id, on, end]) => {
+    const inIt = n => wins[id].contains(n) || tabs[id].contains(n);
+    document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && on() && inIt(document.activeElement)) { ev.preventDefault(); ev.stopPropagation(); end(); } }, true);
+    document.addEventListener('pointerdown', ev => { if (on() && !inIt(ev.target)) end(); }, true);
+  });
   // a peek that was pressed open stays when the pointer leaves it; the window piece closes only the hovered ones (UI-W9)
-  stage.addEventListener('mouseleave', ev => { if (keyPeek && (ev.target === wins.drawing || ev.target === tabs.drawing)) ev.stopPropagation(); }, true);
+  stage.addEventListener('mouseleave', ev => { if ((keyPeek && (ev.target === wins.drawing || ev.target === tabs.drawing)) || (viewPeek && (ev.target === wins.view || ev.target === tabs.view))) ev.stopPropagation(); }, true);
   // Beside the tab there is no room for that peek (that is why it is a tab), so it sits left of View options, the small view and the tab,
   // lined up with the tab's top as far as the stage allows, above the sweep bar where they share a column.
-  function placeKeyPeek() {
-    const D = wins.drawing, T = tabs.drawing, vw = innerWidth, W = Math.min(WIN.drawing.w, vw - 2 * M);
+  // #962: View options' own peek the same way, left of the view control too.
+  function placeKeyPeek() { placeFitPeek('drawing'); }
+  function placeViewPeek() { placeFitPeek('view'); }
+  function placeFitPeek(id) {
+    const D = wins[id], T = tabs[id], vw = innerWidth, W = id === 'view' ? Math.floor(Math.min(640, Math.max(vw * 0.4, 280), vw - 2 * M)) : Math.min(WIN.drawing.w, vw - 2 * M);
     if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
     const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
-    const x = Math.min(vw - M, ...[wins.view, pipAt ? null : PIP, T].map(box).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pipAt ? null : PIP, T].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
     const left = Math.round(Math.max(M, x - W)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = box(wins.sweep), bot = sr && sr.left < left + W && sr.right > left ? sr.top - 8 : innerHeight - M;
     const put = o => Object.entries(o).forEach(([k, v]) => { if (D.style[k] !== v) D.style[k] = v; });
@@ -977,6 +989,7 @@ if (!SH_CLASSIC) {
   }
   // the window piece places a hovered peek beside its tab by itself: put it where it fits
   new MutationObserver(placeKeyPeek).observe(wins.drawing, { attributes: true, attributeFilter: ['class', 'style'] });
+  new MutationObserver(placeViewPeek).observe(wins.view, { attributes: true, attributeFilter: ['class', 'style'] });
   // UI-W15 with UI-W16: the narrowest the bar's words state can be with every part whole: Run sweep, the progress bar at its 60 px minimum,
   // Cancel or the Resume offer when they show, and 'Sweep settings ▾'. The count line and #bigMsg ellipsise, so they count as 0.
   // Each part counts its own border box (a Notebook button has a 2 px border that scrollWidth leaves out), and the bar adds the
@@ -1084,7 +1097,8 @@ if (!SH_CLASSIC) {
     if (ev.key !== 'Escape' || histInfo.hidden || histInfo.getAttribute('aria-expanded') !== 'true') return;
     ev.preventDefault(); ev.stopPropagation(); histHelp(false); histInfo.focus();
   });
-  function layout() {
+  // noRoom === true: this frame's first pass found less height for View options than its title row (#962), so this pass shows its tab
+  function layout(noRoom, wasPeek, foc0) {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
     const eff = id => (st[id] === 'T' ? 'W' : st[id]);   // a peek shows the whole window
@@ -1181,22 +1195,52 @@ if (!SH_CLASSIC) {
     // which placePad doesn't place: it is only read here, never moved); with no view control on screen, 12 px under the top bar's band.
     // Truss places have no View options window (UI-W3) and keep the rule below.
     const V = wins.view, anal = P === 'analysis';
-    let vTop = top0, vRB = 0;
+    // #962 (UI-W16): with less height than its title row (as icons: its keys), View options shows as its tab, as the Chart key does. It is
+    // measured in its own state first; vCap() below caps its height, and says when that leaves it no room. Only what is shown changes
+    const vT = tabs.view, vEmpty = V.dataset.empty === '1', vFitWas = V.dataset.fit === 'T', vFit = noRoom === true, vFoc = vFit ? foc0 : document.activeElement, vTabOn = !!vT && !vEmpty && (vFit || st.view === 'T'), vPeek = vFitWas && V.classList.contains('peek');   // vPeek: a peek at it stays through both passes
+    if (vFitWas && !vFit) { V.dataset.state = st.view; V.hidden = vEmpty || (st.view === 'T' && !V.classList.contains('peek')); if (st.view === 'I') paintIcons('view'); }
+    let vNeed = 0;
+    if (anal && !vFit && !vEmpty && st.view !== 'T') {
+      const ph = V.querySelector('.s-ph'), k = ph.querySelector('[data-step="shrink"]'), c = getComputedStyle(ph);
+      vNeed = st.view === 'W' ? ph.offsetHeight : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+    }
+    const vCap = px => { V.style.maxHeight = Math.max(0, Math.floor(px)) + 'px'; return px < vNeed; };
+    V.dataset.fit = vFit ? 'T' : '';
+    if (!vFit) { if (vFitWas) V.classList.remove('peek'); }
+    else { V.dataset.state = 'T'; V.classList.toggle('peek', viewPeek === P || wasPeek); V.hidden = !V.classList.contains('peek'); }
+    if (vTabOn) vT.hidden = false;   // hidden again below, once the focus is moved off it
+    const vShown = () => shown('view') && !vFit;
+    let vTop = top0, vRB = 0, vTabLow = false;
     if (anal) {
-      let vcB = Math.max(padB, cubeB);
-      if (!vcB) for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) vcB = Math.max(vcB, Math.ceil(r.bottom)); }
+      let vcB = Math.max(padB, cubeB), vcL = vcB ? padLeft : 0, vcT = 0;
+      if (!vcB) for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) { vcB = Math.max(vcB, Math.ceil(r.bottom)); vcL = vcL ? Math.min(vcL, r.left) : r.left; vcT = r.top; } }
       vTop = vcB ? vcB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
       // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
       const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
       const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
       Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, Math.min(640, Math.floor(vw * 0.4), vw - M - leftKeep)) + 'px', maxHeight: 'none', bottom: 'auto' });   // UI-W15: 640 px, 40 % of the stage
       // #818 (UI-W16, UI-W7): where the open small view shares its column, View options ends 8 px above it and its body scrolls
-      if (pipOpen && !pipAt && !inPage && !pipAway() && !V.classList.contains('peek') && V.getClientRects().length) {
+      if (pipOpen && !pipAt && !inPage && !pipAway() && !vFit && !V.classList.contains('peek') && V.getClientRects().length) {
         const pt = vh - pipPB - pipH, vr = V.getBoundingClientRect();
-        if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8) V.style.maxHeight = Math.max(0, Math.floor(pt - 8 - vTop)) + 'px';
+        if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8 && vCap(pt - 8 - vTop)) return layout(true, vPeek, vFoc);
       }
-      if (shown('view')) vRB = Math.ceil(V.getBoundingClientRect().bottom);
-      if (tabs.view) { tabs.view.style.top = vTop + 'px'; tabs.view.style.left = Math.max(M, vw - M - (tabs.view.offsetWidth || 0)) + 'px'; if (!tabs.view.hidden && tabs.view.getClientRects().length) vRB = Math.max(vRB, Math.ceil(tabs.view.getBoundingClientRect().bottom)); }
+      // ...and 8 px above the folded small view's tab, which lies on the bottom edge (placed below)
+      if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > vh - 36 && vCap(vh - 36 - vTop)) return layout(true, vPeek, vFoc);
+      if (vShown()) vRB = Math.ceil(V.getBoundingClientRect().bottom);
+      if (vT) {
+        vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px'; vT.classList.remove('tab-low');
+        if (vTabOn && vT.getClientRects().length) {
+          // #962: with no room for the tab under the view control (and for the Chart key's tab, 28 px, under it), it stands left of the view
+          // control; where the open small view leaves no room there either, it lies beside the Chart key's tab (below)
+          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipBox && pipOpen ? pipBox.t : pipTab.hidden ? vh : vh - 28) - 8;
+          if (vTop + th + keyH > end) {
+            vT.classList.add('tab-low'); th = vT.offsetHeight;   // a lower tab; its peek is placed by placeFitPeek
+            const t = vcL ? Math.ceil(Math.max(vcT, top0 + 4)) : vTop, x = (vcL ? vcL - 8 : vw - M) - vT.offsetWidth;
+            if (t + th <= end && x >= leftKeep) { vT.style.top = t + 'px'; vT.style.left = Math.floor(x) + 'px'; } else vTabLow = true;
+          }
+          if (!vTabLow) vRB = Math.max(vRB, Math.ceil(vT.getBoundingClientRect().bottom));
+        }
+      }
     }
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
@@ -1240,8 +1284,9 @@ if (!SH_CLASSIC) {
           // on the bottom edge, so this one ends 8 px above it (#658, UI-W16: nothing covers that tab)
           const pTab = !pipTab.hidden;
           dT.classList.add('tab-low'); const low = dT.offsetHeight, stop = pipBox ? pipTop - 8 : pTab ? Math.min(end, tabTop - 8) : end;
-          if (dTop + low > stop && anal && shown('view') && !V.classList.contains('peek')) {
-            V.style.maxHeight = Math.max(0, Math.floor(stop - low - 8 - vTop)) + 'px'; dTop = Math.ceil(V.getBoundingClientRect().bottom) + 8;
+          if (dTop + low > stop && anal && vShown() && !V.classList.contains('peek')) {
+            if (vCap(stop - low - 8 - vTop)) return layout(true, vPeek, vFoc);
+            dTop = Math.ceil(V.getBoundingClientRect().bottom) + 8;
           }
           t = dTop;
           // ...and never on the open small view's title row, whose keys stay free (UI Designer on #959): 8 px below it
@@ -1251,6 +1296,16 @@ if (!SH_CLASSIC) {
       }
       dT.style.top = t + 'px'; dT.style.right = dR + 'px';
     }
+    // #962: View options' tab with no clear place of its own: left of the Chart key's tab, or in its place where that tab isn't on screen;
+    // never on the open small view's title row
+    if (vTabLow) {
+      const kr = !dT.hidden && dT.getClientRects().length ? dT.getBoundingClientRect() : null, t = Math.max(kr ? kr.top : vTop, pipBox && pipOpen ? pipBox.t + PIP.querySelector('.s-ph').offsetHeight + 8 : 0);
+      vT.style.top = Math.round(t) + 'px'; vT.style.left = Math.max(M, Math.floor((kr ? kr.left - 8 : vw - 36) - vT.offsetWidth)) + 'px';
+    }
+    if (vFit && ((V.hidden && V.contains(vFoc)) || (vFoc === vT && document.activeElement !== vT))) vT.focus({ preventScroll: true });
+    else if (vFitWas && !vTabOn && vFoc === vT && !V.hidden) { const f = [...V.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
+    if (!vFit) viewPeek = '';
+    if (vT && !vTabOn) vT.hidden = true;
     // focus follows it to its tab, and back to the window when there is room again: never <body> (UI-K2, WCAG 2.4.3)
     if (dFit && D.hidden && D.contains(dFoc)) dT.focus({ preventScroll: true });
     else if (dFitWas && dT.hidden && dFoc === dT) { const f = [...D.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
@@ -1262,7 +1317,7 @@ if (!SH_CLASSIC) {
     // stops 8 px left of it
     const vMax = Math.max(0, Math.min(vw - 2 * M - rightUsed, (padB || cubeB) && padLeft ? Math.floor(padLeft - 8 - M) : Infinity));
     if (!anal) Object.assign(V.style, { left: M + 'px', top: vTop + 'px', right: 'auto', width: 'auto', maxWidth: vMax + 'px', maxHeight: '', bottom: 'auto' });
-    const vB = !anal && shown('view') ? V.getBoundingClientRect().bottom + 8 : top0;
+    const vB = !anal && vShown() ? V.getBoundingClientRect().bottom + 8 : top0;
     // inputs on the left edge, under the view options
     // UI-W15: up to 400 px and never over 40 % of the stage; the icons state is one 52 px column. A peek is placed by the piece (UI-W17).
     // The piece gives a peek a top but no bottom, so the height the open window may have at most is its cap too: it scrolls inside (#911, UI-A24)
@@ -1326,15 +1381,15 @@ if (!SH_CLASSIC) {
     }
     // BPD-49 update (TE-B-1807, UI-W15, UI-W16): on an Analysis screen View options ends 8 px above the sweep bar's top when the two share
     // a column, at any stage height; it keeps its place and width and its body scrolls (the window piece's .s-bd), never the bar
-    if (anal && shown('view') && !V.classList.contains('peek') && W.getClientRects().length) {
+    if (anal && vShown() && !V.classList.contains('peek') && W.getClientRects().length) {
       const sr = W.getBoundingClientRect(), vr = V.getBoundingClientRect();
-      if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8) V.style.maxHeight = Math.max(0, Math.floor(sr.top - 8 - vTop)) + 'px';
+      if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8 && vCap(sr.top - 8 - vTop)) return layout(true, vPeek, vFoc);
     }
     // BPD-49 update (QA's MUST on #728, WCAG 2.4.11): the Design history page (in #fsFill on an Analysis screen) starts 8 px under View
     // options (or its tab) on the right, so no control on it, the newest row's Load first, is ever under that window, and ends 8 px
     // above the bottom-edge windows (the sweep bar, the PIP and its tab), so a row brought into view never lands under them; it scrolls in
     // its own box. Other tabs keep their own fit (the charts, and the Members table's memFit).
-    { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && shown('view') ? Math.ceil(V.getBoundingClientRect().bottom) : vRB;
+    { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && vShown() ? Math.ceil(V.getBoundingClientRect().bottom) : vRB || (anal && vTabLow ? top0 - 8 : 0);
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
       const lows = [];
       if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) lows.push({ l: r.left, r: r.right, up: Math.ceil(vh - r.top + 8) }); }
@@ -1389,7 +1444,7 @@ if (!SH_CLASSIC) {
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (Math.max(cardB, badgeB_) + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - Math.max(cardB, badgeB_) - 16) + 'px', bottom: 'auto', right: 'auto' });
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
-    placeKeyPeek();
+    placeKeyPeek(); placeViewPeek();
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
