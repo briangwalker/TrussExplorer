@@ -1069,7 +1069,7 @@ if (!SH_CLASSIC) {
     const key = () => JSON.stringify([boxes, open, stage.dataset.theme, histTb.offsetWidth, histTb.offsetHeight]);
     if (hp.dataset.vfit === key()) return;
     const f = document.activeElement, at = [hp.scrollTop, wrap.scrollTop, wrap.scrollLeft];
-    const seen = () => { const c = f.getBoundingClientRect(); return [hp, wrap].every(x => { const v = x.getBoundingClientRect(); return c.top >= v.top && c.bottom <= v.bottom; }); };
+    const seen = () => { const c = f.getBoundingClientRect(); return [hp, wrap].every(x => { const v = x.getBoundingClientRect(); return c.top >= v.top && c.bottom <= v.bottom && c.left >= v.left - 1 && c.right <= v.right + 1; }); };
     const follow = wrap.contains(f) && seen();
     const rows = [...histTb.rows].filter(r => r.parentElement.tagName === 'TBODY').slice(0, 3), end = r => r.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top - wrap.clientTop + wrap.scrollTop;
     const put = (b, help) => {
@@ -1418,7 +1418,12 @@ if (!SH_CLASSIC) {
         let end = padLeft || vw;
         for (const e of [V, tabs.view, D, dT]) if (e && !e.hidden && e.getClientRects().length) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.left > lft) end = Math.min(end, Math.floor(r.left)); }
         end -= 8;
-        if (end - lft >= Math.min(480, vw * 0.85)) boxes.push({ top: Math.max(top0, badgeB_ ? Math.ceil(badgeB_) + 8 : 0), left: lft, right: vw - end, bottom: Math.max(0, ...lows.filter(o => o.l < end && o.r > lft).map(o => o.up)) });
+        // UIE-39 (TE-B-2213, UI-A24 1.5.61, UI-W23): where the small view, open in its corner, leaves the full width no room above it for a row's
+        // key and its ring (a phone held sideways), neither box may run under it: the list ends 8 px left of it, however narrow, and scrolls
+        // sideways. Only where not even the key fits there (110 px; Inputs open too, on such a phone) does it stay as it was
+        const beside = !!pipBox && (pipBox.t <= vh * 0.4 || pipBox.t - 8 - want < 40), pEnd = beside ? Math.min(end, Math.floor(pipBox.l) - 8) : end, only = beside && pEnd - lft >= 110;
+        if (only) { end = pEnd; boxes.length = 0; }
+        if (only || end - lft >= Math.min(480, vw * 0.85)) boxes.push({ top: Math.max(top0, badgeB_ ? Math.ceil(badgeB_) + 8 : 0), left: lft, right: vw - end, bottom: Math.max(0, ...lows.filter(o => o.l < end && o.r > lft).map(o => o.up)) });
       }
       for (const e of document.querySelectorAll('[data-panel="hist"]')) {
         if (e === hp && want) histFit(e, boxes);
