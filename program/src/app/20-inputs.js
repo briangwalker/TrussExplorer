@@ -290,15 +290,19 @@ function setVal(id, v) {
 // again. Only boxes setVal() fills have 'agreed'; a sweep range's boxes don't, and keep what was typed.
 $('inputsPane').addEventListener('change', ev => { const el = ev.target; if (el.type === 'number' && el.agreed != null) { el.agreed = el.value; el.entered = true; } }, true);
 $('inputsPane').addEventListener('change', ev => { const el = ev.target; if (!el.entered) return; el.entered = false; if (!update.failed) { paintInputs(); paint3Inputs(); } });
-// Ctrl+Z / ⌘Z in one of these boxes (#974, UI-I8, UI-W10), the same rule as in the ✎ editor's boxes (#739, 30-drawing.js): while the box shows
-// the number it last agreed on with the bridge, the key presses the toast's own Undo, if one is up, and the browser's undo and redo do nothing.
-// While a number is half typed, the browser's own undo stays.
+// Ctrl+Z / ⌘Z in one of these boxes (#974, UI-I8, UI-W10), as in the ✎ editor's boxes (#739, 30-drawing.js): while the box shows the number it
+// last agreed on with the bridge, the browser's undo and redo do nothing, and right after a change in this box, with focus still in it, the key
+// presses the toast's own Undo, if one is up. In the next box it doesn't: the toast is about the box before (RMA-79). While a number is half
+// typed, the browser's own undo stays.
+let justChanged = null;
+$('inputsPane').addEventListener('change', ev => { if (ev.target === document.activeElement) justChanged = ev.target; });
+$('inputsPane').addEventListener('focusout', () => { justChanged = null; });
 const boxAgrees = el => el.type === 'number' && el.agreed != null && el.value === el.agreed;
 $('inputsPane').addEventListener('keydown', ev => {
   const k = String(ev.key).toLowerCase(), z = k === 'z';
   if (ev.altKey || !(ev.ctrlKey || ev.metaKey) || !(z || (k === 'y' && ev.ctrlKey && !ev.metaKey)) || !boxAgrees(ev.target)) return;
   ev.preventDefault();
-  const box = z && !ev.shiftKey && window.__shell && window.__shell.toasts && window.__shell.toasts.el, undo = box && !box.hidden && box.querySelector('[data-undo]');
+  const box = z && ev.target === justChanged && !ev.shiftKey && window.__shell && window.__shell.toasts && window.__shell.toasts.el, undo = box && !box.hidden && box.querySelector('[data-undo]');
   if (undo) undo.click();
 });
 $('inputsPane').addEventListener('beforeinput', ev => { if (/^history(Undo|Redo)$/.test(ev.inputType) && boxAgrees(ev.target)) ev.preventDefault(); });   // the same from the browser's own menu
