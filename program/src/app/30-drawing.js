@@ -693,12 +693,13 @@ function homeScaleFor(items, lo, hi, f, b, pip) {
 // left for it (dx, screen px, inside the free area), or if there is no room for that, or no such size clears the box, Home stays at h.s12.
 // RMA-132 (#693): under h.s12 it slides on, until the kept things also end 8 px left of the free area (the Drawing window's icons), as far as
 // there is room, and the tables are drawn for the moved view (pan). Under HOMEMIN px, end joint to end joint, Home stays at h.s12 too.
+// RMA-133 (UI-D2): wherever Home slid left, the drawing is made once more with that slide as pan, so both tables run to the picture's edges.
 var HOMEMIN = 150, homeClearMemo = { key: '', cap: 0, dx: 0, pan: 0 };
 function homeClear(svg, design, opts, d) {
   const pip = homePipBox(); if (!pip || !d.home) return d;
-  const v = homeSlide(svg, d.home, pip); if (v) { d.home = v; return d; }
-  const h = d.home, key = d.svg + JSON.stringify([h.f.l, h.f.t, h.f.r, h.f.b, h.f.svg.left, h.f.svg.top, h.f.svg.width, h.f.svg.height, pip.l, pip.t, pip.r, pip.b]);
   const draw = (cap, pan) => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap, place: d.place, pan })); svg.innerHTML = e.svg; return e; };
+  const h = d.home, v = homeSlide(svg, h, pip); if (v) { if (v.slid && v.slid[0]) d = draw(opts.sCap, v.slid[0]); d.home = v; return d; }
+  const key = d.svg + JSON.stringify([h.f.l, h.f.t, h.f.r, h.f.b, h.f.svg.left, h.f.svg.top, h.f.svg.width, h.f.svg.height, pip.l, pip.t, pip.r, pip.b]);
   let lo = h.s12; const lo0 = lo, tryCap = (cap, pan) => { const e = draw(cap, pan); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
   const keep = (cap, dx, pan) => { homeClearMemo = { key, cap, dx, pan }; const e = tryCap(cap, pan)[0]; if (dx) e.home[0] += dx / e.home.s; return e; };
   // how far each kept thing of the drawing e, in svg now, is past the picture's right, left, top and bottom edge (screen px)
@@ -710,7 +711,7 @@ function homeClear(svg, design, opts, d) {
     cap = Math.max(lo, Math.min(cap, homeScaleFor(items, lo, h.s, h.f, b, pip)));
     if (cap < lo0 && cap * span < HOMEMIN) break;   // cap only gets smaller from here
     const r = tryCap(cap); e = r[0];
-    if (!r[1] && cap >= lo0) { homeClearMemo = { key, cap, dx: 0, pan: 0 }; return e; }
+    if (!r[1] && cap >= lo0) { if (e.home.slid && e.home.slid[0]) return keep(cap, 0, e.home.slid[0]); homeClearMemo = { key, cap, dx: 0, pan: 0 }; return e; }
     if (!r[1]) {
       const over = Math.max(...homeKeep(svg).map(i => (i.x + i.w - e.home[0]) * e.home.s)) + h.f.svg.left - (h.f.r - 8), now = past(e), was = past(tryCap(lo0)[0]), more = k => Math.ceil(Math.max(0, ...now.map((p, n) => p[k] - (was[n] ? was[n][k] : 0))) - 0.01);
       const slid = e.home.slid ? e.home.slid[0] : 0, room = (h.f.r - h.f.l) / 2 - HOMEFIT.margin - e.home.b[2] * e.home.s / 2 - slid;
