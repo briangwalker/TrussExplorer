@@ -319,6 +319,34 @@ for (const [w, h] of SIZES) {
   }
 }
 
+// ---------- RMA-130 (#693, UI-D7 (3)): a short window with Inputs in words: Home shrinks as far as it must, and cuts nothing off for it ----------
+// Truss 2D, starter bridge, PIP open. The text kept at 10 px makes the drawing taller at a smaller size, so the alpha.12 fit is lower there than
+// at the size the search starts from. Red on def3b63 at x 600: Home stopped at 0.959 px/mm with two callouts and the pile on the box. At
+// 1100 x 560 the smaller fit alone would push 'fits' out of the window, so Home also slides left (the pile is cut off there, as it was).
+{
+  const look = () => {
+    const sv = document.getElementById('draw'), r = sv.getBoundingClientRect(), vw = innerWidth, vh = innerHeight, out = { on: [], cut: [], edge: [] };
+    sv.querySelectorAll('[data-keep]').forEach(e => { const q = e.getBoundingClientRect(), c = e.closest('[data-callout]'), k = c ? c.dataset.callout : e.dataset.keep, g = /^(support|books|pile)$/.test(k) ? 8 : 0;
+      if (q.right + g > vw - 360 && q.bottom + g > vh - 240) out.on.push(k);
+      if (q.left < -1 || q.top < -1 || q.right > vw + 1 || q.bottom > vh + 1) out.cut.push(k);
+      if (q.left < r.left - 1 || q.top < r.top - 1 || q.right > r.right + 1 || q.bottom > r.bottom + 1) out.edge.push(k); });
+    return { ...out, n: sv.querySelectorAll('[data-callout] [data-keep], [data-pile]').length, s: r.width / sv.viewBox.baseVal.width, fit: JSON.parse(sv.dataset.homeFit || 'null'), inputs: __shell.inputsMode() };
+  };
+  for (const [w, h] of [[1150, 600], [1200, 600], [1100, 560]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    await p.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('pip', 'W'); }); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p);
+    const a = await p.evaluate(look), tag = `RMA-130 ${w}x${h} Truss 2D`, info = JSON.stringify(a);
+    check(`${tag}: Inputs in words, the three callouts and the pile are drawn, Home not under the alpha.12 fit`, a.inputs === 'W' && a.n === 4 && a.fit && a.s >= a.fit.s12 * (1 - 1e-3), info);
+    if (h === 600) {
+      check(`${tag}: no support, books, callout, legend or pile on the PIP's default box`, a.on.length === 0, info);
+      check(`${tag}: each of them is whole in the window and in the picture (within 1 px)`, !a.cut.length && !a.edge.length, info);
+    } else check(`${tag}: nothing but the pile is cut off by the window's edge`, a.cut.every(k => k === 'pile'), info);
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
+
 // ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });

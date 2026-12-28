@@ -688,27 +688,39 @@ function homeScaleFor(items, lo, hi, f, b, pip) {
 // dragging it never changes Home. Speed (BPD-41 part 2): the scale is found on the geometry of what is drawn (homeScaleFor), then drawn and
 // checked; text kept at its UI-D7 floor grows as the fit shrinks, so a check that fails measures again at that size (a few draws at most,
 // never a bisection of draws). The last answer is kept for the same drawing, free area and box, so a redraw that changes nothing draws once.
-var homeClearMemo = { key: '', cap: 0 };
+// RMA-130 (#693): that same text makes the drawing's box taller at a smaller size, so the alpha.12 fit is lower there than on the first draw
+// (h.s12), and the search follows it down. Under h.s12 nothing may be cut off by the picture's edge more than it is at h.s12: the drawing slides
+// left for it (dx, screen px, inside the free area), or if there is no room for that, or no such size clears the box, Home stays at h.s12.
+var homeClearMemo = { key: '', cap: 0, dx: 0 };
 function homeClear(svg, design, opts, d) {
   const pip = homePipBox(); if (!pip || !d.home) return d;
   const v = homeSlide(svg, d.home, pip); if (v) { d.home = v; return d; }
   const h = d.home, key = d.svg + JSON.stringify([h.f.l, h.f.t, h.f.r, h.f.b, h.f.svg.left, h.f.svg.top, h.f.svg.width, h.f.svg.height, pip.l, pip.t, pip.r, pip.b]);
   const draw = cap => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap, place: d.place })); svg.innerHTML = e.svg; return e; };
-  const lo = h.s12, tryCap = cap => { const e = draw(cap); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
-  if (homeClearMemo.key === key) { const [e, miss] = tryCap(homeClearMemo.cap); if (!miss) return e; }
+  let lo = h.s12; const lo0 = lo, tryCap = cap => { const e = draw(cap); if (!e.home) return [e, null]; const items = homeKeep(svg), w = homeSlide(svg, e.home, pip, items); if (w) e.home = w; return [e, w ? null : items]; };
+  const keep = (cap, dx) => { homeClearMemo = { key, cap, dx }; const e = tryCap(cap)[0]; if (dx) e.home[0] += dx / e.home.s; return e; };
+  // how far each kept thing of the drawing e, in svg now, is past the picture's right, left, top and bottom edge (screen px)
+  const past = e => { const [x, y, w, H] = e.home; return homeKeep(svg).map(i => [i.x + i.w - x - w, x - i.x, y - i.y, i.y + i.h - y - H].map(q => Math.max(0, q * e.home.s))); };
+  if (homeClearMemo.key === key) return keep(homeClearMemo.cap, homeClearMemo.dx);   // clear of the box or not, it was the answer
   let cap = h.s, b = h.b, items = homeKeep(svg), e = d, prevS = h.s;
   for (let k = 0; k < 6; k++) {
     cap = Math.max(lo, Math.min(cap, homeScaleFor(items, lo, h.s, h.f, b, pip)));
     const r = tryCap(cap); e = r[0];
-    if (!r[1]) { homeClearMemo = { key, cap }; return e; }
+    if (!r[1] && cap >= lo0) { homeClearMemo = { key, cap, dx: 0 }; return e; }
+    if (!r[1]) {
+      const now = past(e), was = past(tryCap(lo0)[0]), more = k => Math.ceil(Math.max(0, ...now.map((p, n) => p[k] - (was[n] ? was[n][k] : 0))) - 0.01);
+      const dx = more(0), room = (h.f.r - h.f.l) / 2 - HOMEFIT.margin - e.home.b[2] * e.home.s / 2 - (e.home.slid ? e.home.slid[0] : 0);
+      if (dx > room || more(1) || more(2) || more(3)) break;
+      return keep(cap, dx);
+    }
+    lo = Math.min(lo, e.home.s12);
     if (cap <= lo) break;   // the alpha.12 fit is the floor
     // floored text grew at this size: measure again, and with two sizes measured let each item move with 1 / s, then try a hair smaller
     const u0 = 1 / prevS, u1 = 1 / e.home.s, prev = items;
     items = r[1].length === prev.length && Math.abs(u1 - u0) > 1e-9 ? r[1].map((i, n) => Object.assign({}, i, { u: u1, d: ['x', 'y', 'w', 'h'].reduce((o, k) => (o[k] = (i[k] - prev[n][k]) / (u1 - u0), o), {}) })) : r[1];
     prevS = e.home.s; b = e.home.b; cap *= 0.9995;
   }
-  if (e.home && e.home.s > lo * (1 + 1e-9)) e = tryCap(lo)[0];
-  homeClearMemo = { key, cap: lo }; return e;
+  return keep(lo0, 0);
 }
 // UI-D7 text floors at Home (ui-spec 1.5.12): the callouts (both lines) and the sweep legend at 10 px or more on screen, other drawing text at 8 px
 var TEXTFLOOR = { result: 10, other: 8 };
