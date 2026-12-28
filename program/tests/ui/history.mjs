@@ -319,6 +319,10 @@ async function short() {
     await turn(w2, h2); const a1 = await key(), top = await p.evaluate(() => document.getElementById('histTbl').parentElement.scrollTop);
     check(t + "one scrolled out of view first keeps the focus and isn't pulled back", a0.on === k0.on && !a0.whole && a1.on === k0.on && !a1.whole && top > 700, JSON.stringify([a0, a1, top]));
   }
+  // the same scroll in the very frame of a layout, before the page has heard of it: not pulled back either
+  await set(1366, 768, { pip: 'W', inputs: 'T', view: 'T' }, 'notebook-calc'); await p.evaluate(() => { document.activeElement.blur(); document.getElementById('histTbl').parentElement.scrollTop = 0; }); await p.waitForTimeout(150);
+  await p.focus('#histTbl input[data-b="1"]'); await p.waitForTimeout(150); const r0 = await p.evaluate(() => { const w = document.getElementById('histTbl').parentElement; w.scrollTop = 800; w.parentElement.dataset.vfit = 'x'; __shell.layout(); return w.scrollTop; });
+  check('1366x768: a row scrolled away just before the list is laid out again is not pulled back', r0 > 700, String(r0));
   // Inputs' words turn into its icons and back: the icon, then the section, that gets the focus is in the visible part of its window
   const sect = () => p.evaluate(() => {
     const a = document.activeElement, I = document.getElementById('win-inputs'), c = a.getBoundingClientRect(); let ok = I.contains(a);
