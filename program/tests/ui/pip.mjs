@@ -375,6 +375,26 @@ for (const [w, h] of SIZES) {
   }
 }
 
+// ---------- RMA-133 (#693, UI-D2, UI-D7): when Home slides left, both desks still run to the picture's edges ----------
+// Truss 2D, starter bridge, PIP open. Red on e7f7ca1: the right desk ended 149 px (1100 x 600, Inputs as icons) and 61 px (1920 x 1080, in words)
+// short, the left one as far outside the picture. At 1555 x 820 Home shrinks a little and then slides. The view is the one e7f7ca1 had.
+{
+  const look = () => {
+    const sv = document.getElementById('draw'), r = sv.getBoundingClientRect(), k = sv.getScreenCTM().a, F = JSON.parse(sv.dataset.homeFit || 'null'), at = n => sv.querySelector(`[data-break="${n}"]`).getBoundingClientRect();
+    return { left: Math.round(at('left').left - r.left), right: Math.round(r.right - at('right').right), s: k, fit: F, x0: Math.round(sv.getScreenCTM().e * 10) / 10, inputs: __shell.inputsMode() };
+  };
+  for (const [w, h, inp, s, x0] of [[1100, 600, 'I', 1.4457, 248.4], [1920, 1080, 'W', 3.607, 707.3], [1555, 820, 'W', 2.4911, 603.4]]) {
+    const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(700);
+    await p.evaluate(i => { __shell.applyTheme('wireframe'); __shell.setState('pip', 'W'); __shell.setState('inputs', i); }, inp); await settle(p);
+    await p.evaluate(() => document.getElementById('drawWrap').focus()); await p.keyboard.press('+'); await p.keyboard.press('Home'); await settle(p);
+    const a = await p.evaluate(look), tag = `RMA-133 ${w}x${h} Truss 2D`, info = JSON.stringify(a);
+    check(`${tag}: both desks run to the picture's edges (within 4 px)`, Math.abs(a.left) <= 4 && Math.abs(a.right) <= 4, info);
+    check(`${tag}: the view is the one it was (${s} px/mm, the left table's edge at x ${x0})`, a.inputs === inp && Math.abs(a.s - s) <= 0.01 * s && Math.abs(a.x0 - x0) <= 3, info);
+    check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+    await p.close();
+  }
+}
+
 // ---------- a layout saved before UIE-18 (no PIP state) still opens, with the PIP as on a first visit ----------
 {
   const p = await openPage(b, srv.url, { width: 1366, height: 900 });
