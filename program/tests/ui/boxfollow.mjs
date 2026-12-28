@@ -128,6 +128,18 @@ try {
   await p.focus('#swH1'); await clear(); await p.setInputFiles('#filePick', { name: 'r.bridge.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(ranged)) }); await p.waitForTimeout(800); const x3 = await rng('swH1'); await clear(); await p.keyboard.press('Tab'); const x2 = await rng('swH1');
   check('emptied, a bridge with 70 there opens, emptied again, then Tab: its 70, not the number from before', x3 === '70|70|true' && x2 === '70|70|false', JSON.stringify([x3, x2]));
 
+  // #993 (BPD-89, WCAG 1.3.1, 2.4.6): a range's boxes and a sweep's switch say which input they belong to, with the word on screen in the name (2.5.3)
+  const names = () => p.evaluate(() => [...document.querySelectorAll('#inputsPane input')].map(e => { const l = e.closest('label'), t = l ? l.textContent.trim() : ''; return { id: e.id, box: /^sw[A-Z][01s]$/.test(e.id), sw: e.type === 'checkbox' && t === 'sweep', t, n: e.getAttribute('aria-label') || t }; }).filter(x => x.box || x.sw));
+  const spoken = async id => ((await p.locator('#' + id).ariaSnapshot()).match(/"([^"]*)"/) || [])[1];   // as Chromium gives it to a screen reader
+  const own = l => new Set(l.map(x => x.n)).size === l.length && l.every(x => x.n.split(' ').includes(x.t)), few = l => JSON.stringify(l.map(x => `${x.id} ${x.n}`));
+  const m0 = await names(), boxes = m0.filter(x => x.box), sws = m0.filter(x => x.sw);
+  check('no two of the 42 range boxes share a name, and each holds the word on screen', boxes.length === 42 && own(boxes), few(boxes));
+  check('nor do the nine switches that say only "sweep"', sws.length === 9 && own(sws), few(sws));
+  const hs = async () => [await spoken('swH0'), await spoken('swH1'), await spoken('swHs'), await spoken('swOnH')].join('|'), h0 = await hs();
+  await p.focus('#inputsPageBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); const page = await p.evaluate(() => __shell.inputsPage), inPage = await spoken('swOnH');
+  await p.focus('#inputsPageBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(500); const shut = await p.evaluate(() => !__shell.inputsPage), h1 = await hs(), m1 = await names();
+  check('h\'s are "h sweep from", "to", "step" and "h sweep", also after the full-screen Inputs page was opened and closed', h0 === 'h sweep from|h sweep to|h sweep step|h sweep' && page && shut && h1 === h0 && JSON.stringify(m1) === JSON.stringify(m0), JSON.stringify([h0, page, inPage, shut, h1]));
+
   await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
   const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);
   check('the design\'s name follows the file too, with the cursor in its box', !!n0[0] && n0[0] === n0[1], JSON.stringify(n0));

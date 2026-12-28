@@ -113,6 +113,11 @@ let undoSay = () => {};
     if (whole) return bare(t);   // spoken without the unit or note that ends the label: "Brace depth below the top"
     return cut(t);
   }
+  // #993 (BPD-89, WCAG 1.3.1, 2.4.6): a range's boxes say only "from", "to" or "step" on screen, and nine switches only "sweep". Their
+  // spoken names say the input too, in the toast's whole words ("h sweep from"); the word on screen stays part of the name (WCAG 2.5.3).
+  pane.querySelectorAll('input').forEach(el => {
+    if (/^sw[A-Z][01s]$/.test(el.id) || (el.type === 'checkbox' && el.closest('label') && labelText(el.closest('label')).trim() === 'sweep')) el.setAttribute('aria-label', nameOf(el, true));
+  });
   const seen = el => { if (isBox(el)) last.set(el.id, val(el)); };
   pane.querySelectorAll('input, select').forEach(seen);
   // a range and its number box are one input (pair in 20-inputs.js): the range's id ends in R and the box has the base id
