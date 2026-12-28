@@ -379,6 +379,18 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- RMA-131 (TE-B-2234, #242; UI-K2): where the Sweep bar has no room for its words, one Enter on its grow key puts the focus on ⋯, never on ▶ (a held Enter would start a sweep) ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1024, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('pip', 'T'); __shell.setState('sweep', 'I'); }); await u.waitForTimeout(300);
+    const grow = '#win-sweep .s-ph [data-step="grow"]', shown0 = await visible(u, grow);
+    await u.focus(grow); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    const f = await iconFocus(u, 'sweep'), ring = await u.evaluate(() => document.activeElement.matches(':focus-visible')), keys = await visible(u, '#win-sweep .s-ph [data-step]:not([hidden])');
+    check('UI-K2: at 1024x768 the Sweep bar grown by Enter with no room for its words puts the focus on ⋯, not on ▶, with its ring', shown0 && !keys && f.ic === 'grow' && ring, JSON.stringify({ shown0, keys, ...f, ring }));
+    check('UI-K2: 1024x768 no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- BPD-19 (TE-B-701): UI-W15 for the Analysis side windows, and #540 (the zoom buttons are never under a window) ----------
   for (const [w, h, want] of [[1024, 768, 'I'], [1366, 900, 'W']]) {
     const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);
