@@ -18,6 +18,8 @@
 //      top (UI-A24, UI-W23, WCAG 2.4.11; UIE-39, TE-B-2213)
 //  (14) there, with Inputs in words too: it shows as its icons, the Loads are whole, › opens the words as a peek, and folding the small view gives
 //      the words back; Esc also closes the peek with the focus outside it, and leaves the focus there (UI-W15, UI-W9, UI-A24; UIE-42, TE-B-2229)
+//  (16) the window changes size: a Load reached by Tab stays whole and on top, one scrolled out of view first isn't pulled back, and the focus that
+//      goes between a section of Inputs and its icon is in view (UI-A24, UI-W23, WCAG 2.4.11; UIE-45, TE-B-2241)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
@@ -305,6 +307,27 @@ async function short() {
   const vp = () => p.evaluate(() => ({ peek: document.getElementById('win-view').classList.contains('peek'), on: document.activeElement.id })), v0 = await vp();
   await p.focus('#logDesign'); const v1 = await vp(); await press('Escape'); const v2 = await vp();
   check("844x390: View options' peek also closes by Esc with the focus outside it, and the focus stays there", v0.peek && v1.peek && v1.on === 'logDesign' && !v2.peek && v2.on === 'logDesign', JSON.stringify([v0, v1, v2]));
+  // (16) a turned phone, or the page zoomed to 200 %, with the focus in the list (UIE-45, TE-B-2241)
+  const turn = async (w, h) => { await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500); await settle(p); };
+  for (const [w, h, w2, h2] of [[844, 390, 667, 375], [390, 844, 844, 390], [1366, 768, 683, 384]]) {
+    const t = `${w}x${h} to ${w2}x${h2}: `; await set(w, h, { pip: 'W', inputs: 'T', view: 'T' }, 'notebook-calc');
+    await p.focus('#histTbl input[name="base"]:checked'); for (let n = 0; n < 5; n++) await p.keyboard.press('Tab'); const k0 = await key();
+    await turn(w2, h2); const k1 = await key();
+    check(t + 'the Load that has the focus is still whole, its ring included, and on top', k0.ok && k1.ok && k1.on === k0.on, JSON.stringify([k0, k1]));
+    if (w === 1366) continue;
+    await turn(w, h); await p.evaluate(() => { document.getElementById('histTbl').parentElement.scrollTop = 1000; }); await p.waitForTimeout(200); const a0 = await key();
+    await turn(w2, h2); const a1 = await key(), top = await p.evaluate(() => document.getElementById('histTbl').parentElement.scrollTop);
+    check(t + "one scrolled out of view first keeps the focus and isn't pulled back", a0.on === k0.on && !a0.whole && a1.on === k0.on && !a1.whole && top > 700, JSON.stringify([a0, a1, top]));
+  }
+  // Inputs' words turn into its icons and back: the icon, then the section, that gets the focus is in the visible part of its window
+  const sect = () => p.evaluate(() => {
+    const a = document.activeElement, I = document.getElementById('win-inputs'), c = a.getBoundingClientRect(); let ok = I.contains(a);
+    for (let e = a.parentElement; e && I.contains(e); e = e.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(e).overflowY)) { const v = e.getBoundingClientRect(); ok = ok && c.top >= v.top - 1 && c.bottom <= v.bottom + 1; }
+    return { on: a.dataset.ic || a.tagName, ok, y: [c.top, c.bottom].map(Math.round) };
+  });
+  await set(1366, 768, { pip: 'W', inputs: 'W', view: 'T' }, 'notebook-calc'); await p.evaluate(() => document.querySelectorAll('#win-inputs details.grp')[6].querySelector('summary').focus());
+  await turn(740, 360); const s1 = await sect(); await turn(1366, 768); const s2 = await sect();
+  check('1366x768 to 740x360 and back, the focus on Pass rules in Inputs: its icon, then the section, is in view', s1.on === 'g6' && s1.ok && s2.on === 'SUMMARY' && s2.ok, JSON.stringify([s1, s2]));
   check('no page errors (a short window)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 }
