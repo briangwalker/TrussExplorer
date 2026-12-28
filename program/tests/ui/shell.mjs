@@ -337,6 +337,27 @@ try {
       check(`UIE-14: ${key === ' ' ? 'Space' : key} on ${id}'s edge tab restores the window and focus lands on its Shrink key, never <body>`, await st(p, id) === 'W' && at.every(x => x === 'shrink'), JSON.stringify(at));
       await p.evaluate(([id, s]) => __shell.setState(id, s), [id, s0]); await p.waitForTimeout(150);
     }
+    // RMA-131 (TE-B-2234, #242; UI-K2, WCAG 2.4.3): folding or growing by key never drops the focus to <body>
+    const go = async at => { await p.evaluate(a => { if (__shell.state.place !== a) document.querySelector(`#shellNav [data-go="${a}"], #shellNav [data-sw^="${a[0]}:"]`).click(); }, at); await p.waitForTimeout(500); };
+    const keyTo = async (from, to, key = 'Enter') => { await p.focus(from); await p.keyboard.press(key); await p.waitForTimeout(400);
+      return p.evaluate(to => { const a = document.activeElement; return { ok: a.matches(to) && a.getClientRects().length > 0 && a.matches(':focus-visible'), at: a === document.body ? 'body' : a.id || a.getAttribute('aria-label') || a.className }; }, to); };
+    const place0 = await p.evaluate(() => __shell.state.place), bar0 = await p.evaluate(() => __shell.state.bar);
+    for (const [id, at, step, to, words] of [['sweep', 'truss', 'shrink', '.tabE[data-tab="sweep"]', 'folded by Enter from icons, the focus goes to its edge tab'],
+      ['view', 'analysis', 'shrink', '.tabE[data-tab="view"]', 'folded by Enter from icons, the focus goes to its edge tab'],
+      ['inputs', 'truss', 'grow', '#win-inputs .s-ph [data-step="shrink"]', 'grown by Enter from icons to words, the focus goes to its Shrink key']]) {
+      await go(at); const s0 = await st(p, id); await p.evaluate(id => __shell.setState(id, 'I'), id); await p.waitForTimeout(250);
+      const r = await keyTo(`#win-${id} .s-ph [data-step="${step}"]`, to), now = await st(p, id);
+      check(`UI-K2: ${id} ${words}, with its ring`, r.ok && now === (step === 'grow' ? 'W' : 'T'), JSON.stringify({ ...r, now }));
+      await p.evaluate(([id, s]) => __shell.setState(id, s), [id, s0]); await p.waitForTimeout(150);
+    }
+    await go('truss'); if (await visible(p, '#navTab')) { await p.click('#navTab'); await p.waitForTimeout(150); } if (await visible(p, '#navGrow')) { await p.click('#navGrow'); await p.waitForTimeout(150); }
+    await p.click('#navFold'); await p.waitForTimeout(150);   // the top bar as icons
+    for (const [from, to, want, words] of [['#navFold', '#navTab', 'T', "folded to its tab by Enter: the focus goes to 'Show the top bar'"], ['#navTab', '#navFold', 'I', 'opened from its tab by Enter: the focus goes to its fold key'],
+      ['#navGrow', '#navFold', 'W', 'grown to words by Enter: the focus goes to its fold key']]) {
+      const r = await keyTo(from, to), now = await p.evaluate(() => __shell.state.bar);
+      check(`UI-K2: the top bar ${words}, with its ring`, r.ok && now === want, JSON.stringify({ ...r, now })); }
+    for (const k of bar0 === 'W' ? [] : bar0 === 'I' ? ['#navFold'] : ['#navFold', '#navFold']) { await p.click(k); await p.waitForTimeout(150); }
+    await go(place0);
     await p.evaluate(w => { __shell.setState('inputs', w.inputs); __shell.setState('sweep', w.sweep); __shell.applyTheme(w.theme); }, w0); await p.waitForTimeout(200); }
 check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
   await p.close();

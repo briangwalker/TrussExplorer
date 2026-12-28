@@ -194,9 +194,10 @@ if (!SH_CLASSIC) {
     }
   }
   backBtn.addEventListener('click', () => { const p = S.shell.hist.pop(); if (p) go(p, true); });
-  foldBar.addEventListener('click', () => { S.shell.bar = S.shell.bar === 'W' ? 'I' : 'T'; save(); paintNav(); });
-  growBar.addEventListener('click', () => { S.shell.bar = 'W'; save(); paintNav(); });
-  barTab.addEventListener('click', () => { S.shell.bar = 'I'; save(); paintNav(); });
+  // the pressed key is gone when the bar folds to its tab, opens from it or grows to words: focus goes to the key that undoes the step (UI-K2: never <body>; #242)
+  foldBar.addEventListener('click', () => { S.shell.bar = S.shell.bar === 'W' ? 'I' : 'T'; save(); paintNav(); if (S.shell.bar === 'T') barTab.focus({ preventScroll: true }); });
+  growBar.addEventListener('click', () => { S.shell.bar = 'W'; save(); paintNav(); foldBar.focus({ preventScroll: true }); });
+  barTab.addEventListener('click', () => { S.shell.bar = 'I'; save(); paintNav(); foldBar.focus({ preventScroll: true }); });
 
   // ---------- results card (top centre) ----------
   function paintCard() {
@@ -684,12 +685,11 @@ if (!SH_CLASSIC) {
   }
   stage.addEventListener('click', ev => {
     const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win;
-      if (!pieceWin[id]) {
-        step(id, b.dataset.step === 'grow' ? 1 : -1);
-        // the pressed key hides when its window can't grow further: focus goes to the key beside it, never <body> (UI-K2)
-        const k = b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });
-      }
-      if (id === 'pip' && S.shell.w[place()].pip === 'T') pipTab.focus({ preventScroll: true });   // folded to its tab: focus goes to the tab, never <body> (UI-K2)
+      if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1);   // a window piece has already taken the step itself
+      // the pressed key hides when its window can't grow further: focus goes to the key beside it, or, when the Sweep bar has no room for its
+      // words and hides both, to the first control that shows, never <body> (UI-K2; #242)
+      const k = b.hidden && (b.parentElement.querySelector('[data-step]:not([hidden])') || [...wins[id].querySelectorAll('button')].find(e => e.getClientRects().length > 0)); if (k) k.focus({ preventScroll: true });
+      if (!pieceWin[id] && tabs[id] && S.shell.w[place()][id] === 'T') tabs[id].focus({ preventScroll: true });   // folded to its tab: focus goes to the tab, never <body> (UI-K2)
       return; }
     // UIE-14 (TE-B-901; UI-K2, WCAG 2.4.3): Enter, Space or a click on any edge tab restores its window (the window piece's own tab
     // handler has already run for its windows) and focus goes to the window's Shrink key, the first title-row control, never <body>
