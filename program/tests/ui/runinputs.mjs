@@ -85,6 +85,39 @@ try {
     check(`${ana}: ${id} changed while the full search's dialog is open: the quick look's rows and rules stay`, r.open && r.took && r.kept, JSON.stringify(r));
     check(`${ana}: ${id} set back: the full search starts`, r.again, JSON.stringify(r));
   }
+  // BPD-90 (#996, UI-K2, UI-K4): after that message the page has read it out, once, and the focus stands on a control that shows. In Analysis the
+  // chart's own 'Run the full search…' opens the dialog; an input changed while it is open takes that button away
+  {
+    const SAY = 'Inputs changed since the pilot. Run a new pilot first.';
+    const looks = await p.evaluate(async from => {
+      const $ = i => document.getElementById(i);
+      if (__dbg.S.anaMode !== '2d') document.querySelector('#anaSwitch [data-ana="2d"]').click();
+      put(from); await run('pilot'); await new Promise(q => setTimeout(q, 200));   // the pilot's own last line is out first
+      const said = [], o = new MutationObserver(() => { if ($('bigLive').textContent) said.push($('bigLive').textContent); }); o.observe($('bigLive'), { childList: true, characterData: true, subtree: true });
+      put({ FS: 5 }); $('bigFull').click(); await new Promise(q => setTimeout(q, 300)); o.disconnect();
+      const out = { said, msg: $('bigMsg').textContent, shut: $('bigModal').hidden }; put(from); return out;
+    }, FROM);
+    check("an input changed, then 'Looks right': no dialog, and the message is read out once", looks.shut && looks.msg === SAY && looks.said.length === 1 && looks.said[0] === SAY, JSON.stringify(looks));
+    const hours = await p.evaluate(async from => {
+      const $ = i => document.getElementById(i); await run('pilot'); $('bigFull').click(); const open = !$('bigModal').hidden; await new Promise(q => setTimeout(q, 200));
+      const said = [], o = new MutationObserver(() => { if ($('bigLive').textContent) said.push($('bigLive').textContent); }); o.observe($('bigLive'), { childList: true, characterData: true, subtree: true });
+      put({ FS: 5 }); put({ bigHrs: 1 }); $('bigGo').click(); await new Promise(q => setTimeout(q, 300)); o.disconnect(); __dbg.S.bigHours = 0; put(from);
+      return { open, said, shut: $('bigModal').hidden };
+    }, FROM);
+    check('an input changed, then the time limit typed in the open dialog, then Run: the message is read out once', hours.open && hours.shut && hours.said.length === 1 && hours.said[0] === SAY, JSON.stringify(hours));
+    await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(400);
+    for (const how of ['Esc', 'Run']) {
+      await p.evaluate(async from => { put(from); await run('pilot'); }, FROM);
+      await p.waitForFunction(() => document.getElementById('tradeCanvas').dataset.chartState === 'quick-look', null, { timeout: 30000 }).catch(() => {});
+      const btn = p.locator('button:visible', { hasText: 'Run the full search' }).first(); await btn.focus(); await p.keyboard.press('Enter');
+      const before = await p.evaluate(() => { const open = !document.getElementById('bigModal').hidden; put({ FS: 5 }); return { open, search: document.getElementById('bigSearch').getClientRects().length > 0 }; });
+      await p.waitForTimeout(400); const gone = await btn.count() === 0;
+      if (how === 'Run') await p.focus('#bigGo'); await p.keyboard.press(how === 'Esc' ? 'Escape' : 'Enter'); await p.waitForTimeout(200);
+      const at = await p.evaluate(() => { const a = document.activeElement; return { shut: document.getElementById('bigModal').hidden, tag: a.tagName, id: a.id, shows: a !== document.body && a.getClientRects().length > 0, idle: !document.getElementById('runSweep').disabled }; });
+      check(`Analysis, the chart's 'Run the full search', an input changed, then ${how}: the focus is on Run sweep, which shows`, before.open && !before.search && gone && at.shut && at.shows && at.id === 'runSweep' && at.idle, JSON.stringify({ ...before, gone, ...at }));
+    }
+    await p.evaluate(from => { put(from); }, FROM);
+  }
   check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 } finally { await b.close(); srv.close(); }
