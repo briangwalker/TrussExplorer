@@ -457,14 +457,15 @@ function countWhy(why, r2, noRes) {
   if (r2.midDefl > S.opts.deflLimit) why.defl++;
   if (r2.maxUtil > 1) why.strength++;
 }
-function whyText(why, nStable) {
+// warn: overlapWarning() as it was at the run's start. It reads the page's inputs and its bridge, which may have changed by the end (RMA-127, TE-B-2215)
+function whyText(why, nStable, warn) {
   const lim = 'noRes' in why;   // only a sweep with ?limits=1, or one with designs in which no stick carries a load, counts it (RMA-18, RMA-19); without it the text is as before
   // 'Most common' and the Breakdown are the four fail reasons only: no result is never a fail (UI-I10, TE-B-717)
   const fails = [['overlap under the minimum', why.edge], ['deflection over the limit', why.defl], ['a member over its strength limit', why.strength], ['outside the envelope', why.env]].sort((x, y) => y[1] - x[1]);
   const nRes = nStable - (lim ? why.noRes || 0 : 0);   // the stable designs with a result
   const by = lim ? Object.entries(why.noResBy || {}).filter(e => e[1] > 0).sort((x, y) => y[1] - x[1] || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)) : [];
   if (lim && !nRes && by.every(e => e[0] === 'load')) return '';   // no design has a result, so there is nothing to break down
-  return (fails[0][1] > 0 ? ` Most common: ${fails[0][0]} (${fails[0][1].toLocaleString()} designs).` : '') + (nRes && why.edge === nRes ? overlapWarning() : '') +
+  return (fails[0][1] > 0 ? ` Most common: ${fails[0][0]} (${fails[0][1].toLocaleString()} designs).` : '') + (nRes && why.edge === nRes ? warn : '') +
     ` Breakdown (a design can fail several): overlap ${why.edge.toLocaleString()}, deflection ${why.defl.toLocaleString()}, strength ${why.strength.toLocaleString()}, envelope ${why.env.toLocaleString()}.` +
     (lim && why.noRes && by.some(e => e[0] !== 'load') ? ` ${noResWords(why).replace('no', 'No')}: ${why.noRes.toLocaleString()}, by rule: ${by.map(e => `${e[0] === 'load' ? 'no stick carries a load' : e[0]} ${e[1].toLocaleString()}`).join(', ')}.` : '');
 }
@@ -511,7 +512,7 @@ $('runSweep').addEventListener('click', () => {
   sweepBusy = true; $('runSweep').disabled = true;
   if (had) holdFocus($('sweepCount'));
   const sigAtStart = sweepSig();
-  const all = [], mine = runInputs(); let i = 0, unstable = 0;
+  const all = [], mine = runInputs(), warn = overlapWarning(); let i = 0, unstable = 0;
   liveRun = { kind: 'sweep', rows: () => all, done: 0, total: list.length };
   const lims = sweepLimitsBase();   // null = flag off: no limits check, the same rows and text as before
   const why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0 } : {});   // why stable designs fail (one design can fail several)
@@ -538,7 +539,7 @@ $('runSweep').addEventListener('click', () => {
     const passing = all.filter(r => r.passes).sort((a, b) => a.wood - b.wood || a.util - b.util);
     sweepRows = passing.slice(0, 30);
     const noResN = why.noRes || 0;   // UI-I10: no result is its own count, never a fail (none: 0, and with the flag off the line is as before)
-    $('sweepMsg').textContent = `${passing.length.toLocaleString()} of ${list.length.toLocaleString()} pass · ${(all.length - passing.length - noResN).toLocaleString()} fail a check · ${'noRes' in why ? `${noResN.toLocaleString()} ${noResWords(why)} · ` : ''}${unstable.toLocaleString()} unstable. ${passing.length ? `Showing the ${sweepRows.length} that use the least wood. The Wood vs load charts below now use these designs.` : 'No design passes every check.'}${whyText(why, all.length)}`;
+    $('sweepMsg').textContent = `${passing.length.toLocaleString()} of ${list.length.toLocaleString()} pass · ${(all.length - passing.length - noResN).toLocaleString()} fail a check · ${'noRes' in why ? `${noResN.toLocaleString()} ${noResWords(why)} · ` : ''}${unstable.toLocaleString()} unstable. ${passing.length ? `Showing the ${sweepRows.length} that use the least wood. The Wood vs load charts below now use these designs.` : 'No design passes every check.'}${whyText(why, all.length, warn)}`;
     lastSig = sigAtStart; sweepMode = 'sweep'; paintBigMode();
     sweepBusy = false;   // before the drawing, as the full search does: a chart drawn while busy never says 'out of date' (#970)
     renderSweep(); drawTrackers(); $('runSweep').disabled = false; if (had) focusBack($('sweepCount'), $('runSweep')); checkStale();
@@ -675,7 +676,7 @@ $('bigSearch').addEventListener('click', () => {
   const sig = sweepSig();
   runRules({ bookKg: S.load.mBook1 + S.load.mBook2, FS: S.mat.FS, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap, sheet: sheet0 });
   const lims = sweepLimitsBase();   // null = flag off: the pilot as before (RMA-19)
-  const mine = runInputs(), rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {});
+  const mine = runInputs(), warn = overlapWarning(), rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {});
   const au = { n: 0, eqBad: 0, jointBad: 0, symN: 0, symBad: 0, worstEq: 0, worstJoint: 0, worstSym: 0, nan: 0 };
   let unstable = 0;
   liveRun = { kind: 'pilot', rows: () => rows, done: 0, total: n };
@@ -696,10 +697,10 @@ $('bigSearch').addEventListener('click', () => {
   }), i => { liveStep(i); $('sweepBar').style.width = (100 * i / n).toFixed(1) + '%'; $('bigMsg').textContent = `Pilot: ${i.toLocaleString()} of ${n.toLocaleString()} designs…`; },
   (done, ms) => {
     liveRun = null;
-    if (is3 && !big.cancel) { pilot3D(Dm, done, ms, rows, why, unstable, au, sig, st, lims, mine); return; }
+    if (is3 && !big.cancel) { pilot3D(Dm, done, ms, rows, why, unstable, au, sig, st, lims, mine, warn); return; }
     big.running = false; sweepBusy = false;
     if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; bigSay('Pilot cancelled.'); setBigButtons(); pilotFocusBack(); rulesBack(); return; }
-    big.pilot = { Dm, total: Dm.total, n: done, msPer: ms / Math.max(1, done), rows, why, unstable, au, sig };
+    big.pilot = { Dm, total: Dm.total, n: done, msPer: ms / Math.max(1, done), rows, why, warn, unstable, au, sig };
     sweepFinished();
     SweepState.set(rows, { ctx: sweepCtx, top: rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) });
     lastSig = sig; sweepMode = 'pilot';
@@ -707,8 +708,8 @@ $('bigSearch').addEventListener('click', () => {
   });
 });
 // stage 2 of a 3D pilot: the same designs solved in 3D, compared with their 2D results
-// mine: the inputs at the pilot's start, the same copy stage 1 used. lims (?limits=1): the 3D result goes through the same check as the 2D stage, so M2 reads the deck deflection (as the card, #528)
-function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims, mine) {
+// mine, warn: the inputs and the overlap warning at the pilot's start, the same as stage 1 used. lims (?limits=1): the 3D result goes through the same check as the 2D stage, so M2 reads the deck deflection (as the card, #528)
+function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims, mine, warn) {
   const rows = [], why = Object.assign({ edge: 0, env: 0, defl: 0, strength: 0 }, lims ? { noRes: 0, noResBy: {} } : {}); let unstable = 0;
   liveRun = { kind: 'pilot', rows: () => rows, done: 0, total: st.ids.length };
   bigSay(`Pilot, stage 2 of 2 (3D): ${st.ids.length.toLocaleString()} designs`);
@@ -730,7 +731,7 @@ function pilot3D(Dm, n, ms2, rows2, why2, unstable2, au, sig, st, lims, mine) {
     liveRun = null; big.running = false; sweepBusy = false;
     if (big.cancel) { $('bigMsg').textContent = 'Pilot cancelled.'; bigSay('Pilot cancelled.'); setBigButtons(); pilotFocusBack(); rulesBack(); return; }
     const ms2per = ms2 / Math.max(1, n), ms3per = st.ms3 / Math.max(1, done);
-    big.pilot = { Dm, total: Dm.total, n: done, msPer: ms2per + ms3per, ms2per, ms3per, rows, why, unstable, au, sig, st, rows2d: rows2, unstable2 };
+    big.pilot = { Dm, total: Dm.total, n: done, msPer: ms2per + ms3per, ms2per, ms3per, rows, why, warn, unstable, au, sig, st, rows2d: rows2, unstable2 };
     sweepFinished();
     SweepState.set(rows, { ctx: sweepCtx, top: rows.filter(r => r.passes).sort((x, y) => x.wood - y.wood || x.util - y.util).slice(0, 30) });
     lastSig = sig; sweepMode = 'pilot';
@@ -752,7 +753,7 @@ function renderPilot() {
   const ok = (bad, n) => bad === 0 ? `<b style="color:var(--ok)">all ${n.toLocaleString()} pass</b>` : `<b style="color:var(--bad)">${bad.toLocaleString()} of ${n.toLocaleString()} fail</b>`;
   const n = plannedN(P, P.msPer);
   $('bigBox').innerHTML = `<h3 style="margin:0 0 6px">Pilot audit (low fidelity)</h3>
-    <p style="margin:0 0 8px">${P.n.toLocaleString()} random designs out of the ${P.total.toLocaleString()} in your ranges (${(100 * P.n / P.total).toFixed(P.n === P.total ? 0 : 2)}%). ${pass.toLocaleString()} pass · ${(st.length - pass - noResN).toLocaleString()} fail a check · ${lim ? `${noResN.toLocaleString()} ${noResWords(P.why)} · ` : ''}${P.unstable.toLocaleString()} unstable.${whyText(P.why, st.length)}</p>
+    <p style="margin:0 0 8px">${P.n.toLocaleString()} random designs out of the ${P.total.toLocaleString()} in your ranges (${(100 * P.n / P.total).toFixed(P.n === P.total ? 0 : 2)}%). ${pass.toLocaleString()} pass · ${(st.length - pass - noResN).toLocaleString()} fail a check · ${lim ? `${noResN.toLocaleString()} ${noResWords(P.why)} · ` : ''}${P.unstable.toLocaleString()} unstable.${whyText(P.why, st.length, P.warn)}</p>
     <p class="ndata" style="margin:0 0 8px">${pilotOneLine(P)} <span class="note">The full audit is under "Show data and notes".</span></p>
     <table class="tdata"><tbody>
       <tr><td>Wood, stable designs</td><td>${rng(r => r.wood, 0, true)} mm</td></tr>
@@ -839,7 +840,7 @@ function runFull(ck) {
   const Dm = P.Dm, n = ck ? ck.n : (big.hrs > 0 ? plannedN(P, P.msPer) : Math.min(P.total, S.bigCap, RUN_MAX)), pick = ck ? (ck.m != null ? (typeof ck.m === 'bigint' ? walkBig(ck.T, ck.m, ck.b) : walkFn(ck.total, ck.m, ck.b, !ck.wv)) : null) : sampleIdx(P.total, n, Dm);
   if (!ck && !(big.hrs > 0) && Math.min(P.total, S.bigCap) > RUN_MAX) toast(`One run is limited to ${RUN_MAX.toLocaleString()} designs, so this run samples ${RUN_MAX.toLocaleString()} of them.`);
   big.running = true; big.cancel = false; sweepBusy = true; setBigButtons();
-  const sig = P.sig, B = Math.min(n, BATCH), mine = runInputs();   // resumed: the inputs now; Resume is refused when the sweep's signature has changed
+  const sig = P.sig, B = Math.min(n, BATCH), mine = runInputs(), warn = overlapWarning();   // resumed: the inputs now; Resume is refused when the sweep's signature has changed
   const pre = ck ? !!ck.pre : (S.anaMode === '3d' && !!big.prescreen);
   runRules(ck ? ck.ctx : { bookKg: S.load.mBook1 + S.load.mBook2, FS: S.mat.FS, defl: S.opts.deflLimit, minOv: +S.opts.minOverlap, sheet: sheetFor(Dm, n, pre ? 'Large search (3D, 2D pre-screen)' : S.anaMode === '3d' ? 'Large search (3D)' : 'Large search') });
   let idxA, woodA, capA, combA, flag;
@@ -916,7 +917,7 @@ function runFull(ck) {
       flushBatch(done - bStart);
       const rows = new Map(); sample.forEach(r => rows.set(r.idx, r)); top.forEach(r => rows.set(r.idx, r)); kept.forEach((r, id) => { if (!rows.has(id)) rows.set(id, r); });
       SweepState.set([...rows.values()], { top, ctx: sweepCtx });
-      const msg = `${big.timeUp ? `Time limit (${fmtHrs(big.hrs)} h) reached:` : big.cancel ? 'Cancelled after' : 'Full search:'} ${done.toLocaleString()} designs${pick ? ` (random, out of ${P.total.toLocaleString()})` : ''}${Math.ceil(done / B) > 1 ? ` in ${Math.ceil(done / B)} batches` : ''} in ${fmtTime(ms).replace('about ', '')} · ${passN.toLocaleString()} pass · ${(seen - passN - (why.noRes || 0)).toLocaleString()} fail a check · ${'noRes' in why ? `${why.noRes.toLocaleString()} ${noResWords(why)} · ` : ''}${unstable.toLocaleString()} unstable${pre ? ` · ${screened.toLocaleString()} skipped by the 2D pre-screen (failed clearly in 2D; not on the charts)` : ''}.${whyText(why, seen)} The best-trade lines on the charts are exact; the grey cloud is a random ${Math.min(RES, seen).toLocaleString()} of the stable designs.`;
+      const msg = `${big.timeUp ? `Time limit (${fmtHrs(big.hrs)} h) reached:` : big.cancel ? 'Cancelled after' : 'Full search:'} ${done.toLocaleString()} designs${pick ? ` (random, out of ${P.total.toLocaleString()})` : ''}${Math.ceil(done / B) > 1 ? ` in ${Math.ceil(done / B)} batches` : ''} in ${fmtTime(ms).replace('about ', '')} · ${passN.toLocaleString()} pass · ${(seen - passN - (why.noRes || 0)).toLocaleString()} fail a check · ${'noRes' in why ? `${why.noRes.toLocaleString()} ${noResWords(why)} · ` : ''}${unstable.toLocaleString()} unstable${pre ? ` · ${screened.toLocaleString()} skipped by the 2D pre-screen (failed clearly in 2D; not on the charts)` : ''}.${whyText(why, seen, warn)} The best-trade lines on the charts are exact; the grey cloud is a random ${Math.min(RES, seen).toLocaleString()} of the stable designs.`;
       $('sweepMsg').textContent = msg; $('bigMsg').textContent = ''; bigSay(msg);
       big.running = false; sweepBusy = false; sweepMode = 'full'; lastSig = sig;
       if (!big.cancel) sweepFinished();
