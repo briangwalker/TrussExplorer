@@ -507,30 +507,41 @@ try {
       window.__files = { json: new File([JSON.stringify(d)], 'mid.sweep.json'), tsweep: new File([t.bytes], 'mid.tsweep') };
       // start a run and pick the file in the same task; look in the moment the page answers the pick (a quick look can be over a few ms later),
       // or, with no answer, as soon as anything has changed or the run is over
-      window.__midRun = async (go, kind) => {
-        const $ = id => document.getElementById(id), T = $('toast'), dt = new DataTransfer(); dt.items.add(window.__files[kind]);
-        document.activeElement && document.activeElement.blur(); T.textContent = ''; $('sweepFileBox').hidden = true; await 0; const rows = __dbg.rows;
+      window.__midRun = async (go, kind, again) => {
+        const $ = id => document.getElementById(id), T = $('toast');
+        document.activeElement && document.activeElement.blur(); $('sweepFileBox').hidden = true; const rows = __dbg.rows;
         // the run waits at its first step until the pick is answered: on a slow machine a quick look was over before the file had been read (TE-B-2223).
         // Only the timers of 0 ms that starting the run sets are held, for 20 s at most; the page's own busy state and its answer are what is checked
         const timer = window.setTimeout, held = []; let free = false; const letGo = () => { free = true; held.splice(0).forEach(f => f()); };
-        window.setTimeout = (f, ms, ...a) => ms ? timer(f, ms, ...a) : timer(() => { free ? f(...a) : held.push(() => f(...a)); }, 0);
-        try { go(); } finally { window.setTimeout = timer; } timer(letGo, 20000);
+        const hold = (f, ms, ...a) => ms ? timer(f, ms, ...a) : timer(() => { free ? f(...a) : held.push(() => f(...a)); }, 0);
+        T.textContent = ''; await 0; window.setTimeout = hold; try { go(); } finally { window.setTimeout = timer; } timer(letGo, 20000);
         const rules = JSON.stringify(__dbg.ctx), busy0 = $('runSweep').disabled;
-        $('filePick').files = dt.files; $('filePick').dispatchEvent(new Event('change'));
         const same = () => __dbg.rows === rows && JSON.stringify(__dbg.ctx) === rules && $('sweepFileBox').hidden;
-        let hit = null; const look = () => { hit = hit || { busy: busy0 && $('runSweep').disabled, said: T.textContent, role: T.getAttribute('role'), same: same(), rows: __dbg.rows.length }; };
-        const eye = new MutationObserver(look); eye.observe(T, { childList: true, characterData: true, subtree: true });
-        while (!hit) { if (!same() || !$('runSweep').disabled) look(); await new Promise(r => setTimeout(r, 2)); }
-        eye.disconnect(); letGo(); return hit;
+        const pick = async kind => {
+          const dt = new DataTransfer(); dt.items.add(window.__files[kind]); $('filePick').files = dt.files; $('filePick').dispatchEvent(new Event('change'));
+          let hit = null; const look = () => { hit = hit || { busy: busy0 && $('runSweep').disabled, said: T.textContent, role: T.getAttribute('role'), same: same(), rows: __dbg.rows.length }; };
+          const eye = new MutationObserver(look); eye.observe(T, { childList: true, characterData: true, subtree: true });
+          while (!hit) { if (!same() || !$('runSweep').disabled) look(); await new Promise(r => setTimeout(r, 2)); }
+          eye.disconnect(); return hit;
+        };
+        const hits = [await pick(kind)];
+        // again: in the same run, one step is let go and the next is held, so that this pick meets a run with designs already tested (Black Hat, #984)
+        if (again) {
+          T.textContent = ''; await 0; window.setTimeout = hold;
+          try { while (!free && !__dbg.live.done) { held.splice(0).forEach(f => f()); await new Promise(q => timer(q, 2)); } } finally { window.setTimeout = timer; }
+          const l = __dbg.live; hits.push(Object.assign({ done: l.done, total: l.total }, await pick(again)));
+        }
+        letGo(); return hits;
       };
       return d;
     });
     const tell = () => p.evaluate(() => ({ n: __dbg.rows.length, FS: __dbg.ctx.FS, own: __dbg.S.mat.FS, pass: __dbg.rows.filter(r => r.passes).length, box: document.getElementById('sweepFileBox').hidden }));
-    for (const [run, kind, name] of [['sweep', 'json', 'a sweep'], ['pilot', 'tsweep', 'a quick look'], ['full', 'json', 'a full search']]) {
-      const h = await p.evaluate(([run, kind]) => { const $ = id => document.getElementById(id); return __midRun({ sweep: () => $('runSweep').click(), pilot: () => $('bigSearch').click(),
-        full: () => { $('bigFull').click(); const e = $('bigHrs'); e.value = '0'; e.dispatchEvent(new Event('change')); $('bigGo').click(); } }[run], kind); }, [run, kind]);
+    for (const [run, kind, name, again] of [['sweep', 'json', 'a sweep', 'tsweep'], ['pilot', 'tsweep', 'a quick look'], ['full', 'json', 'a full search']]) {
+      const [h, h2] = await p.evaluate(([run, kind, again]) => { const $ = id => document.getElementById(id); return __midRun({ sweep: () => $('runSweep').click(), pilot: () => $('bigSearch').click(),
+        full: () => { $('bigFull').click(); const e = $('bigHrs'); e.value = '0'; e.dispatchEvent(new Event('change')); $('bigGo').click(); } }[run], kind, again); }, [run, kind, again]);
       check(`BPD-77: a sweep file picked during ${name} isn't opened: the designs and rules stay, and no box says it came from a file`, h.busy && h.same, JSON.stringify(h));
       check(`BPD-77: during ${name} the message says why and what to do, and nothing else`, h.busy && h.said === SAID && h.role === 'status', JSON.stringify(h));
+      if (again) check(`BPD-77: a sweep file picked when ${name} is already some way in isn't opened either, and the same message says why`, h2.done > 0 && h2.done < h2.total && h2.busy && h2.same && h2.said === SAID && h2.role === 'status', JSON.stringify(h2));
       await idle(); await p.waitForTimeout(200);
       const e = await tell();
       check(`BPD-77: after ${name} its designs and rules are its own`, e.n > 12 && e.FS === e.own && e.FS !== 7 && e.box, JSON.stringify(e));
@@ -538,7 +549,8 @@ try {
       await p.evaluate(() => { document.getElementById('rcInputs').checked = false; document.getElementById('rcGo').click(); }); const r = await tell();
       check(`BPD-77: after ${name} a re-check with the same rules leaves the pass count as it was`, r.pass === e.pass && r.n === e.n && r.FS === e.FS, JSON.stringify([e, r]));
     }
-    await open(p, 'sweep', write('mid.sweep.json', doc)); const o = await tell();
+    // the file's own box says that it is open: waited for, 20 s at most, because a slow machine can need longer than open()'s 600 ms (#984)
+    await open(p, 'sweep', write('mid.sweep.json', doc)); await p.waitForFunction(() => !document.getElementById('sweepFileBox').hidden, null, { timeout: 20000 }).catch(() => {}); const o = await tell();
     check('BPD-77: picked again after the run, the file opens with its own designs and rules', o.n === 12 && o.FS === 7 && !o.box, JSON.stringify(o));
     check('BPD-77: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close(); srvR.close();
