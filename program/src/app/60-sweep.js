@@ -401,6 +401,7 @@ function restlessRerun() {
   if (!ranBySelf()) { bySelf.sig = null; checkStale(); }   // it can't run (a step of 0, too many designs): then say it is out of date
 }
 function checkStale() {
+  const old = $('pilotOld'); if (old && !old.hidden && big.pilot && sweepSig() === big.pilot.sig) old.hidden = true;   // the inputs are back as the pilot had them (UI-S9)
   const stale = sweepStale();
   // say plainly when the charts hold a sweep from the other analysis (a 2D sweep counts one truss pair, no ties or bracing)
   let ana = null; try { ana = lastSig ? JSON.parse(lastSig).ana : null; } catch (e) {}
@@ -774,14 +775,21 @@ function renderPilot() {
       <tr><td>2D pre-screen (skip 3D when 2D fails clearly: over ${Math.round((SCREEN_UTIL - 1) * 100)}% over strength, envelope, overlap or slip)</td><td>would skip ${P.st.screened.toLocaleString()} of ${P.n.toLocaleString()} · <b style="color:${P.st.screenMiss ? 'var(--bad)' : 'var(--ok)'}">${P.st.screenMiss ? P.st.screenMiss + ' of those pass in 3D, so the pre-screen would lose them' : 'none of those pass in 3D, so it looks safe'}</b></td></tr>
     </tbody></table>` : ''}
     <p style="margin:8px 0">The chart below shows only this pilot. If the numbers look right, the full search will test ${n.toLocaleString()} designs${P.total > S.bigCap ? ` (a random ${n.toLocaleString()} of the ${P.total.toLocaleString()}, because "Max designs per run" is ${S.bigCap.toLocaleString()})` : ''}, ${fmtTime(n * P.msPer)}.</p>
-    <div class="btns"><button type="button" class="btn acc sm" data-level="main" id="bigFull">Looks right: run the full search…</button><button type="button" class="btn ghost sm" data-level="quiet" id="bigDiscard">Discard pilot</button></div>`;
+    <div class="btns"><button type="button" class="btn acc sm" data-level="main" id="bigFull">Looks right: run the full search…</button><button type="button" class="btn ghost sm" data-level="quiet" id="bigDiscard">Discard pilot</button></div>
+    <p id="pilotOld" style="margin:8px 0 0" hidden></p>`;
   $('bigFull').addEventListener('click', openBigModal);
   $('bigDiscard').addEventListener('click', () => { big.pilot = null; sweepMode = 'none'; paintBigMode(); });
+}
+// UI-S9 (#996): an input has changed since the pilot, so the full search doesn't start. The pilot box says why on its own line under its two keys,
+// where it wraps; the sweep bar's one row cut it off. It stays until a new pilot, Discard pilot, or the inputs are back (checkStale).
+function sayPilotOld(aloud) {
+  const el = $('pilotOld'), m = 'Inputs changed since the pilot. Run a new pilot first.';
+  el.textContent = m; el.hidden = false; el.scrollIntoView({ block: 'nearest' }); if (aloud) bigSay(m);
 }
 let bigOpener = null;   // the control that opened the full-search dialog; it gets focus back when the dialog closes (UI-K2 / UI-W13, QA TE-B-850)
 function openBigModal() {
   const P = big.pilot; if (!P) return;
-  if (sweepSig() !== P.sig) { const m = 'Inputs changed since the pilot. Run a new pilot first.'; $('bigMsg').textContent = m; if ($('bigModal').hidden) bigSay(m); return; }   // read out (UI-K4); on a time-limit change in the open dialog, Run says it
+  if (sweepSig() !== P.sig) { sayPilotOld($('bigModal').hidden); return; }   // read out (UI-K4); on a time-limit change in the open dialog, Run says it
   const n = plannedN(P, P.msPer);
   const pre = P.st ? (n * (P.ms2per + (1 - P.st.screened / Math.max(1, P.n)) * P.ms3per)) : 0;
   $('bigModalText').innerHTML = (P.st ? `<b>3D search.</b> <label class="check"><input type="radio" name="bigHow" value="full" ${big.prescreen ? '' : 'checked'}> Solve every design in 3D (${fmtTime(n * P.msPer)})</label>
@@ -835,7 +843,7 @@ function frontPos(pos, woodA, yA) {
 function runFull(ck) {
   const P = ck ? { Dm: sweepDims(), total: ck.total, sig: sigNow(ck.sig) } : big.pilot; if (!P || big.running || sweepBusy) return;
   // a new run belongs to the inputs its quick look had, as openBigModal() asks; the dialog may have been open a while. Resume has its own check
-  if (!ck && sweepSig() !== P.sig) { const m = 'Inputs changed since the pilot. Run a new pilot first.'; $('bigMsg').textContent = m; bigSay(m); return; }
+  if (!ck && sweepSig() !== P.sig) { sayPilotOld(true); return; }
   // big runs go in batches of BATCH designs: each batch keeps only its best-trade designs, then its memory is reused.
   // The best-trade lines of the whole run are the best of every batch's, so they stay exact.
   const BATCH = window.__batch || 2000000, RUN_MAX = 100000000;
