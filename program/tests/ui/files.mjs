@@ -510,13 +510,18 @@ try {
       window.__midRun = async (go, kind) => {
         const $ = id => document.getElementById(id), T = $('toast'), dt = new DataTransfer(); dt.items.add(window.__files[kind]);
         document.activeElement && document.activeElement.blur(); T.textContent = ''; $('sweepFileBox').hidden = true; await 0; const rows = __dbg.rows;
-        go(); const rules = JSON.stringify(__dbg.ctx), busy0 = $('runSweep').disabled;
+        // the run waits at its first step until the pick is answered: on a slow machine a quick look was over before the file had been read (TE-B-2223).
+        // Only the timers of 0 ms that starting the run sets are held, for 20 s at most; the page's own busy state and its answer are what is checked
+        const timer = window.setTimeout, held = []; let free = false; const letGo = () => { free = true; held.splice(0).forEach(f => f()); };
+        window.setTimeout = (f, ms, ...a) => ms ? timer(f, ms, ...a) : timer(() => { free ? f(...a) : held.push(() => f(...a)); }, 0);
+        try { go(); } finally { window.setTimeout = timer; } timer(letGo, 20000);
+        const rules = JSON.stringify(__dbg.ctx), busy0 = $('runSweep').disabled;
         $('filePick').files = dt.files; $('filePick').dispatchEvent(new Event('change'));
         const same = () => __dbg.rows === rows && JSON.stringify(__dbg.ctx) === rules && $('sweepFileBox').hidden;
         let hit = null; const look = () => { hit = hit || { busy: busy0 && $('runSweep').disabled, said: T.textContent, role: T.getAttribute('role'), same: same(), rows: __dbg.rows.length }; };
         const eye = new MutationObserver(look); eye.observe(T, { childList: true, characterData: true, subtree: true });
         while (!hit) { if (!same() || !$('runSweep').disabled) look(); await new Promise(r => setTimeout(r, 2)); }
-        eye.disconnect(); return hit;
+        eye.disconnect(); letGo(); return hit;
       };
       return d;
     });
