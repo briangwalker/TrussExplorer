@@ -130,6 +130,35 @@ try {
     check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  // RMA-125 (#860, UI-A13 1.5.60, UI-D6, UI-D7): Σ in Truss 2D adds the wood and the capacity only, side by side 8 px under the callouts, wood first
+  // on the determinacy callout's left edge. Each is whole and on top, and covers no drawing text, callout, pile or books; a zoom doesn't move them.
+  const sigmaProbe = () => {
+    const svg = document.getElementById('draw'), ov = document.getElementById('resOv'), bx = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+    const hit = (a, c) => Math.min(a.r, c.r) - Math.max(a.l, c.l) > 0.5 && Math.min(a.b, c.b) - Math.max(a.t, c.t) > 0.5, bad = [];
+    const others = [...svg.querySelectorAll('text, .dimlab rect, [data-callout] rect, [data-keep]')].filter(e => e.getBoundingClientRect().width > 0);
+    const boxes = ov && !ov.hidden ? [...ov.children] : [], at = boxes.map(bx), was = [ov, ...ov.querySelectorAll('*')].map(e => [e, e.style.pointerEvents]);
+    was.forEach(([e]) => { e.style.pointerEvents = 'auto'; });   // the layer lets clicks through: take them for a moment, so elementFromPoint can see it (3 px in: the corners are round)
+    boxes.forEach((e, i) => { const q = at[i], said = e.querySelector('span').textContent.slice(0, 8);
+      for (let x = 0; x <= 8; x++) for (let y = 0; y <= 4; y++) { const o = document.elementFromPoint(q.l + 3 + (q.r - q.l - 6) * x / 8, q.t + 3 + (q.b - q.t - 6) * y / 4); if (!o || !e.contains(o)) bad.push(`${said} under ${o ? o.id || o.className.baseVal || o.className || o.tagName : 'nothing'}`); }
+      others.forEach(o => { if (hit(q, bx(o))) bad.push(`${said} on ${o.dataset.keep || o.textContent.slice(0, 20) || o.tagName}`); }); });
+    was.forEach(([e, v]) => { e.style.pointerEvents = v; });
+    const det = bx(svg.querySelector('[data-callout="det"] rect'));
+    return { said: boxes.map(e => e.textContent), at, dx: at[0] ? at[0].l - det.l : null, dy: at.map(q => q.t - det.b), gap: at[1] ? at[1].l - at[0].r : null, bad: [...new Set(bad)] };
+  };
+  for (const vp of [{ width: 1366, height: 768 }, { width: 1024, height: 768 }]) {
+    const tag = `${vp.width}x${vp.height}, Σ on`, p = await openPage(b, srv.url, vp); await p.waitForTimeout(500);
+    await p.evaluate(() => { const e = document.getElementById('resOnDraw'); e.checked = true; e.dispatchEvent(new Event('change', { bubbles: true })); });
+    await p.waitForFunction(() => !document.querySelector('.te-toast'), null, { timeout: 60000 }).catch(() => {}); await p.waitForTimeout(400);
+    const r = await p.evaluate(sigmaProbe), near = (a, c) => a !== null && Math.abs(a - c) < 0.6;
+    check(`${tag}: the wood, then the capacity, and nothing a callout already says (UI-A13, #860)`, r.said.length === 2 && /^\d+ mmwood/.test(r.said[0]) && /^[\d.]+ kgcapacity/.test(r.said[1]), JSON.stringify(r.said));
+    check(`${tag}: each is whole, on top, and covers no text, callout, pile or books (UI-D6, UI-D7)`, r.said.length > 0 && r.bad.length === 0, r.bad.slice(0, 5).join('; '));
+    check(`${tag}: 8 px under the callouts, the wood on the determinacy callout's left edge, the capacity beside it (UI-A13)`, near(r.dx, 0) && r.dy.length === 2 && r.dy.every(d => near(d, 8)) && r.gap >= 4, JSON.stringify([r.dx, r.dy, r.gap]));
+    await p.evaluate(() => { document.querySelector('#drawWrap .navpad [data-d="in"]').dispatchEvent(new MouseEvent('click', { bubbles: true })); TrussApp.redraw(); }); await p.waitForTimeout(200);
+    const z = await p.evaluate(sigmaProbe);
+    check(`${tag}: zooming in doesn't move them (UI-A13)`, z.at.length === 2 && z.at.every((q, i) => near(q.l, r.at[i].l) && near(q.t, r.at[i].t)) && !near(z.dx, 0), JSON.stringify([r.at, z.at]));
+    check(`${tag}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  }
   // UI-D7 (#503, BPD-16): Home, the first view and a new bridge fit the drawing, its labels, the sweep legend and the three callouts into the
   // stage area the windows leave free in their default homes (Inputs on the left, the sweep bar at the bottom, the view control and the
   // Drawing icons on the right), 16 px margin; moving or folding a window never refits; nothing sits on the books or the pile; phone fits the stage.
