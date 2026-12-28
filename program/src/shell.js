@@ -713,6 +713,14 @@ if (!SH_CLASSIC) {
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
+    // UI-W9 (#245): a click anywhere on a hovered peek keeps the window open, and what was clicked still does its job. Capture, because the
+    // Analysis tabs stop the click on its way up. Shrink and Grow stop here: Shrink can lie right under the pointer and folded it again
+    if (id !== 'pip') wins[id].addEventListener('click', ev => {
+      if (!wins[id].classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek)) return;
+      if (ev.target.closest('.s-ph [data-step]')) ev.stopPropagation();
+      if (id === 'sweep') sweepPeek = innerWidth;   // no room for its words: they stay, as from ⋯ (growSweep); with room, layout() clears this
+      setState(id, 'W');
+    }, true);
   });
 
   // icons for the I state

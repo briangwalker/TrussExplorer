@@ -789,6 +789,34 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`#911 ${w}x${h}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- #245 (UI-W9; RMA-135): one click on a hovered peek of Sweep or View options opens the window, and it stays open ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u);   // the starter sweep keeps the page busy at first
+    const peek = async (at, id) => {
+      await u.mouse.move(683, 300); await u.evaluate(([x, w]) => { __shell.go(x); __shell.setState(w, 'T'); }, [at, id]); await u.waitForTimeout(500);
+      await u.hover(`.tabE[data-tab="${id}"]`);
+      return u.waitForFunction(w => document.getElementById('win-' + w).classList.contains('peek'), id, { timeout: 5000 }).then(() => true, () => false);
+    };
+    // the pointer goes back over the drawing or chart and waits longer than the peek does
+    const away = async id => { await u.mouse.move(683, 300, { steps: 4 }); await u.waitForTimeout(700); return { peeked, state: await st(u, id), shown: await visible(u, `#win-${id} .s-ph`), ...await u.evaluate(w => ({ peek: document.getElementById('win-' + w).classList.contains('peek') }), id) }; };
+    const open = z => z.peeked && z.state === 'W' && z.shown && !z.peek;
+    let peeked = false;
+    for (const [at, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
+      peeked = await peek(at, id); await u.mouse.down(); await u.mouse.up();   // where the pointer is: on the tab, under the peek
+      const z = await away(id); check(`#245 ${at}: pointing at the ${id} tab and one click opens the window, and it stays`, open(z), JSON.stringify(z));
+    }
+    peeked = await peek('analysis', 'view');
+    const t = await u.evaluate(() => { const e = document.querySelector('#win-view [role="tab"][aria-selected="false"]'), r = e.getBoundingClientRect(); return { t: e.dataset.t, x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+    await u.mouse.move(t.x, t.y, { steps: 6 }); await u.mouse.click(t.x, t.y);
+    const z = await away('view'); z.picked = await u.evaluate(k => document.querySelector(`#win-view [role="tab"][data-t="${k}"]`).getAttribute('aria-selected') === 'true', t.t);
+    check('#245 analysis: a tab clicked inside the peek of View options is picked, and the window stays', open(z) && z.picked, JSON.stringify(z));
+    // where the Sweep bar's words have no room beside the other windows, the click still gives the words, not the icons
+    await u.setViewportSize({ width: 820, height: 1180 }); peeked = await peek('truss', 'sweep'); await u.mouse.down(); await u.mouse.up();
+    const n = await away('sweep'); n.as = await u.evaluate(() => document.getElementById('win-sweep').dataset.state);
+    check('#245 820x1180: the clicked Sweep bar stays in words where they have no room', n.peeked && n.state === 'W' && n.shown && n.as === 'W', JSON.stringify(n));
+    check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
   {
     const u = await openPage(b, srv.url, { width: 640, height: 712 }), T = '.tabE[data-tab="inputs"]';
