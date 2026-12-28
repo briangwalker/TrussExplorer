@@ -53,6 +53,21 @@ try {
   await enter('FS', '-3', 'Enter'); await p.evaluate(() => { __dbg.S.mat.FS = 2; }); await open(); const l2 = await box('FS'), fs = l2.split('|');
   check('and that box follows the next bridge that opens', fs[0] === fs[1] && fs[2] === 'true', l2);
 
+  // BPD-85 (UI-I3): an emptied box means nothing, never 0 or 1: the number in use comes back; a typed 0 still counts
+  const emptied = await p.evaluate(() => {
+    document.querySelector('#topShape [data-v="parabola"]').click(); document.querySelector('#bottom [data-v="parabola"]').click();
+    const els = [...document.querySelectorAll('#inputsPane input[type=number]')].filter(e => e.agreed != null), out = [], S = () => JSON.stringify(__dbg.S);
+    for (const e of els) { const was = e.value, s = S(); e.value = ''; e.dispatchEvent(new Event('change', { bubbles: true })); if (was === '' || e.value !== was || S() !== s) out.push(`${e.id} ${was} -> ${e.value}`); }
+    return { n: els.length, out };
+  });
+  check('every number box, emptied, keeps its number, in the box and in the bridge', emptied.n > 25 && !emptied.out.length, JSON.stringify(emptied));
+  const book = () => p.evaluate(() => [document.getElementById('mBook2').value, __dbg.S.load.mBook2].join('|')), toastUp = () => p.evaluate(() => { const t = window.__shell.toasts.el; return !!t && !t.hidden; });
+  await enter('mBook2', '3', 'Tab'); await p.evaluate(() => { const t = window.__shell.toasts.el; if (t) t.hidden = true; });
+  const q0 = [await enter('mBook2', '', 'Enter') && await book(), await toastUp()]; await enter('mBook2', '0', 'Enter'); const q1 = await book();
+  check('Book 2 at 3 kg, emptied, then Enter: 3 again and no toast; 0 typed there gives 0', q0[0] === '3|3' && !q0[1] && q1 === '0|0', JSON.stringify([q0, q1]));
+  await start('80'); await p.keyboard.press('Control+a'); await p.keyboard.press('Delete'); await open(); await p.keyboard.press('Tab'); const q2 = await three();
+  check('emptied while a bridge opens, then Tab: the opened bridge\'s 57, not the 80 from before', q2 === '57|57|57', q2);
+
   // #974 (UI-I8, UI-W10): Ctrl+Z right after Enter does what the toast's Undo does, and focus stays; with a number half typed it undoes the typing
   const undoUp = () => p.evaluate(() => { const t = window.__shell.toasts.el; return !!t && !t.hidden && !!t.querySelector('[data-undo]'); });
   const keyZ = async k => { await p.keyboard.press(k || 'Control+z'); await p.waitForTimeout(200); };

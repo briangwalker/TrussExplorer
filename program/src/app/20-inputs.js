@@ -286,9 +286,15 @@ function setVal(id, v) {
 }
 // Enter or Tab in a number box ends the typing (#960, UI-I3): the box then shows the number the bridge uses. The first listener runs before
 // the box's own handler: what was typed counts as agreed, so setVal() above may write over it when the bridge stops at a limit (300 → 200).
-// The second runs after it: a number the handler refused (nothing, or one below 0) changed nothing, so the boxes are painted from the bridge
+// The second runs after it: a number the handler refused (one below 0) changed nothing, so the boxes are painted from the bridge
 // again. Only boxes setVal() fills have 'agreed'; a sweep range's boxes don't, and keep what was typed.
-$('inputsPane').addEventListener('change', ev => { const el = ev.target; if (el.type === 'number' && el.agreed != null) { el.agreed = el.value; el.entered = true; } }, true);
+// A box left empty changes nothing: the number in use comes back (el.inUse, if a bridge opened meanwhile) and no handler hears of it, for whom
+// +'' would be a 0 nobody typed.
+$('inputsPane').addEventListener('change', ev => {
+  const el = ev.target; if (el.type !== 'number' || el.agreed == null) return;
+  if (el.value === '') { el.value = el.inUse != null ? el.inUse : el.agreed; el.agreed = el.value; if (document.activeElement === el) el.select(); ev.stopImmediatePropagation(); return; }
+  el.agreed = el.value; el.entered = true;
+}, true);
 $('inputsPane').addEventListener('change', ev => { const el = ev.target; if (!el.entered) return; el.entered = false; if (!update.failed) { paintInputs(); paint3Inputs(); } });
 // Ctrl+Z / ⌘Z in one of these boxes (#974, UI-I8, UI-W10), as in the ✎ editor's boxes (#739, 30-drawing.js): while the box shows the number it
 // last agreed on with the bridge, the browser's undo and redo do nothing, and right after a change in this box, with focus still in it, the key
