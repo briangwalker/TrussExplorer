@@ -1064,7 +1064,7 @@ await Promise.all([[844, 390, 'notebook-calc'], [700, 360, 'notebook-calc'], [66
       for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) { const e = document.elementFromPoint(r.left + r.width * i / 10, r.top + r.height * j / 10); if (!T.contains(e)) o.push(e ? e.className || e.id || e.tagName : 'none'); } return r.width > 0 ? o : ['no tab']; });
     check(`${tag}: its tab is on top at all 81 points looked at (UI-W7)`, under.length === 0, JSON.stringify([...new Set(under)]));
     check(`${tag}: the Drawing or Chart key tab, where it shows, is whole, on top and 8 px clear of it (UI-W16)`, !m.tab || (m.whole && m.top && gap8(m.tab, m.pipTab)), JSON.stringify([m.tab, m.pipTab]));
-    if (pl === 'truss' && v === 'W') {   // in Analysis, View options with no height left still lies on these keys
+    if (v === 'W') {   // in Analysis too since #962
       const cut = await p.evaluate(() => [...document.querySelectorAll('#win-pip .s-ph :is(select, button)')].filter(e => e.getClientRects().length).map(k => { const r = k.getBoundingClientRect(); let n = 0;
         for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) { const e = document.elementFromPoint(r.left + r.width * i / 10, r.top + r.height * j / 10); if (!e || !k.contains(e)) n++; } return [k.getAttribute('aria-label') || k.className, n]; }));
       check(`${tag}: nothing lies on the keys in its title row (UI-W16)`, cut.length >= 2 && cut.every(c => c[1] === 0), JSON.stringify(cut));
@@ -1073,6 +1073,31 @@ await Promise.all([[844, 390, 'notebook-calc'], [700, 360, 'notebook-calc'], [66
     check(`${tag}: a click on it ${v === 'W' ? 'folds' : 'opens'} the small view`, await p.evaluate(() => __shell.state.w[__shell.state.place].pip) === (v === 'W' ? 'T' : 'W'));
   }
   check(`#658 ${w}x${h} ${theme}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}));
+// ---------- #962 (UI-W16, UI-W15, UI-K2): with less height than its title row, View options shows as its tab in Analysis, and comes back with room ----------
+await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'], [932, 430, 'notebook-calc', 'W'], [956, 440, 'wireframe', 'W'], [500, 300, 'notebook-calc', 'T']].map(async ([w, h, theme, small]) => {
+  const p = await openPage(b, srv.url, { width: w, height: h }), tag = `#962 ${w}x${h} ${theme}`;
+  await p.evaluate(([t, s]) => { __shell.applyTheme(t); __shell.state.pipFirst = 2; __shell.go('analysis'); __shell.state.w.analysis.view = 'W'; __shell.setState('pip', s); }, [theme, small]); await p.mouse.move(3, h - 3); await settle(p);
+  const look = () => p.evaluate(() => { const box = q => { const e = document.querySelector(q); if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+    const T = document.querySelector('.tabE[data-tab="view"]'), t = box('.tabE[data-tab="view"]'), V = document.getElementById('win-view'), a = document.activeElement; let on = 0;
+    if (t) for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (document.elementFromPoint(t.l + (t.r - t.l) * i / 10, t.t + (t.b - t.t) * j / 10) === T) on++;
+    return { view: box('#win-view'), tab: t, on, words: !!t && T.scrollWidth <= T.clientWidth + 1, pip: box('#win-pip'), pipHead: box('#win-pip .s-ph'), pipTab: box('.tabE[data-tab="pip"]'), keyTab: box('.tabE[data-tab="drawing"]'), pad: box('#tradeCanvas ~ .navpad'), card: box('#resCard'), bar: box('#shellNav'),
+      saved: __shell.state.w.analysis.view, peek: V.classList.contains('peek'), inView: V.contains(a), onTab: a === T, vw: innerWidth, vh: innerHeight }; });
+  let m = await look();
+  check(`${tag}: View options shows as its tab, whole and on top; its saved state stays (UI-W16)`, !m.view && !!m.tab && m.on === 81 && m.words && m.tab.l >= 0 && m.saved === 'W', JSON.stringify(m));
+  check(`${tag}: that tab is clear of the small view's keys and tab, the Chart key's tab, the view control, the results and the top bar`, !!m.tab && [m.pipHead, m.pipTab, m.keyTab, m.card, m.bar].every(q => gap8(m.tab, q)) && !ov(m.tab, m.pad), JSON.stringify(m));
+  await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await settle(p); m = await look();
+  check(`${tag}: Enter on it opens the window as a peek, inside the page, with the focus in it, clear of the small view, the view control, the results and the top bar (UI-W15)`,
+    m.peek && !!m.view && m.inView && m.view.b - m.view.t > 40 && m.view.l >= 0 && m.view.r <= m.vw && m.view.b <= m.vh && [m.pip, m.pipTab, m.pad, m.card, m.bar].every(q => !ov(m.view, q)), JSON.stringify(m));
+  await p.keyboard.press('Escape'); await settle(p); m = await look();
+  check(`${tag}: Esc closes it, focus on the tab`, !m.view && !m.peek && m.onTab, JSON.stringify(m));
+  await p.click('.tabE[data-tab="view"]', { timeout: 3000 }).catch(() => {}); await p.mouse.move(3, h - 3); await p.waitForTimeout(700); m = await look();
+  check(`${tag}: pressed open, it stays when the pointer leaves`, m.peek && !!m.view, JSON.stringify(m));
+  await p.focus('.tabE[data-tab="view"]'); await p.evaluate(s => { if (s === 'W') __shell.setState('pip', 'T'); }, small); if (small === 'T') await p.setViewportSize({ width: 1024, height: 768 }); await settle(p); m = await look();
+  check(`${tag}: with room again the window is back, with the focus its tab had (UI-K2)`, !!m.view && !m.tab && !m.peek && m.inView && m.view.b - m.view.t > 40, JSON.stringify(m));
+  await p.evaluate(() => __shell.setState('view', 'T')); await settle(p); m = await look();
+  check(`${tag}: folded by the person, it stays its tab`, !m.view && !!m.tab && m.saved === 'T', JSON.stringify(m));
+  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }));
 {   // the Architecture Lead's SHOULD on #819: a browser that refuses the picture's style sheet loses only that picture
   const p = await openPage(b, srv.url, { width: 1440, height: 900 });

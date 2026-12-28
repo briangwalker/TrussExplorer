@@ -172,6 +172,26 @@ try {
   check('after the sweep: fresh, no banner, and the dots are the results (rows(), less the designs with no result on a result axis, UI-I10)', s.kind === 'fresh' && !s.note && s.dots === nRows && nRows > 0, JSON.stringify({ s, nRows }));
   check('after the sweep: the table of lightest designs is back', await p.evaluate(() => document.querySelectorAll('#frontTbl tbody tr').length > 0));
 
+  // 4b2. an input changed while the sweep runs (#970, UI-S5, WCAG 4.1.3): the results belong to the old inputs, so when the run ends the chart
+  // itself is out of date, with its banner, and its live region says so once
+  const midRun = async id => {
+    await sampler(id);
+    await p.evaluate(() => document.getElementById('runSweep').click());
+    await p.waitForFunction(id => document.getElementById(id).dataset.chartState === 'sweeping', id, { timeout: 20000 }).catch(() => {});
+    await bumpBook(p);
+    const mid = await p.evaluate(() => __dbg.live.kind);
+    await p.waitForFunction(() => !document.getElementById('runSweep').disabled && __dbg.live.kind === 'none', null, { timeout: 120000 }); await p.waitForTimeout(700);
+    const says = (await sampled()).map(x => x.lv).filter((v, i, a) => i === 0 || v !== a[i - 1]), e = await st(p, id), want = T.t('chart.state.stale').replace('{what}', T.t('chart.state.whatBookLen'));
+    return { mid, e, want, times: says.filter(v => v === want).length, says };
+  };
+  let M = await midRun('tradeCanvas');
+  check('changed in mid-run: the sweep was still running when the book length changed', M.mid === 'sweep', M.mid);
+  check('changed in mid-run: at the end the 2D chart is out of date, its dots faded, its banner naming the book length', M.e.kind === 'stale' && M.e.alpha < 0.7 && !!M.e.note && M.e.note.vis && M.e.note.text === M.want && M.e.barStale === true, JSON.stringify(M.e));
+  check('changed in mid-run: the chart\'s live region says it once', M.times === 1 && M.e.lv.text === M.want && M.e.lv.same, JSON.stringify(M.says));
+  await runSweep(p);
+  s = await st(p, 'tradeCanvas');
+  check('changed in mid-run, then run again: fresh, no banner', s.kind === 'fresh' && !s.note && s.lv.text === '', JSON.stringify(s));
+
   // 4c. the live draws' cost (#585 MUST, TE-B-933): the sweep runs on the page's thread and each live draw repaints every finished design, so they
   // are held to at most one a second and none while the chart is off screen; a sweep with the chart on screen takes at most 1.25x the time it takes
   // with the chart hidden (before the fix: 2.5x, 13 s -> 32 s for the starter sweep). Same sweep, same page, one after the other.
@@ -211,6 +231,10 @@ try {
   check('3D sweeping: the 3D chart shows the sweeping banner and growing dots while it runs', sw3.length > 1 && sw3[sw3.length - 1].dots >= sw3[0].dots && sw3.some(x => x.dots > 0) && sw3.every(x => re.test(x.msg || '')), JSON.stringify(sw3.map(x => x.dots).slice(0, 10)));
   s = await st(p, 'c3Canvas');
   check('3D run again: cleared', s.kind === 'fresh' && !s.note, JSON.stringify(s));
+
+  M = await midRun('c3Canvas');
+  check('3D changed in mid-run: at the end the 3D chart is out of date, with its banner, said once', M.mid === 'sweep' && M.e.kind === 'stale' && !!M.e.note && M.e.note.text === M.want && M.times === 1, JSON.stringify({ mid: M.mid, e: M.e, says: M.says }));
+  await runSweep(p);
 
   // 6. quick look (UIE-12, TE-B-737; UI-S5 'Quick look: the pilot says so'): after a pilot the banner says the chart shows only its {n} random designs
   // and offers the full search through the pilot box's own handler; the full search clears it

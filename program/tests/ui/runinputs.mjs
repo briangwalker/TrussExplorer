@@ -1,0 +1,61 @@
+// BPD-82 (TE-B-2207, #217): a run judges all its designs by the inputs as they were at its start, so an input changed in mid-run can't mix
+// two sets of rules in its rows. Each run here is compared, design by design, with the same run left alone: the normal sweep, the quick look
+// and the full search, in 2D and in 3D. The change goes in through the input's own box, as the first designs of the run are done.
+//   node tests/ui/runinputs.mjs
+import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
+
+const srv = await serve(undefined, { shell: true }), b = await browser();
+const check = checker('run inputs: ');
+try {
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p);
+  await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+  await p.evaluate(() => {
+    const $ = id => document.getElementById(id), S = __dbg.S; S.autoRerun = false; window.__S = S;
+    window.put = o => Object.entries(o).forEach(([id, v]) => { const e = $(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); e.dispatchEvent(new Event('change', { bubbles: true })); });
+    // 500 designs: 25 heights x 5 panel counts x 4 patterns. All of them are in a quick look (up to 1,000), so its rows can be compared too
+    for (const k of ['R', 'A', 'D', 'S', 'O', 'T', 'Q', 'V', 'C', 'B', 'L', 'X', 'M', 'K', 'F']) { const e = $(k === 'O' ? 'swVaryOv' : 'swOn' + k); if (e.checked) e.click(); }
+    put({ swH0: 40, swH1: 100, swHs: 2.5 });
+    // each look at the clock moves it on 2 ms, so a quick look or a full search works in many small steps on a fast computer too
+    const now = performance.now.bind(performance); let on = 0; performance.now = () => now() + (on += 2);
+    let act = null; __dbg.onLive(() => { if (act && __dbg.live.done >= 10 && __dbg.live.done < __dbg.live.total) { const f = act; act = null; f(); } });
+    window.run = async (kind, change) => {
+      const v = __dbg.sweepVersion; act = change ? () => put(change) : null;
+      if (kind === 'sweep') $('runSweep').click(); else if (kind === 'pilot') $('bigSearch').click();
+      else { $('bigFull').click(); put({ bigHrs: 0 }); $('bigGo').click(); }
+      const began = $('runSweep').disabled;
+      while ($('runSweep').disabled) await new Promise(r => setTimeout(r, 5));
+      const mid = !act; act = null;
+      return { ok: began && mid && __dbg.sweepVersion > v, rows: new Map(__dbg.rows.map(r => [r.idx, JSON.stringify(r)])), pass: __dbg.rows.filter(r => r.passes).length,
+        rules: [__dbg.ctx.FS, __dbg.ctx.defl, __dbg.ctx.bookKg].join(), why: kind === 'pilot' ? $('bigBox').querySelector('p').textContent : ($('sweepMsg').textContent.match(/Most common.*/) || [''])[0], stale: [...document.querySelectorAll('.staleMsg')].some(e => !e.hidden), same: __dbg.S === window.__S };
+    };
+    window.differ = (x, y) => { let n = Math.abs(x.rows.size - y.rows.size); x.rows.forEach((r, i) => { if (y.rows.get(i) !== r) n++; }); return n; };
+  });
+  const FROM = { FS: 2, deflLimit: 2, mBook1: 1.5, E: 3000, tilt3d: 0 };
+  const TO = { FS: ['the factor of safety', 5], deflLimit: ['the deflection limit', 0.1], mBook1: ['the load', 4], E: ['the wood\'s E', 1500], tilt3d: ['the 3D tilt', 8] };
+  const NAMES = { sweep: 'a sweep', pilot: 'a quick look', full: 'a full search' };
+  for (const [ana, ids] of [['2d', ['FS', 'deflLimit', 'mBook1', 'E']], ['3d', ['FS', 'deflLimit', 'mBook1', 'E', 'tilt3d']]]) {
+    const alone = await p.evaluate(async ([ana, from]) => {
+      if (__dbg.S.anaMode !== ana) document.querySelector(`#anaSwitch [data-ana="${ana}"]`).click();
+      put(from); window.ref = {}; for (const k of ['sweep', 'pilot', 'full']) ref[k] = await run(k);
+      return [ref.sweep, ref.pilot, ref.full].map(r => [r.rows.size, r.pass]).concat([[differ(ref.sweep, await run('sweep'))]]);
+    }, [ana, FROM]);
+    check(`${ana}: left alone, all three runs have the 500 designs, some of them fail, and a second sweep gives the same rows`, alone.slice(0, 3).every(([n, k]) => n === 500 && k > 0 && k < n) && alone[3][0] === 0, JSON.stringify(alone));
+    // 3D takes about ten times as long, so there the quick look and the full search get all the changes at once
+    for (const kind of ['sweep', 'pilot', 'full']) for (const set of ana === '2d' || kind === 'sweep' ? ids.map(i => [i]) : [ids]) {
+      const r = await p.evaluate(async ([kind, from, to]) => {
+        if (kind === 'full') { put(from); await run('pilot'); }   // a full search starts from a quick look with the same inputs
+        const r = await run(kind, to), q = ref[kind], id = Object.keys(to)[0], took = +document.getElementById(id).value === to[id];
+        const out = { ok: r.ok, took, differ: differ(q, r), pass: [q.pass, r.pass], rules: r.rules === q.rules, why: r.why === q.why, stale: r.stale, same: r.same };
+        put(from); return out;
+      }, [kind, FROM, Object.fromEntries(set.map(i => [i, TO[i][1]]))]);
+      const what = set.length > 1 ? 'every one of them' : TO[set[0]][0];
+      check(`${ana}: ${what} changed during ${NAMES[kind]}: rows, rules and counts are those of a run left alone`, r.ok && r.took && r.differ === 0 && r.rules && r.why, JSON.stringify(r));
+      check(`${ana}: ${what} changed during ${NAMES[kind]}: the page keeps the new value and says the results are out of date`, r.ok && r.took && r.stale && r.same, JSON.stringify(r));
+    }
+  }
+  check('no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  await p.close();
+} finally { await b.close(); srv.close(); }
+const bad = check.results.filter(r => !r.ok);
+console.log(`\n${check.results.length - bad.length}/${check.results.length} run-inputs checks passed`);
+process.exit(bad.length ? 1 : 0);

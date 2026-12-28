@@ -48,10 +48,10 @@ try {
         }
       } else {
         const say = JSON.stringify([l.ov, l.call]), box = r => (l.ov || []).find(e => r.test(e[2]));
-        const c = box(/^capacity/), d = box(/^deflection/);
-        if (what === 'loaded') check(`${tag}: kg, colours and the callout's ✓ or ✕, as before`, !!c && /^[\d.]+ kg$/.test(c[0]) && /var\(--(ok|bad)\)/.test(c[1]) && /var\(--(ok|bad)\)/.test(d[1]) && /✓|✕/.test(l.call.text) && /--(ok|bad)/.test(l.call.stroke), say);
+        const c = box(/^capacity/), once = !box(/^deflection/);   // the deflection is in its callout only (UI-A13 1.5.60, #860)
+        if (what === 'loaded') check(`${tag}: kg, colours and the callout's ✓ or ✕, as before`, !!c && /^[\d.]+ kg$/.test(c[0]) && /var\(--(ok|bad)\)/.test(c[1]) && once && /✓|✕/.test(l.call.text) && /--(ok|bad)/.test(l.call.stroke), say);
         else {
-          check(`${tag}: a dash and 'no result' in ink; nothing to fix is marked, so nothing says so`, !!c && c[0] === '—' && c[2] === 'capacity · no result' && c[1] === 'var(--ink)' && d[1] === 'var(--ink)', say);
+          check(`${tag}: a dash and 'no result' in ink; nothing to fix is marked, so nothing says so`, !!c && c[0] === '—' && c[2] === 'capacity · no result' && c[1] === 'var(--ink)' && once, say);
           check(`${tag}: the deflection callout has no ✓, ✕, pass or fail colour`, !!l.call && !/✓|✕/.test(l.call.text) && l.call.stroke === 'var(--ink)', say);
         }
       }

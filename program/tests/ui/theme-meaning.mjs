@@ -22,7 +22,9 @@ const snapshot = p => p.evaluate(() => {
   draw.querySelectorAll('circle').forEach(c => joints.push(c.getAttribute('cx') + ',' + c.getAttribute('cy') + (moved(c) ? ' moved:' + moved(c) : '')));
   // fail halos (red under a failing member) and the pass/fail marks on the drawing's results overlay
   const halos = [...draw.querySelectorAll('line:not(.mem)')].filter(l => l.getAttribute('stroke') === 'var(--bad)').map(l => cs(l).stroke);
-  const marks = [...document.querySelectorAll('#resOv:not([hidden]) .tc b, #resOv:not([hidden]) .bc b')].map(e => e.parentElement.className + ' ' + cs(e).color);
+  // the capacity's is in Σ's own text; the deflection's is on its callout, which Σ doesn't repeat (UI-A13 1.5.60, #860)
+  const marks = [...document.querySelectorAll('#resOv:not([hidden]) .tc b')].map(e => e.parentElement.className + ' ' + cs(e).color)
+    .concat([...draw.querySelectorAll('[data-callout="defl"] rect')].map(e => 'defl ' + cs(e).stroke));
   // swatches: one element per meaning colour, inside the drawing, so pass and fail are both covered whatever the design
   const host = document.getElementById('drawWrap') || draw.parentElement, sw = {};
   for (const v of ['comp', 'tens', 'zero', 'ok', 'bad']) {

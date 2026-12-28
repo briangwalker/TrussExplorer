@@ -501,6 +501,8 @@ body.shell #docModal .docFoot{flex:0 0 auto;margin-top:0;padding-top:10px;border
 #stage .tabE[data-tab="pip"].pip-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;border-radius:10px 10px 0 0}
 /* UIE-28 (UI-W16): the Chart key's tab where it can't stand clear of the small view's tab: on its side, still on the right edge */
 #stage .tabE[data-tab="drawing"].tab-low{writing-mode:horizontal-tb;width:auto;height:28px;padding:0 12px;box-sizing:border-box}
+/* #962 (UI-W16): View options' tab where its own column has no room: beside the view control, or beside the Chart key's tab */
+#stage .tabE[data-tab="view"].tab-low{height:28px;padding:0 12px;box-sizing:border-box;white-space:nowrap}
 
 /* UI-A22 key levels, Wireframe's looks (ART-S11; the other themes style [data-level] in themes/). A level changes the look only (UI-T2):
    main's under-edge and the pressed inset are box-shadows, quiet's outline is the key's own 1 px border; no padding, border width, font size or line height changes. Main keeps weight 600: at 700 every
@@ -540,16 +542,15 @@ body.shell tr.empty>td,body.shell tr.empty>td *{-webkit-user-select:none;user-se
    in OG; its line is a shadow, because the cells' own border scrolls away with the rows. A control brought into view stops 8 px clear of
    the header (WCAG 2.4.11).
    UIE-37 (TE-B-2197): histFit() in shell.js sets data-help and data-short. Where 3 rows wouldn't show, the help text folds behind the ⓘ
-   beside the keys (as on Members) and opens under them, so the ⓘ doesn't move; where 3 still don't fit, the list is 3 rows high and the
-   whole page scrolls inside itself */
+   beside the keys (as on Members) and opens under them (moved there in the page too, UIE-38), so the ⓘ doesn't move; where 3 still
+   don't fit, the list is 3 rows high and the whole page scrolls inside itself */
 #fsFill > [data-panel="hist"][data-vfit]:not([hidden]){display:flex;flex-direction:column;isolation:isolate}
 #fsFill > [data-panel="hist"][data-vfit]>*{flex:none}
-#fsFill > [data-panel="hist"][data-vfit]>.tablewrap{flex:1 1 0;min-height:0;overflow:auto;box-sizing:border-box;padding-bottom:8px;scroll-padding:41px 8px 8px;order:2}
+#fsFill > [data-panel="hist"][data-vfit]>.tablewrap{flex:1 1 0;min-height:0;overflow:auto;box-sizing:border-box;padding-bottom:8px;scroll-padding:41px 8px 8px}
 /* the first row can't scroll further down and the last no further up, so they keep room for a whole focus ring (7 px) themselves */
 #fsFill > [data-panel="hist"][data-vfit] #histTbl tbody>tr:first-child>td{padding-top:8px}
 #fsFill > [data-panel="hist"][data-vfit] #histTbl thead{position:sticky;top:0;z-index:1;background:var(--te-surface-2);box-shadow:0 1px 0 var(--te-line)}
 #fsFill > [data-panel="hist"][data-help="fold"]>#histHelp{display:none}
-#fsFill > [data-panel="hist"][data-help="open"]>#histHelp{order:1}
 #fsFill > [data-panel="hist"][data-short]>.tablewrap{flex:none}
 #histHelpBtn{min-width:24px;min-height:24px;padding:0 4px;border:0;background:none;color:inherit;font:inherit;cursor:pointer}
 /* BPD-62 (#144; UI-M4, UI-A11): the state badge while the bridge is restless, under the results card. Theme tokens only; z under the card's 80 */

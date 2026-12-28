@@ -68,6 +68,18 @@ try {
     return { n: els.length, out };
   });
   check('no number box stops its arrow keys short of what the bridge takes', tight.n > 25 && !tight.out.length, JSON.stringify(tight));
+  // #974 (UI-I8, UI-W10): Ctrl+Z right after Enter does what the toast's Undo does, and focus stays; with a number half typed it undoes the typing
+  const undoUp = () => p.evaluate(() => { const t = window.__shell.toasts.el; return !!t && !t.hidden && !!t.querySelector('[data-undo]'); });
+  const keyZ = async k => { await p.keyboard.press(k || 'Control+z'); await p.waitForTimeout(200); };
+  for (const [typed, used, key] of [['80', '80', 'Control+z'], ['300', '200', 'Control+z'], ['80', '80', 'Meta+z']]) {
+    await start('70'); const e = await enter('height', typed, 'Enter'), up = await undoUp(); await keyZ(key); const z = await box('height'), gone = !(await undoUp());
+    check(`h 70, then ${typed} and Enter, then ${key}: the box and the bridge say 70, focus stays, and the toast's Undo is used`, e === `${used}|${used}|true` && up && z === '70|70|true' && gone, JSON.stringify([e, up, z, gone]));
+    await keyZ(key); await keyZ('Control+Shift+z'); await keyZ('Control+y'); const n = await box('height');
+    check('and with no Undo up, the undo and redo keys change nothing', n === '70|70|true', n);
+  }
+  await start('70'); await enter('height', '80', 'Enter'); await type('85'); const h = [await box('height')];   // the browser takes the typing back in steps: 85, 8, 80
+  for (let i = 0; i < 4 && !h[h.length - 1].startsWith('80|'); i++) { await keyZ(); h.push(await box('height')); }
+  check('85 half typed over 80, then Ctrl+Z: only the typing goes, back to 80, and the bridge keeps 80', h[0] === '85|80|true' && h.length > 1 && h[h.length - 1] === '80|80|true' && h.every(x => x.endsWith('|80|true')), JSON.stringify(h));
 
   await p.focus('#name'); await type('Mine'); await p.keyboard.press('Enter'); await p.evaluate(() => { document.activeElement.blur(); }); await start('70'); await p.focus('#name'); await open();
   const n0 = await p.evaluate(() => [document.getElementById('name').value, __dbg.S.name]);
