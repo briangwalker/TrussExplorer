@@ -24,7 +24,11 @@ function memUndoable(text, change, back) {
   const T = window.__shell && window.__shell.toasts;
   undoSay('');
   const lists = () => JSON.stringify([S.sticks || {}, S.focus || []]);
-  if (T) T.show({ text, undo: () => { const now = lists(); S.sticks = before.sticks; S.focus = before.focus; update(); if (lists() !== now) undoSay(`Undone: ${back} again`); } });
+  if (!T) return;
+  const h = T.show({ text, undo: () => { const now = lists(); S.sticks = before.sticks; S.focus = before.focus; update(); if (lists() !== now) undoSay(`Undone: ${back} again`); } });
+  // UIE-44 (#501, UI-W10): landed() closes this toast when a whole bridge lands. Its own words element is its mark: off the page once another toast shows or this one has gone
+  const words = T.el && T.el.querySelector('.te-toast-t');
+  closeMemToast = () => { if (words && words.isConnected && h && h.close) h.close(); };
 }
 const memHas = e => `has ${e.n} stick${e.n === 1 ? '' : 's'}${e.n === 4 ? (e.bundle === 'compact' ? ', 2×2' : ', row') : ''}`;
 function memStep(k, d) {
