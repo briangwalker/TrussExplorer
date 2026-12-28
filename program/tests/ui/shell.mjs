@@ -824,6 +824,18 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('peek of Inputs, widened: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
+  { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
+    await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
+    const out = {};
+    for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) {
+      await u.evaluate(v => { const e = document.getElementById('themeSel'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, th); await u.waitForTimeout(400);
+      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med) };
+    }
+    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
+    check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- ?layout=classic keeps the v61 page ----------
   const c = await openPage(b, srv.url + '?layout=classic');
   check('?layout=classic: the v61 page, no #stage', await c.evaluate(() => !document.getElementById('stage') && !window.SHELL_ON) && await visible(c, 'header.top'));

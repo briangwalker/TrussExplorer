@@ -63,7 +63,9 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    Nothing moves when the control is already shown with that room. The sweep section's controls, in both layouts (the ⋯ panel's body scrolls at 1366x900) */
 #stage #s-sweep :is(button,input,select,[tabindex]),#stage .s-pan[data-win="sweep"] :is(button,input,select,[tabindex]){scroll-margin:8px}
 /* on the top bar and its folded tab the ground is strong / tab, not a light surface: the ring is the bar's own ink there (ART-C2 3:1; QA HOLD TE-B-460) */
-#stage .nav .nb:focus-visible,#stage .nav .vp.off button:focus-visible,#stage #navTabBox button:focus-visible{outline-color:var(--te-on-strong)}
+#stage .nav .nb:focus-visible,#stage .nav .vp.off button:focus-visible{outline-color:var(--te-on-strong)}
+/* the folded tab is only as tall as its keys, so a ring outside them landed on the page or was cut off by the stage's edge (#1006): there it sits inside the key, on the tab, in the tab's own text colour, in every theme (ART-S5) */
+#stage[data-theme] #navTabBox button:focus-visible{outline-color:currentColor!important;outline-offset:-3px!important}
 /* the lit place pill (.vp.on) is only 3 px taller than its buttons, so a ring 3 px outside them lands on the bar, not on the pill (QA HOLD TE-B-471): there the ring sits inside the pill's own 3 px edge (offset 0, radius 18 inside the pill's 21), on the surface it was measured for (ART-K17 --te-focus) */
 #stage .nav .vp.on button:focus-visible{outline-offset:0;border-radius:18px}
 
