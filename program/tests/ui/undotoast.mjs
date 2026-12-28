@@ -652,6 +652,23 @@ async function undoWords(url) {
   await step('a loaded design', () => p.evaluate(() => TrussPreview.load(__dbg.rows.find(r => Math.abs(r.height - __dbg.S.height) > 1), 'chart')), 'Loaded design', 'Undone: your bridge from before is back');
   check('UIE-43: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// UIE-44 (#501, UI-W10): the Members tab's toast closes as a preset lands, so its Undo can't put the older bridge's sticks and focus list on the new one
+async function memLanded(url) {
+  const p = await openPage(b, url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500); await p.click('#trackTabs [data-t="mem"]'); await p.waitForTimeout(500);
+  const lists = () => p.evaluate(() => JSON.stringify([__dbg.S.sticks || {}, __dbg.S.focus || []]));
+  const preset = async () => { await p.evaluate(() => { const e = document.getElementById('presetSel'); e.value = e.options[1].value; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(400); };
+  const change = async second => { const k = await p.evaluate(() => document.querySelector('#memTbl tbody tr[data-key]').dataset.key);
+    for (const act of ['mem-more', second]) { await p.click(`#memTbl tbody tr[data-key="${k}"] [data-act="${act}"]`); await p.waitForTimeout(300); } return toast(p); };
+  for (const [how, second, undo] of [['a click', 'mem-more', () => p.click('.te-toast [data-undo]', { timeout: 1000 }).catch(() => {})], ['Ctrl+Z', 'mem-focus', () => p.keyboard.press('Control+z')]]) {
+    const before = await change(second), mid = await lists(); await preset(); const after = await toast(p), own = await lists(); await undo(); await p.waitForTimeout(300); const now = await lists();
+    check(`UIE-44, ${how}: the Members tab's toast is gone once a preset opens`, !!before && before.undo && before.text.startsWith('Member ') && after === null, JSON.stringify({ before, after }));
+    check(`UIE-44, ${how}: the preset keeps its own sticks and focus list`, own !== mid && now === own, JSON.stringify({ mid, own, now }));
+  }
+  const was = await change('mem-more'); await p.evaluate(t => __shell.toasts.show({ text: t }), was ? was.text.replace(/Undo.*/, '') : 'none'); await preset(); const kept = await toast(p);
+  check('UIE-44: a toast shown since, even with the same words, stays', !!was && !!kept && was.text.startsWith(kept.text), JSON.stringify({ was, kept }));
+  check('UIE-44: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -671,6 +688,7 @@ try {
   await undoSaid(srv.url);
   await undoNames(srv.url);
   await undoWords(srv.url);
+  await memLanded(srv.url);
   await emptyToast();
   await emptyUndo({ width: 1366, height: 768 }, 'light'); await emptyUndo({ width: 390, height: 844 }, 'dark');
 } finally { await b.close(); srv.close(); }

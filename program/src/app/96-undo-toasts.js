@@ -28,7 +28,7 @@
 // ("Changed total book mass sweep from 1.5 → 1.6"), and a drop-down list is told by its label and its choices ("bow direction bow out → bow in").
 // UIE-43 (#980): the switch on an input's own row names the sweep, not the input ("Changed h sweep on → off"); one whose label says it itself
 // ("Sweep load shape") keeps its label. undoSay() lets the toasts made elsewhere (the Members tab, 'Loaded design' below) speak through #undoLive too.
-let undoSay = () => {};
+let undoSay = () => {}, closeMemToast = null;   // closeMemToast: closes the Members tab's latest toast, if it is still up (memUndoable(), 93-members.js)
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
@@ -220,6 +220,7 @@ let undoSay = () => {};
     held.clear(); ranges.clear(); steps.clear(); rest();   // what a drag or the wheel changed before it landed was the older bridge's (#501, #509)
     say('');
     if (shown) { const s = shown; shown = null; s.close(); }
+    if (closeMemToast) { const c = closeMemToast; closeMemToast = null; c(); }   // UIE-44: its Undo would put the older bridge's sticks on this one (#501)
   }
   if (typeof applyBridge === 'function') {
     const ab = applyBridge;
