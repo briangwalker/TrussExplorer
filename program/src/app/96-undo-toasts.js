@@ -26,6 +26,9 @@
 // once what is back ("Undone: h is 70 again"), with the input's whole name also where the toast cuts it.
 // UIE-41 (#980): a sweep without an input of its own (total book mass, load position, the two stick sweeps) names its boxes by the sweep
 // ("Changed total book mass sweep from 1.5 → 1.6"), and a drop-down list is told by its label and its choices ("bow direction bow out → bow in").
+// UIE-43 (#980): the switch on an input's own row names the sweep, not the input ("Changed h sweep on → off"); one whose label says it itself
+// ("Sweep load shape") keeps its label. undoSay() lets the toasts made elsewhere (the Members tab, 'Loaded design' below) speak through #undoLive too.
+let undoSay = () => {};
 (() => {
   const pane = $('inputsPane'); if (!pane) return;
   const last = new Map();          // control id -> last value seen (as a string)
@@ -35,6 +38,7 @@
   document.body.appendChild(live);
   const SAID_MS = 4000; let saidT = 0;
   const say = words => { clearTimeout(saidT); live.textContent = words; if (words) saidT = setTimeout(() => say(''), SAID_MS); };
+  undoSay = say;
   const GESTURE_MS = 1000;         // a synthetic change this soon after the person's own click or key is theirs
   let gestureAt = -Infinity;
   // start-up is finished once the starter sweep has run (95-keep-safe.js calls it when no sweep was restored) or once a
@@ -88,6 +92,8 @@
   // the words: the row's label up to its " · " (h, L, Books …), else the control's own label or aria-label
   // whole: the name as it is spoken, never cut (#980)
   function nameOf(el, whole) {
+    const o = el.id === 'swVaryOv' ? 'O' : (/^swOn([A-Z])$/.exec(el.id) || [])[1], own = o && inputOf(o);   // a sweep's switch: on its input's row, or in the 3D ranges
+    if (own || (o && el.closest('.swchip'))) return `${ownName(own ? $(own) : el, whole)} sweep`;
     const m = /^sw([A-Z])([01s])$/.exec(el.id), key = m && inputOf(m[1]);   // a range's from / to / step box: its input's name first (#509)
     const v = m && !key && SWV.find(x => x.k === m[1]);   // no such input: the sweep's own name (60-sweep.js), without its unit or note
     return key || v ? `${key ? ownName($(key), whole) : cut(bare(v.name), whole)} sweep ${{ 0: 'from', 1: 'to', s: 'step' }[m[2]]}` : ownName(el, whole);
@@ -272,7 +278,11 @@
     const T = sh(); if (!T || !before) return;
     const after = JSON.stringify(snap());
     let name = ''; try { name = summaryOf(d); } catch (e) { name = ''; }
-    T.show({ text: name ? `Loaded design ${name}` : 'Loaded design', undo: () => { if (JSON.stringify(snap()) === after) applyBridge(before, 'before undoing a design loaded from the chart'); } });
+    T.show({ text: name ? `Loaded design ${name}` : 'Loaded design', undo: () => {
+      if (JSON.stringify(snap()) !== after) return;
+      applyBridge(before, 'before undoing a design loaded from the chart');   // clears #undoLive as any bridge that lands does, so the words come after it
+      if (JSON.stringify(snap()) !== after) undoSay('Undone: your bridge from before is back');
+    } });
     keepClearOfNotes();
   });
   // UI-W10 (UI Designer's MUST on #648, TE-B-1347): the load makes the charts out of date, and their note ('Out of date … · Go to

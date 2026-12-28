@@ -17,27 +17,31 @@ try { const v = JSON.parse(localStorage.getItem(MEM_VIEW_KEY) || 'null'); if (v 
 function memViewSave() { try { localStorage.setItem(MEM_VIEW_KEY, JSON.stringify(memView)); } catch (e) {} }
 // UI-S10: the Members tab sets sticks and focus. Each change is a design change: the results update (update()), a toast says what
 // changed with Undo (UI-W10), and the sweep is marked out of date by the app's own check (UI-S5). Undo puts the two lists back.
-function memUndoable(text, change) {
+// back: what the Undo puts back, in words, for a screen reader (#980; undoSay(), 96-undo-toasts.js); an Undo that changes nothing says nothing.
+function memUndoable(text, change, back) {
   const before = { sticks: JSON.parse(JSON.stringify(S.sticks || {})), focus: JSON.parse(JSON.stringify(S.focus || [])) };
   change();
   const T = window.__shell && window.__shell.toasts;
-  if (T) T.show({ text, undo: () => { S.sticks = before.sticks; S.focus = before.focus; update(); } });
+  undoSay('');
+  const lists = () => JSON.stringify([S.sticks || {}, S.focus || []]);
+  if (T) T.show({ text, undo: () => { const now = lists(); S.sticks = before.sticks; S.focus = before.focus; update(); if (lists() !== now) undoSay(`Undone: ${back} again`); } });
 }
+const memHas = e => `has ${e.n} stick${e.n === 1 ? '' : 's'}${e.n === 4 ? (e.bundle === 'compact' ? ', 2×2' : ', row') : ''}`;
 function memStep(k, d) {
   const e = tr.elems[k]; if (!e) return; const n0 = e.n, n1 = Math.max(1, Math.min(4, n0 + d)); if (n1 === n0) return;
-  memUndoable(`Member ${k}: ${n0} → ${n1} stick${n1 === 1 ? '' : 's'}`, () => setSticks(k, c => ({ n: Math.max(1, Math.min(4, c.n + d)) })));
+  memUndoable(`Member ${k}: ${n0} → ${n1} stick${n1 === 1 ? '' : 's'}`, () => setSticks(k, c => ({ n: Math.max(1, Math.min(4, c.n + d)) })), `member ${k} ${memHas(e)}`);
 }
 function memBundle(k) {
   const e = tr.elems[k]; if (!e || e.n !== 4) return; const to = e.bundle === 'compact' ? 'row' : '2×2';
-  memUndoable(`Member ${k}: 4 sticks, ${to}`, () => setSticks(k, c => ({ bundle: c.bundle === 'compact' ? 'row' : 'compact' })));
+  memUndoable(`Member ${k}: 4 sticks, ${to}`, () => setSticks(k, c => ({ bundle: c.bundle === 'compact' ? 'row' : 'compact' })), `member ${k} ${memHas(e)}`);
 }
 function memFocusToggle(k) {
   const on = isFocus(k);
-  memUndoable(`Member ${k}: ${on ? 'out of' : 'in'} the sweep's focus list`, () => toggleFocus(k));
+  memUndoable(`Member ${k}: ${on ? 'out of' : 'in'} the sweep's focus list`, () => toggleFocus(k), `member ${k} is ${on ? 'in' : 'out of'} the sweep's focus list`);
 }
 function memResetSticks() {
   if (!Object.keys(S.sticks || {}).length) return;
-  memUndoable('All members set to 1 stick', () => { S.sticks = {}; update(); });
+  memUndoable('All members set to 1 stick', () => { S.sticks = {}; update(); }, 'every member has its earlier sticks');
 }
 function renderMembers() {
   const box = $('memPanel'), P = window.TrussPieces, V = window.TrussMembersView;

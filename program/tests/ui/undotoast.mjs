@@ -472,7 +472,7 @@ async function rangeDrags(url) {
     await m('mousePressed', 0, 1); await m('mouseMoved', 30, 1); await p.waitForTimeout(100); await Promise.all([m('mouseMoved', 60, 1), m('mouseReleased', 60, 0)]); await p.waitForTimeout(250);
     await undone('range drag let go at once', a, both(a)); }
   // from a sweep that is off (the UI Designer's words on TE-B-2182)
-  await p.click('#dpSw'); await p.waitForTimeout(200); check('the sweep switched off by its checkbox keeps its words', eq(await said(), ['Changed h on → off'])); const off = await at();
+  await p.click('#dpSw'); await p.waitForTimeout(200); check('the sweep switched off by its checkbox keeps its words', eq(await said(), ['Changed h sweep on → off'])); const off = await at();
   await side(OUT); await p.mouse.up(); await p.waitForTimeout(200); await undone('range drag from a sweep that is off', off, c => `Changed h sweep off → ${c.from} to ${c.to}`);
   await p.click('#dpSw'); await p.waitForTimeout(200); await said();
   // a bridge that opens in mid-drag drops what was kept
@@ -631,6 +631,27 @@ async function undoNames(url) {
   await told('the bow direction list', 'impDir', 'Changed bow direction bow out → bow in', 'Undone: bow direction is bow out again', '1');
   check('UIE-41: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
 }
+// UIE-43 (#980, UI-W10): a sweep's own switch names the sweep, and the Undos of the Members tab and of 'Loaded design' are spoken too, each once
+async function undoWords(url) {
+  const p = await openPage(b, url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForTimeout(1200);
+  await p.evaluate(() => { window.__said = []; const l = document.getElementById('undoLive'); new MutationObserver(() => { if (l.textContent) window.__said.push(l.textContent); }).observe(l, { childList: true, characterData: true, subtree: true }); });
+  const at = () => p.evaluate(() => JSON.stringify([__dbg.S.sticks || {}, __dbg.S.focus || [], +__dbg.S.height, +__dbg.S.panels, document.getElementById('swOnH').checked]));
+  const step = async (what, act, toastWords, undoWords) => { const was = await at(); await act(); await p.waitForTimeout(400); const t = await toast(p), mid = await at(); await p.evaluate(() => { window.__said = []; });
+    await p.click('.te-toast [data-undo]', { timeout: 3000 }).catch(() => {}); await p.waitForTimeout(500); const said = await p.evaluate(() => window.__said), now = await at();
+    check(`UIE-43, ${what}: "${undoWords}", said once`, !!t && t.text.startsWith(toastWords) && mid !== was && now === was && said.length === 1 && said[0] === undoWords, JSON.stringify({ t: t && t.text, said, back: now === was })); };
+  await step("h's sweep switch", async () => { await p.evaluate(() => { const e = document.getElementById('swOnH'); for (let d = e.closest('details'); d; d = d.parentElement.closest('details')) d.open = true; e.focus(); }); await p.keyboard.press('Space'); }, 'Changed h sweep on → offUndo', 'Undone: h sweep is on again');
+  await p.evaluate(() => __shell.go('analysis')); await p.waitForTimeout(500); await p.click('#trackTabs [data-t="mem"]'); await p.waitForTimeout(500);
+  const k = await p.evaluate(() => document.querySelector('#memTbl tbody tr[data-key]').dataset.key), press = act => p.click(`#memTbl tbody tr[data-key="${k}"] [data-act="${act}"]`);
+  await step('one stick more', () => press('mem-more'), `Member ${k}: 1 → 2 sticksUndo`, `Undone: member ${k} has 1 stick again`);
+  await step('into the focus list', () => press('mem-focus'), `Member ${k}: in the sweep's focus list`, `Undone: member ${k} is out of the sweep's focus list again`);
+  await press('mem-focus'); await p.waitForTimeout(300);
+  await step('out of the focus list', () => press('mem-focus'), `Member ${k}: out of the sweep's focus list`, `Undone: member ${k} is in the sweep's focus list again`);
+  for (let i = 0; i < 3; i++) { await press('mem-more'); await p.waitForTimeout(300); }
+  await step('a bundle', () => press('mem-bundle'), `Member ${k}: 4 sticks, 2×2`, `Undone: member ${k} has 4 sticks, row again`);
+  await step('all members to 1 stick', () => p.click('#memPanel [data-act="mem-reset"]'), 'All members set to 1 stick', 'Undone: every member has its earlier sticks again');
+  await step('a loaded design', () => p.evaluate(() => TrussPreview.load(__dbg.rows.find(r => Math.abs(r.height - __dbg.S.height) > 1), 'chart')), 'Loaded design', 'Undone: your bridge from before is back');
+  check('UIE-43: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+}
 try {
   for (const size of [{ width: 1366, height: 900 }, { width: 1024, height: 768 }, { width: 683, height: 450 }, { width: 512, height: 384 }, { width: 390, height: 844 }])
     for (const theme of ['wireframe', 'notebook-calc']) await starterToast(size, theme);
@@ -649,6 +670,7 @@ try {
   await wheelStep(srv.url);
   await undoSaid(srv.url);
   await undoNames(srv.url);
+  await undoWords(srv.url);
   await emptyToast();
   await emptyUndo({ width: 1366, height: 768 }, 'light'); await emptyUndo({ width: 390, height: 844 }, 'dark');
 } finally { await b.close(); srv.close(); }
