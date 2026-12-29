@@ -1,6 +1,6 @@
 // ---------- mouse and keys (☰ → Mouse and keys). Defaults follow Autodesk Inventor:
 // left drag rotates (3D), right or middle drag pans, the wheel zooms; Shift + middle orbits, Ctrl + middle zooms by dragging,
-// double-click middle / F6 / Home = home view. Arrow keys rotate (3D) or pan (2D), Shift + arrows pan, + and − zoom.
+// double-click middle / Home = home view (F6 too in the classic layout only; in the window layout it goes to the next window, UI-K2). Arrow keys rotate (3D) or pan (2D), Shift + arrows pan, + and − zoom.
 function keys() { if (!S.keys) S.keys = {}; return Object.assign(S.keys, Object.assign({ rot: 'left', pan: 'right', wheel: 'normal', nav: true, click2d: 'home' }, S.keys)); }
 function navMode(ev, is3D) {
   const K = keys(), b = ev.button;
@@ -60,7 +60,7 @@ function attachOrbit(cv, v, redraw, o) {
     else used = false;
     if (used) ev.preventDefault();
   });
-  cv.title = 'Left drag: rotate · right or middle drag: pan · wheel: zoom · F6: home view. Change in ☰ → Mouse and keys.';
+  cv.title = 'Left drag: rotate · right or middle drag: pan · wheel: zoom · Home key: home view. Change in ☰ → Mouse and keys.';
   v.cube = addViewCube(cv, v, redraw, home);
 }
 // the view cube: click a face for that view, a compass letter to look from that side, the arrows to turn 90°, ⌂ for home; drag it to rotate
@@ -93,7 +93,7 @@ function addViewCube(cv, v, redraw, home) {
     // the three keys are built once and only the svg is repainted, so a key pressed with Enter or Space keeps focus (WCAG 2.4.3, BPD-28)
     const svg = `<svg viewBox="0 0 120 104" width="120" height="104">${h}</svg>`;
     if (box.querySelector(':scope > svg')) box.querySelector(':scope > svg').outerHTML = svg;
-    else box.innerHTML = `${svg}<button type="button" class="ncb home" title="Home view (F6)" aria-label="Home view">⌂</button><button type="button" class="ncb rl" title="Turn 90° left" aria-label="Turn 90° left">↺</button><button type="button" class="ncb rr" title="Turn 90° right" aria-label="Turn 90° right">↻</button>`;
+    else box.innerHTML = `${svg}<button type="button" class="ncb home" title="Home view (Home key)" aria-label="Home view">⌂</button><button type="button" class="ncb rl" title="Turn 90° left" aria-label="Turn 90° left">↺</button><button type="button" class="ncb rr" title="Turn 90° right" aria-label="Turn 90° right">↻</button>`;
   };
   box.addEventListener('click', ev => {
     ev.stopPropagation();
