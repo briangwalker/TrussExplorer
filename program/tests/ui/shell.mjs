@@ -900,6 +900,56 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const f = await u.evaluate(() => { const a = document.activeElement; return { on: a.dataset.step || a.tagName, win: a.closest('.s-pan')?.dataset.win }; });
       const z = { ...await away(id), ...f }; check(`#245 ${at}: Grow in the ${id} peek, by ${how}, opens the window with the focus on its Shrink key`, open(z) && z.on === 'shrink' && z.win === id, JSON.stringify(z));
     }
+    // UIE-48 (TE-B-2269; UI-W9, UI-W17): the hovered peek opens 8 px beside its tab, never over it, and the pointer can cross the gap slowly
+    for (const [at, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
+      peeked = await peek(at, id); await u.waitForTimeout(150);
+      const g = await u.evaluate(w => { const q = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, t = document.querySelector(`.tabE[data-tab="${w}"]`), c = q(t);
+        return { win: q(document.getElementById('win-' + w)), tab: c, onTop: t.contains(document.elementFromPoint((c.l + c.r) / 2, (c.t + c.b) / 2)) }; }, id);
+      const gap = id === 'sweep' ? g.tab.t - g.win.b : g.tab.l - g.win.r, x = (g.tab.l + g.tab.r) / 2, y = (g.tab.t + g.tab.b) / 2;
+      check(`#245 ${at}: the peek of ${id} leaves its tab on top and opens 7 to 9 px from it, inside the page`, peeked && g.onTop && gap >= 7 && gap <= 9 && g.win.l >= 0 && g.win.t >= 0 && (id === 'sweep' || Math.abs(g.win.t - g.tab.t) <= 1), JSON.stringify({ gap, ...g }));
+      // from the tab's middle to 20 px inside the peek, 2 px at a time
+      const [dx, dy] = id === 'sweep' ? [0, g.win.b - 20 - y] : [g.win.r - 20 - x, 0], n = Math.ceil(Math.hypot(dx, dy) / 2);
+      for (let k = 1; k <= n; k++) { await u.mouse.move(x + dx * k / n, y + dy * k / n); await u.waitForTimeout(16); }
+      await u.waitForTimeout(700);
+      const on = await u.evaluate(w => { const W = document.getElementById('win-' + w); return { peek: W.classList.contains('peek'), over: W.matches(':hover') }; }, id);
+      check(`#245 ${at}: moving slowly from the ${id} tab into its peek keeps it open`, on.peek && on.over && await st(u, id) === 'T', JSON.stringify(on));
+    }
+    // UIE-48 (QA on #1045; WCAG 1.4.13): the keys stand far to the right of the Sweep tab, so the way to them is slanted. Inputs folded, as QA had
+    // it; a slow machine moves the mouse late, so a walk that ended closed gets two more tries (at 280 ms every one of them closes)
+    await u.evaluate(() => __shell.setState('inputs', 'T'));
+    for (const to of ['the middle', 'the last key']) {
+      let on = {}, tries = 0;
+      while (!on.peek && tries < 3) { tries++;
+        peeked = await peek('truss', 'sweep'); await u.waitForTimeout(150);
+        const [x, y, X, Y] = await u.evaluate(last => { const mid = e => { const r = e.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }, W = document.getElementById('win-sweep');
+          return [...mid(document.querySelector('.tabE[data-tab="sweep"]')), ...mid(last ? [...W.querySelectorAll('.s-ph button')].filter(k => k.getClientRects().length).pop() : W)]; }, to === 'the last key');
+        const ms = Math.hypot(X - x, Y - y) / 200 * 1000, t0 = Date.now(); let k;
+        while ((k = (Date.now() - t0) / ms) < 1) { await u.mouse.move(x + (X - x) * k, y + (Y - y) * k); await u.waitForTimeout(8); }
+        await u.mouse.move(X, Y); await u.waitForTimeout(1200);
+        on = await u.evaluate(() => { const W = document.getElementById('win-sweep'); return { peek: W.classList.contains('peek'), over: W.matches(':hover') }; });
+      }
+      check(`#245 truss: at 200 px/s from the Sweep tab to ${to} of its peek, the peek stays open`, peeked && on.peek && on.over, JSON.stringify({ tries, ...on }));
+    }
+    // each peek closes by itself: pointing at another tab before the first one's wait is over leaves only the second open, and then none
+    {
+      await u.mouse.move(683, 300); await u.evaluate(() => { __shell.go('analysis'); __shell.setState('view', 'T'); __shell.setState('sweep', 'T'); }); await u.waitForTimeout(1300);
+      const v = await rect(u, '.tabE[data-tab="view"]'), now = () => u.evaluate(() => ['sweep', 'view'].filter(i => document.getElementById('win-' + i).classList.contains('peek')).join());
+      await u.hover('.tabE[data-tab="sweep"]'); await u.waitForTimeout(500); const one = await now();
+      await u.mouse.move(683, 300); await u.waitForTimeout(100); await u.mouse.move((v.l + v.r) / 2, (v.t + v.b) / 2); await u.waitForTimeout(1500); const two = await now();
+      await u.mouse.move(683, 300); await u.waitForTimeout(900); const none = await now();
+      check('#245 analysis: from the Sweep tab straight to the View options tab, only the second peek stays, and it closes too', one === 'sweep' && two === 'view' && none === '', JSON.stringify({ one, two, none }));
+    }
+    // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
+    await u.setViewportSize({ width: 390, height: 844 });
+    for (const inp of ['W', 'I']) {
+      await u.mouse.move(200, 500); await u.evaluate(x => { __shell.go('analysis'); __shell.setState('inputs', x); __shell.setState('view', 'T'); }, inp); await u.waitForTimeout(700);
+      await u.hover('.tabE[data-tab="view"]'); await u.waitForTimeout(500);
+      const g = await u.evaluate(() => { const W = document.getElementById('win-view'), r = W.getBoundingClientRect(), t = document.querySelector('.tabE[data-tab="view"]').getBoundingClientRect(), ks = [...W.querySelectorAll('button')].filter(k => k.getClientRects().length);
+        return { peek: W.classList.contains('peek'), w: Math.round(r.width), gap: t.left - r.right, inside: r.left >= 0 && r.right <= innerWidth, keys: ks.length, cut: ks.filter(k => { const q = k.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || k.scrollWidth > k.clientWidth + 1; }).length }; });
+      if (inp === 'W') check('#245 390x844 analysis, Inputs in words: the peek of View options is 150 px wide or more, inside the page, with no key cut off', g.peek && g.w >= 150 && g.inside && g.keys > 0 && g.cut === 0, JSON.stringify(g));
+      else check('#245 390x844 analysis, Inputs as icons: the peek of View options opens 7 to 9 px from its tab', g.peek && g.gap >= 7 && g.gap <= 9, JSON.stringify(g));
+    }
+    await u.setViewportSize({ width: 1366, height: 768 }); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.go('truss'); }); await u.waitForTimeout(500);
     // where the Sweep bar's words fit only past its cap, or only with Inputs as icons, the click puts the bar where ⋯ does (UI-W15; the UI
     // Designer and the Architecture Lead on #1019)
     await u.setViewportSize({ width: 820, height: 1180 });
@@ -910,6 +960,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.evaluate(x => __shell.setState('inputs', x), inp); peeked = await peek('truss', 'sweep'); await u.mouse.down(); await u.mouse.up();
       const n = { ...await away('sweep'), ...await bar() };
       check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: the clicked Sweep bar is no peek and stands where ⋯ puts it`, open(n) && n.as === 'W' && !m.peek && n.at === m.at && n.inputs === m.inputs, JSON.stringify({ n, more: m }));
+    }
+    // UIE-48: without the peek the tab keeps its own click: Enter gives the state that fits, the icons here, and Inputs stays
+    for (const inp of ['I', 'W']) {
+      await u.mouse.move(683, 300); await u.evaluate(x => { __shell.go('truss'); __shell.setState('inputs', x); __shell.setState('sweep', 'T'); }, inp); await u.waitForTimeout(700);
+      await u.locator('.tabE[data-tab="sweep"]').focus(); await u.keyboard.press('Enter'); await u.waitForTimeout(500);
+      const n = { ...await bar(), on: await u.evaluate(() => { const a = document.activeElement; return a.closest('#win-sweep') ? a.dataset.ic : a.tagName; }) };
+      check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: Enter on the folded Sweep tab, with no peek, gives its icons with the focus on ⋯, and Inputs stays`, n.as === 'I' && !n.peek && n.inputs === inp && n.on === 'grow', JSON.stringify(n));
     }
     check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
