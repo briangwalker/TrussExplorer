@@ -718,8 +718,11 @@ if (!SH_CLASSIC) {
     if (id !== 'pip') wins[id].addEventListener('click', ev => {
       if (!wins[id].classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek)) return;
       const b = ev.target.closest('.s-ph [data-step]'); if (b) ev.stopPropagation();
-      if (id === 'sweep') sweepPeek = innerWidth;   // no room for its words: they stay, as from ⋯ (growSweep); with room, layout() clears this
+      // the bar goes where ⋯ puts it (growSweep, UI-W15): past its cap, then Inputs to its icons, and only then the words as a peek.
+      // layout() clears sweepPeek as soon as there is room
+      if (id === 'sweep') { sweepAsked = true; sweepPeek = innerWidth; }
       setState(id, 'W');
+      if (id === 'sweep' && sweepPeek && inputsYields()) setState('inputs', 'I');
       const k = b && b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });   // Grow hides in words: focus goes to Shrink, never <body> (UI-K2)
     }, true);
   });
@@ -764,10 +767,10 @@ if (!SH_CLASSIC) {
   // ⋯ on a bar fitted to icons never does nothing (QA MUST on #538, TE-B-715): the bar takes the room beside the windows; if its words
   // still don't fit there, Inputs goes one state smaller, words to icons (UI-W16); if there is still no room, the words open as a peek
   // over the picture (UI-W15 1.5.14, UI-W17's dashed edge; BPD-20, TE-B-733). Then Sweep settings is on screen, inside the bar, and focused.
+  const inputsYields = () => S.shell.w[place()].inputs === 'W' && !inFit && wins.inputs.dataset.empty !== '1' && !wins.inputs.classList.contains('peek');   // Inputs is open in words, so it can go to its icons
   function growSweep() {
     sweepAsked = true; layout();
-    const st = S.shell.w[place()], I = wins.inputs;
-    if (wins.sweep.dataset.fit === 'I' && st.inputs === 'W' && !inFit && I.dataset.empty !== '1' && !I.classList.contains('peek')) setState('inputs', 'I');
+    if (wins.sweep.dataset.fit === 'I' && inputsYields()) setState('inputs', 'I');
     layout();
     if (wins.sweep.dataset.fit === 'I') { sweepPeek = innerWidth; layout(); }
     const f = $('sweepMore'); if (f) f.focus({ preventScroll: true });

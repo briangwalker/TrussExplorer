@@ -850,10 +850,17 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const f = await u.evaluate(() => { const a = document.activeElement; return { on: a.dataset.step || a.tagName, win: a.closest('.s-pan')?.dataset.win }; });
       const z = { ...await away(id), ...f }; check(`#245 ${at}: Grow in the ${id} peek, by ${how}, opens the window with the focus on its Shrink key`, open(z) && z.on === 'shrink' && z.win === id, JSON.stringify(z));
     }
-    // where the Sweep bar's words have no room beside the other windows, the click still gives the words, not the icons
-    await u.setViewportSize({ width: 820, height: 1180 }); peeked = await peek('truss', 'sweep'); await u.mouse.down(); await u.mouse.up();
-    const n = await away('sweep'); n.as = await u.evaluate(() => document.getElementById('win-sweep').dataset.state);
-    check('#245 820x1180: the clicked Sweep bar stays in words where they have no room', n.peeked && n.state === 'W' && n.shown && n.as === 'W', JSON.stringify(n));
+    // where the Sweep bar's words fit only past its cap, or only with Inputs as icons, the click puts the bar where ⋯ does (UI-W15; the UI
+    // Designer and the Architecture Lead on #1019)
+    await u.setViewportSize({ width: 820, height: 1180 });
+    const bar = () => u.evaluate(() => { const W = document.getElementById('win-sweep'), r = W.getBoundingClientRect(); return { as: W.dataset.state, peek: W.classList.contains('peek'), at: [r.left, r.top, r.width].map(Math.round).join(), inputs: __shell.state.w.truss.inputs }; });
+    for (const inp of ['I', 'W']) {
+      await u.mouse.move(683, 300); await u.evaluate(x => { __shell.go('truss'); __shell.setState('sweep', 'T'); __shell.setState('inputs', x); __shell.setState('sweep', 'W'); }, inp); await u.waitForTimeout(500);
+      await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.waitForTimeout(500); const m = await bar();
+      await u.evaluate(x => __shell.setState('inputs', x), inp); peeked = await peek('truss', 'sweep'); await u.mouse.down(); await u.mouse.up();
+      const n = { ...await away('sweep'), ...await bar() };
+      check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: the clicked Sweep bar is no peek and stands where ⋯ puts it`, open(n) && n.as === 'W' && !m.peek && n.at === m.at && n.inputs === m.inputs, JSON.stringify({ n, more: m }));
+    }
     check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
