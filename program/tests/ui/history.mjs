@@ -311,6 +311,8 @@ async function short() {
   const h2 = await tabAt(); await press('Escape'); const h3 = await wide(); await tabAt(); await p.evaluate(() => document.querySelector('#win-inputs [data-ic="g1"]')?.focus()); await press('Escape');
   const h4 = await wide(), h5 = await p.evaluate(() => document.activeElement.dataset.tab);
   check('Esc closes it too, and with the focus on an icon the focus goes to the tab', icons(h2) && shut(h3) && h3.focus === 'BUTTON' && shut(h4) && h5 === 'inputs', JSON.stringify([h2, h3, h4, h5]));
+  await tabAt(); await off(); const h10 = await p.evaluate(() => document.activeElement.dataset.tab);
+  check('with the focus on the tab, pointing at it and away again leaves the focus there', h10 === 'inputs', String(h10));
   await tabAt(); await p.click('#win-inputs [data-ic="g1"]', { timeout: 2000 }).catch(() => {}); const h6 = await off();
   check('a click on an icon keeps the icons, saved as words, with the focus on that icon', h6.shows === 'I' && h6.w === 52 && h6.saved === 'W' && h6.focus === 'g1', JSON.stringify(h6));
   await set(740, 360, { inputs: 'T' }, 'notebook-calc'); await tabAt(); await p.click('#win-inputs [data-step="grow"]'); const h7 = await off();

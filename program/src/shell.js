@@ -985,17 +985,18 @@ if (!SH_CLASSIC) {
   // UIE-46 (TE-B-2244, UI-W15 1.5.65, UI-W9): where a click on its tab would give those icons (inWould, from layout() below), pointing at the tab
   // peeks at them too, never at the words. The window piece still opens, places and closes the peek; only what it shows changes, and the saved
   // state stays the tab. A click keeps the icons; on › it asks for the words (inAsk above)
-  let inWould = false, inHov = false;
+  let inWould = false, inHov = false, tabLost = false;   // tabLost: the piece, closing the peek of icons, hid the tab that had the focus
+  tabs.inputs.addEventListener('blur', () => { tabLost = inHov && tabs.inputs.hidden; });
   function hovInputs() {
     const I = wins.inputs, st = S.shell.w[place()].inputs, on = inWould && !inPage && st === 'T' && I.classList.contains('peek');
     if (!on && !inHov) return;
-    const first = on && !inHov, had = !on && st === 'T' && I.contains(document.activeElement), empty = I.dataset.empty === '1';
-    inHov = on; if (!inPage) I.dataset.state = on ? 'I' : st;
+    const first = on && !inHov, had = !on && st === 'T' && (tabLost || I.contains(document.activeElement)), empty = I.dataset.empty === '1';
+    inHov = on; tabLost = false; if (!inPage) I.dataset.state = on ? 'I' : st;
     I.style.backgroundColor = on ? 'rgb(from var(--te-panel) r g b / 1)' : ''; I.style.opacity = on ? '1' : '';   // over the list's words, as the pressed peek
     I.querySelector('.s-ph [data-step="shrink"]').hidden = on; I.querySelector('.s-ph [data-step="grow"]').hidden = !on && st === 'W';
     if (on) { I.style.width = '52px'; if (first) paintIcons('inputs'); return; }
     I.hidden = empty || (st === 'T' && !inPage && !I.classList.contains('peek')); tabs.inputs.hidden = empty || st !== 'T' || inPage;
-    if (had && I.hidden) tabs.inputs.focus({ preventScroll: true });   // Esc with the focus in it: the piece's own try came while the tab was hidden
+    if (had && I.hidden) tabs.inputs.focus({ preventScroll: true });   // the focus was on the tab, or in the peek and Esc closed it: the piece's own try came while the tab was hidden
     layoutSoon();   // its words' width again
   }
   new MutationObserver(hovInputs).observe(wins.inputs, { attributes: true, attributeFilter: ['class'] });
