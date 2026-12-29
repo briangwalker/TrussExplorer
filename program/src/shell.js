@@ -711,14 +711,16 @@ if (!SH_CLASSIC) {
   // hover a tab to peek at the window; it goes away when the pointer leaves both
   let peekT = null;
   // each window has its own close timer: pointing at another tab meanwhile must not leave the first peek open. 1000 ms for the Sweep bar, whose keys
-  // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13)
-  const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' && pipAway())) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
+  // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13). While the focus is inside the Sweep bar's or View options' peek it stays,
+  // and the wait starts when the focus leaves (UI-W17, #245), as pieces.js does for the other windows
+  const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' ? pipAway() : wins[id].contains(document.activeElement))) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
     t.addEventListener('mouseenter', () => { if (escStill) return; clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
+    if (id !== 'pip') wins[id].addEventListener('focusout', ev => { if (wins[id].classList.contains('peek') && !(id === 'sweep' ? sweepPeek : viewPeek) && !wins[id].contains(ev.relatedTarget)) unpeek(id); });
     // UI-W9 (#245): a click anywhere on a hovered peek keeps the window open, and what was clicked still does its job. Capture, because the
     // Analysis tabs stop the click on its way up. Shrink and Grow stop here: Shrink can lie right under the pointer and folded it again
     if (id !== 'pip') wins[id].addEventListener('click', ev => {
