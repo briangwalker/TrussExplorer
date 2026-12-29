@@ -1501,6 +1501,8 @@ if (!SH_CLASSIC) {
     // reserve's column it sits 8 px above the reserve, and its height stops 8 px under the top row.
     let sB = M, sMax = Math.round(vh * .55);
     if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
+    // UIE-48 (#245, UI-W9, UI-W17): the hovered peek of the folded bar opens 8 px above its tab, never over it, and ends below the top row
+    else if (st.sweep === 'T' && W.classList.contains('peek') && tabs.sweep) { sB = tabs.sweep.offsetHeight + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
     // BPD-60 (#794, UI-W11, UI-W15): the folded Chart key is one row, its keys then its swatches, wrapping to more lines at 340 px or 40 % of
     // the stage, and 8 px clear of Inputs and of the sweep bar where they share a height. Without room for a row it stays a 52 px column.
@@ -1611,6 +1613,12 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     placeKeyPeek(); placeViewPeek();
+    // UIE-48 (#245, UI-W9, UI-W17): in Analysis the hovered peek of the folded View options opens 8 px left of its tab, their tops level, never
+    // over it. A low tab, or a window with no room (#962), has its place from placeViewPeek()
+    if (anal && vT && !vFit && st.view === 'T' && V.classList.contains('peek') && !vT.classList.contains('tab-low')) {
+      const r = vT.getBoundingClientRect(), it = tabs.inputs && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect().right + 8 : M;
+      Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.max(0, Math.min(parseFloat(V.style.maxWidth), Math.floor(r.left - 8 - Math.max(it, leftUsed)))) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
+    }
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows

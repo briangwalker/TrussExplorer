@@ -866,6 +866,20 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const f = await u.evaluate(() => { const a = document.activeElement; return { on: a.dataset.step || a.tagName, win: a.closest('.s-pan')?.dataset.win }; });
       const z = { ...await away(id), ...f }; check(`#245 ${at}: Grow in the ${id} peek, by ${how}, opens the window with the focus on its Shrink key`, open(z) && z.on === 'shrink' && z.win === id, JSON.stringify(z));
     }
+    // UIE-48 (TE-B-2269; UI-W9, UI-W17): the hovered peek opens 8 px beside its tab, never over it, and the pointer can cross the gap slowly
+    for (const [at, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
+      peeked = await peek(at, id); await u.waitForTimeout(150);
+      const g = await u.evaluate(w => { const q = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, t = document.querySelector(`.tabE[data-tab="${w}"]`), c = q(t);
+        return { win: q(document.getElementById('win-' + w)), tab: c, onTop: t.contains(document.elementFromPoint((c.l + c.r) / 2, (c.t + c.b) / 2)) }; }, id);
+      const gap = id === 'sweep' ? g.tab.t - g.win.b : g.tab.l - g.win.r, x = (g.tab.l + g.tab.r) / 2, y = (g.tab.t + g.tab.b) / 2;
+      check(`#245 ${at}: the peek of ${id} leaves its tab on top and opens 7 to 9 px from it, inside the page`, peeked && g.onTop && gap >= 7 && gap <= 9 && g.win.l >= 0 && g.win.t >= 0 && (id === 'sweep' || Math.abs(g.win.t - g.tab.t) <= 1), JSON.stringify({ gap, ...g }));
+      // from the tab's middle to 20 px inside the peek, 2 px at a time
+      const [dx, dy] = id === 'sweep' ? [0, g.win.b - 20 - y] : [g.win.r - 20 - x, 0], n = Math.ceil(Math.hypot(dx, dy) / 2);
+      for (let k = 1; k <= n; k++) { await u.mouse.move(x + dx * k / n, y + dy * k / n); await u.waitForTimeout(16); }
+      await u.waitForTimeout(700);
+      const on = await u.evaluate(w => { const W = document.getElementById('win-' + w); return { peek: W.classList.contains('peek'), over: W.matches(':hover') }; }, id);
+      check(`#245 ${at}: moving slowly from the ${id} tab into its peek keeps it open`, on.peek && on.over && await st(u, id) === 'T', JSON.stringify(on));
+    }
     // where the Sweep bar's words fit only past its cap, or only with Inputs as icons, the click puts the bar where ⋯ does (UI-W15; the UI
     // Designer and the Architecture Lead on #1019)
     await u.setViewportSize({ width: 820, height: 1180 });
