@@ -211,6 +211,12 @@ try {
   { const box = await rect(p, '#navTabBox'), stg = await rect(p, '#stage');
     check('UI-A5, UI-W1: in the tab state ☰ is visible, first in the tab, still called Menu', await visible(p, '#dockBtn') && await p.evaluate(() => { const b = document.getElementById('dockBtn'), t = document.getElementById('navTabBox'); return t.firstElementChild === b && b.getAttribute('aria-label') === 'Menu' && /›\s*Truss · 2D/.test(document.getElementById('navTab').textContent); }));
     check('UI-W15, ART-K8: the tab touches the stage\'s top edge and is 28 px thick', !!box && Math.abs(box.t - stg.t) <= 1 && Math.abs(box.h - 28) <= 1, JSON.stringify(box)); }
+  // BPD-92 (#1010, UI-K4, WCAG 2.5.3): the folded tab's name, as the accessibility tree has it, starts with the words it shows, in all four views
+  { const got = [];
+    for (const [sw, words] of [['t:3', 'Truss · 3D'], ['a:2', 'Analysis · 2D'], ['a:3', 'Analysis · 3D'], ['a:2', 'Analysis · 2D'], ['t:2', 'Truss · 2D']]) {
+      await p.evaluate(s => document.querySelector(`#shellNav [data-sw="${s}"]`).click(), sw); await p.waitForTimeout(500);
+      got.push({ words, shown: (await p.textContent('#navTab')).trim(), name: ((await p.locator('#navTab').ariaSnapshot()).match(/"([^"]*)"/) || [])[1] }); }
+    check('UI-K4: the folded top bar\'s tab is called by the words it shows, then "show the top bar", in Truss and Analysis, 2D and 3D', got.every(g => g.shown === '› ' + g.words && g.name === g.words + ', show the top bar'), JSON.stringify(got)); }
   await p.click('#dockBtn'); await p.waitForTimeout(200);
   check('☰ in the tab still opens the menu', await visible(p, '#dockMenu'));
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
