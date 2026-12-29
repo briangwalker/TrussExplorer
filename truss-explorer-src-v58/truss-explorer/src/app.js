@@ -795,7 +795,7 @@ function renderDrawing() {
   (res.lifted || []).forEach(s => {
     const [x] = tr.nodes[s.node];
     o.push(`<circle cx="${x}" cy="${Y(0) + 3.2}" r="3" fill="none" stroke="var(--warn)" stroke-width=".8" stroke-dasharray="1.4 1"/>`);
-    o.push(t(x, Y(0) + 13, 'lifts off', 3.8, 'middle', 'var(--warn)'));
+    o.push(t(x, Y(0) + 13, 'lifts off', 3.8, 'middle', 'var(--warn-ink)'));
   });
   tr.nodes.forEach((n, i) => {
     const loose = !ok && res.loose && res.loose.includes(i);
