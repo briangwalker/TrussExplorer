@@ -946,6 +946,29 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- #218 (UI-K1, WCAG 2.4.3; RMA-139): Tab goes top bar, results card, Inputs, the picture, the sweep bar, in every view, and Shift+Tab back ----------
+  { const u = await openPage(b, srv.url, { width: 1024, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    const WANT = ['bar', 'card', 'inputs', 'picture', 'sweep'];
+    // the part each stop is in, one entry per run of stops in the same part; the parts UI-K1 puts elsewhere (Drawing, View options, PIP) are left out
+    const walk = async key => { const out = []; for (let i = 0; i < 200; i++) { await u.keyboard.press(key);
+      const g = await u.evaluate(() => { const a = document.activeElement; if (!a || a === document.body || a.id === 'tabFrom') return 'end';
+        return [['bar', '#shellNav, #navTabBox'], ['card', '#resCard'], ['inputs', '#win-inputs, .tabE[data-tab="inputs"]'], ['picture', '#fsLayer'], ['sweep', '#win-sweep, .tabE[data-tab="sweep"]']].filter(([, q]) => a.closest(q)).map(x => x[0])[0] || ''; });
+      if (g === 'end') break; if (g && out[out.length - 1] !== g) out.push(g); if (g === WANT[key === 'Tab' ? 4 : 0]) break; } return out; };
+    const from = (sel, end) => u.evaluate(([sel, end]) => { const old = document.getElementById('tabFrom'); if (old) old.remove(); const s = document.createElement('span'); s.id = 'tabFrom'; s.tabIndex = -1; const at = document.querySelector(sel); if (end) at.append(s); else at.prepend(s); s.focus({ preventScroll: true }); }, [sel, end]);
+    for (const [name, sw, place, mode] of [['Truss 2D', 't:2', 'truss', '2d'], ['Truss 3D', 't:3', 'truss', '3d'], ['Analysis 2D', 'a:2', 'analysis', '']]) {
+      await u.evaluate(q => document.querySelector(`#shellNav [data-sw="${q}"]`).click(), sw); await u.waitForTimeout(900);
+      const there = await u.evaluate(([place, mode]) => __shell.state.place === place && (mode ? __dbg.S.anaMode === mode : __dbg.S.tab !== 'c3'), [place, mode]);
+      await from('#stage', false); const fwd = await walk('Tab');
+      check(`#218 UI-K1, ${name}: Tab from the top goes top bar, results card, Inputs, picture, sweep bar`, there && fwd.join() === WANT.join(), JSON.stringify({ there, fwd }));
+      await from('#win-sweep', true); const back = await walk('Shift+Tab');
+      check(`#218 UI-K1, ${name}: Shift+Tab goes back the same way`, there && back.join() === [...WANT].reverse().join(), JSON.stringify(back));
+      await u.evaluate(() => { document.getElementById('tabFrom').remove(); __shell.setState('pip', 'W'); }); await u.waitForTimeout(500);   // at this size it starts as its tab
+      const top = await u.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(), e = r.width ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null; return e ? (e.closest('#win-pip') ? 'pip' : e.id || e.className || e.tagName) : 'none'; });
+      check(`#218, ${name}: the small view still lies over the picture`, top === 'pip', String(top));
+    }
+    check('#218: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- ?layout=classic keeps the v61 page ----------
   const c = await openPage(b, srv.url + '?layout=classic');
   check('?layout=classic: the v61 page, no #stage', await c.evaluate(() => !document.getElementById('stage') && !window.SHELL_ON) && await visible(c, 'header.top'));

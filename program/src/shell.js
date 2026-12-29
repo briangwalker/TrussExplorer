@@ -1919,6 +1919,9 @@ if (!SH_CLASSIC) {
     }
   }, true);
 
+  // UI-K1 (#218, RMA-139): Tab comes to the picture after Inputs. Once, here, never in layout(): it must stay before #win-pip and the scene layer, which share or follow its z-index
+  tabs.inputs.after($('fsLayer'));
+
   // ---------- start ----------
   // ---------- UI-A23: only content can be highlighted (BPD-42, #673, TE-B-1493) ----------
   // shell.css makes the app's own words unselectable and turns copyable blocks back on. Here: (1) Esc clears a highlight that is
