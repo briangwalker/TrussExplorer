@@ -914,6 +914,32 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of Sweep or View options with the pointer still ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u);
+    for (const [at, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
+      const st = () => u.evaluate(id => { const a = document.activeElement; return { peek: document.getElementById('win-' + id).classList.contains('peek'), state: __shell.state.w[__shell.state.place][id], on: a.dataset.tab || a.id || a.tagName, menu: !document.getElementById('dockMenu').hidden }; }, id);
+      const esc = async () => { await u.keyboard.press('Escape'); await u.waitForTimeout(500); return st(); };
+      const peek = async () => { await u.mouse.move(683, 300); await u.waitForTimeout(500); await u.hover(`#stage [data-tab="${id}"]`); await u.waitForTimeout(500); return (await st()).peek; };
+      await u.evaluate(([at, id]) => { __shell.go(at); __shell.setState(id, 'T'); document.getElementById('dockBtn').focus(); }, [at, id]); await u.waitForTimeout(500);
+      const p1 = await peek(), z1 = await esc(), p2 = await peek();
+      check(`#245 ${at}: Esc closes the hovered peek of ${id} under a still pointer, the focus stays, and the window stays folded`, p1 && !z1.peek && z1.on === 'dockBtn' && z1.state === 'T', JSON.stringify(z1));
+      check(`#245 ${at}: pointing at the ${id} tab again opens the peek again`, p2);
+      await u.evaluate(() => { document.getElementById('dockBtn').click(); document.getElementById('dockBtn').focus(); }); const m0 = await st(), m1 = await esc(), m2 = await esc();
+      check(`#245 ${at}: with the menu open, the first Esc is the menu's and the next closes the peek of ${id}`, m0.peek && m0.menu && m1.peek && !m1.menu && !m2.peek, JSON.stringify([m0, m1, m2]));
+      const p3 = await peek(); await u.evaluate(id => document.querySelector(`#win-${id} .s-ph [data-step="grow"]`).focus(), id); const z3 = await esc();
+      check(`#245 ${at}: Esc from inside the peek of ${id} closes it, with the focus on its tab`, p3 && !z3.peek && z3.on === id, JSON.stringify(z3));
+      if (id !== 'sweep') continue;
+      // a number typed in Sweep settings but not entered: the first Esc gives the old one back, the next closes the peek (UI-W9, QA on #941)
+      await u.evaluate(() => { __shell.setState('sweep', 'W'); document.getElementById('sweepMore').click(); __shell.setState('sweep', 'T'); }); const p4 = await peek();
+      const box = u.locator('#bigCap'), was = await box.inputValue(); await box.focus(); await box.selectText(); await u.keyboard.type('7');
+      const t0 = await box.inputValue(), t1 = await esc(), v1 = await box.inputValue(), t2 = await esc();
+      check('#245 truss: Esc never enters a number typed in the peek of sweep: first the old one is back, then the peek closes', p4 && t0 === '7' && v1 === was && t1.peek && t1.on === 'bigCap' && !t2.peek && t2.on === 'sweep' && await box.inputValue() === was, JSON.stringify([was, t0, v1, t1, t2]));
+      await u.evaluate(() => document.getElementById('sweepMore').click());
+    }
+    check('#245, Esc: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- #1022 (BPD-94, TE-B-2256; UI-A24, WCAG 2.4.11): Truss 2D, the section of Inputs that has the focus stays in view on a shorter page ----------
   {
     const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'W'); });

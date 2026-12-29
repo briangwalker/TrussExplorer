@@ -712,7 +712,7 @@ if (!SH_CLASSIC) {
   const unpeek = id => { clearTimeout(peekT); peekT = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover'))) { wins[id].classList.remove('peek'); layout(); } }, 280); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
-    t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
+    t.addEventListener('mouseenter', () => { if (escStill) return; clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
@@ -728,6 +728,29 @@ if (!SH_CLASSIC) {
       if (id === 'sweep' && sweepPeek && inputsYields()) setState('inputs', 'I');
       const k = b && b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });   // Grow hides in words: focus goes to Shrink, never <body> (UI-K2)
     }, true);
+  });
+  // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these two as well, without moving the pointer, by pieces.js's rules: from inside it or
+  // its tab, focus goes to the tab; with focus anywhere else, what has it hears Esc first, an open pop-up takes the key, and the focus stays. A
+  // number typed but not entered is never applied: the first Esc gives the one in use back, the next closes the peek
+  let escStill = false;   // closed by Esc, and the pointer hasn't moved since: the tab that comes up under a still pointer doesn't peek again
+  document.addEventListener('mousemove', ev => { if (ev.movementX || ev.movementY) escStill = false; }, true);
+  ['sweep', 'view'].forEach(id => {
+    const W = wins[id], T = tabs[id], hovered = () => W.classList.contains('peek') && !(id === 'sweep' ? sweepPeek : viewPeek);
+    const shut = () => { const had = W.contains(document.activeElement); clearTimeout(peekT); escStill = true; W.classList.remove('peek'); layout(); if (had) T.focus({ preventScroll: true }); };
+    let typed = null, back = null, mine = false;
+    W.addEventListener('beforeinput', ev => { const b = ev.target; if (b.matches('input,textarea') && (!typed || typed.box !== b)) typed = { box: b, was: b.value }; });
+    ['change', 'focusout'].forEach(e => W.addEventListener(e, () => { typed = null; }));
+    document.addEventListener('keydown', ev => {
+      back = null; mine = false; if (ev.key !== 'Escape' || ev.isComposing || ev.defaultPrevented || !hovered()) return;
+      const a = document.activeElement;
+      if (typed && typed.box === a) { const was = a.inUse != null ? a.inUse : typed.was; if (a.value !== was) { back = { box: a, was }; typed = null; mine = true; return; } }
+      if (W.contains(a) || a === T) { ev.preventDefault(); ev.stopPropagation(); shut(); return; }
+      mine = !popOpen();   // asked now: the pop-up may close before the key comes back up
+    }, true);
+    document.addEventListener('keydown', ev => {
+      if (!mine || ev.defaultPrevented || !hovered()) return;
+      ev.preventDefault(); if (back) { back.box.value = back.was; back.box.dispatchEvent(new Event('input', { bubbles: true })); back = null; } else shut();
+    });
   });
 
   // icons for the I state
