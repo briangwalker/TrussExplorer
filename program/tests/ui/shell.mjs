@@ -404,6 +404,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- RMA-134 (TE-B-2246, #242; UI-K2, UI-W15): a window opened by Enter from its 'show' icon keeps the focus, and one press on ⋯ opens the Sweep bar's words where they had no room ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1440, height: 900 }); await waitRows(u); await u.waitForTimeout(500);
+    const enter = async id => { await u.focus(`#win-${id} .s-icons [data-ic="grow"]`); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+      return u.evaluate(id => { const a = document.activeElement; return { shrink: a.matches(`#win-${id} .s-ph [data-step="shrink"]`), more: a.id === 'sweepMore', shown: a.getClientRects().length > 0 && a.matches(':focus-visible'), fit: document.getElementById('win-sweep').dataset.fit || '', at: a === document.body ? 'body' : a.id || a.getAttribute('aria-label') || a.className }; }, id); };
+    for (const id of ['pip', 'sweep']) {
+      await u.evaluate(id => __shell.setState(id, 'I'), id); await u.waitForTimeout(300);
+      const f = await enter(id), now = await st(u, id);
+      check(`UI-K2: at 1440x900 ${id} opened by Enter from its icon puts the focus on its Shrink key, with its ring`, now === 'W' && f.shrink && f.shown, JSON.stringify({ now, ...f }));
+    }
+    await u.setViewportSize({ width: 1024, height: 768 }); await u.waitForTimeout(300);
+    await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('pip', 'T'); __shell.setState('sweep', 'I'); }); await u.waitForTimeout(300);
+    const f = await enter('sweep');
+    check("UI-W15: at 1024x768 one Enter on the Sweep bar's ⋯ shows its words, with the focus on Sweep settings", f.fit !== 'I' && f.more && f.shown, JSON.stringify(f));
+    check('RMA-134: no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- BPD-19 (TE-B-701): UI-W15 for the Analysis side windows, and #540 (the zoom buttons are never under a window) ----------
   for (const [w, h, want] of [[1024, 768, 'I'], [1366, 900, 'W']]) {
     const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);

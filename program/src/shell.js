@@ -766,7 +766,8 @@ if (!SH_CLASSIC) {
   function iconAct(id, ic) {
     // the bar fell to icons only because its words didn't fit (UI-W16): ⋯ is the person asking for them, so the bar may use the room it has
     if (id === 'sweep' && ic === 'grow' && wins.sweep.dataset.fit === 'I') { growSweep(); return; }
-    if (ic === 'grow') { setState(id, 'W'); return; }
+    // focus goes to the opened window's Shrink key, never <body>; a Sweep bar whose words found no room gets them on this press too (UI-K2, UI-W15; #242)
+    if (ic === 'grow') { setState(id, 'W'); if (id === 'sweep' && wins.sweep.dataset.fit === 'I') { growSweep(); return; } const k = wins[id].querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true }); return; }
     if (id === 'inputs') { const d = R.pane.querySelectorAll(':scope > details.grp')[+ic.slice(1)]; setState('inputs', 'W'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); const s = d.querySelector('summary'); if (s) s.focus({ preventScroll: true }); } return; }
     if (id === 'drawing' && VIEW_ICONS[ic]) { flip(ic, !$(ic).checked); paintIcons(id); return; }
     if (id === 'drawing' && ic[0] === 'k') { const k = keyItems()[+ic.slice(1)]; if (k) k.it.click(); return; }   // the key's own switch (BPD-60)
