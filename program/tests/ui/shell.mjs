@@ -843,6 +843,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.mouse.move(t.x, t.y, { steps: 6 }); await u.mouse.click(t.x, t.y);
     const z = await away('view'); z.picked = await u.evaluate(k => document.querySelector(`#win-view [role="tab"][data-t="${k}"]`).getAttribute('aria-selected') === 'true', t.t);
     check('#245 analysis: a tab clicked inside the peek of View options is picked, and the window stays', open(z) && z.picked, JSON.stringify(z));
+    // Grow in the peek hides once the window is in words: the focus goes to Shrink, never <body> (QA on #1019; UI-K2)
+    for (const [at, id, how] of [['truss', 'sweep', 'a click'], ['analysis', 'view', 'Enter']]) {
+      peeked = await peek(at, id); const g = u.locator(`#win-${id} .s-ph [data-step="grow"]`);
+      if (how === 'Enter') { await g.focus(); await u.keyboard.press('Enter'); } else await g.click();
+      const f = await u.evaluate(() => { const a = document.activeElement; return { on: a.dataset.step || a.tagName, win: a.closest('.s-pan')?.dataset.win }; });
+      const z = { ...await away(id), ...f }; check(`#245 ${at}: Grow in the ${id} peek, by ${how}, opens the window with the focus on its Shrink key`, open(z) && z.on === 'shrink' && z.win === id, JSON.stringify(z));
+    }
     // where the Sweep bar's words have no room beside the other windows, the click still gives the words, not the icons
     await u.setViewportSize({ width: 820, height: 1180 }); peeked = await peek('truss', 'sweep'); await u.mouse.down(); await u.mouse.up();
     const n = await away('sweep'); n.as = await u.evaluate(() => document.getElementById('win-sweep').dataset.state);

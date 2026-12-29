@@ -717,9 +717,10 @@ if (!SH_CLASSIC) {
     // Analysis tabs stop the click on its way up. Shrink and Grow stop here: Shrink can lie right under the pointer and folded it again
     if (id !== 'pip') wins[id].addEventListener('click', ev => {
       if (!wins[id].classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek)) return;
-      if (ev.target.closest('.s-ph [data-step]')) ev.stopPropagation();
+      const b = ev.target.closest('.s-ph [data-step]'); if (b) ev.stopPropagation();
       if (id === 'sweep') sweepPeek = innerWidth;   // no room for its words: they stay, as from ⋯ (growSweep); with room, layout() clears this
       setState(id, 'W');
+      const k = b && b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });   // Grow hides in words: focus goes to Shrink, never <body> (UI-K2)
     }, true);
   });
 
