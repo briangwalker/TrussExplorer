@@ -28,9 +28,11 @@ function bridgeSummary() {
   return res.stable ? { model, wood: +res.wood.toFixed(1), capKg: +res.capKg.toFixed(2), deflection: +res.midDefl.toFixed(4), passes: !!res.passes, members: tr.elems.length, joints: tr.nodes.length } : { model, stable: false };
 }
 const stamp = () => new Date().toISOString();
-$('saveBridge').addEventListener('click', () => {
+$('saveBridge').addEventListener('click', async () => {
+  // BPD-96 (#1046): the name first, then the file, so a new design name typed in the pop-up is in it (and in its bridge code)
+  const nm = await askFileName(fileBase() + TrussFormats.KINDS.bridge.ext); if (!nm) { toast('Not saved.'); return; }   // .truss (TE-B-256)
   const doc = Object.assign({ format: 'se310-truss-bridge', version: FILE_VER }, fileInfo(), { name: S.name || 'Design', summary: bridgeSummary(), bridge: bridgeState() });
-  saveFile(fileBase() + TrussFormats.KINDS.bridge.ext, JSON.stringify(doc, null, 1));   // .truss (TE-B-256)
+  return saveNamed(nm, JSON.stringify(doc, null, 1));
 });
 $('saveSweepFile').addEventListener('click', () => {
   if (!SweepState.rows().length) { toast('Run a sweep first.', true); return; }
