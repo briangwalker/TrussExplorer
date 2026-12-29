@@ -29,7 +29,13 @@ try {
   check('#393 dark mode, Wireframe: every text in the results card is 4.5:1 or more (ART-C1)', cc.length > 0 && !low.length, JSON.stringify(low.length ? low : cc.slice(0, 3)));
   const opts = await p.$$eval('#themeSel option', o => o.map(x => x.value).filter(v => v !== 'og' && v !== 'wireframe'));
   for (const t of opts) { await pick(p, t); await p.waitForTimeout(300); const s = await swatches(p);
-    check(`#393 dark mode, ${t}: light meaning colours on the stage`, s.ok === LIGHT.ok && s.bad === LIGHT.bad, JSON.stringify(s)); }
+    check(`#393 dark mode, ${t}: light meaning colours on the stage`, s.ok === LIGHT.ok && s.bad === LIGHT.bad, JSON.stringify(s));
+    // #241: the badge of the results card reads on its own ground, PASSES as it is and with the FAILS colour put on it by hand
+    for (const cls of ['ok', 'bad']) {
+      const r = await p.evaluate(c => { const e = document.querySelector('#resCard .pill'); if (!e) return false; e.classList.remove('ok', 'bad'); e.classList.add(c); return true; }, cls);
+      const pill = (await cardContrast(p)).filter(x => /PASSES/.test(x.t));
+      check(`#241 dark mode, ${t}: the badge in the ${cls === 'ok' ? 'PASSES' : 'FAILS'} colour is 4.5:1 or more on its ground (ART-C1)`, r && pill.length > 0 && pill.every(x => x.r >= 4.5), JSON.stringify(pill)); }
+    await p.evaluate(() => { const e = document.querySelector('#resCard .pill'); e.classList.remove('bad'); e.classList.add('ok'); }); }
   await p.evaluate(() => __shell.noteUnlock('sweep-finished'));   // OG is locked until a finished sweep or 20 minutes (UI-T6, #221)
   await pick(p, 'og'); await p.waitForTimeout(300); const o = await swatches(p);
   check('#393 dark mode, OG: the stage keeps the page\'s dark-mode colours, as today (ART-K15)', o.ok === DARK.ok && o.bad === DARK.bad, JSON.stringify(o));

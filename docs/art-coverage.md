@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.20 · 2026-12-29 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.35**
+**Version 1.21 · 2026-12-29 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.36**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -55,7 +55,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-C1 | Text is at least 4.5 : 1 against what is directly behind it, measured … | built | #288 | — | gallery contrast table checks every theme; the Members table's C and T since 1.0.31 (#741); Blueprint's Σ results over the drawing since 1.0.34 |
+| ART-C1 | Text is at least 4.5 : 1 against what is directly behind it, measured … | built | #288 | — | gallery contrast table checks every theme; the Members table's C and T since 1.0.31 (#741); Blueprint's Σ results over the drawing since 1.0.34; the results card's verdict and failing numbers since 1.0.36 (#241). Left in Blueprint: the coloured numbers in the opened Results window (#241) |
 | ART-C2 | Lines, icons, focus rings and control edges are at least 3 : 1. | built | #288 | — |  |
 | ART-C3 | Help text on wood uses `--te-ink` (never `--te-muted`) and at least 14… | partly | #221 | to set (PM) | the wood Inputs tray (#215) is not built yet |
 | ART-C4 | Dark mode (`prefers-color-scheme: dark`, or the app's dark setting) us… | partly | #221 | to set (PM) | generated wood is its own theme (notebook-calc-gen); dark mode does not switch to it on its own. Keep it visible in the gallery's "Not built yet" placeholders (FVL SHOULD 2, #649; TE-B-1310) |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.21 · 2026-12-29** ART-C1's note, for art-spec 1.0.36. No status changes, so the count stands. Graphics Designer II.
 - **1.20 · 2026-12-29** ART-S5's note, for art-spec 1.0.35. No status changes, so the count stands. Graphics Designer II.
 - **1.19 · 2026-12-27** ART-C1's note, for art-spec 1.0.34. No status changes, so the count stands. Graphics Designer II.
 - **1.18 · 2026-12-27** ART-W1's note names #957, for art-spec 1.0.33. No status changes, so the count stands. Graphics Designer II.

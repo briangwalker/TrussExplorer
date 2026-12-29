@@ -423,3 +423,8 @@
 /* ART-W14, ART-C1 (art-spec 1.0.31, #741): on a lit row of a data table (hover, picked) C, T and 'fails' sit on their own bit of paper, because the
    see-through highlight brings C to 4.13 : 1. The meaning colours stay the app's (ART-K14). The 2 px edge is a shadow, so no cell changes size (UI-T2). */
 #stage[data-theme^="notebook-calc"] .te-tbl tbody tr:is(.lit, [aria-selected="true"]) :is(.mv-tc.tc-C, .mv-tc.tc-T, .mv-fail){ background:#fbf8f1; box-shadow:0 0 0 2px #fbf8f1; border-radius:1px; }
+
+/* ART-C1 (art-spec 1.0.36, #241): green and magenta don't read on the calculator screen's flat green (3.33 and 4.10 : 1), so the results card's verdict,
+   PASSES or FAILS, and a number that fails sit on a lighter patch of the same screen. The colours stay the app's (ART-K14). No box changes size (UI-T2). */
+#stage[data-theme^="notebook-calc"] .res :is(.pill.ok, .bad){ background:#f6f8ec; }
+#stage[data-theme^="notebook-calc"] .res .bad:not(.pill){ box-shadow:0 0 0 2px #f6f8ec; }
