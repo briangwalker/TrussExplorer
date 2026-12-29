@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.22 · 2026-12-29 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.37**
+**Version 1.23 · 2026-12-29 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.38**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -14,7 +14,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 - **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target alpha has passed, is a gate finding: a SHOULD, not a HOLD unless Brian has scheduled it.
 - **Changing it:** Graphics updates the map on an `art/` PR whenever a rule is built, changed or added, in the same PR as the art-spec change when there is one. It needs the FVL's creative A2.
 
-**Count (1.17, unchanged in 1.18 and 1.19):** 99 rules. 60 built, 23 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11, 1.13 and 1.17 change-log lines were re-checked. (1.13 to 1.16: 59 built, 24 partly.) **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
+**Count (1.23):** 99 rules. 58 built, 25 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11, 1.13, 1.17 and 1.23 change-log lines were re-checked. (1.17 to 1.22: 60 built, 23 partly.) (1.13 to 1.16: 59 built, 24 partly.) **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
 
 ## ART-P · Principles
 
@@ -55,7 +55,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
-| ART-C1 | Text is at least 4.5 : 1 against what is directly behind it, measured … | built | #288 | — | gallery contrast table checks every theme; the Members table's C and T since 1.0.31 (#741); Blueprint's Σ results over the drawing since 1.0.34; the results card's verdict and failing numbers since 1.0.36 (#241). the opened Results window's coloured numbers in Blueprint since 1.0.37 (#241). Left in Blueprint (#241): the magenta words in the deflection box on the drawing, the 3D sweep legend |
+| ART-C1 | Text is at least 4.5 : 1 against what is directly behind it, measured … | partly | #940 | to set (PM) | gallery contrast table checks every theme; the Members table's C and T since 1.0.31 (#741); Blueprint's Σ results over the drawing since 1.0.34; the results card's verdict and failing numbers since 1.0.36 (#241); the opened Results window's coloured numbers in Blueprint since 1.0.37 (#241). Left in Blueprint (#241): the magenta words in the deflection box on the drawing, the 3D sweep legend. Left on the desk in Truss 2D: "lifts off" (#940, shade named in 1.0.38, not built), and in the Notebook looks the node numbers, `#8c5e22`, about 2.95 : 1 by the colours |
 | ART-C2 | Lines, icons, focus rings and control edges are at least 3 : 1. | built | #288 | — |  |
 | ART-C3 | Help text on wood uses `--te-ink` (never `--te-muted`) and at least 14… | partly | #221 | to set (PM) | the wood Inputs tray (#215) is not built yet |
 | ART-C4 | Dark mode (`prefers-color-scheme: dark`, or the app's dark setting) us… | partly | #221 | to set (PM) | generated wood is its own theme (notebook-calc-gen); dark mode does not switch to it on its own. Keep it visible in the gallery's "Not built yet" placeholders (FVL SHOULD 2, #649; TE-B-1310) |
@@ -79,7 +79,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-S2 | Hover: lifts 1–2 px with a longer shadow. | built | — | — |  |
 | ART-S3 | Pressed / on / picked: pushed in: 2–5 px lower, one even colour top to… | built | — | — |  |
 | ART-S4 | Disabled: 50 % opacity and desaturated; no hover lift. | built | — | — |  |
-| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | built | #218 | — | 3 px --te-focus, offset 3 px; Notebook dashed; on the folded top bar's tab inside the key, in the tab's text colour (#1008) |
+| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | partly | #218 | to set (PM) | 3 px --te-focus, offset 3 px; Notebook dashed; on the folded top bar's tab inside the key, in the tab's text colour (#1008). Left: boxes, lists and tick boxes in Inputs still get the classic page's 2 px ring in `--accent`, as low as 2.91 : 1 in the generated wood look (TE-B-2277) |
 | ART-S6 | Picked differs from unpicked by more than colour: height, shadow and s… | built | — | — |  |
 | ART-S7 | Glued groups: sticks in one bar share edges; only the outer corners ar… | built | — | — |  |
 | ART-S8 | The 2D/3D switch is an all-wood rocker cut from one stick: the current… | not built | #209 | to set (PM) | the 2D/3D switch is a segmented pair, not the one-stick rocker |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.23 · 2026-12-29** For art-spec 1.0.38. ART-C1 and ART-S5: built → partly, each with what is left in its note. Both targets are the Project Manager's to set. Count: 58 built, 25 partly. Graphics Designer II.
 - **1.22 · 2026-12-29** ART-C1's note, for art-spec 1.0.37. No status changes, so the count stands. Graphics Designer II.
 - **1.21 · 2026-12-29** ART-C1's note, for art-spec 1.0.36. No status changes, so the count stands. Graphics Designer II.
 - **1.20 · 2026-12-29** ART-S5's note, for art-spec 1.0.35. No status changes, so the count stands. Graphics Designer II.
