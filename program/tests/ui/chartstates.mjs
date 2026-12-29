@@ -133,6 +133,24 @@ try {
   s = await st(p, 'tradeCanvas');
   check('run again: the banner is gone and the dots are full strength', s.kind === 'fresh' && !s.note && s.alpha === 0.7, JSON.stringify(s));
   check('run again: the bar is not striped', s.barStale === false);
+  // TE-B-2250b: the note names the input itself where one word for its whole part sent the person to the wrong heading in Inputs. Each is changed
+  // alone and put back. E and Book 1 keep their part's word.
+  {
+    const set = (id, v) => p.evaluate(([id, v]) => { const e = document.getElementById(id), was = e.type === 'checkbox' ? e.checked : e.value; if (e.type === 'checkbox') e.checked = v; else e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); return was; }, [id, v]);
+    const note = async () => { await p.waitForTimeout(300); const x = await st(p, 'tradeCanvas'); return x.note ? x.note.text : null; };
+    const says = (...k) => T.t('chart.state.stale').replace('{what}', k.map(x => T.t('chart.state.what' + x)).join(T.t('chart.state.and')));
+    const got = [];
+    for (const [id, v, k] of [['FS', 2.5, 'Fs'], ['deflLimit', 1.5, 'DeflLimit'], ['minOverlap', 7, 'MinOverlap'], ['width', 55, 'Width'], ['crossTies', false, 'CrossTies'], ['nTruss', 3, 'SideTrusses'], ['E', 3100, 'Material'], ['mBook1', 1.6, 'Load']]) {
+      const was = await set(id, v), text = await note(); got.push([id, text, text === says(k)]); await set(id, was); await p.waitForTimeout(200);
+    }
+    check('out of date: the note names each of the six inputs itself, and E and Book 1 as before (TE-B-2250b)', got.every(g => g[2]) && got.length === 8, JSON.stringify(got));
+    // both in one step: the note is written once, when the sweep goes out of date
+    const both = v => p.evaluate(v => ['FS', 'E'].map((id, i) => { const e = document.getElementById(id), was = e.value; e.value = v[i]; e.dispatchEvent(new Event('change', { bubbles: true })); return was; }), v);
+    const was = await both([2.5, 3100]), two = await note();
+    check('out of date: the factor of safety and E changed in one step are both named', two === says('Material', 'Fs') || two === says('Fs', 'Material'), two);
+    await both(was); await p.waitForTimeout(200);
+  }
+
   check('run again: the chart\'s live region is empty again, the same element', !!s.lv && s.lv.same && s.lv.text === '' && s.lv.n === 1, JSON.stringify(s.lv));
 
   // 4b. sweeping (UIE-12b, TE-B-856; UI-S5 'Sweeping: dots appear as designs finish'): while the sweep runs the chart draws the designs

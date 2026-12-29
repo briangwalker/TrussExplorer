@@ -176,6 +176,8 @@ const CS_TOP = { ana: 'analysis', d3: 'd3', pat: 'pattern', vp: 'verticals', mat
 const CS_D = { height: 'height', panels: 'panels', overall: 'length', ratio: 'taper', curve: 'curve', bottom: 'curve', overlap: 'overlap', bookLen: 'bookLen', loads: 'load',
   family: 'pattern', diagLeft: 'members', diagMiddle: 'members', vertLeft: 'members', approachDiag: 'members', edgeVert: 'members', deskVert: 'members',
   topShape: 'top', topEnd: 'top', botEnd: 'botEnd', sideAngle: 'sides', sideLean: 'sides', deskMode: 'supports', deskPanels: 'supports', deskEnds: 'supports', supportMode: 'supports', edgeBear: 'supports' };
+// the inputs in mat, load and opts that Inputs shows under another heading than their part's one word (TE-B-2250b, the UI Designer's words)
+const CS_PART = { mat: { FS: 'fs' }, load: { nTruss: 'sideTrusses' }, opts: { deflLimit: 'deflLimit', minOverlap: 'minOverlap', width: 'width', crossTies: 'crossTies' } };
 // what changed since the last sweep, in words: the parts of the sweep's own signature (sweepSig, app/60-sweep.js) that differ, read only
 function chartStaleWhat() {
   let a, b; try { a = JSON.parse(lastSig); b = JSON.parse(sweepSig()); } catch (e) { return csT('chart.state.whatInputs'); }
@@ -184,7 +186,12 @@ function chartStaleWhat() {
   const add = k => { const w = csT('chart.state.what' + k.charAt(0).toUpperCase() + k.slice(1)); if (!out.includes(w)) out.push(w); };
   const da = a.d || {}, db = b.d || {};
   Object.keys(Object.assign({}, da, db)).forEach(f => { if (!same(da[f], db[f])) add(word(CS_D, f, 'bridge')); });
-  Object.keys(Object.assign({}, a, b)).forEach(k => { if (k !== 'd' && !same(a[k], b[k])) add(word(CS_TOP, k, 'inputs')); });
+  Object.keys(Object.assign({}, a, b)).forEach(k => {
+    if (k === 'd' || same(a[k], b[k])) return;
+    const all = word(CS_TOP, k, 'inputs'), own = Object.hasOwn(CS_PART, k) && a[k] && b[k] ? CS_PART[k] : null;   // load is null while it is swept: then the one word
+    if (!own) return add(all);
+    Object.keys(Object.assign({}, a[k], b[k])).forEach(f => { if (!same(a[k][f], b[k][f])) add(word(own, f, all)); });
+  });
   if (!out.length) return csT('chart.state.whatInputs');
   const list = out.length > 3 ? out.slice(0, 3).concat([csT('chart.state.whatMore')]) : out;
   return list.length === 1 ? list[0] : list.slice(0, -1).join(', ') + csT('chart.state.and') + list[list.length - 1];
