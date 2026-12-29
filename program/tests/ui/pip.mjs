@@ -146,6 +146,14 @@ for (const [w, h] of SIZES) {
   await p.keyboard.press('Shift+F6');
   check('Shift+F6 from the PIP goes back to the sweep bar', await p.evaluate(() => !!document.activeElement.closest('#win-sweep')));
   check('UI-K2: F6 no longer runs the drawing\'s Home view (the main viewBox is unchanged)', await p.evaluate(v => document.getElementById('draw').getAttribute('viewBox') === v, vbF));
+  // QA on #218 (UI-K2, UI-V6): no hint names F6 for the home view, and in Truss 3D the Home key does what the hints now say
+  const hints = await p.evaluate(() => [...document.querySelectorAll('[title], .hint, .dnote')].flatMap(e => [e.title, e.matches('.hint, .dnote') ? e.textContent : '']).filter(t => /home view/i.test(t)));
+  check('UI-K2: the hints for the home view name the Home key, never F6', hints.filter(t => /Home key/.test(t)).length >= 4 && !hints.some(t => /F6/.test(t)), JSON.stringify(hints.map(t => t.slice(-90))));
+  await p.evaluate(() => document.querySelector('#shellNav [data-ana="3d"], #anaSwitch [data-ana="3d"]').click()); await settle(p);
+  await p.evaluate(() => document.getElementById('c3d').focus());
+  await p.keyboard.press('+'); const zIn = await p.evaluate(() => __v3.zoom);
+  await p.keyboard.press('Home'); await settle(p); const zHome = await p.evaluate(() => __v3.zoom);
+  check('UI-K2: in Truss 3D the Home key goes back to the home view after a zoom', zIn > 1.1 && zHome === 1, JSON.stringify({ zIn, zHome }));
   check('no page errors', p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }
