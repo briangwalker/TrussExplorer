@@ -18,7 +18,6 @@
 //      top (UI-A24, UI-W23, WCAG 2.4.11; UIE-39, TE-B-2213)
 //  (14) there, with Inputs in words too: it shows as its icons, the Loads are whole, › opens the words as a peek, and folding the small view gives
 //      the words back; Esc also closes the peek with the focus outside it, and leaves the focus there (UI-W15, UI-W9, UI-A24; UIE-42, TE-B-2229)
-//  (15) there, pointing at Inputs' folded tab peeks at its icons, never at the words; a click keeps them (UI-W15, UI-W9; UIE-46, TE-B-2244)
 //   node tests/ui/history.mjs
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
 
