@@ -939,6 +939,18 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.mouse.move(683, 300); await u.waitForTimeout(900); const none = await now();
       check('#245 analysis: from the Sweep tab straight to the View options tab, only the second peek stays, and it closes too', one === 'sweep' && two === 'view' && none === '', JSON.stringify({ one, two, none }));
     }
+    // QA's find on #245 (UI-W17, WCAG 2.4.3): while the focus is inside a hovered peek, the pointer leaving doesn't close it, and when the focus
+    // leaves too, it closes. Tab goes from the peek's first key to its second, so the focus moves inside it as well
+    for (const [at, id, wait] of [['truss', 'sweep', 1500], ['analysis', 'view', 900]]) {
+      peeked = await peek(at, id); await u.waitForTimeout(150);
+      const now = () => u.evaluate(w => { const W = document.getElementById('win-' + w), a = document.activeElement; return { peek: W.classList.contains('peek'), in: W.contains(a), on: a.tagName + (a.id ? '#' + a.id : '') }; }, id);
+      await u.evaluate(w => [...document.querySelectorAll(`#win-${w} button`)].find(k => k.getClientRects().length && !k.disabled).focus({ preventScroll: true }), id);
+      await u.mouse.move(683, 300); await u.waitForTimeout(wait); const held = await now();
+      await u.keyboard.press('Tab'); await u.waitForTimeout(wait); const moved = await now();
+      check(`#245 ${at}: with the focus inside the peek of ${id}, it stays when the pointer leaves, and the focus stays in it`, peeked && held.peek && held.in && moved.peek && moved.in, JSON.stringify({ held, moved }));
+      await u.focus('#dockBtn'); await u.waitForTimeout(wait); const left = await now();
+      check(`#245 ${at}: the peek of ${id} closes once the focus has left it too, and the focus stays where it went`, held.peek && !left.peek && left.on === 'BUTTON#dockBtn' && await st(u, id) === 'T', JSON.stringify(left));
+    }
     // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
     await u.setViewportSize({ width: 390, height: 844 });
     for (const inp of ['W', 'I']) {
