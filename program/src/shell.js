@@ -996,7 +996,7 @@ if (!SH_CLASSIC) {
     I.querySelector('.s-ph [data-step="shrink"]').hidden = on; I.querySelector('.s-ph [data-step="grow"]').hidden = !on && st === 'W';
     if (on) { I.style.width = '52px'; if (first) paintIcons('inputs'); return; }
     I.hidden = empty || (st === 'T' && !inPage && !I.classList.contains('peek')); tabs.inputs.hidden = empty || st !== 'T' || inPage;
-    if (had && I.hidden) tabs.inputs.focus({ preventScroll: true });   // the focus was on the tab, or in the peek and Esc closed it: the piece's own try came while the tab was hidden
+    if (had && (I.hidden || !document.activeElement.getClientRects().length)) tabs.inputs.focus({ preventScroll: true });   // the focus was on the tab, or in the peek and Esc closed it: the piece's own try came while the tab was hidden. Or on an icon, and a new page size gave the peek its words (UIE-47)
     layoutSoon();   // its words' width again
   }
   new MutationObserver(hovInputs).observe(wins.inputs, { attributes: true, attributeFilter: ['class'] });
