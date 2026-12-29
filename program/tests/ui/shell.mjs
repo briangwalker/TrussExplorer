@@ -664,6 +664,28 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- #701 (UI-W2): the results card keeps the top row: the bar's sweep count goes first, then the limits of the numbers that pass ----------
+  // One page, 760 px high, Notebook + Calculator, after the starter sweep. What is hidden stays in the spoken names, and nothing flips a few px on.
+  { const u = await openPage(b, srv.url, { width: 1366, height: 760 }); await waitRows(u);
+    await u.evaluate(() => __shell.applyTheme('notebook-calc')); await u.waitForTimeout(400);
+    const at = async w => { await u.setViewportSize({ width: w, height: 760 }); await u.waitForTimeout(200);
+      return u.evaluate(() => { const c = document.getElementById('resCard'), n = document.getElementById('shellNav'), q = c.getBoundingClientRect(), r = n.getBoundingClientRect(), seen = e => e.getBoundingClientRect().width > 2;
+        return { top: Math.round(q.top - r.top), clear: q.left >= r.right + 11.5 && q.right <= innerWidth - 11.5, count: [...n.querySelectorAll('.badge')].map(seen).join(), lims: [...c.querySelectorAll('.lim')].map(seen).join(), text: c.textContent }; }); };
+    const said = async () => { const n = await u.locator('#shellNav').ariaSnapshot(), c = await u.locator('#resCard').ariaSnapshot(); return { count: /"Analysis [\d,]+"/.test(n), lims: /[\d.]+ ≥ [\d.]+ kg · [\d.]+ ≤ [\d.]+ mm/.test(c), c }; };
+    const row = m => m.clear && Math.abs(m.top) <= 6;
+    const wide = await at(1366); check('#701: 1366x760: in the top row, nothing shortened', row(wide) && wide.count === 'true' && wide.lims === 'true,true', JSON.stringify(wide));
+    const m1 = await at(1000), s1 = await said(); check("#701: 1000x760: in the top row; the bar's count is out of sight and still in its name, the limits show", row(m1) && m1.count === 'false' && m1.lims === 'true,true' && s1.count && s1.lims, JSON.stringify([m1, s1]));
+    const m2 = await at(940), s2 = await said(); check("#701: 940x760: in the top row; the limits are out of sight too and still in the card's name", row(m2) && m2.count === 'false' && m2.lims === 'false,false' && s2.count && s2.lims, JSON.stringify([m2, s2]));
+    // the first width, going down, where each step is taken, then a few px back up, then well past the 24 px
+    await at(1366); let w = 1100, m; while (w > 900 && (m = await at(w)).count === 'true') w -= 4;
+    const up = await at(w + 12), far = await at(w + 40); check('#701: 12 px wider than where the count went, it stays away; 40 px wider, it is back', m.count === 'false' && up.count === 'false' && row(up) && far.count === 'true' && row(far), JSON.stringify({ w, up: up.count, far: far.count }));
+    await at(940); w = 940; while (w > 800 && row(m = await at(w))) w -= 4;
+    const dn = await at(w + 12), back = await at(w + 40); check('#701: under the bar the card shows its whole line and the bar its count; it goes back up only with 24 px to spare', m.top > 20 && m.lims === 'true,true' && m.count === 'true' && dn.top > 20 && row(back), JSON.stringify({ w, m, dn: dn.top, back: back.top }));
+    // a number that fails keeps its sign and its limit (UI-A17)
+    await at(1366); await u.evaluate(() => { const e = document.getElementById('FS'); e.value = 8; for (const k of ['input', 'change']) e.dispatchEvent(new Event(k, { bubbles: true })); }); await u.waitForTimeout(500); const f = await at(950);
+    check('#701: 950x760 with the load failing: in the top row, that number keeps its < and its limit, the other limit is out of sight', row(f) && f.lims === 'false' && /[\d.]+ < 20\.0 kg/.test(f.text) && /FAILS/.test(f.text), JSON.stringify(f));
+    check('#701: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close(); }
+
   // ---------- BPD-26, 3D (UI Designer's MUST on #607, TE-B-1018's 13:24 line; UI-W16, UI-W19): the moved card never touches the view cube ----------
   // Truss 3D and Analysis 3D, at 390x844, 800x700, 900x700 and 1024x768, both themes, the bar open and folded: #resCard and the shown
   // .navcube never overlap; the card still ends inside the stage less 12 px; no point of the cube's box (6 px grid) is the card under

@@ -116,6 +116,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .res.res-wrap>span:first-child span,#stage .res.res-wrap .pill{white-space:nowrap}
 #stage .res.res-wrap>.pill,#stage .res.res-wrap>span[aria-hidden],#stage .res.res-wrap>.badge{flex:none}
 #stage .res.res-wrap .nrsum{white-space:nowrap}
+/* #701 (UI-W2): the top row's short forms, out of sight only: the bar's sweep count, then the limits of the card's passing numbers */
+#stage .top-short .lab .badge,#stage .res.top-short .lim{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 #stage .mrow{display:flex;align-items:center;gap:8px;min-height:32px;font:500 14px var(--te-font-ui);cursor:pointer;border:0;background:none;width:100%;text-align:left;padding:0 4px;border-radius:6px;color:var(--te-ink)}
 #stage .mrow:hover{background:var(--te-surface-2)}
 #stage .smut{font:400 13px var(--te-font-ui);color:var(--te-muted)}

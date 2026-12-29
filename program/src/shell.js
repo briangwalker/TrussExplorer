@@ -112,7 +112,7 @@ if (!SH_CLASSIC) {
   // ---------- the restless bridge's badge, note and switch (BPD-62, #144; UI-M4, UI-M2, UI-M6). What it does and when is app/97-restless.js ----------
   // The badge is the state badge's restless form (UI-A11, UI-M4), under the results card on Truss: 'Restless bridge · That's my bridge ✓',
   // and '✓ LOADED' once that is pressed. The rest of UI-A11's badge isn't built yet, so in every other state there is none.
-  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0, badgeW = 0, badgeBox = null, badgeLow = { at: '', down: false };   // badgeW, badgeBox: its widest form's width and place on this visit; badgeLow: whether the card will drop (layout)
+  const RB = window.TrussRestless || null; let rbNow = { running: false, note: null }, rbKept = false, noteT = 0, badgeW = 0, badgeBox = null;   // badgeW, badgeBox: its widest form's width and place on this visit
   const badge = el('div', 'te-state'); badge.id = 'stateBadge'; badge.hidden = true;
   const badgeT = el('span', 'te-state-t'), badgeB = el('button', 'btn sm', TXT('restless.badge.mine')); badgeT.setAttribute('role', 'status'); badgeB.type = 'button'; badgeB.id = 'myBridge'; badge.append(badgeT, badgeB);
   const noteEl = el('div', 'te-rnote'); noteEl.id = 'restlessNote'; noteEl.setAttribute('role', 'status');
@@ -209,8 +209,9 @@ if (!SH_CLASSIC) {
     if (nr) { card.innerHTML = `<span class="pill"><span aria-hidden="true">⟂</span> No result</span><span class="nrsum">${A.escH(nr.summary)}</span>${tag} <span aria-hidden="true">▾</span>`; card.setAttribute('aria-label', 'No result. ' + nr.summary); tagAll(); layoutSoon(); return; }
     const need = (S.load.mBook1 + S.load.mBook2) * S.mat.FS, s = res.stable;   // after 'No result', which reads no value of the design (SEC-017)
     card.removeAttribute('aria-label');
+    const lim = t => `<span class="lim">${t}</span>`;   // the limit of a number that passes: what fitTop() may hide; one that fails keeps its limit (UI-W2, UI-A17)
     card.innerHTML = s
-      ? `<span>Σ ${res.wood.toFixed(0)} mm · <span class="${res.capKg >= need - 1e-9 ? '' : 'bad'}">${res.capKg.toFixed(1)} ${res.capKg >= need - 1e-9 ? '≥' : '<'} ${need.toFixed(1)} kg</span> · <span class="${res.deflOK ? '' : 'bad'}">${res.midDefl.toFixed(3)} ${res.deflOK ? '≤' : '>'} ${S.opts.deflLimit} mm</span></span><span class="pill ${res.passes ? 'ok' : 'bad'}">${res.passes ? '✓ PASSES' : '✕ FAILS'}</span>${tag} <span aria-hidden="true">▾</span>`
+      ? `<span>Σ ${res.wood.toFixed(0)} mm · <span class="${res.capKg >= need - 1e-9 ? '' : 'bad'}">${res.capKg.toFixed(1)} ${res.capKg >= need - 1e-9 ? lim('≥ ' + need.toFixed(1)) : '< ' + need.toFixed(1)} kg</span> · <span class="${res.deflOK ? '' : 'bad'}">${res.midDefl.toFixed(3)} ${res.deflOK ? lim('≤ ' + S.opts.deflLimit) : '> ' + S.opts.deflLimit} mm</span></span><span class="pill ${res.passes ? 'ok' : 'bad'}">${res.passes ? '✓ PASSES' : '✕ FAILS'}</span>${tag} <span aria-hidden="true">▾</span>`
       : `<span>no capacity: the truss is a mechanism</span><span class="pill bad">✕ UNSTABLE</span>${tag} <span aria-hidden="true">▾</span>`;
     tagAll(); layoutSoon();
   }
@@ -1208,6 +1209,20 @@ if (!SH_CLASSIC) {
     if (ev.key !== 'Escape' || histInfo.hidden || histInfo.getAttribute('aria-expanded') !== 'true') return;
     ev.preventDefault(); ev.stopPropagation(); histHelp(false); histInfo.focus();
   });
+  // UI-W2 (#701): the results card keeps the top row. When the row gets tight, first the bar's sweep count goes (step 1), then the limits of
+  // the numbers that pass (2), and only then the card goes under the bar (3), where both show again. An earlier step comes back only with 24 px
+  // to spare, so a few px never make the card jump. Hidden from sight only (.top-short in shell.css): the spoken names keep the count and the limits
+  let topStep = 0;
+  function fitTop(vw) {
+    const was = topStep, bar = S.shell.bar === 'T' ? barTabBox : nav; let navR, cw;
+    const show = step => {
+      nav.classList.toggle('top-short', step === 1 || step === 2); card.classList.toggle('top-short', step === 2);
+      navR = bar.getBoundingClientRect(); cw = card.offsetWidth || 360;
+    };
+    for (topStep = 0; topStep < 3; topStep++) { show(topStep); if (navR.right + 12 + cw <= vw - M - (topStep < was ? 24 : 0)) break; }
+    if (topStep === 3) show(3);
+    return { navR, cw, down: topStep === 3 };
+  }
   // noRoom === true: this frame's first pass found less height for View options than its title row (#962), so this pass shows its tab
   let histPip = null, histAgain = 0;   // the small view's top when the Design history list was fitted, and the extra passes since it last held
   function layout(noRoom, wasPeek, foc0) {
@@ -1218,19 +1233,18 @@ if (!SH_CLASSIC) {
     const inWas = !!inFit || !!wins.inputs.dataset.fit; if (inFit && inFit !== fitKey()) inFit = '';
     hovInputs(); if (inFit || wins.inputs.dataset.fit) fitInputs(!!inFit);
     if (inFit && wins.sweep.dataset.fit) wins.sweep.dataset.state = 'I';   // paintWins() shows its words until it is fitted again (below): the small view would dock to that width
-    const navR = S.shell.bar === 'T' ? barTabBox.getBoundingClientRect() : nav.getBoundingClientRect();
+    card.classList.remove('res-wrap'); card.style.maxWidth = '';
+    const topRow = fitTop(vw), navR = topRow.navR, cardDown = topRow.down;
     const barB = Math.max(navR.bottom, 44);
     // results card: in the top row, right of the bar, centred when there is room
-    // BPD-26 (#568, UI-W2, UI-W16, UI-W19, UI-S8, UI-A21): the card never runs past the stage's right edge less 12 px. When it doesn't fit
-    // right of the bar (or its folded tab), it moves to the row under the top bar's band, 12 px in from the right edge, and keeps its
+    // BPD-26 (#568, UI-W2, UI-W16, UI-W19, UI-S8, UI-A21): the card never runs past the stage's right edge less 12 px. When its short form
+    // doesn't fit right of the bar (or its folded tab) either (fitTop above, #701), it moves to the row under the top bar's band, 12 px in from the right edge, and keeps its
     // whole line; on a stage narrower than the card itself (a phone) it also lets its numbers take a second line (shell.css .res-wrap),
     // so Σ, the deflection, the pill and ▾ all stay on screen. The view control, the Drawing window, View options and Inputs start under
     // it (top0 below), as they do under the bar.
-    card.classList.remove('res-wrap'); card.style.maxWidth = '';
-    let cw = card.offsetWidth || 360, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46)), cTop = 10;
+    let cw = topRow.cw, cl = Math.max(navR.right + 12, Math.min((vw - cw) / 2, vw - cw - 46)), cTop = 10;
     // BPD-26 (UI Designer's MUST on #607) with BPD-27 (#449): in Truss 3D and Analysis 3D the card never touches the view cube, because
     // the cube's home is under the band the card makes (placeCube below), wherever the card is
-    let cardDown = navR.right + 12 + cw > vw - M;
     if (cardDown) {
       if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
       cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
@@ -1249,17 +1263,11 @@ if (!SH_CLASSIC) {
     // whatever it says or whether it is still there, so 'fits' never goes under it and the drawing never re-fits when it changes or goes.
     // Read by 30-drawing.js through __shell.badgeHome; viewport px. It moves only with the card's row or the page size; in one place it only
     // ever grows, so a card a digit wider or narrower can't move the drawing to and fro. A new room redraws.
-    // BPD-68 (the Future Vision Lead's and UI Designer's SHOULD on #810): when the starter sweep ends, the bar's Analysis gets its count and may
-    // push the card to its second row. That row's room is taken from the start, so the bridge doesn't shrink in front of a new visitor.
+    // BPD-68: when the starter sweep ends, the bar's Analysis gets its count. The count alone never sends the card to its second row (fitTop: it is
+    // the first thing to go), so no room is kept for that and the bridge doesn't shrink in front of a new visitor.
     if (badgeW) {
-      const now = card.getBoundingClientRect(), size = [vw, vh, S.shell.bar, stage.dataset.theme].join(), lab = vpA.querySelector('.lab[data-go="analysis"]');
-      if (badgeLow.at !== size) badgeLow = { at: size, down: false };
-      if (!cardDown && S.shell.bar === 'W' && lab && !lab.querySelector('.badge')) {   // no count yet; once there is one, the answer stays
-        const n = el('span', 'badge', '00,000'); lab.append(' ', n);   // measured and taken out again: the widest count a starter sweep can have
-        badgeLow.down = nav.getBoundingClientRect().right + 12 + cw > vw - M; n.previousSibling.remove(); n.remove();
-      }
-      const low = !cardDown && badgeLow.down, dl = low ? Math.max(M, vw - M - cw) : cl;
-      const l = Math.max(M, Math.min(vw - M - badgeW, dl + (cw - badgeW) / 2)), t = Math.ceil((low ? Math.ceil(barB + 8) + now.height : now.bottom) + 6), at = vw + 'x' + vh + 'x' + t, o = badgeBox && badgeBox.at === at ? badgeBox : null;
+      const now = card.getBoundingClientRect();
+      const l = Math.max(M, Math.min(vw - M - badgeW, cl + (cw - badgeW) / 2)), t = Math.ceil(now.bottom + 6), at = vw + 'x' + vh + 'x' + t, o = badgeBox && badgeBox.at === at ? badgeBox : null;
       if (!o || l < o.l || l + badgeW > o.r) {
         badgeBox = { at, l: Math.min(l, o ? o.l : l), t, r: Math.max(l + badgeW, o ? o.r : 0), b: t + 34 };
         clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0);
