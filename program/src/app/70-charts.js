@@ -401,8 +401,14 @@ SweepState.onLive(chartLive.step);
 // out of date follows the sweep's own banner (.staleMsg, toggled by checkStale): redraw the chart on screen when it flips, as the bar does (shell.js)
 (function () {
   const st = document.querySelector('.staleMsg'); if (!st || typeof MutationObserver === 'undefined') return;
-  new MutationObserver(() => { if (!$('s-track').open) return; if (S.tab === 'trade') drawTrade(); else if (S.tab === 'c3') draw3(); })
-    .observe(st, { attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(recs => {
+    if (!$('s-track').open) return;
+    if (recs.some(r => r.type === 'attributes')) { if (S.tab === 'trade') drawTrade(); else if (S.tab === 'c3') draw3(); return; }
+    // still out of date (checkStale wrote only the banner's words): the note names what differs now, so a second input is added and one put
+    // back is dropped (#1021, UI-S5). Only the note is painted, not the dots, and the same list writes and reads out nothing
+    const cv = S.tab === 'trade' ? $('tradeCanvas') : S.tab === 'c3' ? $('c3Canvas') : null;
+    if (cv && cv.dataset.chartState === 'stale' && chartStateOf(cv) === 'stale') paintChartState(cv, 'stale');
+  }).observe(st, { attributes: true, attributeFilter: ['hidden'], characterData: true, subtree: true });
 })();
 function groupTip(g) {
   const rows = g.rows || [], pass = rows.filter(r => r.passes && hasResult(r));

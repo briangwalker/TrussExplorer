@@ -43,6 +43,28 @@ const arrowClear = (p, id) => p.evaluate(id => {
   let along = false; for (let i = 0; i <= 50; i++) if (inside(a[0] + (a[2] - a[0]) * i / 50, a[1] + (a[3] - a[1]) * i / 50)) along = true;
   return { ok: !inside(a[0], a[1]) && !inside(a[2], a[3]) && !along, ends: !inside(a[0], a[1]) && !inside(a[2], a[3]), along, arrow: a, note: [L, T, R, B].map(Math.round), canvas: [Math.round(c.width), Math.round(c.height)] };
 }, id);
+// #1021 (UI-S5, WCAG 4.1.3): the out-of-date note names what differs from the last sweep now. A second input is added, one put back is dropped,
+// and the chart's live region gets each new sentence once: nothing for the same list, a resize, or the inputs being as they were (it empties)
+const keepsUp = async (p, id, tag) => {
+  const set = async (f, v) => { const was = await p.evaluate(([f, v]) => { const e = document.getElementById(f), was = e.value; e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); return was; }, [f, v]); await p.waitForTimeout(400); return was; };
+  const says = (...k) => T.t('chart.state.stale').replace('{what}', k.map(x => T.t('chart.state.what' + x)).join(T.t('chart.state.and')));
+  await p.evaluate(id => { const lv = document.getElementById(id).parentElement.querySelector(':scope > .cs-live'); window.__said = []; window.__saidO = new MutationObserver(() => window.__said.push(lv.textContent)); window.__saidO.observe(lv, { childList: true, characterData: true, subtree: true }); }, id);
+  const got = [], step = async (what, want) => { const x = await st(p, id), said = await p.evaluate(() => window.__said.splice(0)); got.push([what, x.note ? x.note.text : null, said, (x.note ? x.note.text : null) === want[0] && JSON.stringify(said) === JSON.stringify(want[1])]); };
+  const one = says('Fs'), two = [says('Fs', 'Width'), says('Width', 'Fs')], w = says('Width'), vp = p.viewportSize();
+  const fs0 = await set('FS', 2.5); await step('FS changed', [one, [one]]);
+  // the key in the note keeps the focus: the note is not built again
+  await p.evaluate(id => document.querySelector(`#${id} ~ .chartstate .cs-run`).focus(), id);
+  const w0 = await set('width', 55), now = (await st(p, id)).note, both = now && two.includes(now.text) ? now.text : two[0]; await step('width too', [both, [both]]);
+  const kept = await p.evaluate(id => document.activeElement === document.querySelector(`#${id} ~ .chartstate .cs-run`), id);
+  await p.evaluate(() => document.activeElement.blur());   // or the focus would pass over the chart when the note goes, and a dot be read out
+  await set('width', 56); await step('width again', [both, []]);
+  await p.setViewportSize({ width: vp.width - 60, height: vp.height }); await p.waitForTimeout(500); await p.setViewportSize(vp); await p.waitForTimeout(500); await step('resized', [both, []]);
+  await set('FS', fs0); await step('FS put back', [w, [w]]);
+  await set('width', w0); await step('all put back', [null, ['']]);
+  await p.evaluate(() => window.__saidO.disconnect());
+  check(`${tag}: the out-of-date note adds a second input, drops one put back, and each new sentence is read out once (#1021)`, got.every(g => g[3]) && got.length === 6, JSON.stringify(got));
+  check(`${tag}: the note's key keeps the focus while its words change (#1021)`, kept);
+};
 try {
   const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
   check('the old empty-chart words (\'Run a sweep (in the Sweep section above)\') appear nowhere in the page', !html.includes('in the Sweep section above') && !html.includes("'Run a sweep to fill this chart.'"));
@@ -150,6 +172,7 @@ try {
     check('out of date: the factor of safety and E changed in one step are both named', two === says('Material', 'Fs') || two === says('Fs', 'Material'), two);
     await both(was); await p.waitForTimeout(200);
   }
+  await keepsUp(p, 'tradeCanvas', '2D');
 
   check('run again: the chart\'s live region is empty again, the same element', !!s.lv && s.lv.same && s.lv.text === '' && s.lv.n === 1, JSON.stringify(s.lv));
 
@@ -238,6 +261,7 @@ try {
   await p.evaluate(() => { const e = document.querySelector('#chartDimDock [data-cd="c3"]'); if (e) e.click(); }); await p.waitForTimeout(500);
   s = await st(p, 'c3Canvas');
   check('3D: fresh after a sweep, dots and no banner', s.kind === 'fresh' && s.dots > 0 && !s.note, JSON.stringify(s));
+  await keepsUp(p, 'c3Canvas', '3D');
   await bumpBook(p);
   s = await st(p, 'c3Canvas');
   check('3D out of date: faded dots and the banner naming the book length', s.kind === 'stale' && s.alpha < 0.8 && !!s.note && s.note.text.includes(T.t('chart.state.whatBookLen')) && !!s.lv && s.lv.same && s.lv.text === s.note.text, JSON.stringify(s));
