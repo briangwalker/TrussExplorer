@@ -40,7 +40,7 @@ document.querySelectorAll('[data-pre]').forEach(b => b.addEventListener('click',
 var v3 = window.__v3 = { yaw: -0.55, pitch: 0.42, zoom: 1, px: 0, py: 0, drag: null, segs: null };
 // imperfection loads in 3D (#117): off by default, so the results are the perfect model's, as before
 function imperfOpt() { const q = S.d3.imperf; return q && q.on ? { imperf: { alpha: +q.alpha || 0, beta: +q.beta || 0, dir: +q.dir || 1 } } : null; }
-function paintImperf() { const q = S.d3.imperf; $('imperf3d').checked = !!q.on; setVal('impAlpha', q.alpha); setVal('impBeta', q.beta); $('impDir').value = String(q.dir < 0 ? -1 : 1); $('imperfVals').style.opacity = q.on ? '' : '.5'; }
+function paintImperf() { const q = S.d3.imperf; $('imperf3d').checked = !!q.on; setVal('impAlpha', q.alpha); setVal('impBeta', q.beta); $('impDir').value = String(q.dir < 0 ? -1 : 1); }
 ['imperf3d', 'impAlpha', 'impBeta', 'impDir'].forEach(id => $(id).addEventListener('change', () => {
   const q = S.d3.imperf; q.on = $('imperf3d').checked; const a = +$('impAlpha').value, b = +$('impBeta').value;
   if (a >= 0 && a <= 0.2) q.alpha = a; if (b >= 0 && b <= 0.1) q.beta = b; q.dir = +$('impDir').value < 0 ? -1 : 1;
@@ -106,7 +106,6 @@ function paintAna() {
   placeTopView();
   const sw = $('anaSwitch'); sw.dataset.v = S.anaMode;
   sw.querySelectorAll('[data-ana]').forEach(b => { const on = b.dataset.ana === S.anaMode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
-  $('brace3Sweep').style.opacity = S.anaMode === '3d' ? '' : '.5';
 }
 // #835 (UI-A7): the one way to change 2D/3D once the page is up. The stage holds either the 2D drawing or the 3D box, moved there by setFs(),
 // so the old one goes back before the mode changes and the new one comes in after it. Only when the mode does change and Truss is on the

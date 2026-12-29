@@ -1025,6 +1025,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('peek of Inputs, widened: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-141 (#218, ART-S5, WCAG 1.4.11): the imperfection boxes and the bracing sets don't count now (loads off, 2D), but they still work, so
+  // their rings aren't faded with the group. bow and sway aren't measured here: other pixels change with them, so their base reads about 1
+  { const u = await openPage(b, srv.url); await waitRows(u);
+    await u.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }); await u.waitForTimeout(500);
+    const at = () => u.evaluate(() => ({ theme: document.getElementById('stage').dataset.theme, imperf: document.getElementById('imperf3d').checked, ana: __dbg.S.anaMode, op: ['imperfVals', 'brace3Sweep'].map(id => getComputedStyle(document.getElementById(id)).opacity).join() }));
+    const a0 = await at(), rings = [];
+    for (const q of ['#impDir', '#swOnZ']) rings.push(Object.assign({ q }, await ringPx(u, q)));
+    check('RMA-141: Wireframe, Truss 2D, Imperfection loads off, as the checks below need', a0.theme === 'wireframe' && !a0.imperf && a0.ana === '2d', JSON.stringify(a0));
+    for (const r of rings) check(`RMA-141: ${r.q}'s ring is 3:1 or more on the pixels while its group doesn't count`, r.fv && r.settled && r.n > 0 && r.med >= 3, JSON.stringify(r));
+    const seen = [a0];
+    for (let i = 0; i < 2; i++) { await u.evaluate(() => document.getElementById('imperf3d').click()); await u.waitForTimeout(300); seen.push(await at()); }
+    for (const m of ['3d', '2d']) { await u.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), m); await u.waitForFunction(m => __dbg.S.anaMode === m, m); await u.waitForTimeout(300); seen.push(await at()); }
+    check('RMA-141: Imperfection loads on and off, then 3D and back: neither group fades', seen.map(x => x.imperf + x.ana).join() === 'false2d,true2d,false2d,false3d,false2d' && seen.every(x => x.op === '1,1'), JSON.stringify(seen));
+    check('RMA-141: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
     await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
