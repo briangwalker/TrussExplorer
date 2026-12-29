@@ -308,6 +308,32 @@ async function short() {
     await p.focus('#win-inputs [data-ic="g2"]'); await set(w, h, { pip: 'T' }, 'notebook-calc'); i = await inp();
     check(t + "folding it gives Inputs' words back, and the focus goes from a section's icon to that section", i.shows === 'W' && i.saved === 'W' && i.focus === 'SUMMARY', JSON.stringify(i));
   }
+  // (15) pointing at that tab peeks at the same icons (UIE-46, TE-B-2244); where the words have room it still peeks at them
+  const tabAt = async () => { const q = await p.evaluate(() => { const r = document.querySelector('.tabE[data-tab="inputs"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }); await p.mouse.move(700, 5); await p.mouse.move(...q); await p.waitForTimeout(400); return wide(); };
+  const wide = async () => ({ ...await inp(), w: await p.evaluate(() => Math.round(document.getElementById('win-inputs').getBoundingClientRect().width)), tab: await p.evaluate(() => !document.querySelector('.tabE[data-tab="inputs"]').hidden) });
+  const off = async () => { await p.mouse.move(700, 5); await p.waitForTimeout(700); return wide(); };
+  const icons = i => i.shows === 'I peek' && i.w === 52 && i.saved === 'T' && i.tab, shut = i => i.shows === 'T' && i.w === 0 && i.saved === 'T' && i.tab;
+  await set(740, 360, { pip: 'W', inputs: 'T', view: 'T' }, 'notebook-calc'); await p.focus('#logDesign');
+  const h0 = await tabAt(), h1 = await off();
+  check("740x360, the small view open: pointing at Inputs' tab peeks at its icons, the saved state stays the tab, and moving away closes it", icons(h0) && shut(h1) && h1.focus === 'BUTTON', JSON.stringify([h0, h1]));
+  const h2 = await tabAt(); await press('Escape'); const h3 = await wide(); await tabAt(); await p.evaluate(() => document.querySelector('#win-inputs [data-ic="g1"]')?.focus()); await press('Escape');
+  const h4 = await wide(), h5 = await p.evaluate(() => document.activeElement.dataset.tab);
+  check('Esc closes it too, and with the focus on an icon the focus goes to the tab', icons(h2) && shut(h3) && h3.focus === 'BUTTON' && shut(h4) && h5 === 'inputs', JSON.stringify([h2, h3, h4, h5]));
+  await tabAt(); await off(); const h10 = await p.evaluate(() => document.activeElement.dataset.tab);
+  check('with the focus on the tab, pointing at it and away again leaves the focus there', h10 === 'inputs', String(h10));
+  await tabAt(); await p.click('#win-inputs [data-ic="g1"]', { timeout: 2000 }).catch(() => {}); const h6 = await off();
+  check('a click on an icon keeps the icons, saved as words, with the focus on that icon', h6.shows === 'I' && h6.w === 52 && h6.saved === 'W' && h6.focus === 'g1', JSON.stringify(h6));
+  await set(740, 360, { inputs: 'T' }, 'notebook-calc'); await tabAt(); await p.click('#win-inputs [data-step="grow"]'); const h7 = await off();
+  check('a click on its › asks for the words: they open as the pressed peek', h7.shows === 'W peek' && h7.saved === 'W' && !h7.hit, JSON.stringify(h7));
+  await set(1366, 768, { pip: 'W', inputs: 'T', view: 'W' }, 'notebook-calc'); const h8 = await tabAt(), h9 = await off();
+  check("1366x768: pointing at Inputs' tab still peeks at the words", h8.shows === 'T peek' && h8.w > 300 && h8.saved === 'T' && shut(h9), JSON.stringify([h8, h9]));
+  // the pressed peek of the words: narrower than a phone rule let it be, and ☰ over it takes Esc first
+  await set(568, 320, { pip: 'W', inputs: 'W', view: 'T' }, 'notebook-calc'); await p.focus('#win-inputs [data-step="grow"]'); let m = await press('Enter');
+  check("568x320: the words' peek ends left of the small view", m.shows === 'W peek' && !m.hit, JSON.stringify(m));
+  await press('Escape'); await set(740, 360, { pip: 'W', inputs: 'W', view: 'T' }, 'notebook-calc'); await p.focus('#win-inputs [data-step="grow"]'); await press('Enter');
+  const menu = () => p.evaluate(() => !document.getElementById('dockMenu').hidden);
+  await p.focus('#dockBtn'); await press('Enter'); const m0 = [await menu(), (await inp()).shows], m1 = [(await press('Escape')).shows, await menu()], m2 = [(await press('Escape')).shows, await menu()];
+  check('☰ open over that peek: the first Esc closes the menu only, the second the peek', m0.join() === 'true,W peek' && m1.join() === 'W peek,false' && m2.join() === 'I,false', JSON.stringify([m0, m1, m2]));
   // View options' pressed peek shares that rule
   await set(844, 390, { pip: 'W', inputs: 'T', view: 'W' }, 'notebook-calc'); await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(300);
   const vp = () => p.evaluate(() => ({ peek: document.getElementById('win-view').classList.contains('peek'), on: document.activeElement.id })), v0 = await vp();
