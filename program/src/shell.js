@@ -710,7 +710,9 @@ if (!SH_CLASSIC) {
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
   let peekT = null;
-  const unpeek = id => { clearTimeout(peekT); peekT = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover'))) { wins[id].classList.remove('peek'); layout(); } }, 280); };
+  // each window has its own close timer: pointing at another tab meanwhile must not leave the first peek open. 1000 ms for the Sweep bar, whose keys
+  // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13)
+  const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' && pipAway())) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
     t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
@@ -1620,7 +1622,9 @@ if (!SH_CLASSIC) {
     // over it. A low tab, or a window with no room (#962), has its place from placeViewPeek()
     if (anal && vT && !vFit && st.view === 'T' && V.classList.contains('peek') && !vT.classList.contains('tab-low')) {
       const r = vT.getBoundingClientRect(), it = tabs.inputs && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect().right + 8 : M;
-      Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.max(0, Math.min(parseFloat(V.style.maxWidth), Math.floor(r.left - 8 - Math.max(it, leftUsed)))) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
+      const wide = parseFloat(V.style.maxWidth), room = Math.floor(r.left - 8 - Math.max(it, leftUsed));
+      // UIE-49 (UI-W17): too little room beside the tab, on a very narrow page: the peek keeps placeViewPeek()'s place, at its own width
+      if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
     }
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
