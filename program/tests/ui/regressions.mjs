@@ -808,6 +808,9 @@ try {
     const box = p.locator('#fricMu'), name = await box.evaluate(e => { for (let q = e; q; q = q.parentElement) { if (q.tagName === 'DETAILS') q.open = true; } return document.getElementById(e.getAttribute('aria-labelledby') || '-')?.textContent; });
     const named = p.getByRole('spinbutton', { name: 'Table–balsa friction μ', exact: true });
     check("RMA-140: #fricMu's name is its caption 'Table–balsa friction μ', and its title stays", name === 'Table–balsa friction μ' && await named.count() === 1 && await named.evaluate(e => e.id) === 'fricMu' && /tilt it/.test(await box.getAttribute('title')), JSON.stringify([name, await box.ariaSnapshot()]));
+    // a real <label for>, not only aria-labelledby: axe's label-title-only counts an aria-labelledby caption only while it is scrolled into view
+    await p.evaluate(() => document.activeElement.blur()); await p.click('#fricMuLab');
+    check('RMA-140: a click on the caption puts focus in the friction box (a <label for>)', await box.evaluate(e => document.activeElement === e && e.labels.length === 1 && e.labels[0].id === 'fricMuLab'));
     check('RMA-140: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   });
