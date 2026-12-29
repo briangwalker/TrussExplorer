@@ -1,5 +1,5 @@
 // balsaPixel 1.0: the window layout (step 1) and the theme setup (#108).
-import { serve, browser, openPage, waitRows, checker, SHOTS } from './harness.mjs';
+import { serve, browser, openPage, waitRows, checker, SHOTS, ringPx } from './harness.mjs';
 import path from 'path';
 import fs from 'fs';
 
@@ -11,37 +11,6 @@ const rect = (p, q) => p.evaluate(q => { const e = document.querySelector(q); if
 const iconFocus = (p, w) => p.evaluate(w => { const a = document.activeElement; return a.closest(`#win-${w} .s-icons`) ? { ic: a.dataset.ic, pressed: a.getAttribute('aria-pressed') } : { ic: null, on: a.id || a.tagName }; }, w);
 const st = (p, w) => p.evaluate(w => __shell.state.w[__shell.state.place][w], w);
 const visible = (p, q) => p.evaluate(q => { const e = document.querySelector(q); if (!e) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden'; }, q);
-// UIE-14 (TE-B-901): a focus ring measured on the pixels (QA's method, TE-B-887 (2)). Shoot the control and 8 px around it unfocused,
-// then focused from the keyboard (:focus-visible): the ring band is every pixel that changed, and its median contrast is each changed
-// pixel against the same pixel unfocused (WCAG 1.4.11). A clipped ring changes 0 pixels; a dimmed one gives a low median.
-// The control is shot unfocused again after the focused shot: if the two differ, something else changed meanwhile (a theme's wood painted
-// late, most likely what failed CI at 9538f76), so those pixels aren't the ring's, and it is measured again, up to 5 times. 'settled' says if it held still.
-async function ringPx(p, sel) {
-  let r; for (let i = 0; i < 5; i++) { r = await ringPxOnce(p, sel); if (r.missing || r.settled) break; await p.waitForTimeout(300); }
-  return r;
-}
-async function ringPxOnce(p, sel) {
-  await p.mouse.move(2, 450);
-  const box = await p.evaluate(s => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, sel);
-  if (!box || !box.w) return { n: 0, med: 0, missing: true };
-  const M = 8, x = Math.max(0, Math.floor(box.x - M)), y = Math.max(0, Math.floor(box.y - M)), clip = { x, y, width: Math.ceil(box.x + box.w + M) - x, height: Math.ceil(box.y + box.h + M) - y };
-  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(120);
-  const off = await p.screenshot({ clip });
-  await p.keyboard.press('Shift'); await p.evaluate(s => document.querySelector(s).focus({ preventScroll: true }), sel); await p.waitForTimeout(120);
-  const fv = await p.evaluate(s => document.querySelector(s).matches(':focus-visible'), sel);
-  const on = await p.screenshot({ clip });
-  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(120);
-  const off2 = await p.screenshot({ clip });
-  const r = await p.evaluate(async ([a, b]) => {
-    const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; };
-    const A = await px(a), B = await px(b), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-    const L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]), cs = [];
-    for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { const l1 = L(A, i), l2 = L(B, i); cs.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)); }
-    cs.sort((m, n) => m - n); return { n: cs.length, med: cs.length ? +cs[cs.length >> 1].toFixed(2) : 0 };
-  }, [off.toString('base64'), on.toString('base64')]);
-  return { fv, ...r, settled: off.equals(off2) };
-}
-
 try {
   const p = await openPage(b, srv.url); await waitRows(p); await p.waitForTimeout(500);
   // ---------- the stage and the contract ----------
@@ -918,7 +887,7 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     const out = {};
     for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) {
       await u.evaluate(v => { const e = document.getElementById('themeSel'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, th); await u.waitForTimeout(400);
-      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med) };
+      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), settled: r.map(x => x.settled) };
     }
     check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
     check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();

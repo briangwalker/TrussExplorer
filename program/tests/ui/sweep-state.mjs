@@ -1,31 +1,8 @@
 // #255 part B in the page: every change to the sweep's results moves SweepState.version (charts key their caches on it).
-import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
+import { serve, browser, openPage, waitRows, checker, ringPx } from './harness.mjs';
 const srv = await serve();
 const b = await browser();
 const check = checker();
-// A focus ring measured on the pixels (QA's method, TE-B-887 (2); the same helper as tests/ui/shell.mjs, UIE-14): shoot the control and 8 px around it
-// unfocused, then focused from the keyboard (:focus-visible); the ring band is every pixel that changed, and its median contrast is each changed pixel
-// against the same pixel unfocused (WCAG 1.4.11). A missing ring changes 0 pixels; a thin or faint one gives a low median.
-async function ringPx(p, sel) {
-  await p.mouse.move(2, 450);
-  const box = await p.evaluate(s => { const e = document.querySelector(s); if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }, sel);
-  if (!box || !box.w) return { n: 0, med: 0, missing: true };
-  const M = 8, x = Math.max(0, Math.floor(box.x - M)), y = Math.max(0, Math.floor(box.y - M)), clip = { x, y, width: Math.ceil(box.x + box.w + M) - x, height: Math.ceil(box.y + box.h + M) - y };
-  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); }); await p.waitForTimeout(120);
-  const off = await p.screenshot({ clip });
-  await p.keyboard.press('Shift'); await p.evaluate(s => document.querySelector(s).focus({ preventScroll: true }), sel); await p.waitForTimeout(120);
-  const fv = await p.evaluate(s => document.querySelector(s).matches(':focus-visible'), sel);
-  const on = await p.screenshot({ clip });
-  await p.evaluate(() => { if (document.activeElement) document.activeElement.blur(); });
-  const r = await p.evaluate(async ([a, b]) => {
-    const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; };
-    const A = await px(a), B = await px(b), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-    const L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]), cs = [];
-    for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { const l1 = L(A, i), l2 = L(B, i); cs.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)); }
-    cs.sort((m, n) => m - n); return { n: cs.length, med: cs.length ? +cs[cs.length >> 1].toFixed(2) : 0 };
-  }, [off.toString('base64'), on.toString('base64')]);
-  return { fv, ...r };
-}
 try {
   const p = await openPage(b, srv.url);
   await waitRows(p);
