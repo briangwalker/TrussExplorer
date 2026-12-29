@@ -18,6 +18,7 @@
 //      top (UI-A24, UI-W23, WCAG 2.4.11; UIE-39, TE-B-2213)
 //  (14) there, with Inputs in words too: it shows as its icons, the Loads are whole, › opens the words as a peek, and folding the small view gives
 //      the words back; Esc also closes the peek with the focus outside it, and leaves the focus there (UI-W15, UI-W9, UI-A24; UIE-42, TE-B-2229)
+//  (15) pointing at the folded Inputs tab there peeks at the same icons, and the focus is never lost with them (UI-W15, UI-W9, UI-K2; UIE-46, UIE-47)
 //  (16) the window changes size: a Load reached by Tab stays whole and on top, one scrolled out of view first isn't pulled back, and the focus that
 //      goes between a section of Inputs and its icon is in view (UI-A24, UI-W23, WCAG 2.4.11; UIE-45, TE-B-2241)
 //   node tests/ui/history.mjs
@@ -327,6 +328,13 @@ async function short() {
   check('a click on its › asks for the words: they open as the pressed peek', h7.shows === 'W peek' && h7.saved === 'W' && !h7.hit, JSON.stringify(h7));
   await set(1366, 768, { pip: 'W', inputs: 'T', view: 'W' }, 'notebook-calc'); const h8 = await tabAt(), h9 = await off();
   check("1366x768: pointing at Inputs' tab still peeks at the words", h8.shows === 'T peek' && h8.w > 300 && h8.saved === 'T' && shut(h9), JSON.stringify([h8, h9]));
+  // by key into the peek of icons, then a window size that has no icons there: the focus is never dropped to the page (UIE-47, TE-B-2257, UI-K2)
+  for (const [w, h] of [[360, 740], [1366, 768]]) {
+    await set(740, 360, { pip: 'W', inputs: 'T', view: 'T' }, 'notebook-calc'); await p.focus('.tabE[data-tab="inputs"]'); await tabAt(); await p.keyboard.press('Shift+Tab');
+    const i0 = await wide(); await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500); await settle(p);
+    const i1 = await p.evaluate(() => { const a = document.activeElement; return { on: a.dataset.tab || a.dataset.ic || a.tagName, ok: (a.dataset.tab === 'inputs' || document.getElementById('win-inputs').contains(a)) && a.getClientRects().length > 0 }; });
+    check(`740x360 to ${w}x${h}, the focus on an icon in the hovered peek: it goes to Inputs' tab or stays in its window`, icons(i0) && /^g\d$/.test(i0.focus) && i1.ok, JSON.stringify([i0, i1])); await off();
+  }
   // the pressed peek of the words: narrower than a phone rule let it be, and ☰ over it takes Esc first
   await set(568, 320, { pip: 'W', inputs: 'W', view: 'T' }, 'notebook-calc'); await p.focus('#win-inputs [data-step="grow"]'); let m = await press('Enter');
   check("568x320: the words' peek ends left of the small view", m.shows === 'W peek' && !m.hit, JSON.stringify(m));

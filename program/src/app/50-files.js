@@ -28,9 +28,11 @@ function bridgeSummary() {
   return res.stable ? { model, wood: +res.wood.toFixed(1), capKg: +res.capKg.toFixed(2), deflection: +res.midDefl.toFixed(4), passes: !!res.passes, members: tr.elems.length, joints: tr.nodes.length } : { model, stable: false };
 }
 const stamp = () => new Date().toISOString();
-$('saveBridge').addEventListener('click', () => {
+$('saveBridge').addEventListener('click', async () => {
+  // BPD-96 (#1046): the name first, then the file, so a new design name typed in the pop-up is in it (and in its bridge code)
+  const nm = await askFileName(fileBase() + TrussFormats.KINDS.bridge.ext); if (!nm) { toast('Not saved.'); return; }   // .truss (TE-B-256)
   const doc = Object.assign({ format: 'se310-truss-bridge', version: FILE_VER }, fileInfo(), { name: S.name || 'Design', summary: bridgeSummary(), bridge: bridgeState() });
-  saveFile(fileBase() + TrussFormats.KINDS.bridge.ext, JSON.stringify(doc, null, 1));   // .truss (TE-B-256)
+  return saveNamed(nm, JSON.stringify(doc, null, 1));
 });
 $('saveSweepFile').addEventListener('click', () => {
   if (!SweepState.rows().length) { toast('Run a sweep first.', true); return; }
@@ -271,7 +273,10 @@ $('filePick').addEventListener('change', async () => {
 });
 // ---------- the floating View switch and menu, and simple bridges to start again from
 function closeDock() { $('dockMenu').hidden = true; $('dockBtn').setAttribute('aria-expanded', 'false'); }
-$('dockBtn').addEventListener('click', ev => { ev.stopPropagation(); const m = $('dockMenu'); m.hidden = !m.hidden; $('dockBtn').setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) { paintBackups(); paintDockChecks(); } });
+$('dockBtn').addEventListener('click', ev => { ev.stopPropagation(); const m = $('dockMenu'); m.hidden = !m.hidden; $('dockBtn').setAttribute('aria-expanded', String(!m.hidden)); if (!m.hidden) { paintBackups(); paintDockChecks();
+  // a person's press puts focus on the menu's first item (RMA-140, #218, WCAG 2.4.3): found each time, as shell.js puts 'Look and controls'
+  // on top. Trusted clicks only: the app and its tests press ☰ by script too, and that never pulls focus into the menu
+  if (ev.isTrusted) { const first = [...m.querySelectorAll('summary, button, select, input, a[href]')].find(e => !e.disabled && e.getClientRects().length); if (first) first.focus(); } } });
 // a click outside the ☰ menu closes it, but only a person's click (BPD-39, TE-B-1278): the app's own .click() calls (the auto sweep's
 // $('runSweep').click() 700 ms after an open, the start-up sweep at 1.2 s) bubble here too and shut a menu the person had just opened
 document.addEventListener('click', ev => { if (ev.isTrusted && !ev.target.closest('#dock, #dockMenu, #dockBtn')) closeDock(); });

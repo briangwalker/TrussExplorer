@@ -175,6 +175,7 @@ if (!SH_CLASSIC) {
     growBar.setAttribute('aria-label', 'Grow the top bar to words and icons');
     barTab.textContent = `› ${P === 'truss' ? 'Truss' : 'Analysis'} · ${(P === 'truss' ? S.anaMode === '3d' : S.tab === 'c3') ? '3D' : '2D'}`;
     barTab.setAttribute('aria-label', barTab.textContent.slice(2) + ', show the top bar');   // the words shown, without the ›, then what it does (#1010, WCAG 2.5.3)
+    foldBar.setAttribute('aria-expanded', 'true'); barTab.setAttribute('aria-expanded', 'false');   // each is there only in that state (#242, WCAG 4.1.2)
     tagAll(); layoutSoon();
   }
   // UI-M5: a scene plays from here only, and only when the place changes: never from go() itself, which the small view's swap and ← call too.
@@ -688,6 +689,7 @@ if (!SH_CLASSIC) {
   stage.addEventListener('click', ev => {
     const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win;
       if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1);   // a window piece has already taken the step itself
+      if (id === 'results') card.focus({ preventScroll: true });   // Hide Results: focus goes to the results card, the key that opens them again, never <body> (UI-K2; #242)
       // the pressed key hides when its window can't grow further: focus goes to the key beside it, or, when the Sweep bar has no room for its
       // words and hides both, to its ⋯ (never ▶, where a held Enter would start a sweep), never <body> (UI-K2; #242)
       const k = b.hidden && (b.parentElement.querySelector('[data-step]:not([hidden])') || wins[id].querySelector('.s-icons [data-ic="grow"]')); if (k) k.focus({ preventScroll: true });
@@ -702,12 +704,16 @@ if (!SH_CLASSIC) {
       else { setState('pip', 'T'); t.focus({ preventScroll: true }); }
       return;
     }
-    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); const k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (k) k.focus({ preventScroll: true }); return; }
+    // (the Sweep bar shows as icons where its words have no room, so its Shrink key is hidden: then to its ⋯, never ▶; #242)
+    // UIE-48 (#245, UI-W9): a mouse click on the Sweep tab while its hovered peek shows asks for the words, as a click in the peek does
+    if (t) { const id = t.dataset.tab, ask = id === 'sweep' && ev.detail > 0 && wins.sweep.classList.contains('peek'); if (ask) { sweepAsked = true; sweepPeek = innerWidth; } if (!pieceWin[id]) setState(id, 'W'); if (ask && sweepPeek && inputsYields()) setState('inputs', 'I'); let k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (!k || !k.getClientRects().length) k = wins[id].querySelector('.s-icons [data-ic="grow"]') || k; if (k) k.focus({ preventScroll: true }); return; }
     const i = ev.target.closest('.s-icons [data-ic]'); if (i) iconAct(i.closest('.s-pan').dataset.win, i.dataset.ic);
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
   let peekT = null;
-  const unpeek = id => { clearTimeout(peekT); peekT = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover'))) { wins[id].classList.remove('peek'); layout(); } }, 280); };
+  // each window has its own close timer: pointing at another tab meanwhile must not leave the first peek open. 1000 ms for the Sweep bar, whose keys
+  // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13)
+  const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' && pipAway())) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
     t.addEventListener('mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
@@ -779,7 +785,8 @@ if (!SH_CLASSIC) {
   function iconAct(id, ic) {
     // the bar fell to icons only because its words didn't fit (UI-W16): ⋯ is the person asking for them, so the bar may use the room it has
     if (id === 'sweep' && ic === 'grow' && wins.sweep.dataset.fit === 'I') { growSweep(); return; }
-    if (ic === 'grow') { setState(id, 'W'); return; }
+    // focus goes to the opened window's Shrink key, never <body>; a Sweep bar whose words found no room gets them on this press too (UI-K2, UI-W15; #242)
+    if (ic === 'grow') { setState(id, 'W'); if (id === 'sweep' && wins.sweep.dataset.fit === 'I') { growSweep(); return; } const k = wins[id].querySelector('.s-ph [data-step="shrink"]'); if (k) k.focus({ preventScroll: true }); return; }
     if (id === 'inputs') { const d = R.pane.querySelectorAll(':scope > details.grp')[+ic.slice(1)]; setState('inputs', 'W'); if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); const s = d.querySelector('summary'); if (s) s.focus({ preventScroll: true }); } return; }
     if (id === 'drawing' && VIEW_ICONS[ic]) { flip(ic, !$(ic).checked); paintIcons(id); return; }
     if (id === 'drawing' && ic[0] === 'k') { const k = keyItems()[+ic.slice(1)]; if (k) k.it.click(); return; }   // the key's own switch (BPD-60)
@@ -938,6 +945,7 @@ if (!SH_CLASSIC) {
       sh.setAttribute('aria-label', `${id === 'results' || st === 'I' ? 'Hide' : 'Shrink'} ${w.title()}${st === 'W' && id !== 'results' ? ' to icons' : ''}`); sh.title = sh.getAttribute('aria-label');
       gr.setAttribute('aria-label', `Grow ${w.title()} to words and icons`); gr.title = gr.getAttribute('aria-label');
       gr.hidden = st === 'W' || id === 'results';
+      sh.setAttribute('aria-expanded', 'true');   // the key that folds a window is there only while the window is, as words or icons (#242, WCAG 4.1.2). Grow says nothing: its name does; the edge tabs are set in layout()
       if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && s.dataset.fit !== 'T') || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
@@ -1009,7 +1017,7 @@ if (!SH_CLASSIC) {
     I.querySelector('.s-ph [data-step="shrink"]').hidden = on; I.querySelector('.s-ph [data-step="grow"]').hidden = !on && st === 'W';
     if (on) { I.style.width = '52px'; if (first) paintIcons('inputs'); return; }
     I.hidden = empty || (st === 'T' && !inPage && !I.classList.contains('peek')); tabs.inputs.hidden = empty || st !== 'T' || inPage;
-    if (had && I.hidden) tabs.inputs.focus({ preventScroll: true });   // the focus was on the tab, or in the peek and Esc closed it: the piece's own try came while the tab was hidden
+    if (had && (I.hidden || !document.activeElement.getClientRects().length)) tabs.inputs.focus({ preventScroll: true });   // the focus was on the tab, or in the peek and Esc closed it: the piece's own try came while the tab was hidden. Or on an icon, and a new page size gave the peek its words (UIE-47)
     layoutSoon();   // its words' width again
   }
   new MutationObserver(hovInputs).observe(wins.inputs, { attributes: true, attributeFilter: ['class'] });
@@ -1029,6 +1037,22 @@ if (!SH_CLASSIC) {
     if (!x || !wins.inputs.contains(x)) return;
     const c = t.getBoundingClientRect(), v = x.getBoundingClientRect(), up = c.top - 8 - v.top, dn = c.bottom + 8 - v.top - x.clientHeight;
     if (up < 0) x.scrollTop += Math.floor(up); else if (dn > 0) x.scrollTop += Math.ceil(dn);
+  }
+  // BPD-94 (TE-B-2256, #1022, UI-A24, WCAG 2.4.11): a control in Inputs' words that was in view stays in view when the page gets a new size; one the
+  // person had scrolled out of view stays where it is. In view or not is noted as the person moves the focus or scrolls, only while the page has the
+  // size layout() last ran at: by the time layout() runs, the window has already shrunk
+  const inBox = wins.inputs.querySelector('.s-bd'), inSize = () => innerWidth + 'x' + innerHeight;
+  let inSeen = { size: '', on: null, ok: false, top: 0, y: 0 };
+  const inLook = () => { const f = document.activeElement, on = inBox.contains(f) && f.getClientRects().length ? f : null, c = on && on.getBoundingClientRect(), y = on ? c.top - inBox.getBoundingClientRect().top : 0;
+    return { size: inSize(), on, ok: !!on && y >= -1 && y + c.height <= inBox.clientHeight + 1, top: inBox.scrollTop, y }; };
+  const inNote = () => { if (inSeen.size === inSize()) inSeen = inLook(); };
+  wins.inputs.addEventListener('focusin', inNote); inBox.addEventListener('scroll', inNote, { passive: true });
+  function fitSeen() {
+    const was = inSeen, now = inLook(); if (was.size === now.size) return;
+    // scrolled by the person in the same frame as the new size: the control moved by about as much as the box scrolled (new line breaks alone don't do that)
+    const d = now.top - was.top, moved = Math.abs(d) > 40 && Math.abs(now.y - was.y + d) < Math.abs(d) / 2;
+    if (was.ok && now.on && now.on === was.on && !now.ok && !moved) fitView(now.on);
+    inSeen = inLook();
   }
   function endInPeek() { if (inPeek) { inPeek = false; layout(); } }
   // a number typed but not entered is never applied by Esc: the first Esc gives the old one back, the next closes the peek (as pieces.js does)
@@ -1490,6 +1514,8 @@ if (!SH_CLASSIC) {
     // reserve's column it sits 8 px above the reserve, and its height stops 8 px under the top row.
     let sB = M, sMax = Math.round(vh * .55);
     if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
+    // UIE-48 (#245, UI-W9, UI-W17): the hovered peek of the folded bar opens 8 px above its tab, never over it, and ends below the top row
+    else if (st.sweep === 'T' && W.classList.contains('peek') && tabs.sweep) { sB = tabs.sweep.offsetHeight + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
     // BPD-60 (#794, UI-W11, UI-W15): the folded Chart key is one row, its keys then its swatches, wrapping to more lines at 340 px or 40 % of
     // the stage, and 8 px clear of Inputs and of the sweep bar where they share a height. Without room for a row it stays a 52 px column.
@@ -1566,6 +1592,7 @@ if (!SH_CLASSIC) {
     // the peek: the words' own width and never over the small view or the sweep bar
     else if (inPeek && pipBox) Object.assign(I.style, { width: Math.floor(Math.min(WIN.inputs.w, vw * 0.4, pipBox.l - 8 - M)) + 'px', bottom: (W.getClientRects().length ? Math.max(M, Math.ceil(vh - W.getBoundingClientRect().top) + 8) : M) + 'px' });
     if (inWas || inFit) fitFocus();
+    fitSeen();
     if (inWas && !inFit) layoutSoon();   // the words are back: the bar and the small view move once more
     pipTabOpen();
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it
@@ -1599,6 +1626,14 @@ if (!SH_CLASSIC) {
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
     placeKeyPeek(); placeViewPeek();
+    // UIE-48 (#245, UI-W9, UI-W17): in Analysis the hovered peek of the folded View options opens 8 px left of its tab, their tops level, never
+    // over it. A low tab, or a window with no room (#962), has its place from placeViewPeek()
+    if (anal && vT && !vFit && st.view === 'T' && V.classList.contains('peek') && !vT.classList.contains('tab-low')) {
+      const r = vT.getBoundingClientRect(), it = tabs.inputs && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect().right + 8 : M;
+      const wide = parseFloat(V.style.maxWidth), room = Math.floor(r.left - 8 - Math.max(it, leftUsed));
+      // UIE-49 (UI-W17): too little room beside the tab, on a very narrow page: the peek keeps placeViewPeek()'s place, at its own width
+      if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
+    }
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
@@ -1609,6 +1644,10 @@ if (!SH_CLASSIC) {
     const im = inputsMode();
     if (P === 'truss' && im !== lastIn) { const first = lastIn === null; lastIn = im; if (!first) { clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0); } }
     placeToasts();
+    // #242 (WCAG 4.1.2): an edge tab says closed, also while its window is only hovered (a press still opens it); open while its pressed peek is.
+    // Here and not in paintWins(): a peek opens and ends with layout() alone. The small view's tab says its own (pipTabOpen)
+    tabs.sweep.setAttribute('aria-expanded', 'false');
+    FITPEEK.forEach(([id, on]) => tabs[id].setAttribute('aria-expanded', String(!!on())));
   }
   // UI-W10 (#558, UIE-13): a toast never covers a control. Both toast boxes (the app's #toast and TrussSheets' .te-toast, which the Undo
   // toasts use) go to the bottom centre of the free part of the stage: the lowest band clear of every shown window, the results card,
@@ -1906,6 +1945,9 @@ if (!SH_CLASSIC) {
       t.focus({ preventScroll: true }); if (document.activeElement === t) break;
     }
   }, true);
+
+  // UI-K1 (#218, RMA-139): Tab comes to the picture after Inputs. Once, here, never in layout(): it must stay before #win-pip and the scene layer, which share or follow its z-index
+  tabs.inputs.after($('fsLayer'));
 
   // ---------- start ----------
   // ---------- UI-A23: only content can be highlighted (BPD-42, #673, TE-B-1493) ----------

@@ -28,3 +28,9 @@
 /* ART-C1 (art-spec 1.0.34): the results Σ writes over the drawing: green and magenta don't read on navy, so the number takes the same light ground.
    Only a number with a pass or fail colour: with no result it is in the ink, which reads on navy. The edge is a shadow: no box changes size (UI-T2). */
 #stage[data-theme="blueprint"] .resov b:is([style*="--ok"],[style*="--bad"]){background:#f2f6ff;box-shadow:0 0 0 2px #f2f6ff;border-radius:1px}
+/* ART-C1 (art-spec 1.0.36, #241): the same light ground behind the results card's verdict, PASSES or FAILS, and behind a number that fails */
+#stage[data-theme="blueprint"] .res :is(.pill.ok,.bad){background:#f2f6ff}
+#stage[data-theme="blueprint"] .res .bad:not(.pill){box-shadow:0 0 0 2px #f2f6ff}
+/* ART-C1 (art-spec 1.0.37, #241): and behind the deflection and the capacity in the opened Results window, when they carry a meaning colour (green,
+   orange or magenta). The edge is a shadow at the sides only: no box changes size (UI-T2), and the label above stays whole. */
+#stage[data-theme="blueprint"] #stats .v:is([style*="--ok"],[style*="--warn"],[style*="--bad"]){background:#f2f6ff;box-shadow:-3px 0 0 #f2f6ff,3px 0 0 #f2f6ff}

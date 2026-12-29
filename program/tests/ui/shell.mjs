@@ -361,6 +361,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- RMA-136 (TE-B-2250, #242; UI-K2): Hide Results, and the Sweep bar opened from its edge tab where its words have no room, never drop the focus to <body> ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    const enter = async (from, to) => { await u.focus(from); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+      return u.evaluate(to => { const a = document.activeElement; return { ok: a.matches(to) && a.getClientRects().length > 0 && a.matches(':focus-visible'), at: a === document.body ? 'body' : a.id || a.getAttribute('aria-label') || a.className }; }, to); };
+    await u.evaluate(() => __shell.setState('results', 'W')); await u.waitForTimeout(300);
+    const r = await enter('#win-results .s-ph [data-step="shrink"]', '#resCard'), now = await st(u, 'results');
+    check('UI-K2: at 1366x768 Hide Results by Enter puts the focus on the results card, with its ring', r.ok && now === 'T', JSON.stringify({ ...r, now }));
+    await u.setViewportSize({ width: 820, height: 1180 }); await u.waitForTimeout(300);
+    await u.evaluate(() => __shell.setState('sweep', 'T')); await u.waitForTimeout(300);
+    const s = await enter('.tabE[data-tab="sweep"]', '#win-sweep .s-icons [data-ic="grow"]'), fit = await u.evaluate(() => document.getElementById('win-sweep').dataset.fit || '');
+    check("UI-K2: at 820x1180 the Sweep bar opened by Enter from its edge tab, with no room for its words, puts the focus on ⋯, not on ▶, with its ring", s.ok && fit === 'I', JSON.stringify({ ...s, fit }));
+    check('RMA-136: no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- RMA-131 (TE-B-2234, #242; UI-K2): where the Sweep bar has no room for its words, one Enter on its grow key puts the focus on ⋯, never on ▶ (a held Enter would start a sweep) ----------
   {
     const u = await openPage(b, srv.url, { width: 1024, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
@@ -370,6 +386,58 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     const f = await iconFocus(u, 'sweep'), ring = await u.evaluate(() => document.activeElement.matches(':focus-visible')), keys = await visible(u, '#win-sweep .s-ph [data-step]:not([hidden])');
     check('UI-K2: at 1024x768 the Sweep bar grown by Enter with no room for its words puts the focus on ⋯, not on ▶, with its ring', shown0 && !keys && f.ic === 'grow' && ring, JSON.stringify({ shown0, keys, ...f, ring }));
     check('UI-K2: 1024x768 no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
+  // ---------- RMA-134 (TE-B-2246, #242; UI-K2, UI-W15): a window opened by Enter from its 'show' icon keeps the focus, and one press on ⋯ opens the Sweep bar's words where they had no room ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1440, height: 900 }); await waitRows(u); await u.waitForTimeout(500);
+    const enter = async id => { await u.focus(`#win-${id} .s-icons [data-ic="grow"]`); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+      return u.evaluate(id => { const a = document.activeElement; return { shrink: a.matches(`#win-${id} .s-ph [data-step="shrink"]`), more: a.id === 'sweepMore', shown: a.getClientRects().length > 0 && a.matches(':focus-visible'), fit: document.getElementById('win-sweep').dataset.fit || '', at: a === document.body ? 'body' : a.id || a.getAttribute('aria-label') || a.className }; }, id); };
+    for (const id of ['pip', 'sweep']) {
+      await u.evaluate(id => __shell.setState(id, 'I'), id); await u.waitForTimeout(300);
+      const f = await enter(id), now = await st(u, id);
+      check(`UI-K2: at 1440x900 ${id} opened by Enter from its icon puts the focus on its Shrink key, with its ring`, now === 'W' && f.shrink && f.shown, JSON.stringify({ now, ...f }));
+    }
+    await u.setViewportSize({ width: 1024, height: 768 }); await u.waitForTimeout(300);
+    await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('pip', 'T'); __shell.setState('sweep', 'I'); }); await u.waitForTimeout(300);
+    const f = await enter('sweep');
+    check("UI-W15: at 1024x768 one Enter on the Sweep bar's ⋯ shows its words, with the focus on Sweep settings", f.fit !== 'I' && f.more && f.shown, JSON.stringify(f));
+    check('RMA-134: no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
+  // ---------- RMA-138 (TE-B-2263, #242; WCAG 4.1.2): every key that folds a window says it is open, every edge tab says it is closed, also while hovered; 'open' only while its pressed peek is ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    const goTo = async at => { await u.evaluate(a => { if (__shell.state.place !== a) document.querySelector(`#shellNav [data-go="${a}"], #shellNav [data-sw^="${a[0]}:"]`).click(); }, at); await u.waitForTimeout(400); };
+    // the keys on screen: how many, and those whose state isn't the one agreed (the small view's own tab has its own rule, UI-H9)
+    const keys = () => u.evaluate(() => { const on = q => [...document.querySelectorAll('#stage ' + q)].filter(e => e.getClientRects().length), say = (e, v) => e.getAttribute('aria-expanded') === v ? [] : [`${e.getAttribute('aria-label')}: ${e.getAttribute('aria-expanded')}, not ${v}`];
+      const fold = on('.s-ph [data-step="shrink"]'), tab = on('.tabE[data-tab]:not([data-tab="pip"])'), grow = on('.s-ph [data-step="grow"]');
+      return { fold: fold.length, tab: tab.length, grow: grow.length, bad: [...fold.flatMap(e => say(e, 'true')), ...tab.flatMap(e => say(e, 'false')), ...grow.flatMap(e => say(e, null))] }; });
+    for (const at of ['truss', 'analysis']) {
+      await goTo(at); const ids = at === 'truss' ? ['inputs', 'drawing', 'sweep', 'pip'] : ['inputs', 'drawing', 'view', 'sweep', 'pip'];
+      for (const [s, words] of [['W', 'in words'], ['I', 'as icons'], ['T', 'folded']]) {
+        await u.evaluate(([ids, s]) => { ids.forEach(id => __shell.setState(id, s)); __shell.setState('results', s === 'W' ? 'W' : 'T'); }, [ids, s]); await u.waitForTimeout(300);
+        const k = await keys();
+        check(`#242: ${at}, every window ${words}: each Shrink or Hide key says open, each edge tab closed, Grow nothing`, k.bad.length === 0 && (s === 'T' ? k.tab === ids.length - 1 : k.fold >= 3), JSON.stringify(k));
+      }
+      await u.evaluate(ids => ids.forEach(id => __shell.setState(id, 'W')), ids);
+    }
+    await goTo('truss');
+    const bar = () => u.evaluate(() => [__shell.state.bar, ...['navFold', 'navTab', 'navGrow'].map(id => { const e = document.getElementById(id); return e.getClientRects().length ? String(e.getAttribute('aria-expanded')) : '-'; })].join());
+    const bars = [await bar()]; for (let i = 0; i < 2; i++) { await u.click('#navFold'); await u.waitForTimeout(150); bars.push(await bar()); }
+    check("#242: the top bar in words and as icons: its fold key says open; folded: 'show the top bar' says closed", bars.join(' ') === 'W,true,-,- I,true,-,null T,-,false,-', bars.join(' '));
+    await u.click('#navTab'); await u.click('#navGrow'); await goTo('analysis');
+    // a window with no room folds itself (data-fit): closed at rest and hovered, open while Enter's peek is, closed after Esc
+    for (const [id, h] of [['drawing', 600], ['view', 480]]) {
+      await u.setViewportSize({ width: 1366, height: h }); await u.mouse.move(500, 200); await u.waitForTimeout(500);
+      const tab = `.tabE[data-tab="${id}"]`, look = () => u.evaluate(id => { const w = document.getElementById('win-' + id), t = document.querySelector(`.tabE[data-tab="${id}"]`); return [w.dataset.fit, t.getClientRects().length ? 'tab' : 'no tab', w.getClientRects().length ? 'open' : 'shut', t.getAttribute('aria-expanded')].join(); }, id);
+      const o = [await look()]; await u.hover(tab); await u.waitForTimeout(500); o.push(await look()); await u.mouse.move(500, 200); await u.waitForTimeout(600);
+      await u.focus(tab); await u.keyboard.press('Enter'); await u.waitForTimeout(300); o.push(await look()); await u.keyboard.press('Escape'); await u.waitForTimeout(300); o.push(await look());
+      check(`#242: at 1366x${h} the ${id} window folds itself for lack of room: its tab says closed at rest and hovered, open while Enter's peek is, closed after Esc`, o.join(' ') === 'T,tab,shut,false T,tab,open,false T,tab,open,true T,tab,shut,false', o.join(' '));
+    }
+    check('RMA-138: no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
     await u.close();
   }
 
@@ -854,6 +922,56 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const f = await u.evaluate(() => { const a = document.activeElement; return { on: a.dataset.step || a.tagName, win: a.closest('.s-pan')?.dataset.win }; });
       const z = { ...await away(id), ...f }; check(`#245 ${at}: Grow in the ${id} peek, by ${how}, opens the window with the focus on its Shrink key`, open(z) && z.on === 'shrink' && z.win === id, JSON.stringify(z));
     }
+    // UIE-48 (TE-B-2269; UI-W9, UI-W17): the hovered peek opens 8 px beside its tab, never over it, and the pointer can cross the gap slowly
+    for (const [at, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
+      peeked = await peek(at, id); await u.waitForTimeout(150);
+      const g = await u.evaluate(w => { const q = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, t = document.querySelector(`.tabE[data-tab="${w}"]`), c = q(t);
+        return { win: q(document.getElementById('win-' + w)), tab: c, onTop: t.contains(document.elementFromPoint((c.l + c.r) / 2, (c.t + c.b) / 2)) }; }, id);
+      const gap = id === 'sweep' ? g.tab.t - g.win.b : g.tab.l - g.win.r, x = (g.tab.l + g.tab.r) / 2, y = (g.tab.t + g.tab.b) / 2;
+      check(`#245 ${at}: the peek of ${id} leaves its tab on top and opens 7 to 9 px from it, inside the page`, peeked && g.onTop && gap >= 7 && gap <= 9 && g.win.l >= 0 && g.win.t >= 0 && (id === 'sweep' || Math.abs(g.win.t - g.tab.t) <= 1), JSON.stringify({ gap, ...g }));
+      // from the tab's middle to 20 px inside the peek, 2 px at a time
+      const [dx, dy] = id === 'sweep' ? [0, g.win.b - 20 - y] : [g.win.r - 20 - x, 0], n = Math.ceil(Math.hypot(dx, dy) / 2);
+      for (let k = 1; k <= n; k++) { await u.mouse.move(x + dx * k / n, y + dy * k / n); await u.waitForTimeout(16); }
+      await u.waitForTimeout(700);
+      const on = await u.evaluate(w => { const W = document.getElementById('win-' + w); return { peek: W.classList.contains('peek'), over: W.matches(':hover') }; }, id);
+      check(`#245 ${at}: moving slowly from the ${id} tab into its peek keeps it open`, on.peek && on.over && await st(u, id) === 'T', JSON.stringify(on));
+    }
+    // UIE-48 (QA on #1045; WCAG 1.4.13): the keys stand far to the right of the Sweep tab, so the way to them is slanted. Inputs folded, as QA had
+    // it; a slow machine moves the mouse late, so a walk that ended closed gets two more tries (at 280 ms every one of them closes)
+    await u.evaluate(() => __shell.setState('inputs', 'T'));
+    for (const to of ['the middle', 'the last key']) {
+      let on = {}, tries = 0;
+      while (!on.peek && tries < 3) { tries++;
+        peeked = await peek('truss', 'sweep'); await u.waitForTimeout(150);
+        const [x, y, X, Y] = await u.evaluate(last => { const mid = e => { const r = e.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; }, W = document.getElementById('win-sweep');
+          return [...mid(document.querySelector('.tabE[data-tab="sweep"]')), ...mid(last ? [...W.querySelectorAll('.s-ph button')].filter(k => k.getClientRects().length).pop() : W)]; }, to === 'the last key');
+        const ms = Math.hypot(X - x, Y - y) / 200 * 1000, t0 = Date.now(); let k;
+        while ((k = (Date.now() - t0) / ms) < 1) { await u.mouse.move(x + (X - x) * k, y + (Y - y) * k); await u.waitForTimeout(8); }
+        await u.mouse.move(X, Y); await u.waitForTimeout(1200);
+        on = await u.evaluate(() => { const W = document.getElementById('win-sweep'); return { peek: W.classList.contains('peek'), over: W.matches(':hover') }; });
+      }
+      check(`#245 truss: at 200 px/s from the Sweep tab to ${to} of its peek, the peek stays open`, peeked && on.peek && on.over, JSON.stringify({ tries, ...on }));
+    }
+    // each peek closes by itself: pointing at another tab before the first one's wait is over leaves only the second open, and then none
+    {
+      await u.mouse.move(683, 300); await u.evaluate(() => { __shell.go('analysis'); __shell.setState('view', 'T'); __shell.setState('sweep', 'T'); }); await u.waitForTimeout(1300);
+      const v = await rect(u, '.tabE[data-tab="view"]'), now = () => u.evaluate(() => ['sweep', 'view'].filter(i => document.getElementById('win-' + i).classList.contains('peek')).join());
+      await u.hover('.tabE[data-tab="sweep"]'); await u.waitForTimeout(500); const one = await now();
+      await u.mouse.move(683, 300); await u.waitForTimeout(100); await u.mouse.move((v.l + v.r) / 2, (v.t + v.b) / 2); await u.waitForTimeout(1500); const two = await now();
+      await u.mouse.move(683, 300); await u.waitForTimeout(900); const none = await now();
+      check('#245 analysis: from the Sweep tab straight to the View options tab, only the second peek stays, and it closes too', one === 'sweep' && two === 'view' && none === '', JSON.stringify({ one, two, none }));
+    }
+    // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
+    await u.setViewportSize({ width: 390, height: 844 });
+    for (const inp of ['W', 'I']) {
+      await u.mouse.move(200, 500); await u.evaluate(x => { __shell.go('analysis'); __shell.setState('inputs', x); __shell.setState('view', 'T'); }, inp); await u.waitForTimeout(700);
+      await u.hover('.tabE[data-tab="view"]'); await u.waitForTimeout(500);
+      const g = await u.evaluate(() => { const W = document.getElementById('win-view'), r = W.getBoundingClientRect(), t = document.querySelector('.tabE[data-tab="view"]').getBoundingClientRect(), ks = [...W.querySelectorAll('button')].filter(k => k.getClientRects().length);
+        return { peek: W.classList.contains('peek'), w: Math.round(r.width), gap: t.left - r.right, inside: r.left >= 0 && r.right <= innerWidth, keys: ks.length, cut: ks.filter(k => { const q = k.getBoundingClientRect(); return q.left < r.left - 1 || q.right > r.right + 1 || k.scrollWidth > k.clientWidth + 1; }).length }; });
+      if (inp === 'W') check('#245 390x844 analysis, Inputs in words: the peek of View options is 150 px wide or more, inside the page, with no key cut off', g.peek && g.w >= 150 && g.inside && g.keys > 0 && g.cut === 0, JSON.stringify(g));
+      else check('#245 390x844 analysis, Inputs as icons: the peek of View options opens 7 to 9 px from its tab', g.peek && g.gap >= 7 && g.gap <= 9, JSON.stringify(g));
+    }
+    await u.setViewportSize({ width: 1366, height: 768 }); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.go('truss'); }); await u.waitForTimeout(500);
     // where the Sweep bar's words fit only past its cap, or only with Inputs as icons, the click puts the bar where ⋯ does (UI-W15; the UI
     // Designer and the Architecture Lead on #1019)
     await u.setViewportSize({ width: 820, height: 1180 });
@@ -865,7 +983,33 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const n = { ...await away('sweep'), ...await bar() };
       check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: the clicked Sweep bar is no peek and stands where ⋯ puts it`, open(n) && n.as === 'W' && !m.peek && n.at === m.at && n.inputs === m.inputs, JSON.stringify({ n, more: m }));
     }
+    // UIE-48: without the peek the tab keeps its own click: Enter gives the state that fits, the icons here, and Inputs stays
+    for (const inp of ['I', 'W']) {
+      await u.mouse.move(683, 300); await u.evaluate(x => { __shell.go('truss'); __shell.setState('inputs', x); __shell.setState('sweep', 'T'); }, inp); await u.waitForTimeout(700);
+      await u.locator('.tabE[data-tab="sweep"]').focus(); await u.keyboard.press('Enter'); await u.waitForTimeout(500);
+      const n = { ...await bar(), on: await u.evaluate(() => { const a = document.activeElement; return a.closest('#win-sweep') ? a.dataset.ic : a.tagName; }) };
+      check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: Enter on the folded Sweep tab, with no peek, gives its icons with the focus on ⋯, and Inputs stays`, n.as === 'I' && !n.peek && n.inputs === inp && n.on === 'grow', JSON.stringify(n));
+    }
     check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
+  // ---------- #1022 (BPD-94, TE-B-2256; UI-A24, WCAG 2.4.11): Truss 2D, the section of Inputs that has the focus stays in view on a shorter page ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'W'); });
+    const size = async (w, h) => { await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(500); };
+    const look = () => u.evaluate(() => { const a = document.activeElement, x = document.querySelector('#win-inputs > .s-bd'), c = a.getBoundingClientRect(), v = x.getBoundingClientRect();
+      return { on: a.closest('#win-inputs details.grp > summary') ? a.textContent.trim().slice(0, 10) : a.tagName, seen: c.height > 0 && c.top >= v.top - 1 && c.bottom <= v.top + x.clientHeight + 1, y: [c.top - v.top, x.clientHeight, x.scrollTop].map(Math.round), page: document.scrollingElement.scrollTop + document.getElementById('stage').scrollTop }; });
+    // the heading of section 7, low in Inputs, gets the focus and is in view; then, if asked, Inputs is scrolled to its top
+    const start = async away => { await size(1366, 768); await u.evaluate(() => { document.activeElement.blur(); document.querySelectorAll('#win-inputs details.grp > summary')[6].focus(); }); await u.waitForTimeout(200); const z = await look(); if (away) { await u.evaluate(() => { document.querySelector('#win-inputs > .s-bd').scrollTop = 0; }); await u.waitForTimeout(200); } return z; };
+    for (const [w, h] of [[740, 360], [683, 384]]) {
+      const t = `#1022 1366x768 to ${w}x${h}: `, a = await start(); await size(w, h); const z = await look();
+      check(t + "the section of Inputs that has the focus is still in view, and the page doesn't scroll", a.seen && z.seen && z.on === a.on && z.page === 0, JSON.stringify([a, z]));
+      const a1 = await start(true); await size(w, h); const z1 = await look();
+      check(t + "one scrolled out of view first keeps the focus and isn't pulled back", a1.seen && !z1.seen && z1.on === a1.on && z1.y[2] === 0, JSON.stringify([a1, z1]));
+    }
+    const a2 = await start(); await u.evaluate(() => addEventListener('resize', () => { document.querySelector('#win-inputs > .s-bd').scrollTop = 0; }, { once: true })); await size(740, 360); const z2 = await look();
+    check("#1022: one scrolled away in the same frame as the new size isn't pulled back either", a2.seen && !z2.seen && z2.y[2] === 0, JSON.stringify([a2, z2]));
+    check('#1022: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
   // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
@@ -903,6 +1047,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('peek of Inputs, widened: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-141 (#218, ART-S5, WCAG 1.4.11): the imperfection boxes and the bracing sets don't count now (loads off, 2D), but they still work, so
+  // their rings aren't faded with the group. bow and sway aren't measured here: other pixels change with them, so their base reads about 1
+  { const u = await openPage(b, srv.url); await waitRows(u);
+    await u.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }); await u.waitForTimeout(500);
+    const at = () => u.evaluate(() => ({ theme: document.getElementById('stage').dataset.theme, imperf: document.getElementById('imperf3d').checked, ana: __dbg.S.anaMode, op: ['imperfVals', 'brace3Sweep'].map(id => getComputedStyle(document.getElementById(id)).opacity).join() }));
+    const a0 = await at(), rings = [];
+    for (const q of ['#impDir', '#swOnZ']) rings.push(Object.assign({ q }, await ringPx(u, q)));
+    check('RMA-141: Wireframe, Truss 2D, Imperfection loads off, as the checks below need', a0.theme === 'wireframe' && !a0.imperf && a0.ana === '2d', JSON.stringify(a0));
+    for (const r of rings) check(`RMA-141: ${r.q}'s ring is 3:1 or more on the pixels while its group doesn't count`, r.fv && r.settled && r.n > 0 && r.med >= 3, JSON.stringify(r));
+    const seen = [a0];
+    for (let i = 0; i < 2; i++) { await u.evaluate(() => document.getElementById('imperf3d').click()); await u.waitForTimeout(300); seen.push(await at()); }
+    for (const m of ['3d', '2d']) { await u.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), m); await u.waitForFunction(m => __dbg.S.anaMode === m, m); await u.waitForTimeout(300); seen.push(await at()); }
+    check('RMA-141: Imperfection loads on and off, then 3D and back: neither group fades', seen.map(x => x.imperf + x.ana).join() === 'false2d,true2d,false2d,false3d,false2d' && seen.every(x => x.op === '1,1'), JSON.stringify(seen));
+    check('RMA-141: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
     await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
@@ -913,6 +1073,29 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     }
     check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
     check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
+  // ---------- #218 (UI-K1, WCAG 2.4.3; RMA-139): Tab goes top bar, results card, Inputs, the picture, the sweep bar, in every view, and Shift+Tab back ----------
+  { const u = await openPage(b, srv.url, { width: 1024, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    const WANT = ['bar', 'card', 'inputs', 'picture', 'sweep'];
+    // the part each stop is in, one entry per run of stops in the same part; the parts UI-K1 puts elsewhere (Drawing, View options, PIP) are left out
+    const walk = async key => { const out = []; for (let i = 0; i < 200; i++) { await u.keyboard.press(key);
+      const g = await u.evaluate(() => { const a = document.activeElement; if (!a || a === document.body || a.id === 'tabFrom') return 'end';
+        return [['bar', '#shellNav, #navTabBox'], ['card', '#resCard'], ['inputs', '#win-inputs, .tabE[data-tab="inputs"]'], ['picture', '#fsLayer'], ['sweep', '#win-sweep, .tabE[data-tab="sweep"]']].filter(([, q]) => a.closest(q)).map(x => x[0])[0] || ''; });
+      if (g === 'end') break; if (g && out[out.length - 1] !== g) out.push(g); if (g === WANT[key === 'Tab' ? 4 : 0]) break; } return out; };
+    const from = (sel, end) => u.evaluate(([sel, end]) => { const old = document.getElementById('tabFrom'); if (old) old.remove(); const s = document.createElement('span'); s.id = 'tabFrom'; s.tabIndex = -1; const at = document.querySelector(sel); if (end) at.append(s); else at.prepend(s); s.focus({ preventScroll: true }); }, [sel, end]);
+    for (const [name, sw, place, mode] of [['Truss 2D', 't:2', 'truss', '2d'], ['Truss 3D', 't:3', 'truss', '3d'], ['Analysis 2D', 'a:2', 'analysis', '']]) {
+      await u.evaluate(q => document.querySelector(`#shellNav [data-sw="${q}"]`).click(), sw); await u.waitForTimeout(900);
+      const there = await u.evaluate(([place, mode]) => __shell.state.place === place && (mode ? __dbg.S.anaMode === mode : __dbg.S.tab !== 'c3'), [place, mode]);
+      await from('#stage', false); const fwd = await walk('Tab');
+      check(`#218 UI-K1, ${name}: Tab from the top goes top bar, results card, Inputs, picture, sweep bar`, there && fwd.join() === WANT.join(), JSON.stringify({ there, fwd }));
+      await from('#win-sweep', true); const back = await walk('Shift+Tab');
+      check(`#218 UI-K1, ${name}: Shift+Tab goes back the same way`, there && back.join() === [...WANT].reverse().join(), JSON.stringify(back));
+      await u.evaluate(() => { document.getElementById('tabFrom').remove(); __shell.setState('pip', 'W'); }); await u.waitForTimeout(500);   // at this size it starts as its tab
+      const top = await u.evaluate(() => { const r = document.getElementById('win-pip').getBoundingClientRect(), e = r.width ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null; return e ? (e.closest('#win-pip') ? 'pip' : e.id || e.className || e.tagName) : 'none'; });
+      check(`#218, ${name}: the small view still lies over the picture`, top === 'pip', String(top));
+    }
+    check('#218: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
   // ---------- ?layout=classic keeps the v61 page ----------

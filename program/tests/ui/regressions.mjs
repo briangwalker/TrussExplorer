@@ -787,6 +787,34 @@ try {
     await p.close(); s2.close();
   });
 
+  // RMA-140 (#218, TE-B-2270, WCAG 2.4.3 and 4.1.2): a person's press on ☰, by key or by mouse, opens the menu with focus on its first
+  // item, and Esc gives it back to ☰. A click by script leaves focus where it was. The friction box is named by its caption, not its title.
+  await section('RMA-140 ☰ opens on its first item; friction box name', async () => {
+    const p = await visitorPage(1366, 768);
+    const where = () => p.evaluate(() => { const m = document.getElementById('dockMenu'), a = document.activeElement;
+      const first = [...m.querySelectorAll('summary, button, select, input, a[href]')].find(e => !e.disabled && e.checkVisibility());
+      return { hidden: m.hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded'), first: a === first, active: a.id || a.textContent.trim().slice(0, 30) || a.tagName }; });
+    for (const [how, press] of [['Enter', () => p.keyboard.press('Enter')], ['Space', () => p.keyboard.press('Space')], ['a mouse press', () => p.click('#dockBtn')]]) {
+      if (how !== 'a mouse press') await p.focus('#dockBtn');
+      await press(); await p.waitForTimeout(150); let r = await where();
+      check(`RMA-140: ${how} on ☰ opens the menu with focus on its first item`, !r.hidden && r.exp === 'true' && r.first, JSON.stringify(r));
+      await p.keyboard.press('Escape'); await p.waitForTimeout(150); r = await where();
+      check(`RMA-140: Esc after ${how} closes the menu and focus is on ☰`, r.hidden && r.exp === 'false' && r.active === 'dockBtn', JSON.stringify(r));
+    }
+    await p.focus('#shellNav [data-sw]'); await p.evaluate(() => { window.__was = document.activeElement; document.getElementById('dockBtn').click(); }); await p.waitForTimeout(150);
+    const r = await where(), kept = await p.evaluate(() => document.activeElement === window.__was && window.__was !== document.body);
+    check('RMA-140: a click on ☰ by script opens the menu and leaves focus where it was', !r.hidden && kept, JSON.stringify(r));
+    await p.evaluate(() => document.getElementById('dockBtn').click());
+    const box = p.locator('#fricMu'), name = await box.evaluate(e => { for (let q = e; q; q = q.parentElement) { if (q.tagName === 'DETAILS') q.open = true; } return document.getElementById(e.getAttribute('aria-labelledby') || '-')?.textContent; });
+    const named = p.getByRole('spinbutton', { name: 'Table–balsa friction μ', exact: true });
+    check("RMA-140: #fricMu's name is its caption 'Table–balsa friction μ', and its title stays", name === 'Table–balsa friction μ' && await named.count() === 1 && await named.evaluate(e => e.id) === 'fricMu' && /tilt it/.test(await box.getAttribute('title')), JSON.stringify([name, await box.ariaSnapshot()]));
+    // a real <label for>, not only aria-labelledby: axe's label-title-only counts an aria-labelledby caption only while it is scrolled into view
+    await p.evaluate(() => document.activeElement.blur()); await p.click('#fricMuLab');
+    check('RMA-140: a click on the caption puts focus in the friction box (a <label for>)', await box.evaluate(e => document.activeElement === e && e.labels.length === 1 && e.labels[0].id === 'fricMuLab'));
+    check('RMA-140: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    await p.close();
+  });
+
   // RMA-61 (#215, TE-B-1625, step 8b-2): the page hook for a theme's packed pictures (src/pictures.js, UI-T4, ART-H1 to H5). The
   // Notebook pictures pack under their css path (notebook-calc/notebook-calc.css), so on Notebook + Calculator the drawing's books and
   // wood pile are the theme's (<svg class="te-drawpic">), TrussDrawPics is set, <style id="tePicCss"> holds pictures.css and
@@ -1303,10 +1331,22 @@ try {
         await p.evaluate(() => document.querySelector('#trackTabs [data-t="mem"]').click()); await settle(p, 400);
         // (on a short height the whole tab scrolls inside #memPanel first, so the table's bottom is in view)
         const c = await p.evaluate(() => { const m = document.getElementById('memWrap'); m.scrollIntoView({ block: 'nearest' }); const r = m.getBoundingClientRect(), bx = document.getElementById('memPanel').getBoundingClientRect();
+          window.__wheelOn = null; addEventListener('wheel', e => { const t = e.target; window.__wheelOn = t.tagName.toLowerCase() + (t.id ? '#' + t.id : ''); }, { capture: true, passive: true, once: true });
           return { x: r.left + r.width / 2, y: Math.min(r.bottom, bx.bottom) - 12, s0: m.scrollTop }; });
-        await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, 240); await settle(p, 400);
+        // #1039: one wheel only (a second would hide a lost first one), then wait for the scroll itself, up to 5 s, not a fixed time; the
+        // settle after it leaves time for a page that scrolls too, or a table that jumps back, before the one reading that counts
+        await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, 240);
+        const moved = await p.waitForFunction(s0 => document.getElementById('memWrap').scrollTop > s0, c.s0, { timeout: 5000 }).then(() => true, () => false); await settle(p, 400);
         const wh = await p.evaluate(() => ({ s: document.getElementById('memWrap').scrollTop, page: document.scrollingElement.scrollTop, y: scrollY }));
-        check(`${L}: UI-A24: a wheel over the table scrolls #memWrap, not the page`, wh.s > c.s0 && wh.page === 0 && wh.y === 0, JSON.stringify({ before: c.s0, after: wh }));
+        const whOk = wh.s > c.s0 && wh.page === 0 && wh.y === 0;
+        // on a failure only: did the wheel arrive and on what, what is under the pointer now, and could the table scroll at all
+        const why = whOk ? null : await p.evaluate(({ x, y }) => {
+          const m = document.getElementById('memWrap'), bx = document.getElementById('memPanel'), r = e => { const q = e.getBoundingClientRect(); return [q.left, q.top, q.right, q.bottom].map(v => Math.round(v * 10) / 10); };
+          const chain = []; for (let e = document.elementFromPoint(x, y); e && e !== document.body; e = e.parentElement) chain.push(e.tagName.toLowerCase() + (e.id ? '#' + e.id : ''));
+          return { at: [x, y], under: chain.join(' < ') || null, wheelOn: window.__wheelOn, table: r(m), sh: m.scrollHeight, ch: m.clientHeight, overflow: getComputedStyle(m).overflowY,
+            panel: r(bx), short: bx.dataset.short === '1', panelTop: bx.scrollTop, panelSh: bx.scrollHeight, panelCh: bx.clientHeight };
+        }, c);
+        check(`${L}: UI-A24: a wheel over the table scrolls #memWrap, not the page`, whOk, JSON.stringify({ before: c.s0, after: wh, moved, ...why }));
         check(`${L}: no page errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
         await p.close();
       }

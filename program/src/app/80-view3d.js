@@ -40,7 +40,7 @@ document.querySelectorAll('[data-pre]').forEach(b => b.addEventListener('click',
 var v3 = window.__v3 = { yaw: -0.55, pitch: 0.42, zoom: 1, px: 0, py: 0, drag: null, segs: null };
 // imperfection loads in 3D (#117): off by default, so the results are the perfect model's, as before
 function imperfOpt() { const q = S.d3.imperf; return q && q.on ? { imperf: { alpha: +q.alpha || 0, beta: +q.beta || 0, dir: +q.dir || 1 } } : null; }
-function paintImperf() { const q = S.d3.imperf; $('imperf3d').checked = !!q.on; setVal('impAlpha', q.alpha); setVal('impBeta', q.beta); $('impDir').value = String(q.dir < 0 ? -1 : 1); $('imperfVals').style.opacity = q.on ? '' : '.5'; }
+function paintImperf() { const q = S.d3.imperf; $('imperf3d').checked = !!q.on; setVal('impAlpha', q.alpha); setVal('impBeta', q.beta); $('impDir').value = String(q.dir < 0 ? -1 : 1); }
 ['imperf3d', 'impAlpha', 'impBeta', 'impDir'].forEach(id => $(id).addEventListener('change', () => {
   const q = S.d3.imperf; q.on = $('imperf3d').checked; const a = +$('impAlpha').value, b = +$('impBeta').value;
   if (a >= 0 && a <= 0.2) q.alpha = a; if (b >= 0 && b <= 0.1) q.beta = b; q.dir = +$('impDir').value < 0 ? -1 : 1;
@@ -106,7 +106,6 @@ function paintAna() {
   placeTopView();
   const sw = $('anaSwitch'); sw.dataset.v = S.anaMode;
   sw.querySelectorAll('[data-ana]').forEach(b => { const on = b.dataset.ana === S.anaMode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
-  $('brace3Sweep').style.opacity = S.anaMode === '3d' ? '' : '.5';
 }
 // #835 (UI-A7): the one way to change 2D/3D once the page is up. The stage holds either the 2D drawing or the 3D box, moved there by setFs(),
 // so the old one goes back before the mode changes and the new one comes in after it. Only when the mode does change and Truss is on the
@@ -207,9 +206,21 @@ function draw3Labels(proj, w, h) {
   ];
   lay.innerHTML = L.map(([k, t, [x, y]]) => `<button type="button" class="d3lab${adj && adj.key === k ? ' act' : ''}" data-var="${k}" style="left:${Math.max(4, Math.min(w - 90, x)).toFixed(0)}px;top:${Math.max(4, Math.min(h - 22, y)).toFixed(0)}px" title="${DIMVARS[k].label.replace(/"/g, '&quot;')}">✎ ${t}</button>`).join('');
 }
+// #774 (UI-D7): the legend's corner at Home, 'l' (top left) or 'r' (top right): the first where its box lies on neither the books nor a joint
+// number, else the one with fewer of them under it. box = side => [l, t, r, b]; books = their 8 corners and nums = the joints, at the Home camera, in px.
+function legendSide(box, books, nums) {
+  const bad = side => {
+    const [l, t, r, b] = box(side), C4 = [[l, t], [r, t], [r, b], [l, b]], span = (P, n) => { const v = P.map(q => q[0] * n[0] + q[1] * n[1]); return [Math.min(...v), Math.max(...v)]; };
+    // two convex shapes are apart when some line keeps them apart; the lines through two of the books' corners and the box's own sides are enough
+    const lines = [[1, 0], [0, 1]]; books.forEach((p, i) => books.forEach((q, j) => { if (j > i) lines.push([q[1] - p[1], p[0] - q[0]]); }));
+    const apart = lines.some(n => { const u = span(books, n), v = span(C4, n); return u[1] <= v[0] || v[1] <= u[0]; });
+    return (apart ? 0 : 1) + nums.filter(([x, y]) => x + 9 > l && x - 9 < r && y - 3 > t && y - 14 < b).length;   // a number is centred 5 px over its joint
+  };
+  const L = bad('l'); return L && bad('r') < L ? 'r' : 'l';
+}
 // sweep ranges on the 3D bridge: only the low (dotted) and high (dashed) outline of each swept input, on the front truss,
 // so it stays readable; a swept width or tilt shows the back truss's top and bottom chords at both ends of its range
-function draw3Ghosts(ctx, proj, h, free) {   // free: the box of this draw, passed in by paint3D
+function draw3Ghosts(ctx, proj, h, free, home) {   // free: the box of this draw, home: the books' corners and the joints at the Home camera; both passed in by paint3Model
   if (typeof swOn !== 'function') return;
   const W0 = +S.opts.width || 60, tilt0 = +S.d3.tilt || 0, legend = [];
   const place = (t2, side, W, tilt) => { const ph = tilt * Math.PI / 180, sn = Math.sin(ph), cs = Math.cos(ph); return t2.nodes.map(([x, z]) => side < 0 ? [x, -W / 2 + z * sn, z * cs] : [x, W / 2 - z * sn, z * cs]); };
@@ -235,10 +246,16 @@ function draw3Ghosts(ctx, proj, h, free) {   // free: the box of this draw, pass
   ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.font = '11px IBM Plex Mono, monospace'; ctx.textAlign = 'left';
   // top left, under the determinacy count (the plan and end-view insets cover the bottom left)
   // #758 (UI-D7): inside the free box when there is one (home3Free), so it never sits under the top bar or Inputs
-  const F = free || { l: 0, t: 0, whole: true }, x0 = F.l;
-  const y0 = F.t + (S.resOnDraw ? 62 : 18) + (F.whole ? fsTopPad() : 0);
-  legend.forEach(([col, t], i) => { const s = 'sweep ' + t, wd = ctx.measureText(s).width + 6; ctx.fillStyle = cssv('--sheet'); ctx.globalAlpha = 0.85; ctx.fillRect(x0 + 9, y0 + 15 * i - 11, wd, 14); ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillText(s, x0 + 12, y0 + 15 * i); });
+  // #774 (UI-D7): where it would lie on the books or a joint number at Home, it goes to the top right, under the two results that may stand there.
+  // Worked out at the Home camera, so turning, zooming and panning never move it
+  const F = free || { l: 0, t: 0, whole: true }, words = legend.map(q => 'sweep ' + q[1]), wds = words.map(s => ctx.measureText(s).width + 6), wMax = Math.max(0, ...wds);
+  // the right corner sits as high and as far right as the free box allows: the books come within a few px of it (1280 x 720, heights 50 to 90)
+  const top = side => F.t + (side === 'l' ? (S.resOnDraw ? 62 : 18) : S.resOnDraw && pip3Right(F) ? 87 : 11) + (F.whole ? fsTopPad() : 0), left = side => side === 'l' ? F.l + 9 : F.r - 4 - wMax;
+  const side = home && legend.length ? legendSide(q => [left(q), top(q) - 11, left(q) + wMax, top(q) + 15 * legend.length - 12], home.books, home.nums) : 'l';
+  const x0 = left(side), y0 = top(side);
+  legend.forEach(([col], i) => { ctx.fillStyle = cssv('--sheet'); ctx.globalAlpha = 0.85; ctx.fillRect(x0, y0 + 15 * i - 11, wds[i], 14); ctx.globalAlpha = 1; ctx.fillStyle = col; ctx.fillText(words[i], x0 + 3, y0 + 15 * i); });
   ctx.restore();
+  return legend.length ? { side, l: x0, t: y0 - 11, r: x0 + wMax, b: y0 + 15 * legend.length - 12 } : null;
 }
 // every 3D member in one read-only table, in Analysis > Members (the side truss is where sticks are set, UI-S10)
 let tbl3Show = false;   // the Members tab's Whole bridge (3D) view is showing (UI-S10 5)
@@ -339,34 +356,39 @@ function home3Free(cv) {
 // whatever the PIP's state or place, as homeClear does in 2D: slide up / left inside the free box at the same size, or else fit smaller, only
 // as far as it must and never below the real drawing's fit with the box left out. Worked out at the Home camera, whatever the camera is now, so turning,
 // zooming and panning never move the bridge by themselves. keep / all = points [x right, y down] in model units from the anchor.
+// #774 (UI-D7): the whole real drawing (joints, supports, desk corners, books) also stays inside the free box: it moves only as far as it must, and
+// is drawn smaller only when it can't fit at s0. So tall books don't run behind the results card, with or without a PIP box.
 function home3Clear(F, s0, ay, keep, all) {
-  const P = F.pip, none = { s: s0, dx: 0, dy: 0 }; if (!P || P.l >= F.r || P.t >= F.b) return none;
-  const g = 8, ax = (F.l + F.r) / 2;
+  const P = F.pip && F.pip.l < F.r && F.pip.t < F.b ? F.pip : null, g = 8, ax = (F.l + F.r) / 2, fw = F.r - F.l, fh = F.b - F.t;
+  const lo2 = i => Math.min(...all.map(q => q[i])), hi2 = i => Math.max(...all.map(q => q[i])), X = [lo2(0), hi2(0)], Y = [lo2(1), hi2(1)];
+  const dot = Math.max(...keep.map(q => q[2])), rad = dot + g + 1, ex = X[1] - X[0], ey = Y[1] - Y[0];
+  // how far to move (left and up are plus) so that [a, b] lies inside [f0, f1]; 0 when it does already
+  const into = (a, b, f0, f1) => a < f0 ? a - f0 : b > f1 ? b - f1 : 0;
   const slide = s => {
-    const hit = keep.map(q => [ax + q[0] * s + q[2] + g, ay + q[1] * s + q[2] + g]).filter(q => q[0] > P.l && q[1] > P.t);
-    if (!hit.length) return [0, 0];
-    const maxX = Math.max(0, ax + Math.min(...all.map(q => q[0])) * s - F.l), maxY = Math.max(0, ay + Math.min(...all.map(q => q[1])) * s - F.t);
+    const bx = into(ax + X[0] * s - dot, ax + X[1] * s + dot, F.l, F.r), by = into(ay + Y[0] * s, ay + Y[1] * s + dot, F.t, F.b);   // dot: the supports' dots, in px
+    const hit = P ? keep.map(q => [ax - bx + q[0] * s + q[2] + g, ay - by + q[1] * s + q[2] + g]).filter(q => q[0] > P.l && q[1] > P.t) : [];
+    if (!hit.length) return [bx, by];
+    const maxX = Math.max(0, ax - bx + X[0] * s - dot - F.l), maxY = Math.max(0, ay - by + Y[0] * s - F.t);
     let best = null;
     [0, ...hit.map(q => q[0] - P.l + 0.5)].filter(dx => dx <= maxX).forEach(dx => {
       const dy = Math.max(0, ...hit.filter(q => q[0] - dx > P.l).map(q => q[1] - P.t + 0.5));
       if (dy <= maxY && (!best || dx + dy < best[0] + best[1])) best = [dx, dy];
     });
-    return best;
+    return best && [bx + best[0], by + best[1]];
   };
-  const at = (s, d) => ({ s, dx: d[0], dy: d[1] }), d0 = slide(s0); if (d0) return at(s0, d0);
+  const at = (s, d) => ({ s, dx: d[0], dy: d[1] }), sFit = Math.min(s0, (fw - 2 * dot) / ex, (fh - dot) / ey), d0 = slide(sFit); if (d0) return at(sFit, d0);
   // the floor is the fit of the REAL drawing (supports, books and joints), not of a fixed frame, in the free box with the PIP's box left out:
   // left of it, or above it. There the slide always has room, so a tall bridge never falls back to a view with a support under the PIP
-  const rad = Math.max(...keep.map(q => q[2])) + g + 1, ext = i => Math.max(...all.map(q => q[i])) - Math.min(...all.map(q => q[i]));
-  const lo0 = Math.min(s0, Math.max((P.l - F.l - rad) / ext(0), (P.t - F.t - rad) / ext(1)));
-  if (!(lo0 > 0)) return none;
-  let lo = lo0, hi = s0, d = slide(lo); if (!d) return none;
+  const lo0 = Math.min(sFit, Math.max((P.l - F.l - rad) / ex, (P.t - F.t - rad) / ey));
+  if (!(lo0 > 0)) return { s: s0, dx: 0, dy: 0 };
+  let lo = lo0, hi = sFit, d = slide(lo); if (!d) return { s: s0, dx: 0, dy: 0 };
   for (let k = 0; k < 30 && hi - lo > 1e-4 * hi; k++) { const m = (lo + hi) / 2, e = slide(m); if (e) { lo = m; d = e; } else hi = m; }
   return at(lo, d);
 }
 // the main 3D view: paint3D paints the picture; only this wrapper keeps what it worked out on v3, then adds the figures, the ✎ labels and the cube
 function draw3D() {
   const p = paint3D($('c3d')); if (!p) return;
-  v3.free = p.free; v3.homeClear = p.homeClear; v3.edgeStops = p.edgeStops;
+  v3.free = p.free; v3.homeClear = p.homeClear; v3.edgeStops = p.edgeStops; v3.legend = p.legend;
   v3.segs = p.segs; v3.proj = p.proj;   // the camera of this draw (tests check the first view against the free box, #758)
   draw3Overlays(p.ctx, p.w, p.h, p.segs, p.proj);
   draw3Labels(p.proj, p.w, p.h);
@@ -393,8 +415,8 @@ function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
   const Wd = (+S.opts.width || 60) / 2 + 20, deckZ = Math.max(...m3.deck.map(d => m3.nodes[d][2]));
   const [b0, b1] = tr.bookSpan, bw = (+S.bookWidth || 209) / 2, bt = Math.min(+S.bookThick || 32, 80);
   const s0 = Math.min(fw / 330, fh / 210), oy0 = (F.t + F.b) / 2 + 20 * fh / h;
-  let hc = { s: s0, dx: 0, dy: 0 };
-  if (F.pip) {   // #771: the Home camera's picture of what the PIP's box must not cover
+  let hc = { s: s0, dx: 0, dy: 0 }, home = null;
+  if (!F.whole) {   // #771, #774: the Home camera's picture of what must stay inside the free box, and off the PIP's box
     const cy0 = Math.cos(-0.55), sy0 = Math.sin(-0.55), cp0 = Math.cos(0.42), sp0 = Math.sin(0.42);
     const at = (x, y, z, r) => { const X = x - 100, Z = z - H / 3; return [X * cy0 - y * sy0, -((X * sy0 + y * cy0) * sp0 + Z * cp0), r || 0]; };
     const sup = m3.supports.filter(q => !q.ghost).map(q => m3.nodes[q.node]), keep = [];
@@ -403,6 +425,8 @@ function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
     for (let k = 0; k <= N; k++) { const t = k / N, mix = a => a[0] + (a[1] - a[0]) * t;
       [0, 1].forEach(i => [0, 1].forEach(j => keep.push(at(mix(bx), by[i], bz[j]), at(bx[i], mix(by), bz[j]), at(bx[i], by[j], mix(bz))))); }
     hc = home3Clear(F, s0, oy0, keep, keep.concat(m3.nodes.filter((p, i) => !(m3.ghost && m3.ghost.has(i))).map(p => at(...p))));
+    const px = p => { const q = at(...p); return [(F.l + F.r) / 2 - hc.dx + hc.s * q[0], oy0 - hc.dy + hc.s * q[1]]; };   // the same picture in px, for the sweep legend
+    home = { books: bx.flatMap(x => by.flatMap(y => bz.map(z => px([x, y, z])))), nums: S.showIds ? m3.nodes.filter((p, i) => !(m3.ghost && m3.ghost.has(i))).map(px) : [] };
   }
   let sc = hc.s * v3.zoom, ox = (F.l + F.r) / 2 - hc.dx + (v3.px || 0), oy = oy0 - hc.dy + (v3.py || 0);
   if (small) {   // the whole bridge (every real joint, the support dots and the books) fitted to the canvas, 10 px clear of its edges
@@ -435,7 +459,7 @@ function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
     m3.elems.forEach(e => { const a = dp(e.i), b = dp(e.j); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); });
     ctx.restore();
   }
-  if (!small && S.showGhosts !== false) draw3Ghosts(ctx, proj, h, F);
+  const legendAt = !small && S.showGhosts !== false ? draw3Ghosts(ctx, proj, h, F, home) : null;
   // while the tilt is being edited: the upright plane (grey) and each truss's tilted plane (orange)
   if (!small && adj && adj.key === 'tilt3d') {
     const W = +S.opts.width || 60, ph = (+S.d3.tilt || 0) * Math.PI / 180, Hh = Math.max(20, +S.height), x0 = Math.min(...m3.nodes.map(p => p[0])), x1 = Math.max(...m3.nodes.map(p => p[0]));
@@ -476,15 +500,16 @@ function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
   // axis triad
   const tri = (dx, dy, dz, lab, col) => { const o = proj(-80, -Wd - 10, 0), q = proj(-80 + dx, -Wd - 10 + dy, dz); ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(o[0], o[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); ctx.fillStyle = col; ctx.font = '11px IBM Plex Mono, monospace'; ctx.fillText(lab, q[0] + 3, q[1]); };
   tri(25, 0, 0, 'x', cssv('--ink')); tri(0, 25, 0, 'y', cssv('--ink')); tri(0, 0, 25, 'z', cssv('--ink'));
-  return { ctx, w, h, segs, proj, free: F, homeClear: hc, edgeStops };
+  return { ctx, w, h, segs, proj, free: F, homeClear: hc, legend: legendAt, edgeStops };
 }
+function pip3Right(F) { return !!F.pip && F.r - 12 > F.pip.l && F.b - 10 > F.pip.t; }   // #771: the PIP's default box covers the bottom-right results, so they go to the top right
 // member forces and results written on the 3D bridge (same switches as the 2D drawing)
 function draw3Overlays(ctx, w, h, segs, proj) {
   ctx.save(); ctx.textAlign = 'center';
   // #758 (UI-D7): the results sit in the free box's corners (v3.free) when there is one, never under the top bar, Inputs or the sweep bar
   const F = v3.free || { l: 0, t: 0, r: w, b: h, whole: true }, tp = F.whole ? fsTopPad() : F.t, cxF = (F.l + F.r) / 2,
     // #771 (UI-D7 (1)): where the PIP's default box would cover the two bottom-right results, they go to the top right, as 2D's 'fits' does
-    pipR = !!F.pip && F.r - 12 > F.pip.l && F.b - 10 > F.pip.t, y1 = pipR ? 22 + tp : F.b - 62, y2 = y1 + 38;
+    pipR = pip3Right(F), y1 = pipR ? 22 + tp : F.b - 62, y2 = y1 + 38;
   v3.resAt = pipR ? 'top' : 'bottom';
   const mid = s => [(s.pa[0] + s.pb[0]) / 2, (s.pa[1] + s.pb[1]) / 2];
   if (S.showElems) {
