@@ -990,7 +990,14 @@ if (!SH_CLASSIC) {
     const I = wins.inputs, a = document.activeElement, f = a && a !== document.body ? a : inFoc; if (!f || !I.contains(f) || f.getClientRects().length) return;
     const secs = [...R.pane.querySelectorAll(':scope > details.grp')], k = f.dataset.ic ? +f.dataset.ic.slice(1) : secs.findIndex(d => d.contains(f)), words = I.dataset.state === 'W';
     const t = [k < 0 ? null : words ? secs[k] && secs[k].querySelector('summary') : I.querySelector(`.s-icons [data-ic="g${k}"]`), ...I.querySelectorAll('.s-ph [data-step]'), tabs.inputs].find(e => e && e.getClientRects().length);
-    if (t) t.focus({ preventScroll: true });
+    if (t) { t.focus({ preventScroll: true }); fitView(t); }
+  }
+  // UIE-45 (WCAG 2.4.11): and it is in view: the box in Inputs' window that holds it scrolls as little as it takes, nothing else does
+  function fitView(t) {
+    let x = t.parentElement; while (x && x !== stage && !(x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY))) x = x.parentElement;
+    if (!x || !wins.inputs.contains(x)) return;
+    const c = t.getBoundingClientRect(), v = x.getBoundingClientRect(), up = c.top - 8 - v.top, dn = c.bottom + 8 - v.top - x.clientHeight;
+    if (up < 0) x.scrollTop += Math.floor(up); else if (dn > 0) x.scrollTop += Math.ceil(dn);
   }
   function endInPeek() { if (inPeek) { inPeek = false; layout(); } }
   // a number typed but not entered is never applied by Esc: the first Esc gives the old one back, the next closes the peek (as pieces.js does)
@@ -1111,13 +1118,31 @@ if (!SH_CLASSIC) {
   const histTb = $('histTbl'), histInfo = $('histHelpBtn'), histText = $('histHelp'), histKeys = histInfo.parentElement;
   // UIE-38 (TE-B-2210, WCAG 1.3.2): opened behind the ⓘ, the text comes after the keys in the page as it does on screen; else before them
   const histUnder = on => { if ((histKeys.nextElementSibling === histText) !== on) histKeys[on ? 'after' : 'before'](histText); };
+  // UIE-45 (TE-B-2241, UI-A24, UI-W23, WCAG 2.4.11): was the control in the list that has the focus in view when the person last moved the focus or
+  // scrolled? By the time histFit() runs, a turned phone or a zoom has already narrowed the list, so it can't tell that from the page
+  const histWrap = histTb.parentElement, histHp = histWrap.closest('[data-panel]'), histSize = () => innerWidth + 'x' + innerHeight, histPos = () => [histHp.scrollTop, histWrap.scrollTop, histWrap.scrollLeft];
+  let histWas = false, histSet = { size: '', pos: [0, 0, 0], at: [0, 0, 0] };   // that, where it holds for, and the page size histFit() last ran at
+  // where the control stands in each box, for the same three places
+  const histAt = f => { const a = histHp.getBoundingClientRect(), b = histWrap.getBoundingClientRect(), c = f.getBoundingClientRect(); return [b.top - a.top, c.top - b.top, c.left - b.left]; };
+  // the person scrolled since, in the same frame as the new size (no scroll event yet): then the control moved on the screen by about as much as the place
+  // changed. The browser changes a place itself as rows wrap anew, to keep them where they are, then it didn't, or to a box's end, as it grows
+  const histMoved = f => { const n = histPos(), y = histAt(f); return n.some((v, i) => { const x = i ? histWrap : histHp, end = i === 2 ? x.scrollWidth - x.clientWidth : x.scrollHeight - x.clientHeight, d = v - histSet.pos[i]; return Math.abs(d) > 40 && !(d < 0 && v >= end - 1) && Math.abs(y[i] - histSet.at[i] + d) < Math.abs(d) / 2; }); };
+  // wholly in the list's visible part, below its pinned header row, with room px to spare on each side (its focus ring)
+  const histSeen = (f, room) => { const c = f.getBoundingClientRect(), head = histTb.tHead ? histTb.tHead.offsetHeight : 0; return [[histHp, 0], [histWrap, head]].every(([x, h]) => { const v = x.getBoundingClientRect(), l = v.left + x.clientLeft, t = v.top + x.clientTop;
+    return c.top - room >= t + h - 1 && c.bottom + room <= t + x.clientHeight + 1 && c.left - room >= l - 1 && c.right + room <= l + x.clientWidth + 1; }); };
+  const histNote = ev => {
+    const f = document.activeElement; if (!histWrap.contains(f)) return;
+    // not the person: the page has a new size that the list isn't fitted to yet, or histFit() scrolled it
+    if (histHp.dataset.vfit && (histSize() !== histSet.size || (ev.type === 'scroll' && histPos().join() === histSet.pos.join()))) return;
+    histWas = histSeen(f, 0); histSet.pos = histPos(); histSet.at = histAt(f);
+  };
+  histWrap.addEventListener('focusin', histNote); [histWrap, histHp].forEach(e => e.addEventListener('scroll', histNote, { passive: true }));
   function histFit(hp, boxes) {
-    const wrap = histTb.parentElement, open = histInfo.getAttribute('aria-expanded') === 'true';
-    const key = () => JSON.stringify([boxes, open, stage.dataset.theme, histTb.offsetWidth, histTb.offsetHeight]);
+    const wrap = histWrap, open = histInfo.getAttribute('aria-expanded') === 'true';
+    const key = () => JSON.stringify([boxes, open, stage.dataset.theme, histTb.offsetWidth, histTb.offsetHeight, histSize()]);
     if (hp.dataset.vfit === key()) return;
     const f = document.activeElement, at = [hp.scrollTop, wrap.scrollTop, wrap.scrollLeft];
-    const seen = () => { const c = f.getBoundingClientRect(); return [hp, wrap].every(x => { const v = x.getBoundingClientRect(); return c.top >= v.top && c.bottom <= v.bottom && c.left >= v.left - 1 && c.right <= v.right + 1; }); };
-    const follow = wrap.contains(f) && seen();
+    const follow = wrap.contains(f) && ((histWas && !histMoved(f)) || histSeen(f, 0));
     const rows = [...histTb.rows].filter(r => r.parentElement.tagName === 'TBODY').slice(0, 3), end = r => r.getBoundingClientRect().bottom - wrap.getBoundingClientRect().top - wrap.clientTop + wrap.scrollTop;
     const put = (b, help) => {
       Object.assign(hp.style, { position: 'absolute', top: b.top + 'px', left: b.left + 'px', right: b.right + 'px', bottom: b.bottom + 'px', width: 'auto', height: 'auto', paddingTop: '8px', paddingBottom: '8px' });
@@ -1136,8 +1161,8 @@ if (!SH_CLASSIC) {
     wrap.style.scrollPaddingTop = (histTb.tHead ? histTb.tHead.offsetHeight : 0) + 8 + 'px';
     histInfo.hidden = !fold; if (!fold && f === histInfo) $('logDesign').focus({ preventScroll: true });
     [hp.scrollTop, wrap.scrollTop, wrap.scrollLeft] = at;
-    if (follow && !seen()) f.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    hp.dataset.vfit = key();
+    if (follow && !histSeen(f, 7)) f.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    hp.dataset.vfit = key(); histSet = { size: histSize(), pos: histPos(), at: wrap.contains(f) ? histAt(f) : [0, 0, 0] };
   }
   if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => { if (histTb.closest('[data-vfit]')) layoutSoon(); }).observe(histTb);   // drawn again with taller, shorter, more or fewer rows
   // UIE-38 (TE-B-2210): in a very low tab the text would open below the visible part, so its first line is scrolled into view, as little as it
