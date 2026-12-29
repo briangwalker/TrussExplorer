@@ -1,6 +1,6 @@
 # Truss Explorer Art Standard (themes and art assets)
 
-**Version 1.0.35 · 2026-12-29 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
+**Version 1.0.36 · 2026-12-29 · owner: Graphics Designer (Art Lead) · creative sign-off: Brian**
 
 This is the one source of truth for how balsaPixel **looks and moves**: themes, tokens, materials, pictures, icons, textures and motion. Every rule has a number (`ART-…`). Build issues, pull requests and reviews cite those numbers.
 
@@ -61,7 +61,7 @@ A built-in theme may add private tokens with its own prefix (Notebook + Calculat
 
 | # | Rule | Values | Source | Status |
 |---|---|---|---|---|
-| ART-C1 | Text is at least **4.5 : 1** against what is directly behind it, measured on the texture's darkest area; large text (≥ 24 px, or ≥ 19 px bold) at least 3 : 1. A result number written over the drawing (Σ, UI-A13) keeps its pass or fail colour; where that colour doesn't read on the theme's sheet, the ground behind the number gives, as in ART-W14 (1.0.34: Blueprint, `#f2f6ff`, pass 4.84 : 1, fail 5.97 : 1). | Balsa label `#3d2610` on photo balsa ≥ 7 : 1; label on stained wood `#fff8ec` ≥ 8 : 1; LCD ink `#1d2a1e` on `#c8d2b3` ≥ 9 : 1. | THEMING rules, QA #68 | live |
+| ART-C1 | Text is at least **4.5 : 1** against what is directly behind it, measured on the texture's darkest area; large text (≥ 24 px, or ≥ 19 px bold) at least 3 : 1. A result number written over the drawing (Σ, UI-A13) keeps its pass or fail colour; where that colour doesn't read on the theme's sheet, the ground behind the number gives, as in ART-W14 (1.0.34: Blueprint, `#f2f6ff`, pass 4.84 : 1, fail 5.97 : 1). The same holds on the results card for the verdict (PASSES, FAILS) and for a number that fails (1.0.36: Blueprint `#f2f6ff`; Notebook + Calculator `#f6f8ec`, pass 4.88 : 1, fail 6.02 : 1). | Balsa label `#3d2610` on photo balsa ≥ 7 : 1; label on stained wood `#fff8ec` ≥ 8 : 1; LCD ink `#1d2a1e` on `#c8d2b3` ≥ 9 : 1. | THEMING rules, QA #68 | live |
 | ART-C2 | Lines, icons, focus rings and control edges are at least **3 : 1**. | | QA #68 | live |
 | ART-C3 | **Help text on wood** uses `--te-ink` (never `--te-muted`) and at least 14 px; on a busy texture it sits on a paper label (ART-W1). | Fixes "light help text on the wood Inputs tray" (TE-B-026). | TE-B-026 | planned #221 |
 | ART-C4 | **Dark mode** (`prefers-color-scheme: dark`, or the app's dark setting) uses generated wood, never the photo, and keeps every contrast above. | Notebook + Calculator: `wood = generated` in dark. | Brian, 2026-10-27 | live in kit |
@@ -315,6 +315,7 @@ Every shipped file of the built-in Notebook + Calculator theme, and the rules th
 
 ## Change log
 
+- **1.0.36 · 2026-12-29** The results card (#241): PASSES, FAILS and a number that fails sit on a light ground in Blueprint and in the three Notebook + Calculator looks, where the green and the magenta were under 4.5 : 1. ART-C1 says so. The meaning colours don't change. No rule added or removed. art-coverage 1.21. Spec rules met: ART-C1, ART-K14, UI-T2. Graphics Designer II.
 - **1.0.35 · 2026-12-29** Clarification, no rule added or removed, no look changes: ART-S5 says where the ring sits on the folded top bar's tab, as built in #1008 (#1006): inside the key, in the tab's own text colour, in every theme. Its status cell catches up with art-coverage (built). art-coverage 1.20. Spec rules met: ART-S5, UI-K4. Graphics Designer II.
 - **1.0.34 · 2026-12-27** Blueprint: the capacity and the deflection that Σ writes over the drawing read (about 2 : 1 before), on the light ground ART-W14 already uses there; ART-C1 says so. The meaning colours don't change. The status cells of ART-W1, ART-W5, ART-W6 and ART-O6 catch up with art-coverage: both sliders are built, and the three-handle groove is no longer the build (the Future Vision Lead's SHOULD on #958). No rule added or removed. art-coverage 1.19. Spec rules met: ART-C1, ART-K14, UI-A13. Graphics Designer II.
 - **1.0.33 · 2026-12-27** Clarification, no rule added or removed, no look changes: ART-W1 and ART-W5 follow ui-spec 1.5.59 (#955, UI-I1). Slider A's block means ⇄ is off; with ⇄ on and the whole range past a wall, the two sawn ends lie on one spot and the readout gives the range (built in #957). Before, ART-W1 read "ends together = not swept" without exception (rule 3f). art-coverage 1.18. Spec rules met: ART-W1, ART-W5, UI-I1, UI-I11. Graphics Designer II.
