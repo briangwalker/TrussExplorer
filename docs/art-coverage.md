@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.19 · 2026-12-27 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.34**
+**Version 1.20 · 2026-12-29 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.35**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -79,7 +79,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-S2 | Hover: lifts 1–2 px with a longer shadow. | built | — | — |  |
 | ART-S3 | Pressed / on / picked: pushed in: 2–5 px lower, one even colour top to… | built | — | — |  |
 | ART-S4 | Disabled: 50 % opacity and desaturated; no hover lift. | built | — | — |  |
-| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | built | #218 | — | 3 px --te-focus, offset 3 px; Notebook dashed |
+| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | built | #218 | — | 3 px --te-focus, offset 3 px; Notebook dashed; on the folded top bar's tab inside the key, in the tab's text colour (#1008) |
 | ART-S6 | Picked differs from unpicked by more than colour: height, shadow and s… | built | — | — |  |
 | ART-S7 | Glued groups: sticks in one bar share edges; only the outer corners ar… | built | — | — |  |
 | ART-S8 | The 2D/3D switch is an all-wood rocker cut from one stick: the current… | not built | #209 | to set (PM) | the 2D/3D switch is a segmented pair, not the one-stick rocker |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.20 · 2026-12-29** ART-S5's note, for art-spec 1.0.35. No status changes, so the count stands. Graphics Designer II.
 - **1.19 · 2026-12-27** ART-C1's note, for art-spec 1.0.34. No status changes, so the count stands. Graphics Designer II.
 - **1.18 · 2026-12-27** ART-W1's note names #957, for art-spec 1.0.33. No status changes, so the count stands. Graphics Designer II.
 - **1.17 · 2026-12-26** ART-P7 partly → built (#930 is merged): 60 built, 23 partly. For art-spec 1.0.32. No other row changes. Graphics Designer II.
