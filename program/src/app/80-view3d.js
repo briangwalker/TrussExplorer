@@ -339,27 +339,32 @@ function home3Free(cv) {
 // whatever the PIP's state or place, as homeClear does in 2D: slide up / left inside the free box at the same size, or else fit smaller, only
 // as far as it must and never below the real drawing's fit with the box left out. Worked out at the Home camera, whatever the camera is now, so turning,
 // zooming and panning never move the bridge by themselves. keep / all = points [x right, y down] in model units from the anchor.
+// #774 (UI-D7): the whole real drawing (joints, supports, desk corners, books) also stays inside the free box: it moves only as far as it must, and
+// is drawn smaller only when it can't fit at s0. So tall books don't run behind the results card, with or without a PIP box.
 function home3Clear(F, s0, ay, keep, all) {
-  const P = F.pip, none = { s: s0, dx: 0, dy: 0 }; if (!P || P.l >= F.r || P.t >= F.b) return none;
-  const g = 8, ax = (F.l + F.r) / 2;
+  const P = F.pip && F.pip.l < F.r && F.pip.t < F.b ? F.pip : null, g = 8, ax = (F.l + F.r) / 2, fw = F.r - F.l, fh = F.b - F.t;
+  const lo2 = i => Math.min(...all.map(q => q[i])), hi2 = i => Math.max(...all.map(q => q[i])), X = [lo2(0), hi2(0)], Y = [lo2(1), hi2(1)];
+  const dot = Math.max(...keep.map(q => q[2])), rad = dot + g + 1, ex = X[1] - X[0], ey = Y[1] - Y[0];
+  // how far to move (left and up are plus) so that [a, b] lies inside [f0, f1]; 0 when it does already
+  const into = (a, b, f0, f1) => a < f0 ? a - f0 : b > f1 ? b - f1 : 0;
   const slide = s => {
-    const hit = keep.map(q => [ax + q[0] * s + q[2] + g, ay + q[1] * s + q[2] + g]).filter(q => q[0] > P.l && q[1] > P.t);
-    if (!hit.length) return [0, 0];
-    const maxX = Math.max(0, ax + Math.min(...all.map(q => q[0])) * s - F.l), maxY = Math.max(0, ay + Math.min(...all.map(q => q[1])) * s - F.t);
+    const bx = into(ax + X[0] * s - dot, ax + X[1] * s + dot, F.l, F.r), by = into(ay + Y[0] * s, ay + Y[1] * s + dot, F.t, F.b);   // dot: the supports' dots, in px
+    const hit = P ? keep.map(q => [ax - bx + q[0] * s + q[2] + g, ay - by + q[1] * s + q[2] + g]).filter(q => q[0] > P.l && q[1] > P.t) : [];
+    if (!hit.length) return [bx, by];
+    const maxX = Math.max(0, ax - bx + X[0] * s - dot - F.l), maxY = Math.max(0, ay - by + Y[0] * s - F.t);
     let best = null;
     [0, ...hit.map(q => q[0] - P.l + 0.5)].filter(dx => dx <= maxX).forEach(dx => {
       const dy = Math.max(0, ...hit.filter(q => q[0] - dx > P.l).map(q => q[1] - P.t + 0.5));
       if (dy <= maxY && (!best || dx + dy < best[0] + best[1])) best = [dx, dy];
     });
-    return best;
+    return best && [bx + best[0], by + best[1]];
   };
-  const at = (s, d) => ({ s, dx: d[0], dy: d[1] }), d0 = slide(s0); if (d0) return at(s0, d0);
+  const at = (s, d) => ({ s, dx: d[0], dy: d[1] }), sFit = Math.min(s0, (fw - 2 * dot) / ex, (fh - dot) / ey), d0 = slide(sFit); if (d0) return at(sFit, d0);
   // the floor is the fit of the REAL drawing (supports, books and joints), not of a fixed frame, in the free box with the PIP's box left out:
   // left of it, or above it. There the slide always has room, so a tall bridge never falls back to a view with a support under the PIP
-  const rad = Math.max(...keep.map(q => q[2])) + g + 1, ext = i => Math.max(...all.map(q => q[i])) - Math.min(...all.map(q => q[i]));
-  const lo0 = Math.min(s0, Math.max((P.l - F.l - rad) / ext(0), (P.t - F.t - rad) / ext(1)));
-  if (!(lo0 > 0)) return none;
-  let lo = lo0, hi = s0, d = slide(lo); if (!d) return none;
+  const lo0 = Math.min(sFit, Math.max((P.l - F.l - rad) / ex, (P.t - F.t - rad) / ey));
+  if (!(lo0 > 0)) return { s: s0, dx: 0, dy: 0 };
+  let lo = lo0, hi = sFit, d = slide(lo); if (!d) return { s: s0, dx: 0, dy: 0 };
   for (let k = 0; k < 30 && hi - lo > 1e-4 * hi; k++) { const m = (lo + hi) / 2, e = slide(m); if (e) { lo = m; d = e; } else hi = m; }
   return at(lo, d);
 }
@@ -394,7 +399,7 @@ function paint3Model(cv, ctx, w, h, small, { tr, S, m3, r3 }, dash) {
   const [b0, b1] = tr.bookSpan, bw = (+S.bookWidth || 209) / 2, bt = Math.min(+S.bookThick || 32, 80);
   const s0 = Math.min(fw / 330, fh / 210), oy0 = (F.t + F.b) / 2 + 20 * fh / h;
   let hc = { s: s0, dx: 0, dy: 0 };
-  if (F.pip) {   // #771: the Home camera's picture of what the PIP's box must not cover
+  if (!F.whole) {   // #771, #774: the Home camera's picture of what must stay inside the free box, and off the PIP's box
     const cy0 = Math.cos(-0.55), sy0 = Math.sin(-0.55), cp0 = Math.cos(0.42), sp0 = Math.sin(0.42);
     const at = (x, y, z, r) => { const X = x - 100, Z = z - H / 3; return [X * cy0 - y * sy0, -((X * sy0 + y * cy0) * sp0 + Z * cp0), r || 0]; };
     const sup = m3.supports.filter(q => !q.ghost).map(q => m3.nodes[q.node]), keep = [];
