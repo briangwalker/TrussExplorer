@@ -687,6 +687,7 @@ if (!SH_CLASSIC) {
   stage.addEventListener('click', ev => {
     const b = ev.target.closest('[data-step]'); if (b) { const id = b.closest('.s-pan').dataset.win;
       if (!pieceWin[id]) step(id, b.dataset.step === 'grow' ? 1 : -1);   // a window piece has already taken the step itself
+      if (id === 'results') card.focus({ preventScroll: true });   // Hide Results: focus goes to the results card, the key that opens them again, never <body> (UI-K2; #242)
       // the pressed key hides when its window can't grow further: focus goes to the key beside it, or, when the Sweep bar has no room for its
       // words and hides both, to its ⋯ (never ▶, where a held Enter would start a sweep), never <body> (UI-K2; #242)
       const k = b.hidden && (b.parentElement.querySelector('[data-step]:not([hidden])') || wins[id].querySelector('.s-icons [data-ic="grow"]')); if (k) k.focus({ preventScroll: true });
@@ -701,7 +702,8 @@ if (!SH_CLASSIC) {
       else { setState('pip', 'T'); t.focus({ preventScroll: true }); }
       return;
     }
-    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); const k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (k) k.focus({ preventScroll: true }); return; }
+    // (the Sweep bar shows as icons where its words have no room, so its Shrink key is hidden: then to its ⋯, never ▶; #242)
+    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); let k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (!k || !k.getClientRects().length) k = wins[id].querySelector('.s-icons [data-ic="grow"]') || k; if (k) k.focus({ preventScroll: true }); return; }
     const i = ev.target.closest('.s-icons [data-ic]'); if (i) iconAct(i.closest('.s-pan').dataset.win, i.dataset.ic);
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
