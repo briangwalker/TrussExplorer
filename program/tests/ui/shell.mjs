@@ -361,6 +361,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- RMA-136 (TE-B-2250, #242; UI-K2): Hide Results, and the Sweep bar opened from its edge tab where its words have no room, never drop the focus to <body> ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    const enter = async (from, to) => { await u.focus(from); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+      return u.evaluate(to => { const a = document.activeElement; return { ok: a.matches(to) && a.getClientRects().length > 0 && a.matches(':focus-visible'), at: a === document.body ? 'body' : a.id || a.getAttribute('aria-label') || a.className }; }, to); };
+    await u.evaluate(() => __shell.setState('results', 'W')); await u.waitForTimeout(300);
+    const r = await enter('#win-results .s-ph [data-step="shrink"]', '#resCard'), now = await st(u, 'results');
+    check('UI-K2: at 1366x768 Hide Results by Enter puts the focus on the results card, with its ring', r.ok && now === 'T', JSON.stringify({ ...r, now }));
+    await u.setViewportSize({ width: 820, height: 1180 }); await u.waitForTimeout(300);
+    await u.evaluate(() => __shell.setState('sweep', 'T')); await u.waitForTimeout(300);
+    const s = await enter('.tabE[data-tab="sweep"]', '#win-sweep .s-icons [data-ic="grow"]'), fit = await u.evaluate(() => document.getElementById('win-sweep').dataset.fit || '');
+    check("UI-K2: at 820x1180 the Sweep bar opened by Enter from its edge tab, with no room for its words, puts the focus on ⋯, not on ▶, with its ring", s.ok && fit === 'I', JSON.stringify({ ...s, fit }));
+    check('RMA-136: no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- RMA-131 (TE-B-2234, #242; UI-K2): where the Sweep bar has no room for its words, one Enter on its grow key puts the focus on ⋯, never on ▶ (a held Enter would start a sweep) ----------
   {
     const u = await openPage(b, srv.url, { width: 1024, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
