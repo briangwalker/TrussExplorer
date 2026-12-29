@@ -71,6 +71,46 @@ try {
   { const dl = p.waitForEvent('download', { timeout: 8000 }).catch(() => null); await p.click('#saveGo'); const d = await dl;
     check('a typed file name is used', !!d && d.suggestedFilename() === 'Typed_name.truss' || (!!d && d.suggestedFilename() === 'Typed name.truss'), d ? d.suggestedFilename() : 'no download'); }
 
+  // BPD-96 (#1046): saving a bridge file never renames the design by itself, and a new name typed there reaches the file
+  {
+    const fs = await import('fs'); const r = await openPage(b, srv.url);
+    const names = () => r.evaluate(() => ({ design: __dbg.S.name, box: document.getElementById('name').value }));
+    const both = (n, w) => n.design === w && n.box === w;
+    const setName = async n => { await r.fill('#name', n); await r.press('#name', 'Enter'); };
+    const popUp = async () => { await openMenu(r); await r.click('#dockMenu [data-click="saveBridge"]'); await r.waitForSelector('#saveModal:not([hidden])'); };
+    const save = async () => { const dl = r.waitForEvent('download', { timeout: 8000 }).catch(() => null); await r.click('#saveGo'); const d = await dl;
+      if (!d) return { file: 'no download' };
+      const j = JSON.parse(fs.readFileSync(await d.path(), 'utf8')); return { file: d.suggestedFilename(), name: j.name, inBridge: j.bridge.name, code: j.bridgeCode }; };
+    const says = (f, n) => JSON.stringify({ ...f, ...n });
+
+    await setName('Test A'); await popUp();
+    const ticked = await r.isChecked('#saveAsDesign'), f1 = await save(), n1 = await names();
+    await r.reload({ waitUntil: 'load' }); await r.waitForFunction(() => window.__dbg && __dbg.res); const n1r = await names();
+    check('#1046: a bridge saved with nothing typed keeps its design name, in the app, in the file and after a reload',
+      ticked && f1.file === 'Test_A.truss' && f1.name === 'Test A' && f1.inBridge === 'Test A' && both(n1, 'Test A') && both(n1r, 'Test A'), says(f1, n1) + ' reload: ' + n1r.design);
+
+    await setName('Test A'); await popUp(); await r.fill('#saveName', 'New name'); const f2 = await save(), n2 = await names();
+    await popUp(); await r.uncheck('#saveAsDesign'); const again = await save();
+    check('#1046: a new name typed with the box ticked is the name in the app and in the file, with that design\'s bridge code',
+      f2.file === 'New name.truss' && f2.name === 'New name' && f2.inBridge === 'New name' && both(n2, 'New name') && !!f2.code && f2.code === again.code, says(f2, n2) + ' saved again: ' + again.code);
+
+    await setName('Test A'); await popUp(); await r.fill('#saveName', 'New name'); await r.uncheck('#saveAsDesign'); const f3 = await save(), n3 = await names();
+    check('#1046: a new name typed with the box unticked names only the file',
+      f3.file === 'New name.truss' && f3.name === 'Test A' && f3.inBridge === 'Test A' && both(n3, 'Test A'), says(f3, n3));
+
+    let got = 0; r.on('download', () => { got++; });
+    await popUp(); await r.fill('#saveName', 'Other'); await r.click('#saveNo'); await r.waitForTimeout(400); const n4 = await names();
+    check('#1046: Cancel saves nothing and changes nothing', got === 0 && both(n4, 'Test A') && /Not saved/.test(await r.textContent('#toast')) && await r.isHidden('#saveFbModal'), `${got} downloads, ${n4.design}`);
+
+    // the other exports as before: the box is unticked, and ticked by hand it renames the design
+    await openMenu(r); await r.click('#dockMenu [data-click="dlCsv"]'); await r.waitForSelector('#saveModal:not([hidden])');
+    const off = !(await r.isChecked('#saveAsDesign')); await r.check('#saveAsDesign'); await r.fill('#saveName', 'From CSV');
+    const dl = r.waitForEvent('download', { timeout: 8000 }).catch(() => null); await r.click('#saveGo'); const d5 = await dl, n5 = await names();
+    check('#1046: a CSV still renames the design only when the box is ticked by hand', off && !!d5 && d5.suggestedFilename() === 'From CSV.csv' && both(n5, 'From CSV'), n5.design);
+    check('#1046: no script errors', r.errs.length === 0, r.errs.slice(0, 2).join(' | '));
+    await r.close();
+  }
+
   // the other exports
   const d1 = await saveVia(p, 'bridge file content', bridgeBtn, '.truss');
   if (d1) { const fs = await import('fs'); const j = JSON.parse(fs.readFileSync(await d1.path(), 'utf8')); check('saved bridge file reopens as a bridge', j.format === 'se310-truss-bridge' && !!j.bridge); }

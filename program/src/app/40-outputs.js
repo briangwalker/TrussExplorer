@@ -142,12 +142,14 @@ function askFileName(filename) {
       if (ev.shiftKey ? i <= 0 : i < 0 || i === f.length - 1) { ev.preventDefault(); f[ev.shiftKey ? f.length - 1 : 0].focus(); }
     };
     md.addEventListener('keydown', trap);
-    $('saveExt').textContent = ext; $('saveName').value = base; $('saveAsDesign').checked = ext === TrussFormats.KINDS.bridge.ext || ext === '.bridge.json';
+    const own = ext === TrussFormats.KINDS.bridge.ext || ext === '.bridge.json';   // the design's own file
+    $('saveExt').textContent = ext; $('saveName').value = base; $('saveAsDesign').checked = own;
     setTimeout(() => { $('saveName').focus(); $('saveName').select(); }, 30);
     const done = ok => { md.hidden = true; md.removeEventListener('keydown', trap); $('saveGo').onclick = $('saveNo').onclick = null; $('saveName').onkeydown = null;
       if (!ok) { saveFocusBack(opener); resolve(null); return; }   // RMA-66: for Save and Cancel alike
       const nm = ($('saveName').value || base).trim().replace(/[\\/:*?"<>|]+/g, '_') || base;
-      if ($('saveAsDesign').checked && nm !== S.name) { S.name = nm; $('name').value = nm; sizeName(); update(); }
+      // BPD-96 (#1046): the suggestion is the design's name with _ for each space, so left as it is it's no new name
+      if ($('saveAsDesign').checked && nm !== S.name && !(own && nm === base)) { S.name = nm; $('name').value = nm; sizeName(); update(); }
       saveFocusBack(opener);   // after the rename: update() may have re-drawn the opener (QA MUST on #717)
       resolve(nm + ext); };
     $('saveGo').onclick = () => done(true); $('saveNo').onclick = () => done(false);
