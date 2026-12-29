@@ -203,7 +203,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .themerow select{flex:1;min-width:0}
 #stage .themerow .ogbadge{font:700 13px var(--te-font-head);letter-spacing:.08em;border:1.5px solid currentColor;border-radius:10px;padding:1px 7px;color:var(--te-strong)}
 @media (prefers-reduced-motion:reduce){#stage *{transition:none!important;animation:none!important}}
-@media (max-width:700px){#stage .s-pan[data-win="inputs"][data-state="W"]{width:auto!important;right:10px}}
+@media (max-width:700px){#stage .s-pan[data-win="inputs"][data-state="W"]:not([data-fit="I"]){width:auto!important;right:10px}}
 /* the full-screen Inputs page (UI-S3 1.5.15, BPD-23): the Inputs window over the stage under the top row; the groups flow in newspaper
    columns (UI-I9). Above the other windows and their tabs, under the top bar, the results card and the drawer. ⤢ shows in the words state only. */
 #stage .s-pan[data-win="inputs"].page{z-index:78;max-width:none;max-height:none;width:auto!important;right:12px!important}
