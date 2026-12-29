@@ -925,6 +925,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const n = { ...await away('sweep'), ...await bar() };
       check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: the clicked Sweep bar is no peek and stands where ⋯ puts it`, open(n) && n.as === 'W' && !m.peek && n.at === m.at && n.inputs === m.inputs, JSON.stringify({ n, more: m }));
     }
+    // UIE-48: without the peek the tab keeps its own click: Enter gives the state that fits, the icons here, and Inputs stays
+    for (const inp of ['I', 'W']) {
+      await u.mouse.move(683, 300); await u.evaluate(x => { __shell.go('truss'); __shell.setState('inputs', x); __shell.setState('sweep', 'T'); }, inp); await u.waitForTimeout(700);
+      await u.locator('.tabE[data-tab="sweep"]').focus(); await u.keyboard.press('Enter'); await u.waitForTimeout(500);
+      const n = { ...await bar(), on: await u.evaluate(() => { const a = document.activeElement; return a.closest('#win-sweep') ? a.dataset.ic : a.tagName; }) };
+      check(`#245 820x1180, Inputs ${inp === 'I' ? 'as icons' : 'in words'}: Enter on the folded Sweep tab, with no peek, gives its icons with the focus on ⋯, and Inputs stays`, n.as === 'I' && !n.peek && n.inputs === inp && n.on === 'grow', JSON.stringify(n));
+    }
     check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 

@@ -704,7 +704,8 @@ if (!SH_CLASSIC) {
       return;
     }
     // (the Sweep bar shows as icons where its words have no room, so its Shrink key is hidden: then to its ⋯, never ▶; #242)
-    if (t) { const id = t.dataset.tab; if (!pieceWin[id]) setState(id, 'W'); let k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (!k || !k.getClientRects().length) k = wins[id].querySelector('.s-icons [data-ic="grow"]') || k; if (k) k.focus({ preventScroll: true }); return; }
+    // UIE-48 (#245, UI-W9): a mouse click on the Sweep tab while its hovered peek shows asks for the words, as a click in the peek does
+    if (t) { const id = t.dataset.tab, ask = id === 'sweep' && ev.detail > 0 && wins.sweep.classList.contains('peek'); if (ask) { sweepAsked = true; sweepPeek = innerWidth; } if (!pieceWin[id]) setState(id, 'W'); if (ask && sweepPeek && inputsYields()) setState('inputs', 'I'); let k = wins[id].querySelector(`.s-ph [data-step="${id === 'inputs' && inFit ? 'grow' : 'shrink'}"]`); if (!k || !k.getClientRects().length) k = wins[id].querySelector('.s-icons [data-ic="grow"]') || k; if (k) k.focus({ preventScroll: true }); return; }
     const i = ev.target.closest('.s-icons [data-ic]'); if (i) iconAct(i.closest('.s-pan').dataset.win, i.dataset.ic);
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
