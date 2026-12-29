@@ -1030,6 +1030,22 @@ if (!SH_CLASSIC) {
     const c = t.getBoundingClientRect(), v = x.getBoundingClientRect(), up = c.top - 8 - v.top, dn = c.bottom + 8 - v.top - x.clientHeight;
     if (up < 0) x.scrollTop += Math.floor(up); else if (dn > 0) x.scrollTop += Math.ceil(dn);
   }
+  // BPD-94 (TE-B-2256, #1022, UI-A24, WCAG 2.4.11): a control in Inputs' words that was in view stays in view when the page gets a new size; one the
+  // person had scrolled out of view stays where it is. In view or not is noted as the person moves the focus or scrolls, only while the page has the
+  // size layout() last ran at: by the time layout() runs, the window has already shrunk
+  const inBox = wins.inputs.querySelector('.s-bd'), inSize = () => innerWidth + 'x' + innerHeight;
+  let inSeen = { size: '', on: null, ok: false, top: 0, y: 0 };
+  const inLook = () => { const f = document.activeElement, on = inBox.contains(f) && f.getClientRects().length ? f : null, c = on && on.getBoundingClientRect(), y = on ? c.top - inBox.getBoundingClientRect().top : 0;
+    return { size: inSize(), on, ok: !!on && y >= -1 && y + c.height <= inBox.clientHeight + 1, top: inBox.scrollTop, y }; };
+  const inNote = () => { if (inSeen.size === inSize()) inSeen = inLook(); };
+  wins.inputs.addEventListener('focusin', inNote); inBox.addEventListener('scroll', inNote, { passive: true });
+  function fitSeen() {
+    const was = inSeen, now = inLook(); if (was.size === now.size) return;
+    // scrolled by the person in the same frame as the new size: the control moved by about as much as the box scrolled (new line breaks alone don't do that)
+    const d = now.top - was.top, moved = Math.abs(d) > 40 && Math.abs(now.y - was.y + d) < Math.abs(d) / 2;
+    if (was.ok && now.on && now.on === was.on && !now.ok && !moved) fitView(now.on);
+    inSeen = inLook();
+  }
   function endInPeek() { if (inPeek) { inPeek = false; layout(); } }
   // a number typed but not entered is never applied by Esc: the first Esc gives the old one back, the next closes the peek (as pieces.js does)
   let typedIn = null, backIn = null;
@@ -1559,6 +1575,7 @@ if (!SH_CLASSIC) {
     // the peek: the words' own width and never over the small view or the sweep bar
     else if (inPeek && pipBox) Object.assign(I.style, { width: Math.floor(Math.min(WIN.inputs.w, vw * 0.4, pipBox.l - 8 - M)) + 'px', bottom: (W.getClientRects().length ? Math.max(M, Math.ceil(vh - W.getBoundingClientRect().top) + 8) : M) + 'px' });
     if (inWas || inFit) fitFocus();
+    fitSeen();
     if (inWas && !inFit) layoutSoon();   // the words are back: the bar and the small view move once more
     pipTabOpen();
     // the PIP window: near the centre (UI-H9), home in the reserve, or (phone) above the sweep bar, or where the grip put it

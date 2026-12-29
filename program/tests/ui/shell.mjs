@@ -864,6 +864,25 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('#245: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- #1022 (BPD-94, TE-B-2256; UI-A24, WCAG 2.4.11): Truss 2D, the section of Inputs that has the focus stays in view on a shorter page ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'W'); });
+    const size = async (w, h) => { await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(500); };
+    const look = () => u.evaluate(() => { const a = document.activeElement, x = document.querySelector('#win-inputs > .s-bd'), c = a.getBoundingClientRect(), v = x.getBoundingClientRect();
+      return { on: a.closest('#win-inputs details.grp > summary') ? a.textContent.trim().slice(0, 10) : a.tagName, seen: c.height > 0 && c.top >= v.top - 1 && c.bottom <= v.top + x.clientHeight + 1, y: [c.top - v.top, x.clientHeight, x.scrollTop].map(Math.round), page: document.scrollingElement.scrollTop + document.getElementById('stage').scrollTop }; });
+    // the heading of section 7, low in Inputs, gets the focus and is in view; then, if asked, Inputs is scrolled to its top
+    const start = async away => { await size(1366, 768); await u.evaluate(() => { document.activeElement.blur(); document.querySelectorAll('#win-inputs details.grp > summary')[6].focus(); }); await u.waitForTimeout(200); const z = await look(); if (away) { await u.evaluate(() => { document.querySelector('#win-inputs > .s-bd').scrollTop = 0; }); await u.waitForTimeout(200); } return z; };
+    for (const [w, h] of [[740, 360], [683, 384]]) {
+      const t = `#1022 1366x768 to ${w}x${h}: `, a = await start(); await size(w, h); const z = await look();
+      check(t + "the section of Inputs that has the focus is still in view, and the page doesn't scroll", a.seen && z.seen && z.on === a.on && z.page === 0, JSON.stringify([a, z]));
+      const a1 = await start(true); await size(w, h); const z1 = await look();
+      check(t + "one scrolled out of view first keeps the focus and isn't pulled back", a1.seen && !z1.seen && z1.on === a1.on && z1.y[2] === 0, JSON.stringify([a1, z1]));
+    }
+    const a2 = await start(); await u.evaluate(() => addEventListener('resize', () => { document.querySelector('#win-inputs > .s-bd').scrollTop = 0; }, { once: true })); await size(740, 360); const z2 = await look();
+    check("#1022: one scrolled away in the same frame as the new size isn't pulled back either", a2.seen && !z2.seen && z2.y[2] === 0, JSON.stringify([a2, z2]));
+    check('#1022: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
   {
     const u = await openPage(b, srv.url, { width: 640, height: 712 }), T = '.tabE[data-tab="inputs"]';
