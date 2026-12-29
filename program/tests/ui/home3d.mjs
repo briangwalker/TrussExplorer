@@ -1,6 +1,7 @@
 // #758 (UI-D7, UI-S2): Truss 3D's first view and ⌂ Home fit the bridge into the free part of the stage, as 2D's Home does: right of
 // Inputs, under the top bar and the results card, left of the view cube, above the sweep bar's allowance. The sweep legend sits inside it.
 // Analysis and a zoomed or panned view are left alone.
+// #774 (UI-D7): the books too are inside the free box at Home, at heights 30, 70, 80 and 100, so they never run behind the results card.
 // #771 (UI-D7, the PIP part): the supports, the desk corner under them, the books and the result callouts keep off the PIP's default box, at the
 // same Home whether the PIP is open or folded.
 import { serve, browser, openPage, waitRows, checker } from './harness.mjs';
@@ -29,11 +30,13 @@ const under = p => p.evaluate(() => {
   c.forEach((a, i) => c.forEach((b, j) => { if (j > i && a.filter((v, k) => v !== b[k]).length === 1) for (let k = 0; k <= 40; k++) bk.push(at(...a.map((v, n) => v + (b[n] - v) * k / 40))); }));
   const hit = L => L.filter(([x, y]) => x > P.l - G + 0.5 && y > P.t - G + 0.5).length;
   const all = [...sup, ...bk, ...m3.nodes.filter((n, i) => !(m3.ghost && m3.ghost.has(i))).map(n => at(...n))], ext = i => Math.max(...all.map(q => q[i])) - Math.min(...all.map(q => q[i]));
-  return { ext: [ext(0) / v3.homeClear.s, ext(1) / v3.homeClear.s], sup: hit(sup), books: hit(bk), nSup: sup.length, nBk: bk.length, view: [...at(0, 0, 0), ...at(200, 0, 0)].map(v => +v.toFixed(2)), s: v3.homeClear.s, res: v3.resAt, F: v3.free, P };
+  const F = v3.free, out = Math.max(...all.flatMap(([x, y]) => [F.l + cr.left - x, x - F.r - cr.left, F.t + cr.top - y, y - F.b - cr.top]));   // #774: how far (px) the drawing runs out of the free box
+  return { out: +out.toFixed(1), ext: [ext(0) / v3.homeClear.s, ext(1) / v3.homeClear.s], sup: hit(sup), books: hit(bk), nSup: sup.length, nBk: bk.length, view: [...at(0, 0, 0), ...at(200, 0, 0)].map(v => +v.toFixed(2)), s: v3.homeClear.s, res: v3.resAt, F: v3.free, P };
 });
 const pipSt = (p, to) => p.evaluate(to => { __shell.setState('pip', to); return __shell.state.w[__shell.state.place].pip; }, to);
 // UI-D7's floor (the UI Designer's ruling on #773): the fit of the REAL drawing, books included, left of or above the PIP's box (20 px of allowance for the dots and the gap)
-const floor = (u, s0) => Math.min(s0, Math.max((u.F.pip.l - u.F.l - 20) / u.ext[0], (u.F.pip.t - u.F.t - 20) / u.ext[1]));
+// #774: and never more than fits the free box itself, whole
+const floor = (u, s0) => Math.min(s0, (u.F.r - u.F.l - 20) / u.ext[0], (u.F.b - u.F.t - 20) / u.ext[1], Math.max((u.F.pip.l - u.F.l - 20) / u.ext[0], (u.F.pip.t - u.F.t - 20) / u.ext[1]));
 const setH = (p, h) => p.evaluate(h => { const el = document.getElementById('height'); el.value = String(h); el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }, h);
 const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 0.5);
 try {
@@ -55,17 +58,19 @@ try {
     check(`${tag}: no support (or its desk corner) is within 8 px of the PIP's default box`, u.nSup >= 8 && u.sup === 0, JSON.stringify(u));
     check(`${tag}: the books are 8 px clear of the PIP's default box`, u.nBk > 400 && u.books === 0, `${u.books} of ${u.nBk}`);
     check(`${tag}: Home's size is between the real drawing's fit with the box left out and the no-PIP fit`, u.s <= s0 + 1e-6 && u.s >= lo - 1e-6, JSON.stringify({ s: u.s, s0, lo }));
+    check(`${tag}: the whole drawing, books included, is inside the free box (#774)`, u.out <= 0.5, `${u.out} px out`);
     if (W === 1440) check(`${tag}: nothing is near the corner, so the size is the no-PIP size`, Math.abs(u.s / s0 - 1) < 0.01, `${u.s} vs ${s0}`);
     check(`${tag}: the results the box would cover are at the top right`, u.res === 'top', u.res);
     for (const to of ['T', 'W', 'I']) { const now = await pipSt(p, to); await p.waitForTimeout(350); const q = await under(p);
       check(`${tag}: the PIP as ${to} gives the same Home`, now === to && near(q.view, u.view), JSON.stringify({ now, a: u.view, b: q.view })); }
     // the UI Designer's MUST on #773: tall bridges (the starter sweep goes to 100 mm) keep clear too, never back to the full size with a support under the PIP
     const h0 = await p.evaluate(() => __dbg.S.height);
-    for (const h of [80, 100]) {
+    for (const h of [30, 70, 80, 100]) {
       await setH(p, h); await p.waitForTimeout(400);
       const q = await under(p), hs = await p.evaluate(() => __dbg.S.height), f = floor(q, s0);
       check(`${tag}: at height ${h} no support (or its desk corner) is within 8 px of the PIP's default box`, hs === h && q.nSup >= 8 && q.sup === 0, JSON.stringify({ hs, sup: q.sup, s: q.s }));
       check(`${tag}: at height ${h} the books are 8 px clear of the PIP's default box`, q.nBk > 400 && q.books === 0, `${q.books} of ${q.nBk}`);
+      check(`${tag}: at height ${h} the whole drawing, books included, is inside the free box (#774)`, q.out <= 0.5, `${q.out} px out`);
       check(`${tag}: at height ${h} Home is no smaller than the real drawing's fit with the box left out`, q.s <= s0 + 1e-6 && q.s >= f - 1e-6, JSON.stringify({ s: q.s, s0, f }));
     }
     await setH(p, h0); await p.waitForTimeout(400);
