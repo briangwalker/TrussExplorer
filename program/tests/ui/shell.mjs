@@ -968,18 +968,6 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('peek of Inputs, widened: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
-  // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
-  { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
-    await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
-    const out = {};
-    for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) {
-      await u.evaluate(v => { const e = document.getElementById('themeSel'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, th); await u.waitForTimeout(400);
-      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), settled: r.map(x => x.settled) };
-    }
-    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
-    check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
-  }
-
   // RMA-141 (#218, ART-S5, WCAG 1.4.11): the imperfection boxes and the bracing sets don't count now (loads off, 2D), but they still work, so
   // their rings aren't faded with the group. bow and sway aren't measured here: other pixels change with them, so their base reads about 1
   { const u = await openPage(b, srv.url); await waitRows(u);
@@ -994,6 +982,18 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     for (const m of ['3d', '2d']) { await u.evaluate(m => document.querySelector(`#anaSwitch [data-ana="${m}"]`).click(), m); await u.waitForFunction(m => __dbg.S.anaMode === m, m); await u.waitForTimeout(300); seen.push(await at()); }
     check('RMA-141: Imperfection loads on and off, then 3D and back: neither group fades', seen.map(x => x.imperf + x.ana).join() === 'false2d,true2d,false2d,false3d,false2d' && seen.every(x => x.op === '1,1'), JSON.stringify(seen));
     check('RMA-141: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
+  // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
+  { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
+    await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
+    const out = {};
+    for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) {
+      await u.evaluate(v => { const e = document.getElementById('themeSel'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, th); await u.waitForTimeout(400);
+      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), settled: r.map(x => x.settled) };
+    }
+    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
+    check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
   // ---------- ?layout=classic keeps the v61 page ----------
