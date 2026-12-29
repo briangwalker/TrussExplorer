@@ -30,4 +30,4 @@
 #stage[data-theme="blueprint"] .resov b:is([style*="--ok"],[style*="--bad"]){background:#f2f6ff;box-shadow:0 0 0 2px #f2f6ff;border-radius:1px}
 /* ART-C1 (art-spec 1.0.36, #241): the same light ground behind the results card's verdict, PASSES or FAILS, and behind a number that fails */
 #stage[data-theme="blueprint"] .res :is(.pill.ok,.bad){background:#f2f6ff}
-#stage[data-theme="blueprint"] .res .bad:not(.pill){box-shadow:0 0 0 2px #f2f6ff;border-radius:1px}
+#stage[data-theme="blueprint"] .res .bad:not(.pill){box-shadow:0 0 0 2px #f2f6ff}

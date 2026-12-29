@@ -427,4 +427,4 @@
 /* ART-C1 (art-spec 1.0.36, #241): green and magenta don't read on the calculator screen's flat green (3.33 and 4.10 : 1), so the results card's verdict,
    PASSES or FAILS, and a number that fails sit on a lighter patch of the same screen. The colours stay the app's (ART-K14). No box changes size (UI-T2). */
 #stage[data-theme^="notebook-calc"] .res :is(.pill.ok, .bad){ background:#f6f8ec; }
-#stage[data-theme^="notebook-calc"] .res .bad:not(.pill){ box-shadow:0 0 0 2px #f6f8ec; border-radius:1px; }
+#stage[data-theme^="notebook-calc"] .res .bad:not(.pill){ box-shadow:0 0 0 2px #f6f8ec; }
