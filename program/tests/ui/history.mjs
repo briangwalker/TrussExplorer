@@ -239,6 +239,12 @@ async function short() {
     const g = await set(1024, 600, { pip, inputs: 'T', view: 'W' }, th);
     check(`1024x600 ${th}, small view ${pip === 'W' ? 'open' : 'folded'}: 3 whole rows at first, and the list is clear of every window`, g.rows >= 3 && !g.over.length && g.pip === (pip === 'W') && g.page === 0, JSON.stringify(g));
   }
+  // (15) one jump to a much smaller window, nothing pressed after it: the sweep bar turns into icons, so the small view above it moves, and the list follows
+  for (const th of ['notebook-calc', 'wireframe']) {
+    await set(1366, 768, { pip: 'W', inputs: 'T', view: 'T' }, th); await p.setViewportSize({ width: 800, height: 480 }); await p.waitForTimeout(500); await settle(p);
+    const a = await look(); await p.evaluate(() => { __shell.layout(); __shell.layout(); }); const c = await look();
+    check(`1366x768 straight to 800x480, ${th}, the small view open: the list is clear of every window, and laying out again doesn't change its height`, a.pip && !a.over.length && a.page === 0 && a.box[1] === c.box[1] && a.box[3] === c.box[3], JSON.stringify({ a, again: c.box }));
+  }
   // Inputs open: no narrower box is wide enough, and at 768 px high the folded text makes room for the 3rd row
   let g = await set(1366, 768, { pip: 'W', inputs: 'W', view: 'W' }, 'notebook-calc');
   check('1366x768, Inputs open: the help text is folded behind the ⓘ, and 3 whole rows show', g.rows >= 3 && !g.help && g.info && g.open === 'false', JSON.stringify(g));
