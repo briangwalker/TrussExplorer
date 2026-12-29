@@ -407,6 +407,40 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await u.close();
   }
 
+  // ---------- RMA-138 (TE-B-2263, #242; WCAG 4.1.2): every key that folds a window says it is open, every edge tab says it is closed, also while hovered; 'open' only while its pressed peek is ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u); await u.waitForTimeout(500);
+    const goTo = async at => { await u.evaluate(a => { if (__shell.state.place !== a) document.querySelector(`#shellNav [data-go="${a}"], #shellNav [data-sw^="${a[0]}:"]`).click(); }, at); await u.waitForTimeout(400); };
+    // the keys on screen: how many, and those whose state isn't the one agreed (the small view's own tab has its own rule, UI-H9)
+    const keys = () => u.evaluate(() => { const on = q => [...document.querySelectorAll('#stage ' + q)].filter(e => e.getClientRects().length), say = (e, v) => e.getAttribute('aria-expanded') === v ? [] : [`${e.getAttribute('aria-label')}: ${e.getAttribute('aria-expanded')}, not ${v}`];
+      const fold = on('.s-ph [data-step="shrink"]'), tab = on('.tabE[data-tab]:not([data-tab="pip"])'), grow = on('.s-ph [data-step="grow"]');
+      return { fold: fold.length, tab: tab.length, grow: grow.length, bad: [...fold.flatMap(e => say(e, 'true')), ...tab.flatMap(e => say(e, 'false')), ...grow.flatMap(e => say(e, null))] }; });
+    for (const at of ['truss', 'analysis']) {
+      await goTo(at); const ids = at === 'truss' ? ['inputs', 'drawing', 'sweep', 'pip'] : ['inputs', 'drawing', 'view', 'sweep', 'pip'];
+      for (const [s, words] of [['W', 'in words'], ['I', 'as icons'], ['T', 'folded']]) {
+        await u.evaluate(([ids, s]) => { ids.forEach(id => __shell.setState(id, s)); __shell.setState('results', s === 'W' ? 'W' : 'T'); }, [ids, s]); await u.waitForTimeout(300);
+        const k = await keys();
+        check(`#242: ${at}, every window ${words}: each Shrink or Hide key says open, each edge tab closed, Grow nothing`, k.bad.length === 0 && (s === 'T' ? k.tab === ids.length - 1 : k.fold >= 3), JSON.stringify(k));
+      }
+      await u.evaluate(ids => ids.forEach(id => __shell.setState(id, 'W')), ids);
+    }
+    await goTo('truss');
+    const bar = () => u.evaluate(() => [__shell.state.bar, ...['navFold', 'navTab', 'navGrow'].map(id => { const e = document.getElementById(id); return e.getClientRects().length ? String(e.getAttribute('aria-expanded')) : '-'; })].join());
+    const bars = [await bar()]; for (let i = 0; i < 2; i++) { await u.click('#navFold'); await u.waitForTimeout(150); bars.push(await bar()); }
+    check("#242: the top bar in words and as icons: its fold key says open; folded: 'show the top bar' says closed", bars.join(' ') === 'W,true,-,- I,true,-,null T,-,false,-', bars.join(' '));
+    await u.click('#navTab'); await u.click('#navGrow'); await goTo('analysis');
+    // a window with no room folds itself (data-fit): closed at rest and hovered, open while Enter's peek is, closed after Esc
+    for (const [id, h] of [['drawing', 600], ['view', 480]]) {
+      await u.setViewportSize({ width: 1366, height: h }); await u.mouse.move(500, 200); await u.waitForTimeout(500);
+      const tab = `.tabE[data-tab="${id}"]`, look = () => u.evaluate(id => { const w = document.getElementById('win-' + id), t = document.querySelector(`.tabE[data-tab="${id}"]`); return [w.dataset.fit, t.getClientRects().length ? 'tab' : 'no tab', w.getClientRects().length ? 'open' : 'shut', t.getAttribute('aria-expanded')].join(); }, id);
+      const o = [await look()]; await u.hover(tab); await u.waitForTimeout(500); o.push(await look()); await u.mouse.move(500, 200); await u.waitForTimeout(600);
+      await u.focus(tab); await u.keyboard.press('Enter'); await u.waitForTimeout(300); o.push(await look()); await u.keyboard.press('Escape'); await u.waitForTimeout(300); o.push(await look());
+      check(`#242: at 1366x${h} the ${id} window folds itself for lack of room: its tab says closed at rest and hovered, open while Enter's peek is, closed after Esc`, o.join(' ') === 'T,tab,shut,false T,tab,open,false T,tab,open,true T,tab,shut,false', o.join(' '));
+    }
+    check('RMA-138: no script errors', u.errs.length === 0, u.errs.slice(0, 2).join(' | '));
+    await u.close();
+  }
+
   // ---------- BPD-19 (TE-B-701): UI-W15 for the Analysis side windows, and #540 (the zoom buttons are never under a window) ----------
   for (const [w, h, want] of [[1024, 768, 'I'], [1366, 900, 'W']]) {
     const u = await openPage(b, srv.url, { width: w, height: h }); await u.waitForTimeout(600);

@@ -175,6 +175,7 @@ if (!SH_CLASSIC) {
     growBar.setAttribute('aria-label', 'Grow the top bar to words and icons');
     barTab.textContent = `› ${P === 'truss' ? 'Truss' : 'Analysis'} · ${(P === 'truss' ? S.anaMode === '3d' : S.tab === 'c3') ? '3D' : '2D'}`;
     barTab.setAttribute('aria-label', barTab.textContent.slice(2) + ', show the top bar');   // the words shown, without the ›, then what it does (#1010, WCAG 2.5.3)
+    foldBar.setAttribute('aria-expanded', 'true'); barTab.setAttribute('aria-expanded', 'false');   // each is there only in that state (#242, WCAG 4.1.2)
     tagAll(); layoutSoon();
   }
   // UI-M5: a scene plays from here only, and only when the place changes: never from go() itself, which the small view's swap and ← call too.
@@ -940,6 +941,7 @@ if (!SH_CLASSIC) {
       sh.setAttribute('aria-label', `${id === 'results' || st === 'I' ? 'Hide' : 'Shrink'} ${w.title()}${st === 'W' && id !== 'results' ? ' to icons' : ''}`); sh.title = sh.getAttribute('aria-label');
       gr.setAttribute('aria-label', `Grow ${w.title()} to words and icons`); gr.title = gr.getAttribute('aria-label');
       gr.hidden = st === 'W' || id === 'results';
+      sh.setAttribute('aria-expanded', 'true');   // the key that folds a window is there only while the window is, as words or icons (#242, WCAG 4.1.2). Grow says nothing: its name does; the edge tabs are set in layout()
       if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && s.dataset.fit !== 'T') || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
@@ -1629,6 +1631,10 @@ if (!SH_CLASSIC) {
     const im = inputsMode();
     if (P === 'truss' && im !== lastIn) { const first = lastIn === null; lastIn = im; if (!first) { clearTimeout(redT); redT = setTimeout(() => A.redraw(), 0); } }
     placeToasts();
+    // #242 (WCAG 4.1.2): an edge tab says closed, also while its window is only hovered (a press still opens it); open while its pressed peek is.
+    // Here and not in paintWins(): a peek opens and ends with layout() alone. The small view's tab says its own (pipTabOpen)
+    tabs.sweep.setAttribute('aria-expanded', 'false');
+    FITPEEK.forEach(([id, on]) => tabs[id].setAttribute('aria-expanded', String(!!on())));
   }
   // UI-W10 (#558, UIE-13): a toast never covers a control. Both toast boxes (the app's #toast and TrussSheets' .te-toast, which the Undo
   // toasts use) go to the bottom centre of the free part of the stage: the lowest band clear of every shown window, the results card,
