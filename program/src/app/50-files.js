@@ -283,6 +283,10 @@ document.addEventListener('click', ev => { if (ev.isTrusted && !ev.target.closes
 // Esc closes the open ☰ menu. Focus inside it would fall to <body> once it hides, so it goes back to ☰ (RMA-56, #665);
 // focus anywhere else stays where it is. Not in closeDock(): a click outside keeps its own focus
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('dockMenu').hidden) { const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus(); } });
+// Tab or Shift+Tab out of the open ☰ menu closes it, and focus stays where it went, so the menu never hides the control that has it
+// (RMA-142, #217, UI-W8; the ✎ editor in 30-drawing.js has the same rule). A toast's own button doesn't count as outside.
+// '#dockBtn', not '#dock': in the v61 layout the View switch is in #dock too, and it is outside the menu
+document.addEventListener('focusin', ev => { if (!$('dockMenu').hidden && ev.target.matches(':focus-visible') && !ev.target.closest('#dockMenu, #dockBtn, .te-toast')) closeDock(); });
 function paintDockChecks() { $('swCompact').checked = !!S.compact; $('swHelp').checked = !S.hideHelp; }
 $('swCompact').addEventListener('change', () => { if (!!S.compact !== $('swCompact').checked) $('toggleCompact').click(); });
 $('swHelp').addEventListener('change', () => { if (!S.hideHelp !== $('swHelp').checked) $('toggleHelp').click(); });

@@ -815,6 +815,30 @@ try {
     await p.close();
   });
 
+  // RMA-142 (#217, TE-B-2275, UI-W8): Tab or Shift+Tab out of the open ☰ menu closes it and leaves focus on the control it went to.
+  // Tab from one item to the next leaves it open. Real keys, in the window layout.
+  await section('RMA-142 Tab out of ☰ closes it', async () => {
+    const s2 = await serve(undefined, { shell: true }), p = await openPage(b, s2.url);
+    try {
+      await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(300);
+      const items = "[...document.querySelectorAll('#dockMenu :is(summary, button, select, input, a[href])')].filter(e => !e.disabled && e.tabIndex >= 0 && e.checkVisibility())";
+      const where = () => p.evaluate(q => { const m = document.getElementById('dockMenu'), a = document.activeElement, all = eval(q);
+        return { hidden: m.hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded'), item: all.indexOf(a), items: all.length,
+          outside: a !== document.body && a.id !== 'dockBtn' && !m.contains(a) && a.checkVisibility(), active: a.id || a.textContent.trim().slice(0, 30) || a.tagName }; }, items);
+      const open = async () => { await p.focus('#dockBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(150); return where(); };
+      const closed = r => r.hidden && r.exp === 'false' && r.outside;
+      let o = await open(); await p.keyboard.press('Tab'); await p.waitForTimeout(150); let r = await where();
+      check('RMA-142: Tab from the first item to the second leaves the menu open', o.item === 0 && !r.hidden && r.exp === 'true' && r.item === 1, JSON.stringify([o, r]));
+      await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+      o = await open(); await p.keyboard.press('Shift+Tab'); await p.waitForTimeout(150); r = await where();
+      check('RMA-142: Shift+Tab from the first item closes the menu; focus is on the control outside', o.item === 0 && !o.hidden && closed(r), JSON.stringify([o, r]));
+      if (!r.hidden) await p.evaluate(() => document.getElementById('dockBtn').click());
+      await open(); await p.evaluate(q => eval(q).at(-1).focus(), items); o = await where(); await p.keyboard.press('Tab'); await p.waitForTimeout(150); r = await where();
+      check('RMA-142: Tab from the last item closes the menu; focus is on the control outside', !o.hidden && o.item === o.items - 1 && closed(r), JSON.stringify([o, r]));
+      check('RMA-142: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    } finally { await p.close(); s2.close(); }
+  });
+
   // RMA-61 (#215, TE-B-1625, step 8b-2): the page hook for a theme's packed pictures (src/pictures.js, UI-T4, ART-H1 to H5). The
   // Notebook pictures pack under their css path (notebook-calc/notebook-calc.css), so on Notebook + Calculator the drawing's books and
   // wood pile are the theme's (<svg class="te-drawpic">), TrussDrawPics is set, <style id="tePicCss"> holds pictures.css and
