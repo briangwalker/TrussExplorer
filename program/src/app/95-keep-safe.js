@@ -24,20 +24,57 @@ function queueSweepSave() {
   if (kept && kept.left) toast(kept.left, true);   // after the starter sweep's own toast
   // 2. a large search that was interrupted can carry on where it stopped
   try { ck = await idbGet('ckpt'); } catch (e) { ck = null; }
-  if (ck && ck.k < ck.n) {
-    $('bigMsg').innerHTML = `A large search stopped at ${ck.k.toLocaleString()} of ${ck.n.toLocaleString()} designs (${new Date(ck.when).toLocaleString()}). <button type="button" class="btn acc sm" data-level="main" id="ckResume">Resume it</button> <button type="button" class="btn ghost sm" data-level="quiet" id="ckDrop">Discard</button>`;
-    $('ckResume').addEventListener('click', () => {
-      if (sweepSig() !== sigNow(ck.sig) || sweepDims().total !== ck.total) { $('bigMsg').textContent = 'The inputs or sweep ranges have changed since that search, so resuming would mix two different searches. Set them back, or start a new search.'; return; }
-      // SEC-020: saved before designs in which no stick carries a load had no result, so its counts can't be carried on
-      if ([].concat(ck.top || [], ck.sample || []).some(r => r && !r.noResult && !Number.isFinite(r.capKg))) { $('bigMsg').textContent = 'That search gave a pass or a fail to designs in which no stick carries a load, so it can\'t carry on. Start a new search.'; return; }
-      if (!ck.wv && ck.total > WALK_SPLIT_MAX && typeof ck.m === 'number') toast(`That search started before v59. For spaces past 137 billion designs its sampler favoured some designs and repeated others, so it carries on the same way. For a fair sample, start a new search.`, true);
-      else if (ck.ver !== APP_VER) toast('That search was started in an older version; the rest will use the new solver.');
-      $('s-sweep') && ($('s-sweep').open = true);
-      runFull(ck);
-    });
-    $('ckDrop').addEventListener('click', () => { idbPut('ckpt', null).catch(() => {}); $('bigMsg').textContent = 'Discarded.'; });
-  }
+  ckNow = resumable(ck); paintResume();
 })();
+// The offer to resume a stopped large search (UI-S9, #1067, BPD-97). #ckBox holds the whole sentence, 'Resume it' and 'Discard': in the window layout
+// at the top of Sweep settings, in the v61 layout at the top of the sweep section. #ckKey is the Sweep bar's own short key (shell.js puts it there).
+// k, n and when come from the browser's storage and may be anything: only numbers make an offer, and every value goes in as text, never as HTML.
+const ckKeys = document.createElement('div'); ckKeys.className = 'btns'; ckKeys.style.marginTop = '8px';   // these two are in the page only while the offer is
+ckKeys.innerHTML = '<button type="button" class="btn acc sm" data-level="main" id="ckResume">Resume it</button><button type="button" class="btn ghost sm" data-level="quiet" id="ckDrop">Discard</button>';
+let ckNow = null, ckHeld = false, ckBig = false;   // the saved search on offer; its run was started by one of its keys; a pilot or a full search is running
+function resumable(c) { return c && typeof c === 'object' && Number.isFinite(c.k) && Number.isFinite(c.n) && c.k >= 0 && c.k < c.n ? c : null; }
+function paintResume() {
+  const on = !!ckNow && !sweepBusy && !big.running;   // while any sweep runs the offer steps aside (UI-S9)
+  if (on) {
+    const k = ckNow.k, n = ckNow.n, pc = Math.floor(100 * k / n), t = typeof ckNow.when === 'string' || typeof ckNow.when === 'number' ? new Date(ckNow.when) : null;
+    const of = `${k.toLocaleString()} of ${n.toLocaleString()} designs`, words = pc >= 1 ? `Resume ${pc} %` : 'Resume', b = $('ckKey');
+    $('ckMsg').textContent = `A large search stopped at ${of}${t && !isNaN(t) ? ` (${t.toLocaleString()})` : ''}.`;
+    b.textContent = words; b.title = `${words}, ${of} done`; b.setAttribute('aria-label', b.title);
+  }
+  if (!on) ckKeys.remove(); else if (!ckKeys.isConnected) $('ckBox').append(ckKeys);
+  $('ckKey').hidden = $('ckBox').hidden = !on;
+}
+// it can't carry on: the reason takes the sentence's place, where it can be seen, and is read out; the focus stays on the key that was pressed
+function resumeRefused(why) {
+  $('ckMsg').textContent = why; bigSay(why);
+  if (window.__shell && window.__shell.showResume) window.__shell.showResume(); else $('ckMsg').scrollIntoView({ block: 'nearest' });
+}
+function resumeSearch() {
+  const ck = ckNow; if (!ck || big.running || sweepBusy) return;
+  if (sweepSig() !== sigNow(ck.sig) || sweepDims().total !== ck.total) { resumeRefused('The inputs or sweep ranges have changed since that search, so resuming would mix two different searches. Set them back, or start a new search.'); return; }
+  // SEC-020: saved before designs in which no stick carries a load had no result, so its counts can't be carried on
+  if ([].concat(ck.top || [], ck.sample || []).some(r => r && !r.noResult && !Number.isFinite(r.capKg))) { resumeRefused('That search gave a pass or a fail to designs in which no stick carries a load, so it can\'t carry on. Start a new search.'); return; }
+  if (!ck.wv && ck.total > WALK_SPLIT_MAX && typeof ck.m === 'number') toast(`That search started before v59. For spaces past 137 billion designs its sampler favoured some designs and repeated others, so it carries on the same way. For a fair sample, start a new search.`, true);
+  else if (ck.ver !== APP_VER) toast('That search was started in an older version; the rest will use the new solver.');
+  $('s-sweep') && ($('s-sweep').open = true);
+  const had = [$('ckKey'), $('ckResume')].includes(document.activeElement);
+  runFull(ck);
+  if (had && big.running) { ckHeld = true; holdFocus($('sweepCount')); }   // as Run sweep does: the count line holds the focus until the run ends (UI-K2)
+  paintResume();
+}
+[$('ckKey'), ckKeys.firstChild].forEach(e => e.addEventListener('click', resumeSearch));
+ckKeys.lastChild.addEventListener('click', () => {
+  idbPut('ckpt', null).catch(() => {}); ckNow = null; paintResume(); bigSay('Discarded.');
+  const m = $('sweepMore'); if (m && m.getClientRects().length) m.focus({ preventScroll: true }); else holdFocus($('sweepCount'));
+});
+// Run sweep is switched off while anything runs. After a pilot or a full search the saved place is read again: that run may have finished it,
+// cancelled it or saved another one
+new MutationObserver(async () => {
+  if (sweepBusy || big.running) { ckBig = ckBig || big.running; paintResume(); return; }
+  if (ckHeld) { ckHeld = false; focusBack($('sweepCount'), $('runSweep')); }
+  if (ckBig) { ckBig = false; let c = null; try { c = await idbGet('ckpt'); } catch (e) { c = null; } ckNow = resumable(c); }
+  paintResume();
+}).observe($('runSweep'), { attributes: true, attributeFilter: ['disabled'] });
 // a starter sweep, so the charts have something to show before anyone runs one. A first visit gets a ready-made set of ranges (about 51,000 designs).
 function starterSweep() {
   if (FIRST_VISIT) {

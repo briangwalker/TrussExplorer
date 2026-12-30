@@ -64,7 +64,7 @@ try {
       await p.reload({ waitUntil: 'load' }); await idle(p); await p.waitForSelector('#ckResume', { state: 'attached', timeout: 10000 }); r = await seen(p);
       check('a sweep an older version kept, after a reload: none passes, and its old count is not shown', none(r) && /Restored/.test(r.msg) && /Some of its designs have no result, because no stick carries a load/.test(r.msg) && !/\d of \d+ pass/.test(r.msg), show(r));
       await p.evaluate(() => document.getElementById('ckResume').click()); await p.waitForTimeout(300);
-      check('a stopped large search with such counts does not carry on', await p.evaluate(() => /no stick carries a load, so it can't carry on/.test(document.getElementById('bigMsg').textContent) && !document.getElementById('runSweep').disabled), await p.textContent('#bigMsg'));
+      check('a stopped large search with such counts does not carry on', await p.evaluate(() => /no stick carries a load, so it can't carry on/.test(document.getElementById('ckMsg').textContent) && !document.getElementById('runSweep').disabled), await p.textContent('#ckMsg'));
       r = await run(p, () => document.getElementById('bigRestore').click());
       check('the last large search an older version kept: none passes, and its old count is not shown', none(r) && /Loaded the large search/.test(r.msg) && /Some of its designs have no result, because no stick carries a load/.test(r.msg) && !/\d of \d+ pass/.test(r.msg), show(r));
       check('no page error after the reload', !p.errs.length, p.errs.join(' | '));
@@ -125,7 +125,7 @@ try {
     await p.reload({ waitUntil: 'load' }); await idle(p); await p.waitForSelector('#ckResume', { state: 'attached', timeout: 10000 }); const q = await seen(p);
     check('...as an older version kept it: every design with no result is counted, also one that failed another check', q.load === r.load && q.pass === 0 && q.msg.includes(`${r.load.toLocaleString('en-US')} of its designs have no result`) && !/fail a check/.test(q.msg), show(q));
     await p.evaluate(() => document.getElementById('ckResume').click()); await p.waitForTimeout(300);
-    const big = await p.textContent('#bigMsg'); check('...and a stopped large search with such rows, none passing, does not carry on', /no stick carries a load, so it can't carry on/.test(big) && await p.evaluate(() => !document.getElementById('runSweep').disabled), big);
+    const big = await p.textContent('#ckMsg'); check('...and a stopped large search with such rows, none passing, does not carry on', /no stick carries a load, so it can't carry on/.test(big) && await p.evaluate(() => !document.getElementById('runSweep').disabled), big);
     check('no page error in the mixed sweep', !p.errs.length, p.errs.join(' | ')); await p.close();
   }
 } finally { await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
