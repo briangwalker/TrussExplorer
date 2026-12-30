@@ -712,16 +712,18 @@ if (!SH_CLASSIC) {
   // hover a tab to peek at the window; it goes away when the pointer leaves both
   let peekT = null;
   // each window has its own close timer: pointing at another tab meanwhile must not leave the first peek open. 1000 ms for the Sweep bar, whose keys
-  // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13). While the focus is inside the Sweep bar's or View options' peek it stays,
-  // and the wait starts when the focus leaves (UI-W17, #245), as pieces.js does for the other windows
-  const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' ? pipAway() : wins[id].contains(document.activeElement))) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
+  // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13). While the focus is inside the peek it stays,
+  // and the wait starts when the focus leaves (UI-W17, #245, #1086), as pieces.js does for the other windows
+  // peekAsked: this peek isn't a hovered one. It was asked for by a press, or it is the small view open or in its first times near the centre (UI-H9)
+  const peekAsked = id => id === 'sweep' ? !!sweepPeek : id === 'pip' ? pipAway() || S.shell.w[place()].pip !== 'T' : !!viewPeek;
+  const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' && pipAway()) && !(wins[id].contains(document.activeElement) && !(id === 'pip' && peekAsked(id)))) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
     t.addEventListener('mouseenter', () => { if (escStill) return; clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
-    if (id !== 'pip') wins[id].addEventListener('focusout', ev => { if (wins[id].classList.contains('peek') && !(id === 'sweep' ? sweepPeek : viewPeek) && !wins[id].contains(ev.relatedTarget)) unpeek(id); });
+    wins[id].addEventListener('focusout', ev => { if (wins[id].classList.contains('peek') && !peekAsked(id) && !wins[id].contains(ev.relatedTarget)) unpeek(id); });
     // UI-W9 (#245): a click anywhere on a hovered peek keeps the window open, and what was clicked still does its job. Capture, because the
     // Analysis tabs stop the click on its way up. Shrink and Grow stop here: Shrink can lie right under the pointer and folded it again
     if (id !== 'pip') wins[id].addEventListener('click', ev => {
@@ -741,13 +743,13 @@ if (!SH_CLASSIC) {
     const W = wins[id]; if (id === at || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
     W.classList.remove('peek'); layout();
   })));
-  // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these two as well, without moving the pointer, by pieces.js's rules: from inside it or
+  // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these three as well (the small view's: #1086), without moving the pointer, by pieces.js's rules: from inside it or
   // its tab, focus goes to the tab; with focus anywhere else, what has it hears Esc first, an open pop-up takes the key, and the focus stays. A
   // number typed but not entered is never applied: the first Esc gives the one in use back, the next closes the peek
   let escStill = false;   // closed by Esc, and the pointer hasn't moved since: the tab that comes up under a still pointer doesn't peek again
   document.addEventListener('mousemove', ev => { if (ev.movementX || ev.movementY) escStill = false; }, true);
-  ['sweep', 'view'].forEach(id => {
-    const W = wins[id], T = tabs[id], hovered = () => W.classList.contains('peek') && !(id === 'sweep' ? sweepPeek : viewPeek);
+  ['sweep', 'view', 'pip'].forEach(id => {
+    const W = wins[id], T = tabs[id], hovered = () => W.classList.contains('peek') && !peekAsked(id);
     const shut = () => { const had = W.contains(document.activeElement); clearTimeout(peekT); escStill = true; W.classList.remove('peek'); layout(); if (had) T.focus({ preventScroll: true }); };
     let typed = null, back = null, mine = false;
     W.addEventListener('beforeinput', ev => { const b = ev.target; if (b.matches('input,textarea') && (!typed || typed.box !== b)) typed = { box: b, was: b.value }; });
@@ -1852,7 +1854,7 @@ if (!SH_CLASSIC) {
     if (!PLACES.includes(p)) return;
     const want = p === 'truss' ? '#sideSheet' : '#trackBody', was = place();
     if (scene) scene.end();   // whatever moves the page, no older scene stays over it (the top bar starts its own after this)
-    if (p !== was) { pipToCorner(false); closePage(false); if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); }
+    if (p !== was) { pipToCorner(false); closePage(false); if (!fromBack) { S.shell.hist.push(place()); S.shell.hist = S.shell.hist.slice(-20); } S.shell.place = p; save(); if (PIP.classList.contains('peek')) unpeek('pip'); }   // where the small view is open it is no peek any more, whatever has the focus (#1086)
     if (A.fsEl !== want) H.setFs(want);
     pipFirstTime(p, was === 'analysis' && p !== was);   // UI-H9
     paintNav(); paintWins();
