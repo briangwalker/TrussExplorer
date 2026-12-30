@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.24 · 2026-12-30 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.39**
+**Version 1.25 · 2026-12-30 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.40**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -14,7 +14,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 - **Gate check (TE-B-1247):** every gate walk re-checks this map at the gate commit. A **not built** rule with no issue, or one whose target alpha has passed, is a gate finding: a SHOULD, not a HOLD unless Brian has scheduled it.
 - **Changing it:** Graphics updates the map on an `art/` PR whenever a rule is built, changed or added, in the same PR as the art-spec change when there is one. It needs the FVL's creative A2.
 
-**Count (1.24):** 99 rules. 58 built, 25 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11, 1.13, 1.17, 1.23 and 1.24 change-log lines were re-checked. (1.17 to 1.22: 60 built, 23 partly.) (1.13 to 1.16: 59 built, 24 partly.) **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
+**Count (1.25):** 99 rules. 57 built, 26 partly, 15 not built, 1 settled, counted from the rows below. Only the rows named in the 1.9, 1.11, 1.13, 1.17 and 1.23 to 1.25 change-log lines were re-checked. (1.23 and 1.24: 58 built, 25 partly.) (1.17 to 1.22: 60 built, 23 partly.) (1.13 to 1.16: 59 built, 24 partly.) **On 5ee24ff (1.4):** 97 rules. 53 built, 22 partly, 21 not built, 1 settled. Changes: ART-H1 to H4 not built → partly (the picture files are in, #703). (1.1 on 2593152: 97 rules, 53 built, 18 partly, 25 not built, 1 settled; ART-X4 partly → built, new ART-D6 and ART-O7. 1.0 on 8bb703f: 95 rules, 52 built, 19 partly, 23 not built, 1 settled.) ART-K6a was retired in 1.0.2 and isn't counted.
 
 ## ART-P · Principles
 
@@ -34,7 +34,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | ART-K1 | `page`, `grid` | built | — | — | shell.css #stage tokens; themes override |
-| ART-K2 | `panel`, `panel-peek` | partly | #221 | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek`, and `notebook-calc.css` also sets `opacity:.92` on it (116cc14). Seen on 4b10005 in five looks (OG not tried): at 390 px wide with Inputs in words, View options' peek lies over its own tab and the tab's words show through |
+| ART-K2 | `panel`, `panel-peek` | partly | #221 | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek`, and `notebook-calc.css` also sets `opacity:.92` on it (116cc14). Seen on 4b10005 in five looks (OG not tried): at 390 px wide with Inputs in words, View options' peek lies over its own tab and the tab's words show through. #1069, in review, gives View options' peek a solid ground over the open Drawing window |
 | ART-K3 | `surface`, `surface-2` | built | — | — |  |
 | ART-K4 | `line`, `line-soft` | built | — | — |  |
 | ART-K5 | `ink`, `muted` | built | — | — |  |
@@ -79,7 +79,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-S2 | Hover: lifts 1–2 px with a longer shadow. | built | — | — |  |
 | ART-S3 | Pressed / on / picked: pushed in: 2–5 px lower, one even colour top to… | built | — | — |  |
 | ART-S4 | Disabled: 50 % opacity and desaturated; no hover lift. | built | — | — |  |
-| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | partly | #218 | to set (PM) | 3 px --te-focus, offset 3 px; Notebook dashed; on the folded top bar's tab inside the key, in the tab's text colour (#1008). Left: boxes, lists and tick boxes in Inputs still get the classic page's 2 px ring in `--accent`, as low as 2.57 : 1 in the generated wood look (TE-B-2277); #1062, in review, gives them this ring |
+| ART-S5 | Focus: a 3 px `--te-focus` outline (ART-K17) with 3 px offset, in ever… | partly | #218 | to set (PM) | 3 px --te-focus, offset 3 px; Notebook dashed; on the folded top bar's tab inside the key, in the tab's text colour (#1008). Boxes, lists and tick boxes in Inputs have it too (#1062). Left: the ring of the 3D bracing keys is partly covered (TE-B-2290), and on the Calculator screen the folded windows' edge tabs show it too dark (TE-B-2295); fields outside Inputs not looked at |
 | ART-S6 | Picked differs from unpicked by more than colour: height, shadow and s… | built | — | — |  |
 | ART-S7 | Glued groups: sticks in one bar share edges; only the outer corners ar… | built | — | — |  |
 | ART-S8 | The 2D/3D switch is an all-wood rocker cut from one stick: the current… | not built | #209 | to set (PM) | the 2D/3D switch is a segmented pair, not the one-stick rocker |
@@ -97,7 +97,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-W4 | Tape labels | not built | #221 | to set (PM) | after Brian picks; window look only: its slider D left the setting (D48.1 b) |
 | ART-W5 | Handles per option: A two sawn ends, B three handle shapes; zones on every option | built | — | — | A's two sawn ends and B's three handles, with the limit zones (2a04211) |
 | ART-W6 | The slider look is its own setting, picked by the person and not tied … | built | — | — | two looks, A and B, picked by the person (2a04211) |
-| ART-W7 | Sweep window, icons state: a square ▶ key (36 px), the count, and the … | built | — | — | sweep bar icons state |
+| ART-W7 | Sweep window, icons state: a square ▶ key (36 px), the count, and the … | partly | #1067 | to set (PM) | sweep bar icons state is built; the *Resume* key and its ▮▶ sign (1.0.40, UI-S9) aren't |
 | ART-W8 | Re-check sheet: a thick paper block; both choices on one torn scrap wi… | not built | #210 | to set (PM) | re-check sheet look exists only in the Motion Lab kit |
 | ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | #215 | to set (PM) | the ✎ value editor has the joystick and the move bar, but it is paper in every Notebook look, not the calculator pop-up; the theme's `.te-editor` look reaches nothing in the app (2a04211). beta.1 has passed |
 | ART-W10 | Walkthrough card (UI-K6) | not built | #220 | to set (PM) | tour not built |
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.25 · 2026-12-30** For art-spec 1.0.40. ART-W7: built → partly, for the *Resume* key's sign; its target is the Project Manager's to set. The notes of ART-S5 and ART-K2 follow #1062 and #1069. Count: 57 built, 26 partly. Graphics Designer II.
 - **1.24 · 2026-12-30** For art-spec 1.0.39. ART-S5: #1062, in review, builds the ring for the fields in Inputs. ART-K2: where the missing solid ground shows. No status changes. Graphics Designer II.
 - **1.23 · 2026-12-29** For art-spec 1.0.38. ART-C1 and ART-S5: built → partly, each with what is left in its note. Both targets are the Project Manager's to set. Count: 58 built, 25 partly. Graphics Designer II.
 - **1.22 · 2026-12-29** ART-C1's note, for art-spec 1.0.37. No status changes, so the count stands. Graphics Designer II.
