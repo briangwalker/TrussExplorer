@@ -197,6 +197,7 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #win-sweep[data-more="1"]:not([data-state="I"]) .s-line1{border-bottom:1px solid var(--te-line-soft)}
 #stage #win-sweep[data-state="I"] .s-line1{justify-content:center}
 #stage #win-sweep[data-state="I"] .s-line1>.s-ph{padding:5px}
+#stage .te-swn{align-self:center;font:600 11px var(--te-font-mono);color:var(--te-ink);white-space:nowrap;padding:0 2px}   /* the number of designs, beside ▶ (UI-W6, ART-W7; #1074) */
 #stage .s-pan[data-win="results"] .status{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;border:0;padding:0}
 #stage .s-pan .tablewrap{max-height:none}
 /* the ☰ drawer */
