@@ -1696,6 +1696,8 @@ if (!SH_CLASSIC) {
       if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
       // UIE-51 (UI-W17): there it may lie over its own tab, never over the Chart key's, which no longer moves out of its way
       else if (!dT.hidden) { const d = dT.getBoundingClientRect(), p = V.getBoundingClientRect(); if (d.width && p.right > d.left - 8 && p.left < d.right && p.bottom > d.top - 8 && p.top < d.bottom) V.style.right = Math.ceil(vw - d.left + 8) + 'px'; }
+      // RMA-148 (#1070; UI-W9, UI-A24): there too it ends inside the page, and what doesn't fit scrolls inside it
+      if (room < Math.min(200, wide)) V.style.maxHeight = Math.max(0, Math.floor(vh - M - V.getBoundingClientRect().top)) + 'px';
     }
     // UIE-51, UIE-52 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window, or the Design history list, it has a solid
     // ground, so their words don't show through
