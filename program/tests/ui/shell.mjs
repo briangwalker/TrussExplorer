@@ -955,19 +955,22 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     {
       const peeks = () => u.evaluate(() => [...document.querySelectorAll('.s-pan.peek')].map(e => e.dataset.win).sort().join());
       const to = async id => { await u.hover(`.tabE[data-tab="${id}"]`); await u.waitForFunction(w => document.getElementById('win-' + w).classList.contains('peek'), id, { timeout: 5000 }).catch(() => {}); return peeks(); };
+      const was = await u.evaluate(() => ['truss', 'analysis'].map(x => { __shell.go(x); const i = __shell.state.w[x].inputs; __shell.setState('inputs', 'T'); return [x, i, __shell.state.w[x].drawing]; }));
       for (const [at, id] of [['truss', 'sweep'], ['analysis', 'view']]) {
-        await u.evaluate(() => __shell.setState('inputs', 'T')); peeked = await peek(at, id); const both = await to('inputs');
+        peeked = await peek(at, id); const both = await to('inputs');
         check(`#245 ${at}: from the ${id} tab straight to the Inputs tab, only Inputs' peek shows`, peeked && both === 'inputs', both);
       }
       await u.mouse.move(683, 300); await u.waitForTimeout(700); peeked = await peek('truss', 'sweep');
       await u.evaluate(() => [...document.querySelectorAll('#win-sweep button')].find(k => k.getClientRects().length && !k.disabled).focus({ preventScroll: true }));
       const kept = await to('inputs'), inside = await u.evaluate(() => document.getElementById('win-sweep').contains(document.activeElement));
       check('#245 truss: with the focus inside the peek of sweep, it stays when the Inputs tab is pointed at, and so does the focus', peeked && kept === 'inputs,sweep' && inside, JSON.stringify({ kept, inside }));
-      await u.evaluate(() => { document.activeElement.blur(); __shell.go('analysis'); __shell.setState('drawing', 'T'); }); await u.waitForTimeout(1300);
+      // the first of Analysis' tabs is the chart, the one with a Chart key; the tab picked above comes back afterwards
+      const pick = t => u.evaluate(t => { const q = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = q.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; (t ? q.find(e => e.dataset.t === t) : q[0]).click(); return on; }, t);
+      await u.evaluate(() => { document.activeElement.blur(); __shell.go('analysis'); }); const tab = await pick(); await u.evaluate(() => __shell.setState('drawing', 'T')); await u.waitForTimeout(1300);
       peeked = await peek('analysis', 'view'); const d = await rect(u, '.tabE[data-tab="drawing"]');
       await u.mouse.move((d.l + d.r) / 2, (d.t + d.b) / 2); await u.waitForTimeout(150);   // not hover(): that follows a tab that moves away
       check('#245 analysis: from the View options tab to the Drawing tab, that tab stays under the pointer', peeked && await u.evaluate(() => document.querySelector('.tabE[data-tab="drawing"]').matches(':hover')));
-      await u.mouse.move(683, 300); await u.evaluate(() => { __shell.setState('drawing', 'W'); __shell.go('truss'); }); await u.waitForTimeout(700);
+      await u.mouse.move(683, 300); await pick(tab); await u.evaluate(w => w.reverse().forEach(([x, i, d]) => { __shell.go(x); __shell.setState('inputs', i); __shell.setState('drawing', d); }), was); await u.waitForTimeout(700);
     }
     // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
     await u.setViewportSize({ width: 390, height: 844 });
