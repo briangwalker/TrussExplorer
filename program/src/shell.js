@@ -711,6 +711,7 @@ if (!SH_CLASSIC) {
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
   let peekT = null;
+  let swTabW = 0;   // the Sweep tab's last width, for when it is hidden (BPD-98)
   // each window has its own close timer: pointing at another tab meanwhile must not leave the first peek open. 1000 ms for the Sweep bar, whose keys
   // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13). While the focus is inside the Sweep bar's or View options' peek it stays,
   // and the wait starts when the focus leaves (UI-W17, #245), as pieces.js does for the other windows
@@ -1385,6 +1386,23 @@ if (!SH_CLASSIC) {
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
     const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), iW = eff('inputs') === 'W' && !inFit && !inHov ? iWords : 52;
     const iShown = shown('inputs') && !inPage && !inHov, leftUsed = iShown ? iW + 2 * M : 0;
+    // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
+    // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
+    // on the right edge above ⓘ
+    let pipUp = false;
+    if (!pipBox) {
+      pipTab.classList.add('pip-low');
+      const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
+      Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
+      pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw;
+      // BPD-98 (#1085, UI-W16): with no room for it beside the folded Sweep bar's tab (a phone, Inputs in words), it stands on its side on the
+      // right edge, as beside the open small view. Placed before the right edge's windows and tabs, which keep clear of it (tabTop)
+      if (st.sweep === 'T' && tabs.sweep && pipLeft < (leftUsed || 40) + (swTabW = tabs.sweep.offsetWidth || swTabW) + 8) {
+        pipUp = true; pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' });
+        const r = pipTab.getBoundingClientRect(); pipTop = tabTop = Math.floor(r.top); pipLeft = Math.floor(r.left);
+      }
+      pipKeep = Math.ceil(vw - M - (pipLeft - 8));
+    }
     // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
     // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
@@ -1422,15 +1440,15 @@ if (!SH_CLASSIC) {
         const pt = vh - pipPB - pipH, vr = V.getBoundingClientRect();
         if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8 && vCap(pt - 8 - vTop)) return layout(true, vPeek, vFoc);
       }
-      // ...and 8 px above the folded small view's tab, which lies on the bottom edge (placed below)
-      if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > vh - 36 && vCap(vh - 36 - vTop)) return layout(true, vPeek, vFoc);
+      // ...and 8 px above the folded small view's tab
+      if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > tabTop - 8 && vCap(tabTop - 8 - vTop)) return layout(true, vPeek, vFoc);
       if (vShown() && !(st.view === 'T' && V.classList.contains('peek'))) vRB = Math.ceil(V.getBoundingClientRect().bottom);   // a hovered peek moves nothing: the Chart key and its tab stay (UIE-51, UI-W17)
       if (vT) {
         vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px'; vT.classList.remove('tab-low');
         if (vTabOn && vT.getClientRects().length) {
           // #962: with no room for the tab under the view control (and for the Chart key's tab, 28 px, under it), it stands left of the view
           // control; where the open small view leaves no room there either, it lies beside the Chart key's tab (below)
-          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipBox && pipOpen ? pipBox.t : pipTab.hidden ? vh : vh - 28) - 8;
+          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipBox && pipOpen ? pipBox.t : pipTab.hidden ? vh : pipUp ? tabTop : vh - 28) - 8;
           if (vTop + th + keyH > end) {
             vT.classList.add('tab-low'); th = vT.offsetHeight;   // a lower tab; its peek is placed by placeFitPeek
             const t = vcL ? Math.ceil(Math.max(vcT, top0 + 4)) : vTop, x = (vcL ? vcL - 8 : vw - M) - vT.offsetWidth;
@@ -1443,15 +1461,6 @@ if (!SH_CLASSIC) {
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
     const stackB = Math.max(padB, cubeB, vRB); let dTop = stackB ? Math.max(top0, stackB + 8) : top0;
-    // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
-    // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
-    // on the right edge above ⓘ
-    if (!pipBox) {
-      pipTab.classList.add('pip-low');
-      const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
-      Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
-      pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw; pipKeep = Math.ceil(vw - M - (pipLeft - 8));
-    }
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
     const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
@@ -1474,7 +1483,7 @@ if (!SH_CLASSIC) {
     // view, and View options ends higher when the two need it (its body scrolls)
     dT.classList.remove('tab-low');
     if (!dT.hidden) {
-      const end = pipBox ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
+      const end = pipBox || pipUp ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
       if (t + h > end) {
         if (dTop + h <= end) t = end - h;
         else {
@@ -1489,7 +1498,7 @@ if (!SH_CLASSIC) {
           t = dTop;
           // ...and never on the open small view's title row, whose keys stay free (UI Designer on #959): 8 px below it
           if (pipBox && pipOpen) { const tl = pipTop + PIP.querySelector('.s-ph').offsetHeight + 8; if (t + low + 8 > pipTop && t < tl) t = tl; }
-          if (pipBox && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
+          if ((pipBox || pipUp) && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
         }
       }
       dT.style.top = t + 'px'; dT.style.right = dR + 'px';
