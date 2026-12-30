@@ -1599,7 +1599,8 @@ if (!SH_CLASSIC) {
     // options (or its tab) on the right, so no control on it, the newest row's Load first, is ever under that window, and ends 8 px
     // above the bottom-edge windows (the sweep bar, the PIP and its tab), so a row brought into view never lands under them; it scrolls in
     // its own box. Other tabs keep their own fit (the charts, and the Members table's memFit).
-    { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vEnd = anal && vShown() ? Math.ceil(V.getBoundingClientRect().bottom) : vRB || (anal && vTabLow ? top0 - 8 : 0);
+    // UIE-52 (UI-W17): vHov, View options' hovered peek, counts for neither of the list's boxes: it moves nothing, and lies over the list
+    { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vHov = st.view === 'T' && V.classList.contains('peek'), vEnd = anal && vShown() && !vHov ? Math.ceil(V.getBoundingClientRect().bottom) : vRB || (anal && vTabLow ? top0 - 8 : 0);
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
       const lows = []; histPip = want && pipOpen && !pipAt && !pipAway() ? PIP.getBoundingClientRect().top : null;
       if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) lows.push({ l: r.left, r: r.right, up: Math.ceil(vh - r.top + 8) }); }
@@ -1619,7 +1620,7 @@ if (!SH_CLASSIC) {
       inWould = false;
       if (want) {
         let end = padLeft || vw;
-        for (const e of [V, tabs.view, D, dT]) if (e && !e.hidden && e.getClientRects().length) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.left > lft) end = Math.min(end, Math.floor(r.left)); }
+        for (const e of [vHov ? null : V, tabs.view, D, dT]) if (e && !e.hidden && e.getClientRects().length) { const r = e.getBoundingClientRect(); if (r.width > 0 && r.left > lft) end = Math.min(end, Math.floor(r.left)); }
         end -= 8;
         // UIE-39 (TE-B-2213, UI-A24 1.5.61, UI-W23): where the small view, open in its corner, leaves the full width no room above it for a row's
         // key and its ring (a phone held sideways), neither box may run under it: the list ends 8 px left of it, however narrow, and scrolls
@@ -1695,9 +1696,13 @@ if (!SH_CLASSIC) {
       if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
       // UIE-51 (UI-W17): there it may lie over its own tab, never over the Chart key's, which no longer moves out of its way
       else if (!dT.hidden) { const d = dT.getBoundingClientRect(), p = V.getBoundingClientRect(); if (d.width && p.right > d.left - 8 && p.left < d.right && p.bottom > d.top - 8 && p.top < d.bottom) V.style.right = Math.ceil(vw - d.left + 8) + 'px'; }
+      // RMA-148 (#1070; UI-W9, UI-A24): there too it ends inside the page, and what doesn't fit scrolls inside it
+      if (room < Math.min(200, wide)) V.style.maxHeight = Math.max(0, Math.floor(vh - M - V.getBoundingClientRect().top)) + 'px';
     }
-    // UIE-51 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window it has a solid ground, so that window's words don't show through
-    { const on = anal && !vFit && st.view === 'T' && V.classList.contains('peek') && dShown, d = on && D.getBoundingClientRect(), p = on && V.getBoundingClientRect(), over = on && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom;
+    // UIE-51, UIE-52 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window, or the Design history list, it has a solid
+    // ground, so their words don't show through
+    { const on = anal && !vFit && st.view === 'T' && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');
+      const over = on && [dShown && D, hp].some(e => { const d = e && e.getClientRects().length && e.getBoundingClientRect(); return d && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom; });
       V.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; V.style.opacity = over ? '1' : ''; }
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
