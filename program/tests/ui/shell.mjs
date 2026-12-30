@@ -1220,6 +1220,29 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('RMA-147: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-149 (#1077, UI-K4, ART-S5, WCAG 2.4.7): on a narrow page Inputs scrolls sideways, and a 3D bracing key reached by Tab or Shift+Tab was partly past its
+  // edge. It is wholly inside now, with 6 px clear on both sides for the ring; a mouse press on a partly hidden key scrolls nothing
+  for (const [w, h] of [[390, 844], [320, 640]]) { const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u);
+    await u.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }); await u.waitForTimeout(500);
+    const KEYS = '#d3Top button, #d3Bot button, #d3Frames button', all = await u.evaluate(q => document.querySelectorAll(q).length, KEYS);
+    // Tab through the keys from the first one with Inputs scrolled to its left end, or Shift+Tab from the last at its right end: each key's place in the list, and its room to Inputs' left and right edge
+    const walk = async (key, from) => { await u.evaluate(([q, from]) => { const k = [...document.querySelectorAll(q)]; document.getElementById('inputsPane').scrollLeft = from ? 9999 : 0; k.at(from).focus({ preventScroll: true }); }, [KEYS, from]);
+      const out = []; for (let i = 0; i < 80; i++) { await u.keyboard.press(key); await u.waitForTimeout(30);
+        const s = await u.evaluate(q => { const P = document.getElementById('inputsPane'), a = document.activeElement, k = [...document.querySelectorAll(q)].indexOf(a), c = a.getBoundingClientRect(), l = P.getBoundingClientRect().left + P.clientLeft;
+          return { k, l: Math.round(c.left - l), r: Math.round(l + P.clientWidth - c.right) }; }, KEYS);
+        if (s.k >= 0) out.push(s); if (s.k === (from ? 0 : all - 1)) break; } return out; };
+    for (const [key, from] of [['Tab', 0], ['Shift+Tab', -1]]) { const o = await walk(key, from), cut = o.filter(s => s.l < 6 || s.r < 6);
+      check(`RMA-149: ${w} x ${h}, ${key}: each 3D bracing key is wholly inside Inputs, 6 px clear on both sides`, all > 6 && new Set(o.map(s => s.k)).size === all - 1 && cut.length === 0, JSON.stringify({ all, stops: o.length, cut })); }
+    // the last Cross-frames key that is cut by the right edge (at least 4 px of it in view), pressed on the part in view
+    const at = await u.evaluate(() => { document.activeElement.blur(); const P = document.getElementById('inputsPane'); P.scrollLeft = 0; const ks = [...document.querySelectorAll('#d3Frames button')]; ks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+      const R = P.getBoundingClientRect().left + P.clientLeft + P.clientWidth; for (let x = 0; x <= P.scrollWidth - P.clientWidth; x++) { P.scrollLeft = x; const k = ks.findIndex(e => { const c = e.getBoundingClientRect(); return c.left <= R - 8 && c.right >= R + 4; });
+        if (k >= 0) { const c = ks[k].getBoundingClientRect(); return { k, left: P.scrollLeft, x: c.left + 4, y: c.top + c.height / 2, name: ks[k].textContent }; } } return null; });
+    if (at) { await u.mouse.click(at.x, at.y); await u.waitForTimeout(300); }
+    const now = await u.evaluate(k => ({ left: document.getElementById('inputsPane').scrollLeft, name: (document.querySelectorAll('#d3Frames button')[k] || {}).textContent }), at ? at.k : 0);
+    check(`RMA-149: ${w} x ${h}: a mouse press on a partly hidden bracing key works and scrolls nothing`, !!at && now.name !== at.name && now.left === at.left, JSON.stringify({ at, now }));
+    check(`RMA-149: ${w} x ${h}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   // Only pixels that change by 24 levels or more count (n24, med24; RMA-147), so faint wood grain doesn't; n and med are printed to compare
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);

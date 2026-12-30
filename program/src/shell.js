@@ -1072,6 +1072,18 @@ if (!SH_CLASSIC) {
   // UI-K2, WCAG 2.4.3: the focus follows a switch between words and icons: a section and its icon, else the window's own key
   let inFoc = null;   // the control in Inputs that has the focus, or lost it only because it was hidden (Chromium then drops it to the page)
   wins.inputs.addEventListener('focusin', ev => { inFoc = ev.target; });
+  // RMA-149 (#1077, UI-K4, ART-S5, WCAG 2.4.7): on a narrow page Inputs scrolls sideways, and Chromium leaves a key that is partly in view where it is. A
+  // control that takes the focus from the keyboard is brought in with 8 px on each side, room for its ring; one wider than the room shows its left end. A
+  // press moves nothing: some keys are made again after a click and focused then, so ':focus-visible' is asked too. A key press ends inPress as well, for a
+  // right click whose release went to the browser's own menu
+  let inPress = false;
+  document.addEventListener('pointerdown', () => { inPress = true; }, true);
+  ['pointerup', 'pointercancel', 'keydown'].forEach(t => document.addEventListener(t, () => { inPress = false; }, true));
+  R.pane.addEventListener('focusin', ev => {
+    const P = R.pane; if (inPress || P.scrollWidth <= P.clientWidth + 1 || !ev.target.matches(':focus-visible')) return;
+    const q = ev.target.getBoundingClientRect(), l = P.getBoundingClientRect().left + P.clientLeft + 8, r = l + P.clientWidth - 16;
+    if (q.left < l || q.width > r - l) P.scrollLeft += q.left - l; else if (q.right > r) P.scrollLeft += q.right - r;
+  });
   wins.inputs.addEventListener('focusout', ev => { if (ev.relatedTarget || ev.target.getClientRects().length) inFoc = null; });
   function fitFocus() {
     const I = wins.inputs, a = document.activeElement, f = a && a !== document.body ? a : inFoc; if (!f || !I.contains(f) || f.getClientRects().length) return;
