@@ -10,6 +10,8 @@ if (!S.d3.framePat) S.d3.framePat = S.d3.sway ? ['D', 'N'] : ['N'];
 S.d3.sec = S.d3.sec || 0;
 const LAT_CYCLE = ['N', 'S', 'R', 'X'], FRAME_CYCLE = ['N', 'D', 'E', 'X', 'K'];
 const LAT_SYM = { N: '·', S: '╱', R: '╲', X: '✕' }, FRAME_SYM = { N: '·', D: '⟋', E: '⟍', X: '✕', K: 'K' };
+// the same keys in words, for the name and the tooltip (#1076): place, then state
+const LAT_WORD = { N: 'none', S: 'single', R: 'single, the other way', X: 'both' }, FRAME_WORD = { N: 'none', D: 'one diagonal', E: 'one diagonal, the other way', X: 'both', K: 'K-brace' };
 const halfOf = n => Math.ceil(n / 2);
 function patAt(pat, i) { return pat[Math.min(i, pat.length - 1)] || 'N'; }
 function setPat(key, i, code, half) { const p = []; for (let k = 0; k < half; k++) p.push(patAt(S.d3[key], k)); p[i] = code; S.d3[key] = p; }
@@ -20,7 +22,8 @@ function paint3Chips() {
     for (let i = 0; i < half; i++) {
       const code = patAt(S.d3[key], i), b = document.createElement('button');
       b.type = 'button'; b.className = 'chip' + (code !== 'N' ? ' on' : '') + (isFrame && S.d3.sec === i ? ' sel' : '');
-      b.textContent = sym[code]; b.title = `${isFrame ? 'Station' : 'Panel'} ${i + 1}: ${code}`; b.dataset.chip = key + ':' + i;
+      b.textContent = sym[code]; b.dataset.chip = key + ':' + i;
+      b.title = `${isFrame ? 'Station' : 'Panel'} ${i + 1}: ${(isFrame ? FRAME_WORD : LAT_WORD)[code]}${isFrame && S.d3.sec === i ? ', shown in the end view' : ''}`; b.setAttribute('aria-label', b.title);
       b.addEventListener('click', () => { setPat(key, i, cyc[(cyc.indexOf(code) + 1) % cyc.length], half); if (isFrame) S.d3.sec = i; save(); d3Changed(); });
       el.appendChild(b);
     }
@@ -615,7 +618,7 @@ function drawLook() {
       return `<figure class="lookfig" data-plane="${plane}"><figcaption><b>${name}</b> · ${list.length} members, seen from above (x along the bridge, y across)</figcaption><svg role="img" aria-label="${name} seen from above: ${list.length} members" viewBox="${x0} ${-y1} ${x1 - x0} ${y1 - y0}" preserveAspectRatio="xMidYMid meet">${s}</svg></figure>`;
     };
     h = `<h3 class="lookh">Look from Top: both bracing planes</h3>` + plan(L.top, 'Top plane', 'top') + plan(L.bottom, 'Bottom plane', 'bottom') + lookKey()
-      + `<div class="lookchips"><span>Top plane bracing, per panel (left half; the right half mirrors it)</span><div class="chips" data-look-chips="top"></div><span>Bottom plane bracing, per panel</span><div class="chips" data-look-chips="bot"></div></div>`;
+      + `<div class="lookchips"><span>Top plane bracing, per panel (left half; the right half mirrors it)</span><div class="chips" role="group" aria-label="Top plane" data-look-chips="top"></div><span>Bottom plane bracing, per panel</span><div class="chips" role="group" aria-label="Bottom plane" data-look-chips="bot"></div></div>`;
   } else {
     const W = (+S.opts.width || 60) / 2 + 14;
     const fig = f => {
@@ -628,7 +631,7 @@ function drawLook() {
     };
     h = `<h3 class="lookh">Look from End: each cross-frame, seen along the bridge</h3><div class="lookgrid">${L.frames.map(fig).join('') || '<p class="note">No frame stations on this bridge.</p>'}</div>`
       + `<p class="lookkey" data-key="frames">Frame key: · none · ⟋ D one diagonal · ⟍ E the other · ✕ X both · K a K-frame (a mid-width joint)</p>` + lookKey()
-      + `<div class="lookchips"><span>Cross-frames, per station (left half; the right half mirrors it)</span><div class="chips" data-look-chips="frames"></div></div>`;
+      + `<div class="lookchips"><span>Cross-frames, per station (left half; the right half mirrors it)</span><div class="chips" role="group" aria-label="Cross-frames" data-look-chips="frames"></div></div>`;
   }
   const had = lv.contains(document.activeElement) ? document.activeElement.dataset.chip : null;
   lv.innerHTML = `<div class="lookin">${h}</div>`; lookFit();

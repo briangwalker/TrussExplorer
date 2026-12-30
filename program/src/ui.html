@@ -744,13 +744,13 @@ body.hidesame table .samecol { display: none; }
           </div>
           <div class="d3in">
             <div><b>Top plane (xy)</b> <span class="hint">lateral bracing per panel, left half; the right half mirrors</span>
-              <div class="chips" id="d3Top"></div>
+              <div class="chips" id="d3Top" role="group" aria-label="Top plane"></div>
               <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:S">all single</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:X">all X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:N">none</button></div></div>
             <div><b>Bottom plane (xy)</b> <span class="hint">lateral bracing per panel</span>
-              <div class="chips" id="d3Bot"></div>
+              <div class="chips" id="d3Bot" role="group" aria-label="Bottom plane"></div>
               <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:S">all single</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:X">all X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:N">none</button></div></div>
             <div><b>Cross-frames (zy)</b> <span class="hint">at each station, left half; click a frame to see it in the end view</span>
-              <div class="chips" id="d3Frames"></div>
+              <div class="chips" id="d3Frames" role="group" aria-label="Cross-frames"></div>
               <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:ends">ends only</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:D">every station</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:X">every station X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:N">none</button></div></div>
           </div>
           <span class="hint">Click a chip to change it. Lateral bracing: · none, ╱ single, ╲ the other way, ✕ both. Cross-frames: · none, ⟋ / ⟍ one diagonal, ✕ both, K a K-brace from mid-width of the top tie.</span>
