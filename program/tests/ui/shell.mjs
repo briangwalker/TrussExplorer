@@ -1038,6 +1038,25 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#1080 ${w}x${h} analysis: the hovered peek of ${name} leaves the Design history list where it was`, g.peek && g.rows > 4 && h0.w > 0 && ['l', 't', 'r', 'b'].every(k => h1[k] === h0[k]), JSON.stringify({ rows: g.rows, h0, h1 }));
         check(`#1080 ${w}x${h} analysis: over the Design history list the peek of ${name} has a solid ground`, g.peek && v.b > h1.t && v.t < h1.b && v.l < h1.r && v.r > h1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, h1, g }));
       }
+      // UIE-55 (TE-B-2309, #1084; UI-W17, ART-K2): nor does the Sweep bar's hovered peek move the open small view, which it lies over on a solid
+      // ground. On a narrow page the small view stands on the open bar, and it took the peek for that; in Truss as in Analysis
+      await u.mouse.move(200, 300); await u.waitForTimeout(1300); await u.setViewportSize({ width: 1366, height: 768 });
+      const was55 = await u.evaluate(() => { const q = ['inputs', 'drawing', 'sweep', 'pip'].map(w => [w, __shell.state.w.truss[w]]); for (const x of ['truss', 'analysis']) { __shell.go(x); ['drawing', 'sweep'].forEach(w => __shell.setState(w, 'T')); ['inputs', 'pip'].forEach(w => __shell.setState(w, 'W')); } return q; });
+      for (const [w, h] of [[768, 1024], [1024, 600]]) for (const at of ['truss', 'analysis']) {
+        const hist = at === 'analysis', list = '#fsFill > [data-panel="hist"]';
+        await u.mouse.move(w / 2, 300); await u.setViewportSize({ width: w, height: h }); await u.evaluate(x => __shell.go(x), at); await u.waitForTimeout(1300);
+        if (hist) await u.evaluate(() => { const B = document.querySelector('#histTbl tbody'); for (let i = 0; i < 24; i++) { const c = B.rows[0].cloneNode(true); c.className = 'copy55'; c.querySelectorAll('input').forEach(e => e.remove()); B.append(c); } __shell.layout(); __shell.layout(); });
+        await u.waitForTimeout(300);
+        const p0 = await rect(u, '#win-pip'), h0 = hist && await rect(u, list);
+        await u.hover('.tabE[data-tab="sweep"]'); await u.waitForFunction(() => document.getElementById('win-sweep').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+        const p1 = await rect(u, '#win-pip'), h1 = hist && await rect(u, list), v = await rect(u, '#win-sweep'), g = await u.evaluate(() => { const W = document.getElementById('win-sweep'), c = getComputedStyle(W); return { peek: W.classList.contains('peek'), op: c.opacity, bg: c.backgroundColor }; });
+        await u.evaluate(() => document.querySelectorAll('.copy55').forEach(e => e.remove()));
+        const same = (a, b) => a.w > 0 && ['l', 't', 'r', 'b'].every(k => a[k] === b[k]);
+        check(`#1084 ${w}x${h} ${at}: the hovered peek of the Sweep bar leaves the open small view${hist ? ' and the Design history list' : ''} where it was`, g.peek && same(p0, p1) && (!hist || same(h0, h1)), JSON.stringify({ p0, p1, h0, h1 }));
+        check(`#1084 ${w}x${h} ${at}: over the open small view that peek has a solid ground`, g.peek && v.b > p1.t && v.t < p1.b && v.l < p1.r && v.r > p1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, p1, g }));
+      }
+      await u.mouse.move(384, 300); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(1300);
+      await u.evaluate(q => { __shell.go('truss'); q.forEach(([w, s]) => __shell.setState(w, s)); __shell.go('analysis'); }, was55);
       await u.mouse.move(200, 300); await u.waitForTimeout(1300); await u.evaluate(q => __shell.setState('sweep', q), sweep);
       await u.evaluate(q => __shell.setState('pip', q), pip);
       await u.mouse.move(200, 500); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(700);
