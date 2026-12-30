@@ -1157,6 +1157,18 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('RMA-143: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-146 (#218, ART-S5, WCAG 1.4.11): the ring on the 3D bracing keys shows all the way round. The keys right below ('ends only', 'all single' ...)
+  // covered its lower side, and the wood looks' 4 px put it on the next key's edge: 231 pixels at 2.47 on the first one here before. No 'settled' on wood
+  { const u = await openPage(b, srv.url); await waitRows(u);
+    const look = async th => { await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500); };
+    const key = q => u.evaluate(q => { const e = document.querySelector(q); return { on: document.getElementById('stage').dataset.theme, picked: !!e && e.classList.contains('sel') }; }, q);
+    await look('notebook-calc-gen'); const q1 = '#d3Frames button:nth-of-type(2)', r1 = await ringPx(u, q1), k1 = await key(q1);
+    check("RMA-146: notebook-calc-gen: the second Cross-frames key's ring is 3:1 or more, and none of it is covered", k1.on === 'notebook-calc-gen' && !k1.picked && r1.fv && r1.n >= 300 && r1.med >= 3, JSON.stringify([k1, r1]));
+    await look('blueprint'); const q2 = '#d3Frames button.sel', r2 = await ringPx(u, q2), k2 = await key(q2);
+    check("RMA-146: blueprint: the picked Cross-frames key's ring is 3:1 or more", k2.on === 'blueprint' && k2.picked && r2.fv && r2.n > 0 && r2.med >= 3, JSON.stringify([k2, r2]));
+    check('RMA-146: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
     await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
