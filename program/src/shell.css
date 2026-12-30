@@ -359,6 +359,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
    so the window's pane gets 7 px padding-bottom (the scroll gets 7 px longer; no row moves) */
 #stage #inputsPane summary:focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 #stage[data-theme^="notebook-calc"] #inputsPane summary:focus-visible{outline-style:dashed}
+/* RMA-143 (#218, ART-S5, WCAG 1.4.11): the Inputs boxes, lists and tick boxes get the same ring; ui.html's 2 px --accent one stays for the
+   classic page. :where() keeps these below the themes' own ring colours on the small Sweep keys (.swchip). A tick box takes it 1 px out:
+   at 3 the ring lands on the Sweep key's dark edge and on its word */
+#stage :where(#inputsPane) :is(input,select):focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
+#stage :where(#inputsPane) input[type="checkbox"]:focus-visible{outline-offset:1px}
+#stage[data-theme^="notebook-calc"] :where(#inputsPane) :is(input,select):focus-visible{outline-style:dashed}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane>details.grp>summary{margin-left:6px;margin-right:6px;padding-left:10px;padding-right:10px;scroll-margin-block:7px}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane{padding-bottom:7px}
 
