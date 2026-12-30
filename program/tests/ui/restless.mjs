@@ -355,7 +355,8 @@ try {
     await close(p, 'badge');
   }
   // ---- (7b) the badge never covers a result (UI-D7, UI-A13; the UI Designer's MUST on #810), and the drawing doesn't re-fit when it changes or goes
-  for (const [w, h, up] of [[1024, 768, false], [1024, 680, false], [1024, 900, true], [1280, 720, true]]) {
+  // (#701: the results card is under the bar, and the badge lower with it, at 880 px; at 1024 px it keeps the top row)
+  for (const [w, h, up] of [[880, 768, false], [880, 680, false], [1024, 768, true], [1024, 900, true], [1280, 720, true]]) {
     const p = await open({ size: { width: w, height: h } }), tag = `${w} x ${h}`; await p.clock.runFor(1000);
     const look = () => p.evaluate(() => {
       const box = e => e.getBoundingClientRect(), e = document.getElementById('stateBadge'), q = box(e), d = document.getElementById('draw');
@@ -464,12 +465,12 @@ try {
     await q.close(); await close(p, 'two windows');
   }
 
-  // ---- (12) the first picture keeps its size when the starter sweep ends and the results card drops to its second row
-  for (const [width, height] of [[1024, 768], [1024, 680], [1366, 768]]) {
+  // ---- (12) the first picture keeps its size when the starter sweep ends: the results card keeps its row, the top one or, at 880 px, the one under the bar (#701)
+  for (const [width, height] of [[880, 768], [1024, 768], [1024, 680], [1366, 768]]) {
     const look = p => p.evaluate(() => ({ s: JSON.parse(document.getElementById('draw').dataset.homeFit).s, card: Math.round(document.getElementById('resCard').getBoundingClientRect().top), run: __dbg.live.kind }));
     let a = null; const p = await open({ size: { width, height }, early: async p => { await p.waitForTimeout(400); a = await look(p); a.rows = await p.evaluate(() => __dbg.rows.length); } });
     await p.clock.runFor(100); const z = await look(p);
-    check(`${width} x ${height}: the bridge is as big before the starter sweep has ended as after it`, a.rows === 0 && Math.abs(a.s - z.s) < .001 && (width > 1024 || z.card > a.card), JSON.stringify([a, z]));
+    check(`${width} x ${height}: the bridge is as big before the starter sweep has ended as after it`, a.rows === 0 && Math.abs(a.s - z.s) < .001 && z.card === a.card && (z.card > 20) === (width < 1000), JSON.stringify([a, z]));
     await close(p, `${width} x ${height}`);
   }
 

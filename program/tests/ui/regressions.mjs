@@ -1359,6 +1359,9 @@ try {
           return { x: r.left + r.width / 2, y: Math.min(r.bottom, bx.bottom) - 12, s0: m.scrollTop }; });
         // #1039: one wheel only (a second would hide a lost first one), then wait for the scroll itself, up to 5 s, not a fixed time; the
         // settle after it leaves time for a page that scrolls too, or a table that jumps back, before the one reading that counts
+        // #1039: the small view opens near the centre once, then slides home (UI-H9); until it is home it can lie over the table and take the
+        // wheel, so wait for that first. If it never gets home the wheel is sent anyway and the check fails with its own message
+        await p.waitForFunction(() => !document.querySelector('#win-pip.pip-away, #win-pip.pip-slide'), null, { timeout: 10000 }).catch(() => {});
         await p.mouse.move(c.x, c.y); await p.mouse.wheel(0, 240);
         const moved = await p.waitForFunction(s0 => document.getElementById('memWrap').scrollTop > s0, c.s0, { timeout: 5000 }).then(() => true, () => false); await settle(p, 400);
         const wh = await p.evaluate(() => ({ s: document.getElementById('memWrap').scrollTop, page: document.scrollingElement.scrollTop, y: scrollY }));
