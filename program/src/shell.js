@@ -1583,8 +1583,10 @@ if (!SH_CLASSIC) {
     // UIE-52 (UI-W17): vHov, View options' hovered peek, counts for neither of the list's boxes: it moves nothing, and lies over the list
     { const hp = document.querySelector('#fsFill > [data-panel="hist"]'), vHov = st.view === 'T' && V.classList.contains('peek'), vEnd = anal && vShown() && !vHov ? Math.ceil(V.getBoundingClientRect().bottom) : vRB || (anal && vTabLow ? top0 - 8 : 0);
       const want = hp && anal && S.tab === 'hist' && vEnd ? Math.max(0, vEnd + 8) : 0;
-      const lows = []; histPip = want && pipOpen && !pipAt && !pipAway() ? PIP.getBoundingClientRect().top : null;
-      if (want) for (const e of [W, pipAway() ? pipHold : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) lows.push({ l: r.left, r: r.right, up: Math.ceil(vh - r.top + 8) }); }
+      // UIE-53 (#1080, UI-W17): nor do the hovered peeks of the Sweep bar and the small view. Opened, or asked for by a press, each still counts
+      const wHov = st.sweep === 'T' && W.classList.contains('peek') && !sweepPeek, pHov = pipSt === 'T' && PIP.classList.contains('peek') && !pipAway();
+      const lows = []; histPip = want && pipOpen && !pipAt && !pipAway() && !pHov ? PIP.getBoundingClientRect().top : null;
+      if (want) for (const e of [wHov ? null : W, pipAway() ? pipHold : pHov ? null : PIP, pipTab]) { if (!e || e.hidden || !e.getClientRects().length) continue; const r = e.getBoundingClientRect(); if (r.height > 0 && r.top > vh * 0.4) lows.push({ l: r.left, r: r.right, up: Math.ceil(vh - r.top + 8) }); }
       const low = Math.max(0, ...lows.map(o => o.up));
       // BPD-49 update 2 (TE-B-1816, UI Designer's MUST on #728, UI-A24, UI-W16): and it starts 8 px right of Inputs, its window when
       // open (any state) or its edge tab when folded, so neither ever covers Log current design, Clear history or a row's Compare box
@@ -1659,6 +1661,12 @@ if (!SH_CLASSIC) {
       if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
       if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => { const had = pipIn(); pipToCorner(false); pipTabFocus(had); }); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
+    // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below)
+    { const hp = anal && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]'), h = hp && hp.getClientRects().length && hp.getBoundingClientRect();
+      for (const [e, t] of [[W, st.sweep], [PIP, pipSt]]) {
+        const p = h && t === 'T' && e.classList.contains('peek') && e.getBoundingClientRect(), over = p && p.left < h.right && h.left < p.right && p.top < h.bottom && h.top < p.bottom;
+        e.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; e.style.opacity = over ? '1' : '';
+      } }
     // UI-A24: the list was fitted to where the small view stood before this pass. When the sweep bar it docks to has changed since (its words for its
     // icons, on a much smaller stage), the small view has moved: once more, at most twice in a row, so it can't go to and fro
     if (histPip !== null && Math.abs(PIP.getBoundingClientRect().top - histPip) > 1 && histAgain < 2) { histAgain++; layoutSoon(); } else histAgain = 0;
