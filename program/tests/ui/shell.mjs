@@ -961,6 +961,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       if (inp === 'W') check('#245 390x844 analysis, Inputs in words: the peek of View options is 150 px wide or more, inside the page, with no key cut off', g.peek && g.w >= 150 && g.inside && g.keys > 0 && g.cut === 0, JSON.stringify(g));
       else check('#245 390x844 analysis, Inputs as icons: the peek of View options opens 7 to 9 px from its tab', g.peek && g.gap >= 7 && g.gap <= 9, JSON.stringify(g));
     }
+    // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
+    // width where they have the room, else the icons; closed again, the bar is its folded tab as before
+    for (const [w, h, as] of [[390, 844, 'I'], [560, 900, 'I'], [1024, 600, 'T'], [1366, 768, 'T']]) {
+      await u.setViewportSize({ width: w, height: h }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'I'); });
+      peeked = await peek('truss', 'sweep'); await u.waitForTimeout(150);
+      await u.evaluate(() => [...document.querySelectorAll('#win-sweep button')].find(k => k.getClientRects().length && !k.disabled).focus({ preventScroll: true }));
+      const seen = []; let n = 0;
+      for (; n < 12; n++) {
+        const k = await u.evaluate(() => { const a = document.activeElement, W = document.getElementById('win-sweep'); if (!W.contains(a)) return null;
+          const r = a.getBoundingClientRect(); return { key: a.id || a.dataset.ic || a.dataset.step || a.tagName, hit: [r.left + 2, r.right - 2].every(x => a.contains(document.elementFromPoint(x, (r.top + r.bottom) / 2))) }; });
+        if (!k) break; seen.push(k); await u.keyboard.press('Tab');
+      }
+      const g = await u.evaluate(() => { const W = document.getElementById('win-sweep'); return { as: W.dataset.state, inside: W.getBoundingClientRect().right <= innerWidth }; });
+      check(`#245 ${w}x${h}: every key Tab stops on in the hovered Sweep peek is in sight, as ${as === 'I' ? 'icons' : 'words'}`, peeked && n < 12 && seen.length > 1 && seen.every(k => k.hit) && g.as === as && g.inside, JSON.stringify({ ...g, seen }));
+      await u.focus('#dockBtn'); await u.mouse.move(683, 300); await u.waitForTimeout(1500);
+      const z = await u.evaluate(() => { const W = document.getElementById('win-sweep'), t = document.querySelector('.tabE[data-tab="sweep"]'); return { peek: W.classList.contains('peek'), as: W.dataset.state, fit: W.dataset.fit || '', shown: W.getClientRects().length > 0, tab: t.getClientRects().length > 0 }; });
+      check(`#245 ${w}x${h}: closed again, the Sweep bar is its folded tab`, !z.peek && z.as === 'T' && !z.fit && !z.shown && z.tab, JSON.stringify(z));
+    }
     await u.setViewportSize({ width: 1366, height: 768 }); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.go('truss'); }); await u.waitForTimeout(500);
     // where the Sweep bar's words fit only past its cap, or only with Inputs as icons, the click puts the bar where ⋯ does (UI-W15; the UI
     // Designer and the Architecture Lead on #1019)
