@@ -1506,6 +1506,7 @@ if (!SH_CLASSIC) {
     // the bar may use the room beside the windows past the 40 % cap. Measured in the words state, in this same frame.
     let fit = '', need = 0;
     if (st.sweep === 'W' && (sweepPeek || !W.classList.contains('peek'))) {
+      W.dataset.two = '';
       W.dataset.state = 'W'; const sh = W.querySelector('.s-ph [data-step="shrink"]'); if (sh) sh.hidden = false;   // measured with its key, as it shows in words (UI-W6)
       need = sweepNeed();
       const room = sweepAsked ? Math.floor(vw - sl - M - Math.max(rightUsed, pipKeep)) : sCap;
@@ -1546,6 +1547,10 @@ if (!SH_CLASSIC) {
     // UIE-48 (#245, UI-W9, UI-W17): the hovered peek of the folded bar opens 8 px above its tab, never over it, and ends below the top row
     else if (st.sweep === 'T' && W.classList.contains('peek') && tabs.sweep) { sB = tabs.sweep.offsetHeight + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
+    // #245 (UI-W15): the words asked for by ⋯, › or the tab, where even the peek is too narrow for them in one line: two lines (shell.css), so
+    // Sweep settings isn't cut off. Asked of the row itself, laid out as one line, so where they fit nothing changes
+    W.dataset.two = '';
+    if (sweepPeek) { const row = W.querySelector('.s-sum'); if (row.scrollWidth > row.clientWidth) { W.style.setProperty('--te-keysw', W.querySelector('.s-ph').offsetWidth + 'px'); W.dataset.two = '1'; } }
     // BPD-60 (#794, UI-W11, UI-W15): the folded Chart key is one row, its keys then its swatches, wrapping to more lines at 340 px or 40 % of
     // the stage, and 8 px clear of Inputs and of the sweep bar where they share a height. Without room for a row it stays a 52 px column.
     { const n = anal && st.drawing === 'I' && dShown ? D.querySelectorAll('.te-keysw').length : 0; let row = 0;
