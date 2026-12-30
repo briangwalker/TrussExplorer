@@ -34,7 +34,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | ART-K1 | `page`, `grid` | built | — | — | shell.css #stage tokens; themes override |
-| ART-K2 | `panel`, `panel-peek` | partly | #221 | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek`, and `notebook-calc.css` also sets `opacity:.92` on it (116cc14). Seen on 4b10005 in five looks (OG not tried): at 390 px wide with Inputs in words, View options' peek lies over its own tab and the tab's words show through. #1069, in review, gives View options' peek a solid ground over the open Drawing window |
+| ART-K2 | `panel`, `panel-peek` | partly | #221 | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek`, and `notebook-calc.css` also sets `opacity:.92` on it (116cc14). Seen on 4b10005 in five looks (OG not tried): at 390 px wide with Inputs in words, View options' peek lies over its own tab and the tab's words show through. View options' peek has a solid ground over the open Drawing window (#1069); the other peeks don't yet |
 | ART-K3 | `surface`, `surface-2` | built | — | — |  |
 | ART-K4 | `line`, `line-soft` | built | — | — |  |
 | ART-K5 | `ink`, `muted` | built | — | — |  |
