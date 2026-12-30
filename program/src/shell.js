@@ -736,10 +736,9 @@ if (!SH_CLASSIC) {
     }, true);
   });
   // UIE-50 (#245, UI-W9): one hovered peek at a time: pointing at another tab closes the peek of these two at once, not after its wait. One that
-  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17). From View options to the Drawing tab
-  // it still waits: layout() puts that tab lower while View options peeks, so closing at once would pull it from under the pointer
+  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17)
   Object.entries(tabs).forEach(([at, t]) => t.addEventListener('mouseenter', () => ['sweep', 'view'].forEach(id => {
-    const W = wins[id]; if (id === at || (id === 'view' && at === 'drawing') || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
+    const W = wins[id]; if (id === at || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
     W.classList.remove('peek'); layout();
   })));
   // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these two as well, without moving the pointer, by pieces.js's rules: from inside it or
@@ -1406,7 +1405,7 @@ if (!SH_CLASSIC) {
       }
       // ...and 8 px above the folded small view's tab, which lies on the bottom edge (placed below)
       if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > vh - 36 && vCap(vh - 36 - vTop)) return layout(true, vPeek, vFoc);
-      if (vShown()) vRB = Math.ceil(V.getBoundingClientRect().bottom);
+      if (vShown() && !(st.view === 'T' && V.classList.contains('peek'))) vRB = Math.ceil(V.getBoundingClientRect().bottom);   // a hovered peek moves nothing: the Chart key and its tab stay (UIE-51, UI-W17)
       if (vT) {
         vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px'; vT.classList.remove('tab-low');
         if (vTabOn && vT.getClientRects().length) {
@@ -1675,7 +1674,12 @@ if (!SH_CLASSIC) {
       const wide = parseFloat(V.style.maxWidth), room = Math.floor(r.left - 8 - Math.max(it, leftUsed));
       // UIE-49 (UI-W17): too little room beside the tab, on a very narrow page: the peek keeps placeViewPeek()'s place, at its own width
       if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
+      // UIE-51 (UI-W17): there it may lie over its own tab, never over the Chart key's, which no longer moves out of its way
+      else if (!dT.hidden) { const d = dT.getBoundingClientRect(), p = V.getBoundingClientRect(); if (d.width && p.right > d.left - 8 && p.left < d.right && p.bottom > d.top - 8 && p.top < d.bottom) V.style.right = Math.ceil(vw - d.left + 8) + 'px'; }
     }
+    // UIE-51 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window it has a solid ground, so that window's words don't show through
+    { const on = anal && !vFit && st.view === 'T' && V.classList.contains('peek') && dShown, d = on && D.getBoundingClientRect(), p = on && V.getBoundingClientRect(), over = on && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom;
+      V.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; V.style.opacity = over ? '1' : ''; }
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows

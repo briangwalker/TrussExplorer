@@ -992,6 +992,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       peeked = await peek('analysis', 'view'); const d = await rect(u, '.tabE[data-tab="drawing"]');
       await u.mouse.move((d.l + d.r) / 2, (d.t + d.b) / 2); await u.waitForTimeout(150);   // not hover(): that follows a tab that moves away
       check('#245 analysis: from the View options tab to the Drawing tab, that tab stays under the pointer', peeked && await u.evaluate(() => document.querySelector('.tabE[data-tab="drawing"]').matches(':hover')));
+      // UIE-51 (TE-B-2291; UI-W9, UI-W17): that peek moves no other tab, so the first closes at once and the second stays under a still pointer
+      await u.mouse.move(683, 300); await u.waitForTimeout(700); const d0 = await rect(u, '.tabE[data-tab="drawing"]');
+      peeked = await peek('analysis', 'view'); await u.waitForTimeout(150); const d1 = await rect(u, '.tabE[data-tab="drawing"]');
+      check('#245 analysis: the hovered peek of View options leaves the Drawing tab where it was', peeked && d0.w > 0 && d1.t === d0.t && d1.l === d0.l, JSON.stringify({ d0, d1 }));
+      await u.mouse.move((d1.l + d1.r) / 2, (d1.t + d1.b) / 2); await u.waitForFunction(() => document.getElementById('win-drawing').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); const on = await peeks(); await u.waitForTimeout(1200); const later = await peeks();
+      check("#245 analysis: from the View options tab to the Drawing tab only Drawing's peek shows, and it stays", on === 'drawing' && later === 'drawing', JSON.stringify({ on, later }));
+      // with the Drawing window open it lies over it, on a solid ground, and that window stays too
+      await u.mouse.move(683, 300); await u.evaluate(() => __shell.setState('drawing', 'W')); await u.waitForTimeout(700); const w0 = await rect(u, '#win-drawing');
+      peeked = await peek('analysis', 'view'); await u.waitForTimeout(150);
+      const g = await u.evaluate(() => { const c = getComputedStyle(document.getElementById('win-view')); return { op: c.opacity, bg: c.backgroundColor }; }), w1 = await rect(u, '#win-drawing');
+      check('#245 analysis: the hovered peek of View options leaves the open Drawing window where it was, on a solid ground', peeked && w0.w > 0 && w1.t === w0.t && w1.h === w0.h && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ w0, w1, g }));
+      await u.mouse.move(683, 300); await u.evaluate(() => __shell.setState('drawing', 'T'));
+      // where it may lie over its own tab (UIE-49, below) it still keeps off the Drawing tab
+      await u.setViewportSize({ width: 390, height: 844 }); await u.mouse.move(200, 500); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('view', 'T'); }); await u.waitForTimeout(1300);
+      await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+      const vw = await rect(u, '#win-view'), dt = await rect(u, '.tabE[data-tab="drawing"]');
+      check('#245 390x844 analysis, Inputs in words: the peek of View options ends left of the Drawing tab, inside the page', await u.evaluate(() => document.getElementById('win-view').classList.contains('peek')) && dt.w > 0 && vw.b > dt.t && vw.r <= dt.l && vw.l >= 0, JSON.stringify({ vw, dt }));
+      await u.mouse.move(200, 500); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(700);
       await u.mouse.move(683, 300); await pick(tab); await u.evaluate(w => w.reverse().forEach(([x, i, d]) => { __shell.go(x); __shell.setState('inputs', i); __shell.setState('drawing', d); }), was); await u.waitForTimeout(700);
     }
     // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
