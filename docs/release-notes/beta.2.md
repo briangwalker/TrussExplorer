@@ -16,6 +16,7 @@ Improved
 - The ✎ tags on the drawing work from the keyboard, and their editor opens above every window (#900, #776).
 - Undo: a change message names its input, Ctrl+Z right after Enter does what its Undo does, and one drag is one change (#509, #974, #980).
 - Folded windows open beside their tab when you point at it, Esc closes them, and one click keeps them open (#245).
+- Pointing at the folded View options no longer moves the Design history list, and on a narrow page all of it can be reached by scrolling (#245, #1070).
 - After a reload, the offer to resume a stopped large search can be seen and pressed (#1067).
 
 Fixed
@@ -35,7 +36,6 @@ Behind the scenes
 
 Known
 - A number outside a box's limits is still accepted; the limits checks switch on in a later release (#420, #421).
-- On a narrow page, the end of View options can't be reached while it is only pointed at; click its tab to open it (#1070).
 - On a phone held sideways, the sweep bar's words have almost no height in Analysis (#1081).
 - A screen reader reads the 3D bracing keys as symbols only (#1076).
 
