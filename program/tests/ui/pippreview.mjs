@@ -383,7 +383,7 @@ try {
     for (const [kind, src] of Object.entries(SIGS)) {
       await putSig(src); const e0 = errs.length;
       await q.reload({ waitUntil: 'load' }); await waitRows(q); await q.waitForFunction(() => /^Restored/.test(document.getElementById('sweepMsg').textContent) && document.getElementById('ckResume'), null, { timeout: 4000 }).catch(() => {}); await q.waitForTimeout(150);
-      const got = await q.evaluate(() => { const r = document.getElementById('ckResume'), out = { restored: /^Restored/.test(document.getElementById('sweepMsg').textContent), resume: !!r }; if (r) r.click(); out.refused = /have changed since that search/.test(document.getElementById('bigMsg').textContent); return out; });
+      const got = await q.evaluate(() => { const r = document.getElementById('ckResume'), out = { restored: /^Restored/.test(document.getElementById('sweepMsg').textContent), resume: !!r }; if (r) r.click(); out.refused = /have changed since that search/.test(document.getElementById('ckMsg').textContent); return out; });
       const s = await state(); if (!(got.restored && got.resume && got.refused && stale(s) && errs.length === e0)) badSigs.push({ kind, got, s, e: errs.slice(e0, e0 + 1) });
       // the same signature on the saved large search: load it, let the app save it again as the current sweep, and reload
       errs.length = e0; await q.evaluate(() => document.getElementById('bigRestore').click());
@@ -403,8 +403,8 @@ try {
     await reload();
     await q.evaluate(() => document.getElementById('ckResume').click());
     // the finished line is in sweepMsg; bigMsg's progress line also starts with 'Full search:', so it doesn't count as the end
-    await q.waitForFunction(() => /Full search:/.test(document.getElementById('sweepMsg').textContent) || /have changed|stopped on an error/.test(document.getElementById('bigMsg').textContent), null, { timeout: 60000 }).catch(() => {});
-    const done = await q.evaluate(() => [document.getElementById('sweepMsg').textContent, document.getElementById('bigMsg').textContent].map(t => t.slice(0, 90)));
+    await q.waitForFunction(() => /Full search:/.test(document.getElementById('sweepMsg').textContent) || /have changed|stopped on an error/.test(document.getElementById('ckMsg').textContent + document.getElementById('bigMsg').textContent), null, { timeout: 60000 }).catch(() => {});
+    const done = await q.evaluate(() => [document.getElementById('sweepMsg').textContent, document.getElementById('ckMsg').textContent, document.getElementById('bigMsg').textContent].map(t => t.slice(0, 90)));
     check('UI-S9: after a reload, Resume carries a stopped large search on to its end', n > 1 && /Full search:/.test(done[0]) && fresh(await state()), JSON.stringify({ n, done, s: await state() }));
     await q.close();
   }

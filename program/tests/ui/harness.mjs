@@ -64,6 +64,7 @@ export function checker(prefix = '') {
 // pixel against the same pixel unfocused (WCAG 1.4.11). A clipped ring changes 0 pixels; a dimmed one gives a low median.
 // The control is shot unfocused again after the focused shot: if the two differ, something else changed meanwhile (a theme's wood painted
 // late, most likely what failed CI at 9538f76), so those pixels aren't the ring's, and it is measured again, up to 5 times. 'settled' says if it held still.
+// n and med count every changed pixel; n24 and med24 only those that change by 24 levels or more over R+G+B, a11y.mjs check G's limit (RMA-146).
 export async function ringPx(p, sel) {
   let r; for (let i = 0; i < 5; i++) { r = await ringPxOnce(p, sel); if (r.missing || r.settled) break; await p.waitForTimeout(300); }
   return r;
@@ -83,9 +84,11 @@ async function ringPxOnce(p, sel) {
   const r = await p.evaluate(async ([a, b]) => {
     const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height).data; };
     const A = await px(a), B = await px(b), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
-    const L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]), cs = [];
-    for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { const l1 = L(A, i), l2 = L(B, i); cs.push((Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)); }
-    cs.sort((m, n) => m - n); return { n: cs.length, med: cs.length ? +cs[cs.length >> 1].toFixed(2) : 0 };
+    const L = (d, i) => 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]), cs = [], c24 = [];
+    for (let i = 0; i < A.length; i += 4) if (A[i] !== B[i] || A[i + 1] !== B[i + 1] || A[i + 2] !== B[i + 2]) { const l1 = L(A, i), l2 = L(B, i), c = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05); cs.push(c);
+      if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) >= 24) c24.push(c); }
+    const mid = v => { v.sort((m, n) => m - n); return v.length ? +v[v.length >> 1].toFixed(2) : 0; };
+    return { n: cs.length, med: mid(cs), n24: c24.length, med24: mid(c24) };
   }, [off.toString('base64'), on.toString('base64')]);
   return { fv, ...r, settled: off.equals(off2) };
 }

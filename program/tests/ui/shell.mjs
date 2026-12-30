@@ -1053,6 +1053,21 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       if (inp === 'W') check('#245 390x844 analysis, Inputs in words: the peek of View options is 150 px wide or more, inside the page, with no key cut off', g.peek && g.w >= 150 && g.inside && g.keys > 0 && g.cut === 0, JSON.stringify(g));
       else check('#245 390x844 analysis, Inputs as icons: the peek of View options opens 7 to 9 px from its tab', g.peek && g.gap >= 7 && g.gap <= 9, JSON.stringify(g));
     }
+    // RMA-148 (TE-B-2299, #1070; UI-W9, UI-A24): on that narrow page the peek ends inside the page too, and a wheel over it brings its last key, CSV, into sight
+    { const was = await u.evaluate(() => { __shell.go('analysis'); const q = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = q.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; q[0].click(); return on; });
+      for (const [w, h] of [[320, 640], [360, 740]]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(150, h - 60); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('view', 'T'); }); await u.waitForTimeout(1300);
+        await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(300);
+        const at = () => u.evaluate(() => { const W = document.getElementById('win-view'), r = W.getBoundingClientRect(), k = [...W.querySelectorAll('button')].find(e => e.textContent.trim() === 'CSV' && e.getClientRects().length), q = k && k.getBoundingClientRect();
+          return { peek: W.classList.contains('peek'), t: r.top, b: r.bottom, l: r.left, r: r.right, page: innerHeight, csv: q ? [q.top, q.bottom] : null, csvIn: !!q && q.top >= r.top && q.bottom <= Math.min(r.bottom, innerHeight) && q.left >= r.left && q.right <= r.right }; });
+        const g = await at();
+        check(`#1070 ${w}x${h} analysis, Inputs in words: the peek of View options ends inside the page`, g.peek && g.b > g.t && g.b <= g.page, JSON.stringify(g));
+        await u.mouse.move((g.l + g.r) / 2, (g.t + Math.min(g.b, g.page)) / 2, { steps: 5 });
+        // each later layout() puts the window's scroll back to its top (on the base too, the open window as well), so the wheel turns again until one reading has all of it
+        let z = null; for (let i = 0; i < 8 && !(z && z.peek && z.csvIn); i++) { await u.mouse.wheel(0, 2000); await u.waitForTimeout(250); z = await at(); }
+        check(`#1070 ${w}x${h} analysis, Inputs in words: after a wheel over that peek CSV lies wholly inside it, and it is still open`, z.peek && z.csvIn && z.b <= z.page, JSON.stringify(z));
+      }
+      await u.mouse.move(200, 500); await u.evaluate(t => [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === t).click(), was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
     for (const [w, h, as] of [[390, 844, 'I'], [560, 900, 'I'], [1024, 600, 'T'], [1366, 768, 'T']]) {
@@ -1211,12 +1226,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
   // RMA-143 (#218, ART-S5, ART-K17, WCAG 1.4.11): Inputs' boxes, lists and tick boxes have the 3 px --te-focus ring, not ui.html's 2 px --accent one.
   // The two fields measured in the generated wood were 2.57 to 2.93 before; swOnQ is an unticked Sweep key, whose own ring colour has to win
   // 'settled' isn't asked here: on a slow machine the wood's grain is now and then drawn a few pixels 1 to 3 levels off after a blur, and stays so (CI on
-  // #1062). The count of changed pixels stands guard instead: a tick box's ring is 166 to 192 of the clip's about 900; wood painted late changes far more
+  // #1062, and red on bd12b75). So only pixels that change by 24 levels or more count (n24, med24; RMA-147): a tick box's ring is 166 to 192 of them, a
+  // 2 px ring 128 or fewer, and wood painted late far more
   { const u = await openPage(b, srv.url); await waitRows(u);
     const look = async th => { await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500); };
     for (const [th, q] of [['notebook-calc-gen', '#imperf3d'], ['notebook-calc-gen', '#swOnZ'], ['notebook-calc-calc', '#swOnQ']]) { await look(th);
       const r = await ringPx(u, q), s = await u.evaluate(q => ({ on: document.getElementById('stage').dataset.theme, ticked: document.querySelector(q).checked }), q);
-      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.n >= 100 && r.n <= 260 && r.med >= 3, JSON.stringify([s, r])); }
+      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.n24 >= 150 && r.n24 <= 260 && r.med24 >= 3, JSON.stringify([s, r])); }
     await u.evaluate(() => __shell.noteUnlock('sweep-finished'));   // OG
     const out = {};
     for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) { await look(th); await u.keyboard.press('Shift');
@@ -1225,15 +1241,41 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('RMA-143: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-146 (#218, ART-S5, WCAG 1.4.11): the ring on the 3D bracing keys shows all the way round. The keys right below ('ends only', 'all single' ...)
+  // covered its lower side, and the wood looks' 4 px put it on the next key's edge: 231 pixels at 2.47 on the first one here before. No 'settled' on wood,
+  // and only pixels that change by 24 levels or more there (n24, med24): CI once counted 147 more, most likely faint wood grain (467 at 2.13, here 320 at 4.89)
+  { const u = await openPage(b, srv.url); await waitRows(u);
+    const look = async th => { await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500); };
+    const key = q => u.evaluate(q => { const e = document.querySelector(q); return { on: document.getElementById('stage').dataset.theme, picked: !!e && e.classList.contains('sel') }; }, q);
+    await look('notebook-calc-gen'); const q1 = '#d3Frames button:nth-of-type(2)', r1 = await ringPx(u, q1), k1 = await key(q1);
+    check("RMA-146: notebook-calc-gen: the second Cross-frames key's ring is 3:1 or more, and none of it is covered", k1.on === 'notebook-calc-gen' && !k1.picked && r1.fv && r1.n24 >= 280 && r1.med24 >= 3, JSON.stringify([k1, r1]));
+    await look('blueprint'); const q2 = '#d3Frames button.sel', r2 = await ringPx(u, q2), k2 = await key(q2);
+    check("RMA-146: blueprint: the picked Cross-frames key's ring is 3:1 or more", k2.on === 'blueprint' && k2.picked && r2.fv && r2.n > 0 && r2.med >= 3, JSON.stringify([k2, r2]));
+    check('RMA-146: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
+  // RMA-147 (#664, ART-S5, WCAG 1.4.11): on the calculator screen a folded window's edge tab has a dark bezel, and its ring was the dark brown one, half on
+  // it (1.69 to 1.82). It is cream and wholly on the bezel now: 356 pixels or more; a 2 px ring gives 280 or fewer on three of the five. n24 and med24, as above
+  { const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u);
+    const IDS = ['inputs', 'view', 'drawing', 'sweep', 'pip'];
+    await u.evaluate(() => { __shell.applyTheme('notebook-calc-calc'); document.querySelector('#shellNav [data-sw="a:2"]').click(); }); await u.waitForTimeout(900);
+    await u.evaluate(ids => ids.forEach(id => __shell.setState(id, 'T')), IDS); await u.waitForTimeout(500);
+    const at = await u.evaluate(ids => ({ on: document.getElementById('stage').dataset.theme, place: __shell.state.place, folded: ids.filter(id => __shell.state.w[__shell.state.place][id] === 'T').length }), IDS), out = {};
+    for (const id of IDS) out[id] = await ringPx(u, `.tabE[data-tab="${id}"]`);
+    check("RMA-147: notebook-calc-calc, Analysis 2D: every folded window's edge tab has a ring of 3:1 or more, 3 px wide", at.on === 'notebook-calc-calc' && at.place === 'analysis' && at.folded === 5 && Object.values(out).every(r => r.fv && r.n24 >= 300 && r.med24 >= 3), JSON.stringify([at, out]));
+    check('RMA-147: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
+  // Only pixels that change by 24 levels or more count (n24, med24; RMA-147), so faint wood grain doesn't; n and med are printed to compare
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
     await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
     const out = {};
     for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) {
       await u.evaluate(v => { const e = document.getElementById('themeSel'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, th); await u.waitForTimeout(400);
-      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), settled: r.map(x => x.settled) };
+      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), n24: r.map(x => x.n24), med24: r.map(x => x.med24), settled: r.map(x => x.settled) };
     }
-    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
+    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n24.every(n => n >= 150) && o.med24.every(m => m >= 3)), JSON.stringify(out));
     check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
@@ -1258,6 +1300,67 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       check(`#218, ${name}: the small view still lies over the picture`, top === 'pip', String(top));
     }
     check('#218: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
+  // ---------- #1067 (UI-S9, UI-K4, WCAG 2.4.7; BPD-97): after a reload, the offer to resume a stopped large search can be seen and pressed ----------
+  { const u = await openPage(b, srv.url, { width: 1366, height: 768 }), $e = (f, a) => u.evaluate(f, a);
+    const idle = () => u.waitForFunction(() => __dbg.rows.length > 0 && !document.getElementById('runSweep').disabled && document.getElementById('bigCancel').hidden, null, { timeout: 90000 });
+    // a saved place, put in by script from the kept sweep's own signature: k of n designs, in a form a real search can carry on from
+    const place = (k, n, more = {}) => $e(([k, n, more]) => new Promise(res => { const o = indexedDB.open('se310-truss', 1); o.onsuccess = () => { const st = o.result.transaction('big', 'readwrite').objectStore('big'), g = st.get('cur'); g.onsuccess = () => {
+      const v = g.result, F = () => new Float32Array(0), w = st.put({ ver: v.ver, wv: 2, when: v.when, sig: v.sig, total: n, n, m: null, b: null, T: null, kpos: true, hrs: 0, k, bStart: 0, ms: 0, ctx: v.ctx, idxA: new Float64Array(0), woodA: F(), capA: F(), combA: F(), flag: new Uint8Array(0), kept: [], sample: [], seen: 0, unstable: 0, passN: 0, why: { edge: 0, env: 0, defl: 0, strength: 0 }, top: [], pre: false, screened: 0, ...more }, 'ckpt');
+      w.onsuccess = () => { o.result.close(); res(); }; }; }; }), [k, n, more]);
+    const back = async (offer = true) => { await u.reload({ waitUntil: 'load' }); await idle(); if (offer) await u.waitForFunction(() => { const k = document.getElementById('ckKey'); return !!k && !k.hidden; }, null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(400); };
+    const look = () => $e(() => { const W = document.getElementById('win-sweep'), q = i => document.getElementById(i), on = e => !!e && e.getClientRects().length > 0, S = W.querySelector('.s-sum').getBoundingClientRect(), k = q('ckKey'), r = k && k.getBoundingClientRect(), c = q('sweepCount').getBoundingClientRect(), W0 = W.getBoundingClientRect();
+      return { at: document.activeElement.id || document.activeElement.dataset.ic || document.activeElement.tagName, key: on(k) ? k.textContent : '', name: k ? k.getAttribute('aria-label') : '', whole: on(k) && r.left >= S.left && r.right <= S.right && k.scrollWidth <= k.clientWidth && k.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), count: c.width > 20, prog: on(W.querySelector('.te-sweepprog')), more: W.dataset.more === '1',
+        msg: q('ckMsg') && on(q('ckMsg')) ? q('ckMsg').textContent : '', seen: q('ckMsg') && on(q('ckMsg')) ? (() => { const m = q('ckMsg').getBoundingClientRect(); return m.top >= W0.top && m.bottom <= W0.bottom && m.width > 60; })() : false, bar: [W.dataset.state, W.dataset.two, Math.round(W0.width), Math.round(W0.height)].join() }; });
+    const rest = async () => { const a = [(await look()).bar]; for (let i = 0; i < 3; i++) { await $e(() => __shell.layout()); a.push((await look()).bar); } return a; };
+    await idle(); await u.waitForTimeout(1500);   // the app keeps the starter sweep in the browser first
+    const n = await $e(() => +document.getElementById('sweepCount').textContent.replace(/[^0-9]/g, '')), k11 = Math.ceil(n * 0.11);
+    await place(k11, n); await back();
+    let s = await look(), ring = await ringPx(u, '#ckKey');
+    check('#1067, 1366 x 768: Resume 11 % stands whole in the count line\'s place, with its ring, and the empty progress bar is gone', s.key === 'Resume 11 %' && s.whole && !s.count && !s.prog && ring.n >= 100 && ring.med >= 3, JSON.stringify({ s, ring }));
+    check('#1067: its spoken name starts with the words and gives the count', s.name === `Resume 11 %, ${k11.toLocaleString('en-US')} of ${n.toLocaleString('en-US')} designs done`, s.name);
+    { const a = await rest(); check('#1067: the bar is the same after three more layouts', new Set(a).size === 1, a.join(' | ')); }
+    await u.click('#sweepMore'); s = await look();
+    check('#1067: at the top of Sweep settings the whole sentence, with Resume it and Discard', /^A large search stopped at [\d,]+ of [\d,]+ designs \(.+\)\.$/.test(s.msg) && s.seen && await visible(u, '#ckResume') && await visible(u, '#ckDrop'), JSON.stringify(s));
+    await u.click('#sweepMore');
+    // folded, and as icons
+    { const f = await $e(() => { __shell.setState('sweep', 'T'); const t = document.querySelector('.tabE[data-tab="sweep"]'), a = [t.textContent, t.getAttribute('aria-label')]; __shell.setState('sweep', 'I'); a.push([...document.querySelectorAll('#win-sweep .s-icons [data-ic]')].map(e => e.textContent + '|' + e.getAttribute('aria-label')).join(' ')); return a; });
+      check('#1067: folded, the tab\'s spoken name says so; as icons ▮▶ stands right after ▶', /Sweep/.test(f[0]) && !/resume/i.test(f[0]) && /large search can be resumed/.test(f[1]) && /^▶\|Run the sweep ▮▶\|Resume 11 %, .* designs done ⋯\|/.test(f[2]), JSON.stringify(f)); }
+    // a changed input, from the icons: nothing starts, the bar shows its words and the reason
+    const h = await $e(() => { const e = document.getElementById('swH1'), was = e.value; e.value = +was + 10; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); return was; });
+    await u.focus('#win-sweep .s-icons [data-ic="resume"]'); await u.keyboard.press('Enter'); await u.waitForTimeout(300); s = await look();
+    const said = await $e(() => document.getElementById('bigLive').textContent);
+    check('#1067: with a changed input nothing starts: the reason is in sight and read out, and the focus is on the key', /have changed since that search/.test(s.msg) && s.seen && s.more && s.at === 'ckKey' && s.whole && /have changed since that search/.test(said) && await visible(u, '#ckDrop') && !(await $e(() => document.getElementById('runSweep').disabled)), JSON.stringify({ s, said }));
+    // the inputs back: Run sweep first (the offer steps aside and comes back), then a real resumed search, both from the keyboard
+    await $e(v => { const e = document.getElementById('swH1'); e.value = v; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); }, h);
+    await u.focus('#runSweep'); await u.keyboard.press('Enter'); await u.waitForTimeout(30); const run = await look(); await idle(); await u.waitForTimeout(200); s = await look();
+    check('#1067: while a sweep runs the count line and the progress bar are back; afterwards the offer is', !run.key && run.count && run.prog && run.at === 'sweepCount' && s.key === 'Resume 11 %' && s.at === 'runSweep', JSON.stringify({ run, s }));
+    await $e(() => { document.getElementById('sweepMsg').textContent = ''; });
+    await u.focus('#ckKey'); await u.keyboard.press('Enter'); await u.waitForTimeout(30); const res = await look();
+    await u.waitForFunction(() => /^Full search:/.test(document.getElementById('sweepMsg').textContent), null, { timeout: 90000 }).catch(() => {}); await idle(); await u.waitForTimeout(500); s = await look();
+    const msg = await u.textContent('#sweepMsg');
+    check('#1067: Resume carries the search on to its end; the focus waits on the count line, then goes to Run sweep, and the offer is gone', res.at === 'sweepCount' && !res.key && msg.startsWith(`Full search: ${n.toLocaleString('en-US')} designs`) && !s.key && s.count && s.at === 'runSweep', JSON.stringify({ res, s, msg: msg.slice(0, 60) }));
+    // Discard; and a page 390 px wide
+    await u.setViewportSize({ width: 390, height: 844 }); await place(k11, n); await back();
+    await $e(() => { __shell.setState('sweep', 'W'); const g = document.querySelector('#win-sweep .s-icons [data-ic="grow"]'); if (g && g.getClientRects().length) g.click(); }); await u.waitForTimeout(300);
+    s = await look(); ring = await ringPx(u, '#ckKey'); const a = await rest();
+    check('#1067, 390 x 844: after ⋯ the key is whole, with its ring, and the bar stays the same', s.key === 'Resume 11 %' && s.whole && ring.n >= 100 && ring.med >= 3 && new Set(a).size === 1, JSON.stringify({ s, ring, a }));
+    await u.click('#sweepMore'); await u.waitForTimeout(200); s = await look(); await u.focus('#ckDrop'); await u.keyboard.press('Enter'); await u.waitForTimeout(200); const gone = await look();
+    check('#1067, 390 x 844: the sentence is in sight there; Discard ends the offer with the focus on Sweep settings', s.seen && !gone.key && !gone.msg && gone.prog && gone.at === 'sweepMore', JSON.stringify({ s, gone }));
+    await back(false); check('#1067: and it is gone after a reload too', !(await look()).key);
+    // what the browser's storage holds may be anything: it goes in as text, and what isn't a number makes no offer
+    const odd = []; for (const [kind, k, more, offer] of [['a when with HTML', 5, { when: '<img src=x onerror="window.__x=1">' }, true], ['a when that is a bigint', 5, { when: 1n }, true], ['a k with HTML', '<img src=x onerror="window.__x=1">', {}, false], ['no k', undefined, {}, false], ['a k below 0', -1, {}, false]]) {
+      await place(k, n, more); await back(offer); const g = await $e(() => ({ on: !document.getElementById('ckBox').hidden, t: document.getElementById('ckMsg').textContent, el: document.getElementById('ckMsg').children.length, x: window.__x })), key = await $e(() => document.getElementById('ckKey').textContent);
+      if (g.on !== offer || g.el || g.x || (offer && (key !== 'Resume' || !/designs\.$/.test(g.t)))) odd.push({ kind, g, key }); }
+    check('#1067: a saved place of any kind is shown as text or not offered; under 1 % the key says only Resume', odd.length === 0, JSON.stringify(odd));
+    check('#1067: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+    // the v61 layout has no bar: the sentence and its two keys show in the sweep section, without the bar's key
+    const v = await openPage(b, srv.url + '?layout=classic', { width: 1366, height: 768 }); await v.waitForFunction(() => __dbg.rows.length > 0 && !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
+    await v.evaluate(() => new Promise(res => { const o = indexedDB.open('se310-truss', 1); o.onsuccess = () => { const w = o.result.transaction('big', 'readwrite').objectStore('big').put({ ver: 1, wv: 2, when: new Date().toISOString(), sig: '"x"', total: 9000, n: 9000, k: 1000 }, 'ckpt'); w.onsuccess = () => res(); }; }));
+    await v.reload({ waitUntil: 'load' }); await v.waitForSelector('#ckResume', { timeout: 15000 }).catch(() => {}); await v.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
+    const c1 = [await visible(v, '#ckMsg'), await visible(v, '#ckResume'), await visible(v, '#ckDrop'), !(await visible(v, '#ckKey'))]; await v.click('#ckResume'); const why = await v.textContent('#ckMsg'); await v.click('#ckDrop');
+    check('#1067, ?layout=classic: the sentence, Resume it and Discard show there; a refusal says why; Discard takes them away', c1.every(Boolean) && /have changed/.test(why) && !(await visible(v, '#ckBox')) && v.errs.length === 0, JSON.stringify({ c1, why, e: v.errs })); await v.close();
   }
 
   // ---------- ?layout=classic keeps the v61 page ----------

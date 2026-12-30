@@ -365,6 +365,9 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage :where(#inputsPane) :is(input,select):focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 #stage :where(#inputsPane) input[type="checkbox"]:focus-visible{outline-offset:1px}
 #stage[data-theme^="notebook-calc"] :where(#inputsPane) :is(input,select):focus-visible{outline-style:dashed}
+/* RMA-146 (#218, ART-S5): the small bracing keys (Top plane, Bottom plane, Cross-frames) have 'ends only', 'all single' ... right below them,
+   drawn later, so those covered the lower side of the ring. The key with the keyboard focus lies on top while it has it */
+#stage :is(#d3Top,#d3Bot,#d3Frames) button:focus-visible{position:relative;z-index:1}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane>details.grp>summary{margin-left:6px;margin-right:6px;padding-left:10px;padding-right:10px;scroll-margin-block:7px}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane{padding-bottom:7px}
 
@@ -401,6 +404,11 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #win-sweep[data-two="1"] .s-sum>.te-sweepprog{flex-basis:28px;max-width:none}
 #stage #win-sweep[data-two="1"] .s-sum>.note:focus-visible{flex:1 1 0}
 #stage #win-sweep[data-two="1"] .s-sum>.note:not(:focus-visible){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+/* #1067 (UI-S9, BPD-97): while the offer to resume a stopped large search stands, its key has the count line's place and the empty progress bar isn't
+   shown. The count line stays in the page for a screen reader, and to hold the focus of a run started from the keyboard */
+#stage #win-sweep .s-sum>#ckKey{flex:0 0 auto;white-space:nowrap}
+#stage #win-sweep.resume .s-sum>.te-sweepprog{display:none}
+#stage #win-sweep.resume .s-sum>#sweepCount{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 #stage #win-sweep>#sweepSheetPop{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:10px;border:1px solid var(--te-ctl-line);border-radius:10px;background-color:var(--te-surface);color:var(--te-ink);box-shadow:0 8px 28px rgba(20,30,40,.25);overflow:auto;flex-direction:column;gap:8px}
 #stage #win-sweep>#sweepSheetPop:popover-open{display:flex}
 #stage #win-sweep>#sweepSheetPop:focus{outline:none}
