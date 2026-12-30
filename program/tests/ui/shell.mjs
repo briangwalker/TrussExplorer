@@ -1025,6 +1025,20 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#245 ${w}x${h} analysis: the hovered peek of View options leaves the Design history list where it was`, g.peek && g.rows > 4 && h0.w > 0 && ['l', 't', 'r', 'b'].every(k => h1[k] === h0[k]), JSON.stringify({ rows: g.rows, h0, h1 }));
         check(`#245 ${w}x${h} analysis: over the Design history list that peek has a solid ground`, g.peek && v.b > h1.t && v.t < h1.b && v.l < h1.r && v.r > h1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, h1, g }));
       }
+      // UIE-53 (TE-B-2301, #1080; UI-W17, ART-K2): nor do the hovered peeks of the folded Sweep bar and small view, which shortened it from below
+      const sweep = await u.evaluate(() => { const q = __shell.state.w.analysis.sweep; ['sweep', 'pip'].forEach(w => __shell.setState(w, 'T')); return q; });
+      for (const [w, h] of [[1366, 768], [1024, 600]]) for (const [id, name] of [['sweep', 'the Sweep bar'], ['pip', 'the small view']]) {
+        await u.mouse.move(200, 300); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300);
+        await u.evaluate(() => { const B = document.querySelector('#histTbl tbody'); for (let i = 0; i < 24; i++) { const c = B.rows[0].cloneNode(true); c.className = 'copy53'; c.querySelectorAll('input').forEach(e => e.remove()); B.append(c); } __shell.layout(); __shell.layout(); });
+        await u.waitForTimeout(300);
+        const list = '#fsFill > [data-panel="hist"]', h0 = await rect(u, list);
+        await u.hover(`.tabE[data-tab="${id}"]`); await u.waitForFunction(id => document.getElementById('win-' + id).classList.contains('peek'), id, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+        const h1 = await rect(u, list), v = await rect(u, '#win-' + id), g = await u.evaluate(id => { const W = document.getElementById('win-' + id), c = getComputedStyle(W); return { peek: W.classList.contains('peek'), op: c.opacity, bg: c.backgroundColor, rows: document.querySelectorAll('#histTbl tbody tr').length }; }, id);
+        await u.evaluate(() => document.querySelectorAll('.copy53').forEach(e => e.remove()));
+        check(`#1080 ${w}x${h} analysis: the hovered peek of ${name} leaves the Design history list where it was`, g.peek && g.rows > 4 && h0.w > 0 && ['l', 't', 'r', 'b'].every(k => h1[k] === h0[k]), JSON.stringify({ rows: g.rows, h0, h1 }));
+        check(`#1080 ${w}x${h} analysis: over the Design history list the peek of ${name} has a solid ground`, g.peek && v.b > h1.t && v.t < h1.b && v.l < h1.r && v.r > h1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, h1, g }));
+      }
+      await u.mouse.move(200, 300); await u.waitForTimeout(1300); await u.evaluate(q => __shell.setState('sweep', q), sweep);
       await u.evaluate(q => __shell.setState('pip', q), pip);
       await u.mouse.move(200, 500); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(700);
       await u.mouse.move(683, 300); await pick(tab); await u.evaluate(w => w.reverse().forEach(([x, i, d]) => { __shell.go(x); __shell.setState('inputs', i); __shell.setState('drawing', d); }), was); await u.waitForTimeout(700);
