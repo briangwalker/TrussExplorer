@@ -1180,12 +1180,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
   // RMA-143 (#218, ART-S5, ART-K17, WCAG 1.4.11): Inputs' boxes, lists and tick boxes have the 3 px --te-focus ring, not ui.html's 2 px --accent one.
   // The two fields measured in the generated wood were 2.57 to 2.93 before; swOnQ is an unticked Sweep key, whose own ring colour has to win
   // 'settled' isn't asked here: on a slow machine the wood's grain is now and then drawn a few pixels 1 to 3 levels off after a blur, and stays so (CI on
-  // #1062). The count of changed pixels stands guard instead: a tick box's ring is 166 to 192 of the clip's about 900; wood painted late changes far more
+  // #1062, and red on bd12b75). So only pixels that change by 24 levels or more count (n24, med24; RMA-147): a tick box's ring is 166 to 192 of them, a
+  // 2 px ring 128 or fewer, and wood painted late far more
   { const u = await openPage(b, srv.url); await waitRows(u);
     const look = async th => { await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500); };
     for (const [th, q] of [['notebook-calc-gen', '#imperf3d'], ['notebook-calc-gen', '#swOnZ'], ['notebook-calc-calc', '#swOnQ']]) { await look(th);
       const r = await ringPx(u, q), s = await u.evaluate(q => ({ on: document.getElementById('stage').dataset.theme, ticked: document.querySelector(q).checked }), q);
-      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.n >= 100 && r.n <= 260 && r.med >= 3, JSON.stringify([s, r])); }
+      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.n24 >= 150 && r.n24 <= 260 && r.med24 >= 3, JSON.stringify([s, r])); }
     await u.evaluate(() => __shell.noteUnlock('sweep-finished'));   // OG
     const out = {};
     for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) { await look(th); await u.keyboard.press('Shift');
@@ -1207,15 +1208,28 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('RMA-146: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-147 (#664, ART-S5, WCAG 1.4.11): on the calculator screen a folded window's edge tab has a dark bezel, and its ring was the dark brown one, half on
+  // it (1.69 to 1.82). It is cream and wholly on the bezel now: 356 pixels or more; a 2 px ring gives 280 or fewer on three of the five. n24 and med24, as above
+  { const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u);
+    const IDS = ['inputs', 'view', 'drawing', 'sweep', 'pip'];
+    await u.evaluate(() => { __shell.applyTheme('notebook-calc-calc'); document.querySelector('#shellNav [data-sw="a:2"]').click(); }); await u.waitForTimeout(900);
+    await u.evaluate(ids => ids.forEach(id => __shell.setState(id, 'T')), IDS); await u.waitForTimeout(500);
+    const at = await u.evaluate(ids => ({ on: document.getElementById('stage').dataset.theme, place: __shell.state.place, folded: ids.filter(id => __shell.state.w[__shell.state.place][id] === 'T').length }), IDS), out = {};
+    for (const id of IDS) out[id] = await ringPx(u, `.tabE[data-tab="${id}"]`);
+    check("RMA-147: notebook-calc-calc, Analysis 2D: every folded window's edge tab has a ring of 3:1 or more, 3 px wide", at.on === 'notebook-calc-calc' && at.place === 'analysis' && at.folded === 5 && Object.values(out).every(r => r.fv && r.n24 >= 300 && r.med24 >= 3), JSON.stringify([at, out]));
+    check('RMA-147: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
+  // Only pixels that change by 24 levels or more count (n24, med24; RMA-147), so faint wood grain doesn't; n and med are printed to compare
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
     await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });
     const out = {};
     for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) {
       await u.evaluate(v => { const e = document.getElementById('themeSel'); e.value = v; e.dispatchEvent(new Event('change', { bubbles: true })); }, th); await u.waitForTimeout(400);
-      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), settled: r.map(x => x.settled) };
+      const r = [await ringPx(u, '#dockBtn'), await ringPx(u, '#navTab')]; out[th] = { on: await u.evaluate(() => document.getElementById('stage').dataset.theme), n: r.map(x => x.n), med: r.map(x => x.med), n24: r.map(x => x.n24), med24: r.map(x => x.med24), settled: r.map(x => x.settled) };
     }
-    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n.every(n => n >= 150) && o.med.every(m => m >= 3)), JSON.stringify(out));
+    check("#1006: the folded top bar's keys: each ring is 3:1 or more on the pixels, in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.n24.every(n => n >= 150) && o.med24.every(m => m >= 3)), JSON.stringify(out));
     check('#1006: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
