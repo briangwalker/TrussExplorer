@@ -281,12 +281,29 @@ $('dockBtn').addEventListener('click', ev => { ev.stopPropagation(); const m = $
 // $('runSweep').click() 700 ms after an open, the start-up sweep at 1.2 s) bubble here too and shut a menu the person had just opened
 document.addEventListener('click', ev => { if (ev.isTrusted && !ev.target.closest('#dock, #dockMenu, #dockBtn')) closeDock(); });
 // Esc closes the open ☰ menu. Focus inside it would fall to <body> once it hides, so it goes back to ☰ (RMA-56, #665);
-// focus anywhere else stays where it is. Not in closeDock(): a click outside keeps its own focus
+// focus anywhere else stays where it is. Not in closeDock(): Tab out of the menu keeps the focus where it went
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !$('dockMenu').hidden) { const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus(); } });
 // Tab or Shift+Tab out of the open ☰ menu closes it, and focus stays where it went, so the menu never hides the control that has it
 // (RMA-142, #217, UI-W8; the ✎ editor in 30-drawing.js has the same rule). A toast's own button doesn't count as outside.
 // '#dockBtn', not '#dock': in the v61 layout the View switch is in #dock too, and it is outside the menu
 document.addEventListener('focusin', ev => { if (!$('dockMenu').hidden && ev.target.matches(':focus-visible') && !ev.target.closest('#dockMenu, #dockBtn, .te-toast')) closeDock(); });
+// a press outside the open ☰ menu closes it and does nothing else (RMA-145, #217, #234, UI-W8), as the sweep count's ▾ pop-up does in
+// shell.js: caught on window at the pointer-down, before what lies under it, and the rest of that one press is eaten too. Focus inside the
+// menu goes back to ☰; focus anywhere else stays. A person's press only: the app clicks its own keys by script. '#dock' is the v61
+// layout's bar, whose own keys still act; the click listener above closes the menu for those
+(function () {
+  let eat = false;
+  window.addEventListener('pointerdown', ev => {
+    eat = false; if (!ev.isTrusted || $('dockMenu').hidden || ev.target.closest('#dock, #dockMenu, #dockBtn, .te-toast')) return;
+    eat = true; ev.preventDefault(); ev.stopImmediatePropagation();
+    const inside = $('dockMenu').contains(document.activeElement); closeDock(); if (inside) $('dockBtn').focus({ preventScroll: true, focusVisible: false });   // no ring after a press, also when a key opened the menu
+  }, true);
+  ['mousedown', 'mouseup', 'pointerup', 'click', 'dblclick'].forEach(k => window.addEventListener(k, ev => {
+    if (!eat || !ev.isTrusted || (k === 'click' && !ev.detail)) return;   // a click made by a key still acts
+    ev.preventDefault(); ev.stopImmediatePropagation(); if (k === 'click') eat = false;
+  }, true));
+  ['pointercancel', 'keydown'].forEach(k => window.addEventListener(k, () => { eat = false; }, true));
+})();
 function paintDockChecks() { $('swCompact').checked = !!S.compact; $('swHelp').checked = !S.hideHelp; }
 $('swCompact').addEventListener('change', () => { if (!!S.compact !== $('swCompact').checked) $('toggleCompact').click(); });
 $('swHelp').addEventListener('change', () => { if (!S.hideHelp !== $('swHelp').checked) $('toggleHelp').click(); });
