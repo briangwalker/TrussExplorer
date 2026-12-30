@@ -38,8 +38,9 @@ try {
       const t = `${w}x${h} ${place}`;
       if (place === 'analysis') { await p.evaluate(() => (document.querySelector('#shellNav [data-go="analysis"]') || document.querySelector('#shellNav [data-sw^="a:"]')).click()); await wait(p, 900); }
       if (!check2(`${t}: the count line has a ▾ on screen`, await words(p))) continue;
-      const a = await p.evaluate(q => { const e = document.querySelector(q), c = document.getElementById('sweepCount').getBoundingClientRect(), r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label'), x: e.getAttribute('aria-expanded'), next: e.previousElementSibling.id, gap: Math.round(r.left - c.right), w: r.width, h: r.height }; }, BTN);
-      check(`${t}: it is a button of its own beside the count line, named, 24 px or more`, /data sheet and re-check/i.test(a.name) && a.x === 'false' && a.next === 'sweepCount' && a.gap >= 0 && a.gap < 14 && a.w >= 24 && a.h >= 24, JSON.stringify(a));
+      const a = await p.evaluate(q => { const e = document.querySelector(q), two = document.getElementById('win-sweep').dataset.two === '1', c = document.getElementById(two ? 'runSweep' : 'sweepCount').getBoundingClientRect(), r = e.getBoundingClientRect(); return { two, level: Math.abs((r.top + r.bottom) / 2 - (c.top + c.bottom) / 2) < 6, name: e.getAttribute('aria-label'), x: e.getAttribute('aria-expanded'), next: e.previousElementSibling.id, gap: Math.round(r.left - c.right), w: r.width, h: r.height }; }, BTN);
+      // in the bar's two lines (#245, UI-W15) the count line takes no room, so there ▾ stands beside Run sweep
+      check(`${t}: it is a button of its own beside ${a.two ? 'Run sweep (two lines)' : 'the count line'}, named, 24 px or more`, a.level && a.two === (w === 390) && /data sheet and re-check/i.test(a.name) && a.x === 'false' && a.next === 'sweepCount' && a.gap >= 0 && a.gap < 14 && a.w >= 24 && a.h >= 24, JSON.stringify(a));
 
       // by mouse
       await p.click(BTN); await wait(p);

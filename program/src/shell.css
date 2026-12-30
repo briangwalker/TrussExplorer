@@ -381,7 +381,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #win-sweep .s-sum>.te-sweepprog{min-width:28px}
 /* #245 (UI-W15): the words asked for on a page too narrow for one line (layout() sets data-two): Run sweep, ▾ and the progress bar, then Sweep
    settings and the Shrink key, which lies over the second line's right end so that the first has the whole width. The count line and the message
-   take no room there, as when they are squeezed to nothing in one line, but they stay in the page for a screen reader */
+   take no room there, as when they are squeezed to nothing in one line, but they stay in the page for a screen reader. While a sweep started from
+   the keyboard runs, the count line holds the focus: then it shares the first line, so that its ring is in sight (UI-K4) */
 #stage #win-sweep[data-two="1"] .s-line1{display:grid}
 #stage #win-sweep[data-two="1"] .s-line1>*{grid-area:1/1}
 #stage #win-sweep[data-two="1"] .s-line1>.s-ph{place-self:end;margin-bottom:6px;z-index:2}
@@ -390,7 +391,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #win-sweep[data-two="1"] .s-sum.te-sweepbar::before{content:"";order:1;flex:0 0 100%;height:0;margin-top:-6px}
 #stage #win-sweep[data-two="1"] .s-sum>#sweepMore{order:2;margin-right:var(--te-keysw)}
 #stage #win-sweep[data-two="1"] .s-sum>.te-sweepprog{flex-basis:28px;max-width:none}
-#stage #win-sweep[data-two="1"] .s-sum>.note{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
+#stage #win-sweep[data-two="1"] .s-sum>.note:focus-visible{flex:1 1 0}
+#stage #win-sweep[data-two="1"] .s-sum>.note:not(:focus-visible){position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%)}
 #stage #win-sweep>#sweepSheetPop{position:fixed;inset:auto;margin:0;box-sizing:border-box;padding:10px;border:1px solid var(--te-ctl-line);border-radius:10px;background-color:var(--te-surface);color:var(--te-ink);box-shadow:0 8px 28px rgba(20,30,40,.25);overflow:auto;flex-direction:column;gap:8px}
 #stage #win-sweep>#sweepSheetPop:popover-open{display:flex}
 #stage #win-sweep>#sweepSheetPop:focus{outline:none}
