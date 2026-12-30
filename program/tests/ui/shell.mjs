@@ -1054,6 +1054,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#1070 ${w}x${h} analysis, Inputs in words: after a wheel over that peek CSV lies wholly inside it, and it is still open`, z.peek && z.csvIn && z.b <= z.page, JSON.stringify(z));
       }
       await u.mouse.move(200, 500); await u.evaluate(t => [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === t).click(), was); await u.waitForTimeout(500); }
+    // RMA-151 (TE-B-2306, #1089, #1070; UI-A24, WCAG 2.4.11): Space on Move in the hovered peek opens the lower window with that key still in sight,
+    // and the opened window keeps its scroll when the page is laid out again
+    { const was = await u.evaluate(() => { __shell.go('analysis'); const q = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = q.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; q[0].click();
+        return { on, pip: __shell.state.w.analysis.pip, drag: __dbg.S.tradeDrag }; });
+      const at = () => u.evaluate(() => { const W = document.getElementById('win-view'), B = W.querySelector('.s-bd'), a = document.activeElement, q = a.getBoundingClientRect(), v = B.getBoundingClientRect();
+        return { peek: W.classList.contains('peek'), state: W.dataset.state, key: a.textContent.trim(), at: Math.round(B.scrollTop), room: Math.round(v.height), end: B.scrollHeight - B.clientHeight, whole: B.contains(a) && q.height > 0 && q.top >= v.top - 1 && q.bottom <= v.bottom + 1 }; });
+      for (const [w, h, pip] of [[1024, 600, 'W'], [360, 740, 'T']]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(150, h - 60); await u.evaluate(p => { __shell.setState('inputs', 'W'); __shell.setState('pip', p); __shell.setState('view', 'T'); }, pip); await u.waitForTimeout(1300);
+        await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(300);
+        await u.evaluate(() => [...document.querySelectorAll('#tradeDrag button')].find(e => e.textContent.trim() === 'Move').focus()); const g0 = await at();
+        await u.keyboard.press('Space'); await u.waitForTimeout(600); const g = await at();
+        check(`#1089 ${w}x${h} analysis: Space on Move in the hovered peek of View options opens the window with Move, which has the focus, wholly in sight`, g0.peek && g0.whole && g0.key === 'Move' && !g.peek && g.state === 'W' && g.key === 'Move' && g.whole, JSON.stringify({ g0, g }));
+        // scrolled to its end by the person, then a resize event: the scroll stays
+        await u.evaluate(() => { const B = document.querySelector('#win-view .s-bd'); B.scrollTop = B.scrollHeight; }); const s0 = await at();
+        await u.evaluate(() => dispatchEvent(new Event('resize'))); await u.waitForTimeout(500); const s1 = await at();
+        check(`#1070 ${w}x${h} analysis: the opened View options, scrolled to its end, keeps its scroll over a resize event`, s0.end > 0 && s0.at > 0 && Math.abs(s1.at - s0.at) <= 1, JSON.stringify({ s0, s1 }));
+      }
+      await u.mouse.move(200, 500); await u.evaluate(x => { document.querySelector(`#tradeDrag [data-v="${x.drag}"]`)?.click(); __shell.setState('view', 'T'); __shell.setState('pip', x.pip); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
     for (const [w, h, as] of [[390, 844, 'I'], [560, 900, 'I'], [1024, 600, 'T'], [1366, 768, 'T']]) {
