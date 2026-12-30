@@ -1010,6 +1010,23 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const vw = await rect(u, '#win-view'), dt = await rect(u, '.tabE[data-tab="drawing"]');
       check('#245 390x844 analysis, Inputs in words: the peek of View options ends left of the Drawing tab, inside the page', await u.evaluate(() => document.getElementById('win-view').classList.contains('peek')) && dt.w > 0 && vw.b > dt.t && vw.r <= dt.l && vw.l >= 0, JSON.stringify({ vw, dt }));
       await u.mouse.move(200, 500); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(700);
+      // UIE-52 (TE-B-2297; UI-W17, ART-K2): nor does it move the Design history list, which it lies over on a solid ground. At 1024 x 600 the list
+      // had two boxes to choose from, and the peek counted for both; the narrow one is taken only where three rows don't show in the wide one, so
+      // the small view is open and the list gets copies of its first row, taken out again after
+      const pip = await u.evaluate(() => { const q = __shell.state.w.analysis.pip; ['inputs', 'drawing'].forEach(w => __shell.setState(w, 'T')); __shell.setState('pip', 'W'); return q; }); await pick('hist');
+      for (const [w, h] of [[1366, 768], [1024, 600]]) {
+        await u.mouse.move(200, 500); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(700);
+        await u.evaluate(() => { const B = document.querySelector('#histTbl tbody'); for (let i = 0; i < 4; i++) { const c = B.rows[0].cloneNode(true); c.className = 'copy52'; c.querySelectorAll('input').forEach(e => e.remove()); B.append(c); } __shell.layout(); __shell.layout(); });
+        await u.waitForTimeout(300);
+        const list = '#fsFill > [data-panel="hist"]', h0 = await rect(u, list);
+        await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+        const h1 = await rect(u, list), v = await rect(u, '#win-view'), g = await u.evaluate(() => { const W = document.getElementById('win-view'), c = getComputedStyle(W); return { peek: W.classList.contains('peek'), op: c.opacity, bg: c.backgroundColor, rows: document.querySelectorAll('#histTbl tbody tr').length }; });
+        await u.evaluate(() => document.querySelectorAll('.copy52').forEach(e => e.remove()));
+        check(`#245 ${w}x${h} analysis: the hovered peek of View options leaves the Design history list where it was`, g.peek && g.rows > 4 && h0.w > 0 && ['l', 't', 'r', 'b'].every(k => h1[k] === h0[k]), JSON.stringify({ rows: g.rows, h0, h1 }));
+        check(`#245 ${w}x${h} analysis: over the Design history list that peek has a solid ground`, g.peek && v.b > h1.t && v.t < h1.b && v.l < h1.r && v.r > h1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, h1, g }));
+      }
+      await u.evaluate(q => __shell.setState('pip', q), pip);
+      await u.mouse.move(200, 500); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(700);
       await u.mouse.move(683, 300); await pick(tab); await u.evaluate(w => w.reverse().forEach(([x, i, d]) => { __shell.go(x); __shell.setState('inputs', i); __shell.setState('drawing', d); }), was); await u.waitForTimeout(700);
     }
     // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
