@@ -734,6 +734,13 @@ if (!SH_CLASSIC) {
       const k = b && b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });   // Grow hides in words: focus goes to Shrink, never <body> (UI-K2)
     }, true);
   });
+  // UIE-50 (#245, UI-W9): one hovered peek at a time: pointing at another tab closes the peek of these two at once, not after its wait. One that
+  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17). From View options to the Drawing tab
+  // it still waits: layout() puts that tab lower while View options peeks, so closing at once would pull it from under the pointer
+  Object.entries(tabs).forEach(([at, t]) => t.addEventListener('mouseenter', () => ['sweep', 'view'].forEach(id => {
+    const W = wins[id]; if (id === at || (id === 'view' && at === 'drawing') || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
+    W.classList.remove('peek'); layout();
+  })));
   // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these two as well, without moving the pointer, by pieces.js's rules: from inside it or
   // its tab, focus goes to the tab; with focus anywhere else, what has it hears Esc first, an open pop-up takes the key, and the focus stays. A
   // number typed but not entered is never applied: the first Esc gives the one in use back, the next closes the peek
