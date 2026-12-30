@@ -816,10 +816,10 @@ if (!SH_CLASSIC) {
     const f = $('sweepMore'); if (f) f.focus({ preventScroll: true });
   }
   // UI-S9 (#1067, BPD-97): the offer to resume a stopped large search is on: the app shows its key (95-keep-safe.js)
-  // the number the count line starts with, as it is written there in any language; none for 'Step is 0 for ...' (UI-W6, #1074). From 10 million on
-  // a short form, 12.3M, so that the bar never grows over its neighbours: the whole number is in the title and the spoken name
+  // the number the count line starts with, as it is written there in any language; none for 'Step is 0 for ...' (UI-W6, #1074). From 1 million on
+  // a short form, 9.2M, so that the bar never grows over its neighbours: the whole number is in the title and the spoken name
   const sweepN = () => { const t = (/^\p{Nd}(?:[^\p{L}]*\p{Nd})?/u.exec(R.sweepCount.textContent.trim()) || [''])[0], d = t.replace(/\D/g, '');
-    return d.length > 7 ? new Intl.NumberFormat(undefined, { notation: d.length > 15 ? 'scientific' : 'compact', maximumFractionDigits: 1 }).format(+d) : t; };
+    return d.length > 6 ? new Intl.NumberFormat(undefined, { notation: d.length > 15 ? 'scientific' : 'compact', maximumFractionDigits: 1 }).format(+d) : t; };
   const canResume = () => !!$('ckKey') && !$('ckKey').hidden;
   // that search can't carry on: the bar shows its words, Sweep settings is open and at its top, where the reason is, and the focus stays on the key
   // that was pressed (from the icons: on the words' own key)

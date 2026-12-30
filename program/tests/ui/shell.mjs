@@ -1356,6 +1356,8 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       check(`#1074, ${w} x ${h}: as icons the number of designs stands whole between ▶ and ⋯, inside the bar, and its name is the count line`, s.state === 'I' && s.n !== '' && s.n === s.want && s.order === 'run n grow' && s.row && s.top && s.name, JSON.stringify(s));
     }
     await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(200);
+    const px = []; for (const [t, want] of [['wireframe', '13px 600'], ['blueprint', '13px 600'], ['notebook-calc', '16px 400'], ['notebook-calc-calc', '16px 400'], ['notebook-calc-gen', '16px 400']]) { const got = await $e(t => { __shell.applyTheme(t, { save: false }); const e = document.querySelector('#win-sweep .te-swn'), c = e && getComputedStyle(e); return c ? c.fontSize + ' ' + c.fontWeight : ''; }, t); if (got !== want) px.push([t, got]); }
+    check('#1074: the number is 13 px, and 16 px in its own weight on the calculator screens (ART-T2)', px.length === 0, JSON.stringify(px)); await $e(() => __shell.applyTheme(__shell.state.theme, { save: false })); await u.waitForTimeout(200);
     // the number follows the count line in place, so a press on ⋯ isn't lost; a step of 0 has no number
     const was = await $e(() => ({ to: document.getElementById('swH1').value, step: document.getElementById('swHs').value, n: document.querySelector('#win-sweep .te-swn')?.textContent }));
     await $e(() => { window.__g = document.querySelector('#win-sweep .s-icons [data-ic="grow"]'); }); await set('swH1', +was.to + 10); await u.waitForTimeout(100);
@@ -1364,9 +1366,9 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await set('swHs', 0); await u.waitForTimeout(100); const none = await look(); await set('swHs', was.step); await set('swH1', was.to); await u.waitForTimeout(100); s = await look();
     check('#1074: a step of 0 takes the number away, and a good step gives it back', none.n === '' && none.order === 'run grow' && s.n === was.n && s.order === 'run n grow', JSON.stringify({ none, s }));
     // a very large sweep: a short number, so the bar stays off its neighbours on a phone; the whole one is in the name
-    await u.setViewportSize({ width: 360, height: 640 }); await $e(() => { window.__t = document.getElementById('sweepCount').textContent; document.getElementById('sweepCount').textContent = '12,345,678 designs to test'; }); await u.waitForTimeout(200); s = await look();
+    await u.setViewportSize({ width: 360, height: 640 }); await $e(() => { window.__t = document.getElementById('sweepCount').textContent; document.getElementById('sweepCount').textContent = '9,234,567 designs to test'; }); await u.waitForTimeout(200); s = await look();
     const clear = await $e(() => { const a = document.getElementById('win-sweep').getBoundingClientRect(); return ['#win-pip', '.tabE[data-tab="pip"]'].every(q => { const e = document.querySelector(q), r = e && e.getBoundingClientRect(); return !r || !r.width || r.left >= a.right || r.right <= a.left || r.top >= a.bottom || r.bottom <= a.top; }); });
-    check('#1074, 360 x 640: from 10 million designs on the number is short, its name has the whole one, and the small view stays clear', s.n === '12.3M' && s.name && s.row && s.top && clear, JSON.stringify({ s, clear }));
+    check('#1074, 360 x 640: from 1 million designs on the number is short, its name has the whole one, and the small view stays clear', s.n === '9.2M' && s.name && s.row && s.top && clear, JSON.stringify({ s, clear }));
     await $e(() => { document.getElementById('sweepCount').textContent = __t; }); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(200);
     // a stopped large search on offer: ▮▶ has the number's place (UI-S9); the app shows and hides #ckKey itself, tried whole in the #1067 checks
     await $e(() => { document.getElementById('ckKey').hidden = false; }); await u.waitForTimeout(100); const offer = await look(); await $e(() => { document.getElementById('ckKey').hidden = true; }); await u.waitForTimeout(100); s = await look();
