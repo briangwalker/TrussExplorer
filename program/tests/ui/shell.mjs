@@ -1079,6 +1079,21 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('RMA-141: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-143 (#218, ART-S5, ART-K17, WCAG 1.4.11): Inputs' boxes, lists and tick boxes have the 3 px --te-focus ring, not ui.html's 2 px --accent one.
+  // The two fields measured in the generated wood were 2.57 to 2.93 before; swOnQ is an unticked Sweep key, whose own ring colour has to win
+  { const u = await openPage(b, srv.url); await waitRows(u);
+    const look = async th => { await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500); };
+    for (const [th, q] of [['notebook-calc-gen', '#imperf3d'], ['notebook-calc-gen', '#swOnZ'], ['notebook-calc-calc', '#swOnQ']]) { await look(th);
+      const r = await ringPx(u, q), s = await u.evaluate(q => ({ on: document.getElementById('stage').dataset.theme, ticked: document.querySelector(q).checked }), q);
+      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.settled && r.n > 0 && r.med >= 3, JSON.stringify([s, r])); }
+    await u.evaluate(() => __shell.noteUnlock('sweep-finished'));   // OG
+    const out = {};
+    for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) { await look(th); await u.keyboard.press('Shift');
+      out[th] = await u.evaluate(() => { const e = document.querySelector('#inputsPane #height'); e.focus(); const c = getComputedStyle(e); return { on: document.getElementById('stage').dataset.theme, type: e.type, fv: e.matches(':focus-visible'), w: c.outlineWidth, st: c.outlineStyle, off: c.outlineOffset }; }); }
+    check("RMA-143: a number box's ring is 3 px wide and 3 px out in every theme", Object.keys(out).length >= 6 && Object.entries(out).every(([th, o]) => o.on === th && o.type === 'number' && o.fv && o.w === '3px' && o.off === '3px' && o.st === (th.startsWith('notebook-calc') ? 'dashed' : 'solid')), JSON.stringify(out));
+    check('RMA-143: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
     await u.evaluate(() => { __shell.noteUnlock('sweep-finished'); while (__shell.state.bar !== 'T') document.getElementById('navFold').click(); });

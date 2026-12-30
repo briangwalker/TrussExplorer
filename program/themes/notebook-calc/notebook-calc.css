@@ -381,6 +381,8 @@
    ring (a pixel key on the Calculator screen; a stained stick elsewhere). Nothing moves (UI-T2). */
 #stage[data-theme^="notebook-calc"] .te-sweepbar #sweepMore:focus-visible{ outline-offset:1px !important; }
 #stage[data-theme="notebook-calc-calc"] .s-pan:not(.res) > * button:focus-visible{ outline-color:#1d2a1e !important; }
+/* RMA-143 (ART-S5): the Inputs boxes, lists and tick boxes on the green screen take the screen's ink too; the Sweep keys (.swchip) keep their own */
+#stage[data-theme="notebook-calc-calc"] :where(#inputsPane) :is(input,select):not(.swchip input):focus-visible{ outline-color:#1d2a1e; }
 /* ---------- 1.0.11 (UI Designer TE-B-866 SHOULD 1, QA TE-B-867 (1); ART-S5, WCAG 1.4.11; alpha.9 gate item 16) ----------
    (4) the lit place pill (.vp.on: Truss or Analysis and its 2D / 3D switch). The pill is only 2 px taller than its keys, so the
        theme's offset-4 stain ring landed half on the stain and half on the page at about 2:1 (1.95 measured). Each key's ring now
