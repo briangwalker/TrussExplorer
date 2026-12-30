@@ -1055,6 +1055,16 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#1084 ${w}x${h} ${at}: the hovered peek of the Sweep bar leaves the open small view${hist ? ' and the Design history list' : ''} where it was`, g.peek && same(p0, p1) && (!hist || same(h0, h1)), JSON.stringify({ p0, p1, h0, h1 }));
         check(`#1084 ${w}x${h} ${at}: over the open small view that peek has a solid ground`, g.peek && v.b > p1.t && v.t < p1.b && v.l < p1.r && v.r > p1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, p1, g }));
       }
+      // the small view as icons carries words too (the Graphics Designer's MUST on #1104): in Wireframe at 768 x 1024 the peek reaches it
+      await u.mouse.move(384, 300); await u.setViewportSize({ width: 768, height: 1024 });
+      const look55 = await u.evaluate(() => { const t = document.getElementById('stage').dataset.theme; __shell.applyTheme('wireframe'); for (const x of ['truss', 'analysis']) { __shell.go(x); __shell.setState('pip', 'I'); } return t; });
+      for (const at of ['truss', 'analysis']) {
+        await u.mouse.move(384, 300); await u.evaluate(x => __shell.go(x), at); await u.waitForTimeout(1300); const p0 = await rect(u, '#win-pip');
+        await u.hover('.tabE[data-tab="sweep"]'); await u.waitForFunction(() => document.getElementById('win-sweep').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+        const p1 = await rect(u, '#win-pip'), v = await rect(u, '#win-sweep'), g = await u.evaluate(() => { const W = document.getElementById('win-sweep'), c = getComputedStyle(W); return { peek: W.classList.contains('peek'), op: c.opacity, bg: c.backgroundColor }; });
+        check(`#1084 768x1024 ${at}, Wireframe: the hovered peek of the Sweep bar leaves the small view as icons where it was, and has a solid ground over it`, g.peek && p0.w > 0 && ['l', 't', 'r', 'b'].every(k => p1[k] === p0[k]) && v.b > p1.t && v.t < p1.b && v.l < p1.r && v.r > p1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ p0, p1, v, g }));
+      }
+      await u.evaluate(t => __shell.applyTheme(t), look55);
       await u.mouse.move(384, 300); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(1300);
       await u.evaluate(q => { __shell.go('truss'); q.forEach(([w, s]) => __shell.setState(w, s)); __shell.go('analysis'); }, was55);
       await u.mouse.move(200, 300); await u.waitForTimeout(1300); await u.evaluate(q => __shell.setState('sweep', q), sweep);

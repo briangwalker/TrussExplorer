@@ -1697,11 +1697,11 @@ if (!SH_CLASSIC) {
       if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => { const had = pipIn(); pipToCorner(false); pipTabFocus(had); }); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
     // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below).
-    // UIE-55 (#1084): the Sweep bar's has it over the open small view too, on every place
+    // UIE-55 (#1084): the Sweep bar's has it over the small view too, open or as icons (they carry words), on every place; a hidden one has no box
     { const hp = anal && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]'), h = hp && hp.getClientRects().length && hp.getBoundingClientRect();
       for (const [e, t] of [[W, st.sweep], [PIP, pipSt]]) {
         const p = t === 'T' && e.classList.contains('peek') && e.getBoundingClientRect(), on = b => !!b && p.left < b.right && b.left < p.right && p.top < b.bottom && b.top < p.bottom;
-        const over = p && (on(h) || (e === W && pipOpen && on(PIP.getBoundingClientRect())));
+        const over = p && (on(h) || (e === W && on(PIP.getBoundingClientRect())));
         e.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; e.style.opacity = over ? '1' : '';
       } }
     // UI-A24: the list was fitted to where the small view stood before this pass. When the sweep bar it docks to has changed since (its words for its
