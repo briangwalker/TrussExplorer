@@ -365,6 +365,9 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage :where(#inputsPane) :is(input,select):focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 #stage :where(#inputsPane) input[type="checkbox"]:focus-visible{outline-offset:1px}
 #stage[data-theme^="notebook-calc"] :where(#inputsPane) :is(input,select):focus-visible{outline-style:dashed}
+/* RMA-146 (#218, ART-S5): the small bracing keys (Top plane, Bottom plane, Cross-frames) have 'ends only', 'all single' ... right below them,
+   drawn later, so those covered the lower side of the ring. The key with the keyboard focus lies on top while it has it */
+#stage :is(#d3Top,#d3Bot,#d3Frames) button:focus-visible{position:relative;z-index:1}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane>details.grp>summary{margin-left:6px;margin-right:6px;padding-left:10px;padding-right:10px;scroll-margin-block:7px}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane{padding-bottom:7px}
 
