@@ -125,6 +125,33 @@ try {
     check(`${tag}: no page errors`, p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await p.close();
   }
+  // ---- #1076 (WCAG 4.1.2, 2.4.6, 1.3.1): the bracing keys say their place and state in words, in Inputs and in Look from
+  {
+    const p = await openPage(b, srv.url, { width: 1366, height: 900 }); await p.waitForTimeout(600);
+    await p.evaluate(() => document.querySelector('#shellNav [data-sw="t:3"]').click()); await p.waitForTimeout(1200);
+    const set = (top, bot, frame) => p.evaluate(([t, o, f]) => { Object.assign(__dbg.S.d3, { topPat: t, botPat: o, framePat: f, sec: 0 }); document.getElementById('tilt3d').dispatchEvent(new Event('change')); }, [top, bot, frame]);
+    await set(['S'], ['X'], ['D', 'N']); await p.waitForTimeout(400);
+    const row = sel => p.evaluate(s => { const g = document.querySelector(s); return { role: g.getAttribute('role'), name: g.getAttribute('aria-label'), keys: [...g.querySelectorAll('button')].map(e => ({ n: e.getAttribute('aria-label'), t: e.title, s: e.textContent })) }; }, sel);
+    const ok = (r, name, first) => r.role === 'group' && r.name === name && r.keys.length > 0 && r.keys[0].n === first;
+    const words = r => r.keys.length > 0 && r.keys.every((k, i) => k.n === k.t && k.n !== k.s && new RegExp(`^(Panel|Station) ${i + 1}: (none|single|both|one diagonal|K-brace)`).test(k.n));
+    const top = await row('#d3Top'), bot = await row('#d3Bot'), fr = await row('#d3Frames');
+    check('#1076 Inputs: Top plane is a named group, its first key Panel 1: single', ok(top, 'Top plane', 'Panel 1: single'), JSON.stringify(top));
+    check('#1076 Inputs: Bottom plane is a named group, its first key Panel 1: both', ok(bot, 'Bottom plane', 'Panel 1: both'), JSON.stringify(bot));
+    check('#1076 Inputs: Cross-frames is a named group, and the picked station says it is shown in the end view', ok(fr, 'Cross-frames', 'Station 1: one diagonal, shown in the end view') && fr.keys.slice(1).every(k => !/end view/.test(k.n)), JSON.stringify(fr));
+    check("#1076 Inputs: no key's name is only its symbol, and the tooltip says the same", [top, bot, fr].every(words));
+    // Enter goes round the five states: the name follows, the focus stays on the key
+    const sel = '#d3Frames [data-chip="framePat:0"]', seen = []; await p.evaluate(s => { for (let d = document.querySelector(s).closest('details'); d; d = d.parentElement.closest('details')) d.open = true; document.querySelector(s).focus(); }, sel);
+    for (let i = 0; i < 5; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(300); seen.push(await p.evaluate(s => document.activeElement === document.querySelector(s) ? document.activeElement.getAttribute('aria-label') : 'focus lost', sel)); }
+    check('#1076 Inputs: Enter changes the name each time and the focus stays on the key', seen.join('|') === ['one diagonal, the other way', 'both', 'K-brace', 'none', 'one diagonal'].map(w => `Station 1: ${w}, shown in the end view`).join('|'), seen.join(' | '));
+    await p.evaluate(() => __look.set('end')); await p.waitForTimeout(300);
+    const end = await row('#lookView [data-look-chips="frames"]');
+    check('#1076 Look from End: the same names in a named group', ok(end, 'Cross-frames', 'Station 1: one diagonal, shown in the end view') && words(end), JSON.stringify(end));
+    await p.evaluate(() => __look.set('top')); await p.waitForTimeout(300);
+    const lt = await row('#lookView [data-look-chips="top"]'), lb = await row('#lookView [data-look-chips="bot"]');
+    check('#1076 Look from Top: the same names in two named groups', ok(lt, 'Top plane', 'Panel 1: single') && ok(lb, 'Bottom plane', 'Panel 1: both') && words(lt) && words(lb), JSON.stringify([lt, lb]));
+    check('#1076: no page errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
+    await p.close();
+  }
   // ---- #776 (UI-W8, UI-V7): an open pop-up is above every window: no point of the ⓘ box or the Look from list is covered by a window or a tab
   for (const [w, h] of [[1440, 900], [1366, 768], [1024, 600]]) for (const id of ['infoBox', 'lookMenu']) {
     const p = await openPage(b, srv.url, { width: w, height: h }); await p.waitForTimeout(600);
