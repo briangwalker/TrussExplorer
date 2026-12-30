@@ -20,7 +20,7 @@ The app lives in `program/`; the paths below are relative to that folder.
 *For learning and model bridges, not for designing real structures.*
 It shows how a truss carries load; it can't tell you if a real bridge is safe. Real bridges need real material data, the local design code and a qualified engineer.
 
-**Found a bug?** ☰ › *Report a bug…* saves your bridge as a file and opens a short Google form; it lists what the link carries first. Or, for a bug or a question, [open an issue](https://github.com/briangwalker/TrussExplorer/issues/new/choose); that needs a free GitHub account, and issues are public. Say what you did, what you expected and what happened. A screenshot and your `.truss` file help.
+**Found a bug?** ☰ › *Report a bug…* saves your bridge as a file and opens a short Google form; it lists what the link carries first. Attaching the file is optional and needs a Google sign-in. Or, for a bug or a question, [open an issue](https://github.com/briangwalker/TrussExplorer/issues/new/choose); that needs a free GitHub account, and issues are public. Say what you did, what you expected and what happened. A screenshot and your `.truss` file help.
 
 **Want to look at the code or help?** The website runs the `balsaPixel-1.0` branch; the program is in its `program/` folder. `main` is the older v6x line. Build it with `python3 build.py` and run every test with `bash tests/run_all.sh`. [CONTRIBUTING.md](CONTRIBUTING.md) explains the rest. Pull requests from outside the team get a security review before they're merged.
 
