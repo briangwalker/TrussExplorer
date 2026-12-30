@@ -1080,7 +1080,7 @@ if (!SH_CLASSIC) {
   // right click whose release went to the browser's own menu
   let inPress = false;
   document.addEventListener('pointerdown', () => { inPress = true; }, true);
-  ['pointerup', 'pointercancel', 'keydown'].forEach(t => document.addEventListener(t, () => { inPress = false; }, true));
+  ['mouseup', 'pointercancel', 'keydown'].forEach(t => document.addEventListener(t, () => { inPress = false; }, true));
   R.pane.addEventListener('focusin', ev => {
     const P = R.pane; if (inPress || P.scrollWidth <= P.clientWidth + 1 || !ev.target.matches(':focus-visible')) return;
     const q = ev.target.getBoundingClientRect(), l = P.getBoundingClientRect().left + P.clientLeft + 8, r = l + P.clientWidth - 16;
