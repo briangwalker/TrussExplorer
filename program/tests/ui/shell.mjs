@@ -1025,6 +1025,20 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#245 ${w}x${h} analysis: the hovered peek of View options leaves the Design history list where it was`, g.peek && g.rows > 4 && h0.w > 0 && ['l', 't', 'r', 'b'].every(k => h1[k] === h0[k]), JSON.stringify({ rows: g.rows, h0, h1 }));
         check(`#245 ${w}x${h} analysis: over the Design history list that peek has a solid ground`, g.peek && v.b > h1.t && v.t < h1.b && v.l < h1.r && v.r > h1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, h1, g }));
       }
+      // UIE-53 (TE-B-2301, #1080; UI-W17, ART-K2): nor do the hovered peeks of the folded Sweep bar and small view, which shortened it from below
+      const sweep = await u.evaluate(() => { const q = __shell.state.w.analysis.sweep; ['sweep', 'pip'].forEach(w => __shell.setState(w, 'T')); return q; });
+      for (const [w, h] of [[1366, 768], [1024, 600]]) for (const [id, name] of [['sweep', 'the Sweep bar'], ['pip', 'the small view']]) {
+        await u.mouse.move(200, 300); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300);
+        await u.evaluate(() => { const B = document.querySelector('#histTbl tbody'); for (let i = 0; i < 24; i++) { const c = B.rows[0].cloneNode(true); c.className = 'copy53'; c.querySelectorAll('input').forEach(e => e.remove()); B.append(c); } __shell.layout(); __shell.layout(); });
+        await u.waitForTimeout(300);
+        const list = '#fsFill > [data-panel="hist"]', h0 = await rect(u, list);
+        await u.hover(`.tabE[data-tab="${id}"]`); await u.waitForFunction(id => document.getElementById('win-' + id).classList.contains('peek'), id, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+        const h1 = await rect(u, list), v = await rect(u, '#win-' + id), g = await u.evaluate(id => { const W = document.getElementById('win-' + id), c = getComputedStyle(W); return { peek: W.classList.contains('peek'), op: c.opacity, bg: c.backgroundColor, rows: document.querySelectorAll('#histTbl tbody tr').length }; }, id);
+        await u.evaluate(() => document.querySelectorAll('.copy53').forEach(e => e.remove()));
+        check(`#1080 ${w}x${h} analysis: the hovered peek of ${name} leaves the Design history list where it was`, g.peek && g.rows > 4 && h0.w > 0 && ['l', 't', 'r', 'b'].every(k => h1[k] === h0[k]), JSON.stringify({ rows: g.rows, h0, h1 }));
+        check(`#1080 ${w}x${h} analysis: over the Design history list the peek of ${name} has a solid ground`, g.peek && v.b > h1.t && v.t < h1.b && v.l < h1.r && v.r > h1.l && g.op === '1' && !/rgba|\/ 0/.test(g.bg), JSON.stringify({ v, h1, g }));
+      }
+      await u.mouse.move(200, 300); await u.waitForTimeout(1300); await u.evaluate(q => __shell.setState('sweep', q), sweep);
       await u.evaluate(q => __shell.setState('pip', q), pip);
       await u.mouse.move(200, 500); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(700);
       await u.mouse.move(683, 300); await pick(tab); await u.evaluate(w => w.reverse().forEach(([x, i, d]) => { __shell.go(x); __shell.setState('inputs', i); __shell.setState('drawing', d); }), was); await u.waitForTimeout(700);
@@ -1250,6 +1264,29 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     for (const id of IDS) out[id] = await ringPx(u, `.tabE[data-tab="${id}"]`);
     check("RMA-147: notebook-calc-calc, Analysis 2D: every folded window's edge tab has a ring of 3:1 or more, 3 px wide", at.on === 'notebook-calc-calc' && at.place === 'analysis' && at.folded === 5 && Object.values(out).every(r => r.fv && r.n24 >= 300 && r.med24 >= 3), JSON.stringify([at, out]));
     check('RMA-147: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
+  // RMA-149 (#1077, UI-K4, ART-S5, WCAG 2.4.7): on a narrow page Inputs scrolls sideways, and a 3D bracing key reached by Tab or Shift+Tab was partly past its
+  // edge. It is wholly inside now, with 6 px clear on both sides for the ring; a mouse press on a partly hidden key scrolls nothing
+  for (const [w, h] of [[390, 844], [320, 640]]) { const u = await openPage(b, srv.url, { width: w, height: h }); await waitRows(u);
+    await u.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }); await u.waitForTimeout(500);
+    const KEYS = '#d3Top button, #d3Bot button, #d3Frames button', all = await u.evaluate(q => document.querySelectorAll(q).length, KEYS);
+    // Tab through the keys from the first one with Inputs scrolled to its left end, or Shift+Tab from the last at its right end: each key's place in the list, and its room to Inputs' left and right edge
+    const walk = async (key, from) => { await u.evaluate(([q, from]) => { const k = [...document.querySelectorAll(q)]; document.getElementById('inputsPane').scrollLeft = from ? 9999 : 0; k.at(from).focus({ preventScroll: true }); }, [KEYS, from]);
+      const out = []; for (let i = 0; i < 80; i++) { await u.keyboard.press(key); await u.waitForTimeout(30);
+        const s = await u.evaluate(q => { const P = document.getElementById('inputsPane'), a = document.activeElement, k = [...document.querySelectorAll(q)].indexOf(a), c = a.getBoundingClientRect(), l = P.getBoundingClientRect().left + P.clientLeft;
+          return { k, l: Math.round(c.left - l), r: Math.round(l + P.clientWidth - c.right) }; }, KEYS);
+        if (s.k >= 0) out.push(s); if (s.k === (from ? 0 : all - 1)) break; } return out; };
+    for (const [key, from] of [['Tab', 0], ['Shift+Tab', -1]]) { const o = await walk(key, from), cut = o.filter(s => s.l < 6 || s.r < 6);
+      check(`RMA-149: ${w} x ${h}, ${key}: each 3D bracing key is wholly inside Inputs, 6 px clear on both sides`, all > 6 && new Set(o.map(s => s.k)).size === all - 1 && cut.length === 0, JSON.stringify({ all, stops: o.length, cut })); }
+    // the last Cross-frames key that is cut by the right edge (at least 4 px of it in view), pressed on the part in view
+    const at = await u.evaluate(() => { document.activeElement.blur(); const P = document.getElementById('inputsPane'); P.scrollLeft = 0; const ks = [...document.querySelectorAll('#d3Frames button')]; ks[0].scrollIntoView({ block: 'center', inline: 'nearest' });
+      const R = P.getBoundingClientRect().left + P.clientLeft + P.clientWidth; for (let x = 0; x <= P.scrollWidth - P.clientWidth; x++) { P.scrollLeft = x; const k = ks.findIndex(e => { const c = e.getBoundingClientRect(); return c.left <= R - 8 && c.right >= R + 4; });
+        if (k >= 0) { const c = ks[k].getBoundingClientRect(); return { k, left: P.scrollLeft, x: c.left + 4, y: c.top + c.height / 2, name: ks[k].textContent }; } } return null; });
+    if (at) { await u.mouse.click(at.x, at.y); await u.waitForTimeout(300); }
+    const now = await u.evaluate(k => ({ left: document.getElementById('inputsPane').scrollLeft, name: (document.querySelectorAll('#d3Frames button')[k] || {}).textContent }), at ? at.k : 0);
+    check(`RMA-149: ${w} x ${h}: a mouse press on a partly hidden bracing key works and scrolls nothing`, !!at && now.name !== at.name && now.left === at.left, JSON.stringify({ at, now }));
+    check(`RMA-149: ${w} x ${h}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too

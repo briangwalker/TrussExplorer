@@ -1264,6 +1264,32 @@ await Promise.all([[1366, 768], [1024, 600]].map(async ([w, h]) => {
   await p.close();
 }));
 
+// UIE-54 (TE-B-2305, #1086; UI-W9, UI-W17, UI-K2, WCAG 1.4.13, 2.4.3): Esc closes the small view's hovered peek, and it stays while the focus is in it
+for (const pl of ['truss', 'analysis']) {
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }), at = `#1086 1366x768 ${pl}`, T = '.tabE[data-tab="pip"]';
+  await p.evaluate(x => { __shell.state.pipFirst = 2; __shell.go(x); __shell.setState('pip', 'T'); }, pl); await settle(p);
+  const look = () => p.evaluate(() => { const W = document.getElementById('win-pip'), a = document.activeElement;
+    return { peek: W.classList.contains('peek') && W.getClientRects().length > 0, foc: W.contains(a) ? 'in' : a === document.body ? 'body' : a.dataset.tab || a.id, st: __shell.state.w[__shell.state.place].pip }; });
+  const away = async () => { await p.mouse.move(683, 300, { steps: 3 }); await p.waitForTimeout(700); };
+  const peek = async () => { await away(); await p.hover(T); await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); return look(); };
+  const goIn = async () => { await p.focus(T); await p.keyboard.press('Shift+Tab'); return look(); };
+  await p.evaluate(() => document.activeElement.blur());
+  let a = await peek(); await p.keyboard.press('Escape'); await p.waitForTimeout(400); let c = await look();
+  check(`${at}: Esc closes the small view's hovered peek with the pointer still on its tab, and the focus stays on the page (UI-W9)`, a.peek && a.foc === 'body' && !c.peek && c.foc === 'body' && c.st === 'T', JSON.stringify([a, c]));
+  a = await peek(); let i = await goIn(); await p.keyboard.press('Escape'); await p.waitForTimeout(400); c = await look();
+  check(`${at}: Esc from inside it closes it, with the focus on its tab (UI-K2)`, a.peek && i.foc === 'in' && !c.peek && c.foc === 'pip' && c.st === 'T', JSON.stringify([a, i, c]));
+  a = await peek(); i = await goIn(); await away(); c = await look();
+  check(`${at}: with the focus inside, it stays after the pointer leaves (UI-W17)`, a.peek && i.foc === 'in' && c.peek && c.foc === 'in', JSON.stringify([a, i, c]));
+  await p.focus('#dockBtn'); await p.waitForTimeout(700); const o = await look();
+  check(`${at}: ...and closes after the focus leaves, which stays where it went`, c.peek && c.foc === 'in' && !o.peek && o.foc === 'dockBtn', JSON.stringify([c, o]));
+  // the place changes while the focus is in the peek: where the small view is open, it is no peek any more
+  await p.evaluate(x => { const o = x === 'truss' ? 'analysis' : 'truss'; __shell.go(o); __shell.setState('pip', 'W'); __shell.go(x); }, pl); a = await peek(); i = await goIn(); await away();
+  await p.evaluate(x => __shell.go(x === 'truss' ? 'analysis' : 'truss'), pl); await p.waitForTimeout(700);
+  c = await p.evaluate(() => { const W = document.getElementById('win-pip'); return { peek: W.classList.contains('peek'), shown: W.getClientRects().length > 0 }; });
+  check(`${at}: in the other place, where the small view is open, it doesn't keep the peek's look`, a.peek && i.foc === 'in' && c.shown && !c.peek, JSON.stringify([a, i, c]));
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);
