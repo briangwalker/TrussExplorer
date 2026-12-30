@@ -204,6 +204,7 @@ body.compact .two{gap:4px 10px}
 .bugtech{font-size:12px;overflow-wrap:anywhere}
 .bigbox{border:1px solid var(--line,#ddd);border-radius:8px;padding:10px 12px;font-size:13px}.bigbox[hidden]{display:none}.bigbox table{border-collapse:collapse;width:100%}.bigbox td{padding:4px 6px;border-top:1px solid var(--line,#ddd);vertical-align:top;white-space:normal;overflow-wrap:anywhere}.bigbox table{table-layout:fixed}.bigbox td:first-child{width:46%;text-align:left}.bigbox{overflow-wrap:anywhere;min-width:0;max-width:100%;box-sizing:border-box}body.showdata .ndata{display:none}
 .pilotBanner{border:1px solid var(--accent,#b07a2a);background:color-mix(in srgb,var(--accent,#b07a2a) 12%,transparent);padding:8px 10px;border-radius:6px;font-size:13px}.pilotBanner[hidden]{display:none}
+#ckBox>#ckKey{display:none}
 .tradectl{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;margin-bottom:6px}.tradectl select,.tradectl input{font-size:12px}#refRow[hidden]{display:none}
 #tradeCanvas{cursor:crosshair}
 .keystrip{margin-top:10px;border:1px solid var(--line,#ddd);border-radius:8px;padding:8px 12px;font-size:13px;line-height:1.55;max-width:820px}
@@ -810,6 +811,7 @@ body.hidesame table .samecol { display: none; }
       <details class="sheet" id="s-sweep" open>
         <summary class="tabsum" id="sweepSum"><h2>Sweep: compare trusses</h2><span class="sumbtns" id="sweepBtns"></span><span class="note" id="sweepCount"></span></summary>
         <div class="bd" style="display:grid;gap:14px">
+          <div id="ckBox" class="pilotBanner" hidden><button type="button" class="btn ghost sm" id="ckKey" hidden></button><div id="ckMsg"></div></div>
           <div class="sweepgrid" hidden>
             <div class="row"><div class="lab"><span class="lbl">Factor of safety</span><span class="val" id="swFSv"></span></div>
               <input type="range" id="swFS" min="1" max="12" step="0.5"></div>

@@ -46,7 +46,7 @@ if (!SH_CLASSIC) {
       showGhosts: ['◌', 'Sweep ranges'], showIds: ['#', 'Node numbers'], showElems: ['№', 'Member numbers'], showDef: ['∿', 'Deformed shape'] },
     // Analysis tabs (#trackTabs data-t) -> icon in View options' I state
     tabIcons: { trade: '⋰', hist: '☰', curve: '⌒', mem: '▤' },
-    sweepIcons: [{ ic: 'run', g: '▶', label: 'Run the sweep' }, { ic: 'grow', g: '⋯', label: 'Show the sweep' }],
+    sweepIcons: [{ ic: 'run', g: '▶', label: 'Run the sweep' }, { ic: 'resume', g: '▮▶' }, { ic: 'grow', g: '⋯', label: 'Show the sweep' }],
   };
   const PLACES = TABLE.places, STATES = ['W', 'I', 'T'];
   const DEF = { place: PLACES[0], bar: 'W', hist: [], theme: DEFAULT_THEME, w: TABLE.states };
@@ -770,7 +770,7 @@ if (!SH_CLASSIC) {
     if (id === 'inputs') return [...R.pane.querySelectorAll(':scope > details.grp')].map((d, k) => { const h = d.querySelector('summary h3'); const t = h ? h.textContent.trim() : 'Section ' + (k + 1); const m = t.match(/^(\d+)/); return { ic: 'g' + k, g: d.dataset.glyph || (m ? m[1] : t[0]), label: t }; });   // step 8a: each category's own glyph
     if (id === 'drawing' && place() === 'truss') return Object.entries(VIEW_ICONS).filter(([k]) => TOGGLES.includes(k) && togShown(k)).map(([k, [g, label]]) => ({ ic: k, g, label, on: $(k).checked }));
     if (id === 'view' && place() === 'analysis') return [...document.querySelectorAll('#trackTabs [role="tab"]')].map(b => ({ ic: 't:' + b.dataset.t, g: TABLE.tabIcons[b.dataset.t] || '•', label: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true' }));
-    if (id === 'sweep') return TABLE.sweepIcons.map(x => ({ ...x }));
+    if (id === 'sweep') return TABLE.sweepIcons.filter(x => x.ic !== 'resume' || canResume()).map(x => ({ label: $('ckKey').title, ...x }));   // ▮▶ only while a stopped search is on offer (ART-W7, UI-S9)
     return [{ ic: 'grow', g: WIN[id].glyph, label: 'Show ' + WIN[id].title() }];
   }
   function paintIcons(id) {
@@ -778,7 +778,7 @@ if (!SH_CLASSIC) {
     const box = wins[id].querySelector('.s-icons'), list = icons(id), at = box.contains(document.activeElement) ? document.activeElement.dataset.ic : null;
     box.setAttribute('aria-label', WIN[id].title() + ' (icons)');
     box.innerHTML = list.map(x => `<button type="button" class="s-ic${x.on ? ' on' : ''}" data-ic="${escH(x.ic)}" title="${escH(x.label)}" aria-label="${escH(x.label)}"${x.on != null ? ` aria-pressed="${!!x.on}"` : ''}>${escH(x.g)}</button>`).join('');
-    if (at != null) { const f = [...box.children].find(e => e.dataset.ic === at); if (f) f.focus({ preventScroll: true }); }   // a repaint keeps the focus (UI-K2, WCAG 2.4.3; RMA-129, #978)
+    if (at != null) { const f = [...box.children].find(e => e.dataset.ic === (at === 'resume' && !canResume() ? 'run' : at)); if (f) f.focus({ preventScroll: true }); }   // a repaint keeps the focus (UI-K2, WCAG 2.4.3; RMA-129, #978)
   }
   // BPD-60 (#794, UI-W11): folded, the Chart key shows one swatch per group, read off the open key's own legend: its order, colours, names
   // and hidden groups. A group's swatch is a toggle that presses that group in the key; a swatch the key can't switch (Group by nothing, a
@@ -813,6 +813,18 @@ if (!SH_CLASSIC) {
     if (wins.sweep.dataset.fit === 'I') { sweepPeek = innerWidth; layout(); }
     const f = $('sweepMore'); if (f) f.focus({ preventScroll: true });
   }
+  // UI-S9 (#1067, BPD-97): the offer to resume a stopped large search is on: the app shows its key (95-keep-safe.js)
+  const canResume = () => !!$('ckKey') && !$('ckKey').hidden;
+  // that search can't carry on: the bar shows its words, Sweep settings is open and at its top, where the reason is, and the focus stays on the key
+  // that was pressed (from the icons: on the words' own key)
+  function showResume() {
+    const W = wins.sweep, at = document.activeElement;
+    if (S.shell.w[place()].sweep !== 'W') { sweepAsked = true; setState('sweep', 'W'); }
+    if (W.dataset.fit === 'I') growSweep();
+    if (W.dataset.more !== '1') $('sweepMore').click();
+    W.querySelector('.s-bd').scrollTop = 0;
+    const f = at && W.contains(at) && at.getClientRects().length ? at : $('ckKey'); f.focus({ preventScroll: true });
+  }
   function iconAct(id, ic) {
     // the bar fell to icons only because its words didn't fit (UI-W16): ⋯ is the person asking for them, so the bar may use the room it has
     if (id === 'sweep' && ic === 'grow' && wins.sweep.dataset.fit === 'I') { growSweep(); return; }
@@ -822,6 +834,7 @@ if (!SH_CLASSIC) {
     if (id === 'drawing' && VIEW_ICONS[ic]) { flip(ic, !$(ic).checked); paintIcons(id); return; }
     if (id === 'drawing' && ic[0] === 'k') { const k = keyItems()[+ic.slice(1)]; if (k) k.it.click(); return; }   // the key's own switch (BPD-60)
     if (id === 'view' && ic.startsWith('t:')) { const b = document.querySelector(`#trackTabs [data-t="${ic.slice(2)}"]`); if (b) b.click(); return; }
+    if (id === 'sweep' && ic === 'resume') { $('ckKey').click(); return; }
     if (id === 'sweep' && ic === 'run') { const b = $('runSweep'); if (b) b.click(); }
   }
 
@@ -928,8 +941,8 @@ if (!SH_CLASSIC) {
     return (sheetP = { btn, pop, close });
   }
   // ---------- the sweep bar (UI-A2, UI-W15, UI-S5, UI-S9) ----------
-  // One row, bottom-left, always on screen: Run sweep, the count line, the progress bar, Cancel while a search runs, and the Resume offer (the app
-  // writes it into #bigMsg, so moving that element brings it). Every element keeps its id and its listeners: they are moved, never re-wired.
+  // One row, bottom-left, always on screen: Run sweep, the count line, the progress bar and Cancel while a search runs. After a reload with a stopped
+  // large search the app shows #ckKey, which stands in the count line's place, and #ckBox at the top of Sweep settings (#1067, BPD-97). Every element keeps its id and its listeners: they are moved, never re-wired.
   // The rest of the sweep (the other buttons, the ranges, the tables) sits under 'Sweep settings' in the same window. The orange stripe follows
   // the app's own out-of-date banner (.staleMsg), so nothing here reads the sweep's variables.
   function fillSweepBar() {
@@ -937,7 +950,7 @@ if (!SH_CLASSIC) {
     const W = wins.sweep, sum = W.querySelector('.s-sum'), body = W.querySelector('.s-bd');
     sum.classList.add('te-sweepbar');
     const prog = $('sweepBar') && $('sweepBar').parentNode;
-    mv($('runSweep'), sum); mv(R.sweepCount, sum); sum.appendChild(sheetPop().btn);   // the count line's own ▾ (UI-W6), right after it
+    mv($('runSweep'), sum); mv($('ckKey'), sum); mv(R.sweepCount, sum); sum.appendChild(sheetPop().btn);   // the count line's own ▾ (UI-W6), right after it
     [prog, $('bigMsg'), $('bigCancel')].forEach(n => mv(n, sum));
     ['sheetBox', 'rulesBox'].forEach(id => mv($(id), sheetPop().pop));
     if (prog) prog.classList.add('te-sweepprog');
@@ -949,6 +962,10 @@ if (!SH_CLASSIC) {
     // the buttons that stay in the old summary row go to the top of the body, so the bar itself stays one row
     let more = body.querySelector(':scope > .te-sweepmore'); if (!more) { more = el('div', 'te-sweepmore'); body.insertBefore(more, body.firstChild); }
     mv(R.sweepBtns, more);
+    mv($('ckBox'), body); body.insertBefore($('ckBox'), more);
+    const ck = $('ckKey'), offer = () => { W.classList.toggle('resume', canResume()); };
+    if (!W._ck) { W._ck = new MutationObserver(() => { offer(); paintWins(); if (W.dataset.fit === 'I') paintIcons('sweep'); }); W._ck.observe(ck, { attributes: true, attributeFilter: ['hidden', 'title'] }); }
+    offer();
     const st = document.querySelector('.staleMsg');
     if (st && !W._stale) { const paint = () => W.classList.toggle('stale', !st.hidden); W._stale = new MutationObserver(paint); W._stale.observe(st, { attributes: true, attributeFilter: ['hidden'] }); paint(); }
   }
@@ -977,7 +994,7 @@ if (!SH_CLASSIC) {
       gr.setAttribute('aria-label', `Grow ${w.title()} to words and icons`); gr.title = gr.getAttribute('aria-label');
       gr.hidden = st === 'W' || id === 'results';
       sh.setAttribute('aria-expanded', 'true');   // the key that folds a window is there only while the window is, as words or icons (#242, WCAG 4.1.2). Grow says nothing: its name does; the edge tabs are set in layout()
-      if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && s.dataset.fit !== 'T') || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
+      if (tabs[id]) { tabs[id].hidden = empty || (st !== 'T' && s.dataset.fit !== 'T') || pg; tabs[id].textContent = (PIECE[id] || '') + w.title(); tabs[id].setAttribute('aria-label', `Show ${w.title()}${id === 'sweep' && canResume() ? ', a large search can be resumed' : ''}`); tabs[id].title = `Show ${w.title()} (hover to peek)`; }
       if (st === 'I' && !pg) paintIcons(id);
     });
     // UI-W7: the ◂ ⧉ ‹what it shows› tab is on screen in every state; it shows the PIP, or folds it back to the tab. UI-H9: neither is
@@ -1131,16 +1148,18 @@ if (!SH_CLASSIC) {
   new MutationObserver(placeKeyPeek).observe(wins.drawing, { attributes: true, attributeFilter: ['class', 'style'] });
   new MutationObserver(placeViewPeek).observe(wins.view, { attributes: true, attributeFilter: ['class', 'style'] });
   // UI-W15 with UI-W16: the narrowest the bar's words state can be with every part whole: Run sweep, the progress bar at its 60 px minimum,
-  // Cancel or the Resume offer when they show, and 'Sweep settings ▾'. The count line and #bigMsg ellipsise, so they count as 0.
+  // Cancel or the Resume key when they show, and 'Sweep settings ▾'. The count line and #bigMsg ellipsise, so they count as 0.
   // Each part counts its own border box (a Notebook button has a 2 px border that scrollWidth leaves out), and the bar adds the
   // window's own frame, read from the theme: every border and padding between #win-sweep's edge and .s-sum (Notebook's bezel is 7 px
   // a side, Wireframe's border 1 px; FVL MUST on #538).
+  // 'Sweep settings ▾' stands at the right end by margin-left:auto, which reads as the row's free room, so it isn't counted: with no progress bar
+  // to take that room the bar asked for more each time and flipped between words and icons (#1067, BPD-97).
   function sweepNeed() {
     const W = wins.sweep, sum = W.querySelector('.s-sum'), px = v => parseFloat(v) || 0;
     const side = c => px(c.borderLeftWidth) + px(c.borderRightWidth) + px(c.paddingLeft) + px(c.paddingRight);
-    const k = [...sum.children].filter(e => !e.hidden && getComputedStyle(e).display !== 'none');
+    const k = [...sum.children].filter(e => { const c = getComputedStyle(e); return !e.hidden && c.display !== 'none' && c.position !== 'absolute'; });   // absolute: the count line while Resume stands in its place
     const cs = getComputedStyle(sum), gap = px(cs.columnGap);
-    const own = e => { const c = getComputedStyle(e); return Math.max(e.getBoundingClientRect().width, e.scrollWidth + px(c.borderLeftWidth) + px(c.borderRightWidth)) + px(c.marginLeft) + px(c.marginRight); };
+    const own = e => { const c = getComputedStyle(e); return Math.max(e.getBoundingClientRect().width, e.scrollWidth + px(c.borderLeftWidth) + px(c.borderRightWidth)) + (e.id === 'sweepMore' ? 0 : px(c.marginLeft)) + px(c.marginRight); };
     const w = k.reduce((a, e) => a + (e.classList.contains('te-sweepprog') ? (px(getComputedStyle(e).minWidth) || 60) : e.classList.contains('note') ? 0 : own(e)), 0);
     let frame = 0; for (let e = sum; e && e !== W.parentElement; e = e.parentElement) frame += side(getComputedStyle(e));
     const keys = W.querySelector('.s-ph'); frame += own(keys);   // the state keys share the row (UI-W6)
@@ -1539,7 +1558,7 @@ if (!SH_CLASSIC) {
     // anything else goes to the bar's first control, so it never drops to <body>
     if (foc && !(foc.offsetWidth > 0 && foc.getClientRects().length)) {
       const id = foc.id || '', ic = foc.dataset.ic || '';
-      const pick = fit ? (id === 'runSweep' ? '[data-ic="run"]' : id === 'sweepMore' ? '[data-ic="grow"]' : '') : (ic === 'run' ? '#runSweep' : ic === 'grow' ? '#sweepMore' : '');
+      const pick = fit ? (id === 'runSweep' ? '[data-ic="run"]' : id === 'ckKey' ? '[data-ic="resume"]' : id === 'sweepMore' ? '[data-ic="grow"]' : '') : (ic === 'run' ? '#runSweep' : ic === 'resume' ? '#ckKey' : ic === 'grow' ? '#sweepMore' : '');
       const vis = e => !!e && e.offsetWidth > 0 && !e.closest('[hidden]');
       let t = pick ? W.querySelector(pick) : null;
       if (!vis(t)) t = [...W.querySelectorAll('button, summary, input, select')].find(vis);
@@ -2015,7 +2034,7 @@ if (!SH_CLASSIC) {
   applyTheme(S.shell.theme); paintThemeSel();
   go(place(), true);
   setTimeout(() => { paintCard(); paintNav(); lastFree = ''; layout(); }, 60);
-  window.__shell = { go, setState, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; }, get badgeHome() { return badgeBox; },
+  window.__shell = { go, setState, showResume, applyTheme, layout, get themes() { return themes(); }, previewTheme, loadThemeFile, noteUnlock, ogUnlocked, toasts, get unlockState() { return UNL ? unlockState() : null; }, get state() { return S.shell; }, inputsMode, get inputsPage() { return inPage; }, get pipAt() { return pipAt; }, get pipHome() { return pipFreeBox; }, get pipMid() { return pipMid; }, get badgeHome() { return badgeBox; },
     // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box, the bottom-right 360 x 240 reserve in viewport px, whatever the
     // PIP's state (open, icons or tab) and wherever the grip moved it. Home checks this box; it never reads where the PIP is now.
     get pipDefault() { return { l: innerWidth - WIN.pip.w, t: innerHeight - WIN.pip.h, r: innerWidth, b: innerHeight }; } };
