@@ -583,7 +583,7 @@ try {
   });
 
   // RMA-54 (#665, TE-B-1460): the ☰ dock's two pick lists are named by the captions you can see, and a pick from either one,
-  // which closes the dock, sends focus back to ☰ (not to <body>). A click outside the dock still keeps its own focus.
+  // which closes the dock, sends focus back to ☰ (not to <body>). So does a press outside the dock, which only closes it (RMA-145, UI-W8).
   await section('RMA-54 dock pick lists: names and focus', async () => {
     const p = await openPage(b, srv.url, { width: 1400, height: 900 }); await waitRows(p);
     const open = async () => { await p.click('#dockBtn'); await p.waitForTimeout(200); };
@@ -604,7 +604,7 @@ try {
     const tgt = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=text], input[type=number], input:not([type])')) { const q = e.getBoundingClientRect(); if (!q.width || e.closest('#dock, #dockMenu')) continue; const x = q.left + q.width / 2, y = q.top + q.height / 2; if (document.elementFromPoint(x, y) === e) return { id: e.id, x, y }; } return null; });
     if (tgt) { await p.mouse.click(tgt.x, tgt.y); await p.waitForTimeout(200); }
     r = await where();
-    check('RMA-54: a click outside the dock closes it and leaves focus where it was clicked', !!tgt && r.hidden && r.active === tgt.id, JSON.stringify({ tgt: tgt && tgt.id, r }));
+    check('RMA-54: a click outside the dock closes it and focus is on ☰ (#dockBtn), not where it was clicked', !!tgt && r.hidden && r.active === 'dockBtn', JSON.stringify({ tgt: tgt && tgt.id, r }));
     check('RMA-54: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   });
@@ -701,13 +701,13 @@ try {
       const tgt = await p.evaluate(() => { const e = [...document.querySelectorAll('input[type=number], input[type=text]')].find(q => q.id && q.checkVisibility() && !q.closest('#dock, #dockMenu')); if (!e) return null; e.focus(); document.querySelector('#dockMenu [data-click="loadBridge"]').click(); return e.id; });
       await p.waitForTimeout(150); r = await where();
       check(`RMA-89 ${L}: focus outside the menu stays where it is when a row is picked`, !!tgt && r.hidden && r.active === tgt, JSON.stringify({ tgt, r }));
-      // a click outside the menu closes it and keeps its own focus (RMA-54), never pulled to ☰ (in the window layout the open menu covers the text boxes: a list does)
+      // a click outside the menu closes it and does nothing else, so focus goes from the menu back to ☰ (RMA-145, UI-W8; in the window layout the open menu covers the text boxes: a list does)
       if (shell) await p.evaluate(() => __shell.setState('pip', 'W'));   // the small view's ▾ is that list; a first visit starts without it (UI-H9)
       await p.click('#dockBtn'); await p.waitForTimeout(150);
-      const out = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=number], input[type=text], select')) { if (e.closest('#dock, #dockMenu')) continue; const q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (q.width && document.elementFromPoint(x, y) === e) { window.__out = e; return { what: e.id || e.getAttribute('aria-label') || e.tagName, x, y }; } } return null; });
+      const out = await p.evaluate(() => { for (const e of document.querySelectorAll('input[type=number], input[type=text], select')) { if (e.closest('#dock, #dockMenu')) continue; const q = e.getBoundingClientRect(), x = q.left + q.width / 2, y = q.top + q.height / 2; if (q.width && document.elementFromPoint(x, y) === e) { return { what: e.id || e.getAttribute('aria-label') || e.tagName, x, y }; } } return null; });
       if (out) { await p.mouse.click(out.x, out.y); await p.waitForTimeout(200); }
       r = await where();
-      check(`RMA-89 ${L}: a click outside the menu closes it and keeps its own focus`, !!out && r.hidden && await p.evaluate(() => document.activeElement === window.__out), JSON.stringify({ out: out && out.what, r }));
+      check(`RMA-89 ${L}: a click outside the menu closes it and focus is on ☰, not where it was clicked`, !!out && onMenu(r), JSON.stringify({ out: out && out.what, r }));
       check(`RMA-89 ${L}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
       await p.close();
     }
@@ -836,6 +836,28 @@ try {
       await open(); await p.evaluate(q => eval(q).at(-1).focus(), items); o = await where(); await p.keyboard.press('Tab'); await p.waitForTimeout(150); r = await where();
       check('RMA-142: Tab from the last item closes the menu; focus is on the control outside', !o.hidden && o.item === o.items - 1 && closed(r), JSON.stringify([o, r]));
       check('RMA-142: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+    } finally { await p.close(); s2.close(); }
+  });
+
+  // RMA-145 (#217, #234, TE-B-2289, UI-W8): a press outside the open ☰ menu closes it at the pointer-down and does nothing else: focus goes
+  // back to ☰ with no ring, and the next press acts as usual. A press on the menu's own text leaves it open. Real presses, window layout.
+  await section('RMA-145 a press outside ☰ only closes it', async () => {
+    const s2 = await serve(undefined, { shell: true }), p = await openPage(b, s2.url);
+    try {
+      await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(300);
+      const where = () => p.evaluate(() => { const a = document.activeElement, on = q => document.querySelector(q).getAttribute('aria-pressed') === 'true';
+        return { hidden: document.getElementById('dockMenu').hidden, exp: document.getElementById('dockBtn').getAttribute('aria-expanded'), active: a.id || a.tagName, ring: a.matches(':focus-visible'), truss: on('#shellNav [data-go="truss"]'), ana: on('#shellNav [data-go="analysis"][aria-pressed]') }; });
+      const mid = async q => { const r = await p.locator(q).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2]; };
+      const open = async () => { await p.focus('#dockBtn'); await p.keyboard.press('Enter'); await p.waitForTimeout(150); return where(); };
+      const o = await open(); await p.mouse.move(...await mid('#shellNav [data-go="analysis"][aria-pressed]')); await p.mouse.down(); const down = await where();
+      await p.mouse.up(); await p.waitForTimeout(300); let r = await where();
+      check("RMA-145: a press on 'Analysis' closes the open menu at the pointer-down", !o.hidden && o.truss && down.hidden && down.exp === 'false', JSON.stringify([o, down]));
+      check('RMA-145: that press does nothing else: Truss stays, and focus is on ☰ with no ring', r.hidden && r.truss && !r.ana && r.active === 'dockBtn' && !r.ring, JSON.stringify(r));
+      await p.mouse.click(...await mid('#shellNav [data-go="analysis"][aria-pressed]')); await p.waitForTimeout(300); r = await where();
+      check("RMA-145: the next click on 'Analysis' goes there", r.ana && !r.truss, JSON.stringify(r));
+      await open(); await p.mouse.click(...await mid('#presetLab')); await p.waitForTimeout(150); r = await where();
+      check("RMA-145: a press on the menu's own text leaves it open", !r.hidden && r.exp === 'true', JSON.stringify(r));
+      check('RMA-145: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     } finally { await p.close(); s2.close(); }
   });
 
