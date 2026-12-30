@@ -1081,11 +1081,13 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
 
   // RMA-143 (#218, ART-S5, ART-K17, WCAG 1.4.11): Inputs' boxes, lists and tick boxes have the 3 px --te-focus ring, not ui.html's 2 px --accent one.
   // The two fields measured in the generated wood were 2.57 to 2.93 before; swOnQ is an unticked Sweep key, whose own ring colour has to win
+  // 'settled' isn't asked here: on a slow machine the wood's grain is now and then drawn a few pixels 1 to 3 levels off after a blur, and stays so (CI on
+  // #1062). The count of changed pixels stands guard instead: a tick box's ring is 166 to 192 of the clip's about 900; wood painted late changes far more
   { const u = await openPage(b, srv.url); await waitRows(u);
     const look = async th => { await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500); };
     for (const [th, q] of [['notebook-calc-gen', '#imperf3d'], ['notebook-calc-gen', '#swOnZ'], ['notebook-calc-calc', '#swOnQ']]) { await look(th);
       const r = await ringPx(u, q), s = await u.evaluate(q => ({ on: document.getElementById('stage').dataset.theme, ticked: document.querySelector(q).checked }), q);
-      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.settled && r.n > 0 && r.med >= 3, JSON.stringify([s, r])); }
+      check(`RMA-143: ${th}: ${q}'s ring is 3:1 or more on the pixels`, s.on === th && !s.ticked && r.fv && r.n >= 100 && r.n <= 260 && r.med >= 3, JSON.stringify([s, r])); }
     await u.evaluate(() => __shell.noteUnlock('sweep-finished'));   // OG
     const out = {};
     for (const th of await u.$$eval('#themeSel option', o => o.map(x => x.value).filter(Boolean))) { await look(th); await u.keyboard.press('Shift');
