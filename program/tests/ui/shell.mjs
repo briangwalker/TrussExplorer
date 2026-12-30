@@ -1022,6 +1022,21 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       if (inp === 'W') check('#245 390x844 analysis, Inputs in words: the peek of View options is 150 px wide or more, inside the page, with no key cut off', g.peek && g.w >= 150 && g.inside && g.keys > 0 && g.cut === 0, JSON.stringify(g));
       else check('#245 390x844 analysis, Inputs as icons: the peek of View options opens 7 to 9 px from its tab', g.peek && g.gap >= 7 && g.gap <= 9, JSON.stringify(g));
     }
+    // RMA-148 (TE-B-2299, #1070; UI-W9, UI-A24): on that narrow page the peek ends inside the page too, and a wheel over it brings its last key, CSV, into sight
+    { const was = await u.evaluate(() => { __shell.go('analysis'); const q = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = q.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; q[0].click(); return on; });
+      for (const [w, h] of [[320, 640], [360, 740]]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(150, h - 60); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.setState('view', 'T'); }); await u.waitForTimeout(1300);
+        await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(300);
+        const at = () => u.evaluate(() => { const W = document.getElementById('win-view'), r = W.getBoundingClientRect(), k = [...W.querySelectorAll('button')].find(e => e.textContent.trim() === 'CSV' && e.getClientRects().length), q = k && k.getBoundingClientRect();
+          return { peek: W.classList.contains('peek'), t: r.top, b: r.bottom, l: r.left, r: r.right, page: innerHeight, csv: q ? [q.top, q.bottom] : null, csvIn: !!q && q.top >= r.top && q.bottom <= Math.min(r.bottom, innerHeight) && q.left >= r.left && q.right <= r.right }; });
+        const g = await at();
+        check(`#1070 ${w}x${h} analysis, Inputs in words: the peek of View options ends inside the page`, g.peek && g.b > g.t && g.b <= g.page, JSON.stringify(g));
+        await u.mouse.move((g.l + g.r) / 2, (g.t + Math.min(g.b, g.page)) / 2, { steps: 5 });
+        // each later layout() puts the window's scroll back to its top (on the base too, the open window as well), so the wheel turns again until one reading has all of it
+        let z = null; for (let i = 0; i < 8 && !(z && z.peek && z.csvIn); i++) { await u.mouse.wheel(0, 2000); await u.waitForTimeout(250); z = await at(); }
+        check(`#1070 ${w}x${h} analysis, Inputs in words: after a wheel over that peek CSV lies wholly inside it, and it is still open`, z.peek && z.csvIn && z.b <= z.page, JSON.stringify(z));
+      }
+      await u.mouse.move(200, 500); await u.evaluate(t => [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === t).click(), was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
     for (const [w, h, as] of [[390, 844, 'I'], [560, 900, 'I'], [1024, 600, 'T'], [1366, 768, 'T']]) {
