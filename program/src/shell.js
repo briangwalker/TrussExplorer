@@ -1313,7 +1313,26 @@ if (!SH_CLASSIC) {
   }
   // noRoom === true: this frame's first pass found less height for View options than its title row (#962), so this pass shows its tab
   let histPip = null, histAgain = 0;   // the small view's top when the Design history list was fitted, and the extra passes since it last held
+  // RMA-151 (TE-B-2306, #1089, #1070; UI-A24, WCAG 2.4.11): layoutAll() takes View options' height limit away while it measures, which puts its scroll
+  // back to the top, and the window a press opens is lower than its peek. So on the same place the scroll is put back afterwards, and a control that had
+  // the focus in sight before is in sight after, with 5 px for its ring. One the person had scrolled out of sight stays there
+  let vAtPlace = '';
   function layout(noRoom, wasPeek, foc0) {
+    const B = wins.view.querySelector('.s-bd'), P = place(), at = P === vAtPlace ? B.scrollTop : 0; vAtPlace = P;
+    const f = document.activeElement, inB = f !== B && B.contains(f);
+    const off = () => {   // how far to scroll for the focused control to be whole, 0 where it is; one taller than the room shows its top
+      const q = f.getBoundingClientRect(), v = B.getBoundingClientRect(); if (!v.height || !q.height || (q.top > v.top - 1 && q.bottom < v.bottom + 1)) return 0;
+      const m = Math.max(0, Math.min(5, (v.height - q.height) / 2)); return q.top < v.top || q.height > v.height ? q.top - m - v.top : q.bottom + m - v.bottom;
+    };
+    const seen = inB && !off();
+    layoutAll(noRoom, wasPeek, foc0);
+    if (at && B.scrollTop !== at) B.scrollTop = at;
+    if (!seen) return;
+    const keep = () => { const d = off(); if (d) B.scrollTop += d; }; keep();
+    // the press can change the key's own words right after this (＋ Add designs on click), which makes it taller: once more before the picture, unless someone scrolled
+    const now = B.scrollTop; requestAnimationFrame(() => { if (document.activeElement === f && Math.abs(B.scrollTop - now) < 1) keep(); });
+  }
+  function layoutAll(noRoom, wasPeek, foc0) {
     const P = place(), st = S.shell.w[P], vw = innerWidth, vh = innerHeight;
     const shown = id => wins[id].dataset.empty !== '1' && (st[id] !== 'T' || wins[id].classList.contains('peek'));
     const eff = id => (st[id] === 'T' ? 'W' : st[id]);   // a peek shows the whole window
