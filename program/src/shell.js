@@ -1507,6 +1507,11 @@ if (!SH_CLASSIC) {
       // edge closes and the icons come back, the same rule a fresh load applies at that width; the saved state stays 'W'
       if (sweepPeek && vw < sweepPeek && need > vw - sl - M) { sweepPeek = 0; W.classList.remove('peek'); }
       if (room < need && !sweepPeek) fit = 'I';
+    } else if (st.sweep === 'T') {
+      // #245 (UI-W9, UI-W15, WCAG 2.4.7): the hovered peek of the folded bar shows the words at their whole width where they have the room beside the
+      // other windows, else the icons, the state its tab opens there: never words cut off, with a key that Tab stops on but nobody sees
+      W.dataset.state = 'T'; const sh = W.querySelector('.s-ph [data-step="shrink"]'); if (sh) sh.hidden = false;
+      if (W.classList.contains('peek')) { need = sweepNeed(); if (Math.floor(vw - sl - M - Math.max(rightUsed, pipKeep)) < need) fit = 'I'; }
     }
     if (sweepPeek && (fit || st.sweep !== 'W')) sweepPeek = 0;
     W.classList.toggle('peek', !!sweepPeek || (st.sweep === 'T' && W.classList.contains('peek')));
@@ -1525,7 +1530,7 @@ if (!SH_CLASSIC) {
       if (!vis(t)) t = [...W.querySelectorAll('button, summary, input, select')].find(vis);
       if (t) t.focus({ preventScroll: true });
     }
-    const sW = fit || eff('sweep') !== 'W' ? 'auto' : need ? (sweepPeek ? Math.min(need, vw - sl - M) : sweepAsked ? Math.max(sCap, need) : sCap) : Math.max(sCap, Math.min(260, vw - sl - M));
+    const sW = fit || eff('sweep') !== 'W' ? 'auto' : need ? (sweepPeek ? Math.min(need, vw - sl - M) : sweepAsked || st.sweep === 'T' ? Math.max(sCap, need) : sCap) : Math.max(sCap, Math.min(260, vw - sl - M));
     // the ⋯ peek (UI-W15 1.5.14) lies over the picture beside Inputs, at the words' own width; it never covers the top bar, the results
     // card, the view control (all at the top) or the bottom-right PIP reserve (360 x 240, UI-W7, UI-W16): when it would reach into the
     // reserve's column it sits 8 px above the reserve, and its height stops 8 px under the top row.
