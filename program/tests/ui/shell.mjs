@@ -1022,6 +1022,25 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       const z = await u.evaluate(() => { const W = document.getElementById('win-sweep'), t = document.querySelector('.tabE[data-tab="sweep"]'); return { peek: W.classList.contains('peek'), as: W.dataset.state, fit: W.dataset.fit || '', shown: W.getClientRects().length > 0, tab: t.getClientRects().length > 0 }; });
       check(`#245 ${w}x${h}: closed again, the Sweep bar is its folded tab`, !z.peek && z.as === 'T' && !z.fit && !z.shown && z.tab, JSON.stringify(z));
     }
+    // TE-B-2287 (UI-W15): after ⋯, words that don't fit in one line take two, Run sweep's and Sweep settings', with no key cut off; where one line
+    // fits nothing changes
+    for (const [w, two] of [[320, true], [390, true], [430, true], [1366, false]]) {
+      await u.mouse.move(200, 300); await u.setViewportSize({ width: w, height: 844 }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'I'); __shell.setState('sweep', 'T'); __shell.setState('sweep', 'W'); }); await u.waitForTimeout(300);
+      if (two) { await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.waitForTimeout(300); }
+      const g = await u.evaluate(() => { const W = document.getElementById('win-sweep'), mid = k => { const q = k.getBoundingClientRect(); return (q.top + q.bottom) / 2; }, at = q => mid(W.querySelector(q)), r = W.getBoundingClientRect();
+        const ks = [...W.querySelectorAll('.s-line1 button')].filter(k => k.getClientRects().length);
+        return { as: W.dataset.state, inside: r.left >= 0 && r.right <= innerWidth, on: document.activeElement.id, keys: ks.length, cut: ks.filter(k => { const q = k.getBoundingClientRect(); return ![q.left + 2, q.right - 2].every(x => k.contains(document.elementFromPoint(x, mid(k)))); }).map(k => k.id || k.dataset.step),
+          first: Math.abs(at('#sweepSheetBtn') - at('#runSweep')) < 6, last: Math.abs(at('[data-step="shrink"]') - at('#sweepMore')) < 6, down: at('#sweepMore') - at('#runSweep') }; });
+      check(`#245 ${w}x844: the Sweep bar's words ${two ? 'after ⋯ are two lines' : 'are one line'}, with no key cut off`, g.as === 'W' && g.inside && g.keys === 4 && !g.cut.length && g.first && g.last && (two ? g.down > 20 && g.on === 'sweepMore' : Math.abs(g.down) < 6), JSON.stringify(g));
+    }
+    // QA and the UI Designer on #1065 (UI-K4): while a sweep started from the keyboard runs, the focus is on the count line, and its ring is in sight in two lines too
+    { await u.setViewportSize({ width: 390, height: 844 }); await u.evaluate(() => { __shell.setState('inputs', 'I'); __shell.setState('sweep', 'T'); __shell.setState('sweep', 'W'); }); await u.waitForTimeout(300);
+      await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.waitForTimeout(300);
+      const at = () => u.evaluate(() => { const W = document.getElementById('win-sweep'), c = document.getElementById('sweepCount'), r = c.getBoundingClientRect(), q = W.getBoundingClientRect(), s = getComputedStyle(c);
+        return { two: W.dataset.two, on: document.activeElement.id, ring: c.matches(':focus-visible') && s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 3, clip: s.clipPath, w: Math.round(r.width), h: Math.round(r.height), top: c.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)), inside: r.left >= q.left && r.right <= q.right && r.top >= q.top && r.bottom <= q.bottom, bar: Math.round(q.height) }; });
+      const was = await at(); await u.focus('#runSweep'); await u.keyboard.press('Enter'); await u.waitForFunction(() => document.activeElement.id === 'sweepCount', null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150);
+      const g = await at(); await u.waitForFunction(() => document.activeElement.id === 'runSweep', null, { timeout: 60000 }).catch(() => {}); const end = await at();
+      check('#245 390x844: a sweep started from the keyboard shows the count line and its focus ring in the two-line bar, then the focus goes back to Run sweep', was.two === '1' && g.two === '1' && g.on === 'sweepCount' && g.ring && g.clip === 'none' && g.w > 10 && g.h > 10 && g.top && g.inside && g.bar === was.bar && end.on === 'runSweep' && end.two === '1', JSON.stringify({ was, g, end })); }
     await u.setViewportSize({ width: 1366, height: 768 }); await u.evaluate(() => { __shell.setState('inputs', 'W'); __shell.go('truss'); }); await u.waitForTimeout(500);
     // where the Sweep bar's words fit only past its cap, or only with Inputs as icons, the click puts the bar where ⋯ does (UI-W15; the UI
     // Designer and the Architecture Lead on #1019)
