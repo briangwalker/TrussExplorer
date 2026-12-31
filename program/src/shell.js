@@ -156,22 +156,24 @@ if (!SH_CLASSIC) {
   function passCount() { try { let n = 0; for (const r of A.rows) if (r.passes) n++; return n; } catch (e) { return 0; } }
   let navAna = null;   // the 2D/3D mode the bar was last painted for (#835)
   // the two places' keys, [Truss, Analysis]: with their words, or the 2D/3D switches alone
-  function placeKeys(words) {
+  function placeKeys(words, last) {
     const tOn = place() === 'truss', n = passCount();
     return [(words ? `<button type="button" class="lab" data-go="truss" aria-pressed="${tOn}">Truss</button>` : '') + sw('t', S.anaMode),
       (words ? `<button type="button" class="lab" data-go="analysis" aria-pressed="${!tOn}">Analysis${n ? ` <span class="badge" title="designs that pass in the sweep">${n.toLocaleString()}</span>` : ''}</button>` : '') + sw('a', S.tab === 'c3' ? 'c3' : 'trade')
-      + (words ? `<button type="button" class="lab" data-go="analysis" id="navLast" title="The analysis tab you were on">${TABNAME[S.tab] || ''}</button>` : '')];
+      + (words ? `<button type="button" class="lab" data-go="analysis" id="navLast" title="The analysis tab you were on">${last}</button>` : '')];
   }
   // BPD-101 (#1100; UI-W1, UI-A3, WCAG 1.4.10): where the bar's words don't fit between the page's edges it shows its icons, without ›. Only what is
   // shown changes: S.shell.bar keeps the person's choice, and a wider page gives the words back. barSt() is what is on screen. The words' width is
-  // taken once per look, place and open tab, on a hidden copy, so the keys themselves are never made again for it (a press would be lost); it leaves
+  // taken once per look, place and last word, on a hidden copy, so the keys themselves are never made again for it (a press would be lost); it leaves
   // out the sweep's count, which fitTop() hides first, so the count coming in never turns the words to icons
   let barTight = false, barNeed = 0, barKey = '';
   const barSt = () => S.shell.bar === 'W' && barTight ? 'I' : S.shell.bar;
-  function fitBar() {   // true: what the bar shows has to change
-    const k = [stage.dataset.theme, place(), S.tab].join(), was = barTight;
+  const lastWord = () => TABNAME[S.tab] || '';
+  // last: the last word the bar has or gets. Opening a tab doesn't paint the bar, so the word on screen can be an older tab's
+  function fitBar(last) {   // true: what the bar shows has to change
+    const k = [stage.dataset.theme, place(), last].join(), was = barTight;
     if (k !== barKey) {
-      barKey = k; const c = nav.cloneNode(true), v = c.querySelectorAll('.vp'), t = placeKeys(true);
+      barKey = k; const c = nav.cloneNode(true), v = c.querySelectorAll('.vp'), t = placeKeys(true, last);
       if (menuBtn.parentNode !== nav) c.prepend(menuBtn.cloneNode(true));
       v[0].innerHTML = t[0]; v[1].innerHTML = t[1]; c.querySelector('#navGrow').hidden = true; c.hidden = false; c.classList.add('top-short');
       Object.assign(c.style, { visibility: 'hidden', gap: '' });
@@ -181,7 +183,7 @@ if (!SH_CLASSIC) {
   }
   if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { barKey = ''; layoutSoon(); });   // the words' own font came in
   function paintNav() {
-    navAna = S.anaMode; fitBar();
+    navAna = S.anaMode; fitBar(lastWord());
     const P = place(), st = barSt(), words = st === 'W', tOn = P === 'truss';
     // the innerHTML below replaces the view buttons: the one that had focus gets it back (#782, UI-K2, WCAG 2.4.3)
     const had = vpT.contains(document.activeElement) || vpA.contains(document.activeElement) ? document.activeElement : null;
@@ -191,7 +193,7 @@ if (!SH_CLASSIC) {
     if (st === 'T') { if (menuBtn.parentNode !== barTabBox) barTabBox.prepend(menuBtn); }
     else if (menuBtn.parentNode !== nav) nav.prepend(menuBtn);
     vpT.className = 'vp ' + (tOn ? 'on' : 'off'); vpA.className = 'vp ' + (tOn ? 'off' : 'on');
-    [vpT.innerHTML, vpA.innerHTML] = placeKeys(words);
+    [vpT.innerHTML, vpA.innerHTML] = placeKeys(words, lastWord());
     if (same) { const e = nav.querySelector(same); if (e) e.focus({ preventScroll: true }); }
     backBtn.disabled = !S.shell.hist.length;
     const onGrow = document.activeElement === growBar; growBar.hidden = words || barTight; if (onGrow && growBar.hidden && st !== 'T') foldBar.focus({ preventScroll: true });
@@ -1351,7 +1353,7 @@ if (!SH_CLASSIC) {
   let topStep = 0;
   function fitTop(vw) {
     // BPD-101 (UI-W1): the words give way to the icons, or come back; then, where even the icons don't fit, less space between the keys, never smaller keys
-    if (fitBar()) paintNav();
+    const on = vpA.querySelector('#navLast'); if (fitBar(on ? on.textContent : lastWord())) paintNav();
     nav.style.gap = ''; const own = parseFloat(getComputedStyle(nav).columnGap) || 0;
     if (barSt() === 'I') for (const g of [3, 0]) if (g < own && nav.getBoundingClientRect().right > vw) nav.style.gap = g + 'px';
     const was = topStep, bar = S.shell.bar === 'T' ? barTabBox : nav; let navR, cw;

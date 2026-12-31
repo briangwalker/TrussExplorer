@@ -1573,6 +1573,9 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     // a wider page gives the words back; between the two the count goes first
     await size(640, 844); { const z = await look(); check('#1100 640x844: a wider page gives the words back', z.words === 3 && !z.off && z.right <= 640, JSON.stringify(z)); }
     await size(580, 844); { const z = await look(); check("#1100 580x844: the words fit without the sweep's count, so only the count goes", z.words === 3 && !z.off && z.right <= 580 && z.keys === '36,36,28', JSON.stringify(z)); }
+    // opening a tab leaves the bar's last word as it was: the width of the word on screen counts (Black Hat's find on #1122)
+    { const got = []; for (const t of ['hist', 'mem']) { await size(1000, 844); await u.evaluate(() => { __dbg.S.tab = 'trade'; __shell.go('analysis'); }); await u.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), t); await size(545, 844); await size(530, 844); const z = await look(); await size(500, 844); const y = await look(); got.push([t, z.right, y.right, !z.off && !y.off && z.right <= 530 && y.right <= 500]); }
+      check('#1100: with another tab opened since the bar was painted, it still ends inside the page at 530 and 500 px', got.every(g => g[3]), JSON.stringify(got)); await u.evaluate(() => { __dbg.S.tab = 'trade'; __shell.go('analysis'); }); }
     // the focus goes with the bar to the matching key
     const move = []; for (const [from, to] of [['#shellNav .lab[data-go="truss"]', /^t:/], ['#navLast', /^a:/], ['#navFold', /^navFold$/]]) { await size(640, 844); await u.focus(from); await size(390, 844); const z = await look(); move.push([from, z.on, to.test(z.on) && !z.words]); }
     await save('wireframe', 'I'); await size(640, 844); await u.focus('#navGrow'); await size(390, 844); { const z = await look(); move.push(['#navGrow', z.on, z.on === 'navFold']); }
