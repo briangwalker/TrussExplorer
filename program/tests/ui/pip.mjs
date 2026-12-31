@@ -1315,6 +1315,33 @@ await Promise.all([[390, 844, 'T', 'T'], [360, 560, 'W', 'T'], [360, 560, 'I', '
   await p.close();
 }));
 
+// UIE-56 (TE-B-2313, #1093; UI-W17, ART-K2, WCAG 2.4.11): the small view's hovered peek lies above every window it crosses, on a solid ground, and moves
+// none of them; it lies over no other window's tab, and the open results list stays above it (UI-W8)
+for (const [w, h, pl] of [[1024, 600, 'truss'], [1024, 600, 'analysis'], [740, 360, 'analysis']]) {
+  const p = await openPage(b, srv.url, { width: w, height: h }), at = `#1093 ${w}x${h} ${pl}`;
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });   // the Chart key grows when the starter sweep ends: measure after
+  await p.evaluate(x => { __shell.state.pipFirst = 2; __shell.go(x); __shell.setState('pip', 'T'); __shell.setState('sweep', 'T'); __shell.setState('drawing', innerHeight < 600 ? 'T' : 'W'); }, pl);
+  await p.mouse.move(w / 2, h * 0.4); await p.waitForTimeout(700);
+  const look = () => p.evaluate(() => {
+    const P = document.getElementById('win-pip'), box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+    const pb = box(P), over = a => !!a && a.l < pb.r && pb.l < a.r && a.t < pb.b && pb.t < a.b, cs = getComputedStyle(P);
+    const others = [...document.querySelectorAll('#stage .s-pan:not(#win-pip)')].map(box), tabs = [...document.querySelectorAll('#stage .tabE:not([data-tab="pip"])')].filter(e => box(e));
+    const keys = [...P.querySelectorAll('.s-ph button')].filter(e => box(e)), hit = e => { const r = box(e); return e.contains(document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2)); };
+    return { peek: P.classList.contains('peek') && !!pb, crosses: !!pb && others.some(over), keys: keys.length, covered: keys.filter(e => !hit(e)).map(e => e.title || e.textContent),
+      solid: cs.opacity === '1' && !/rgba|\//.test(cs.backgroundColor), ground: cs.backgroundColor, tabs: pb ? tabs.filter(e => over(box(e))).map(e => e.dataset.tab) : [],
+      boxes: JSON.stringify(['#win-view', '#win-drawing', '.tabE[data-tab="view"]', '.tabE[data-tab="drawing"]'].map(q => box(document.querySelector(q)))) }; });
+  const was = await look(); await p.hover('.tabE[data-tab="pip"]');
+  await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const now = await look();
+  if (h === 600) {
+    check(`${at}: the hovered peek crosses an open window, and the middle of each of its keys is that key`, now.peek && now.crosses && now.keys > 0 && !now.covered.length, JSON.stringify([now.crosses, now.keys, now.covered]));
+    check(`${at}: ...on a solid ground (ART-K2)`, now.peek && now.crosses && now.solid, now.ground);
+  }
+  check(`${at}: View options, Drawing and their tabs stay where they were`, now.peek && now.boxes === was.boxes, was.boxes + ' ' + now.boxes);
+  check(`${at}: it lies over no other window's tab`, now.peek && !now.tabs.length, JSON.stringify(now.tabs));
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);
