@@ -1098,6 +1098,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#1070 ${w}x${h} analysis, Inputs in words: after a wheel over that peek CSV lies wholly inside it, and it is still open`, z.peek && z.csvIn && z.b <= z.page, JSON.stringify(z));
       }
       await u.mouse.move(200, 500); await u.evaluate(t => [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === t).click(), was); await u.waitForTimeout(500); }
+    // RMA-151 (TE-B-2306, #1089, #1070; UI-A24, WCAG 2.4.11): Space on Move in the hovered peek opens the lower window with that key still in sight,
+    // and the opened window keeps its scroll when the page is laid out again
+    { const was = await u.evaluate(() => { __shell.go('analysis'); const q = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = q.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; q[0].click();
+        return { on, pip: __shell.state.w.analysis.pip, drag: __dbg.S.tradeDrag }; });
+      const at = () => u.evaluate(() => { const W = document.getElementById('win-view'), B = W.querySelector('.s-bd'), a = document.activeElement, q = a.getBoundingClientRect(), v = B.getBoundingClientRect();
+        return { peek: W.classList.contains('peek'), state: W.dataset.state, key: a.textContent.trim(), at: Math.round(B.scrollTop), room: Math.round(v.height), end: B.scrollHeight - B.clientHeight, whole: B.contains(a) && q.height > 0 && q.top >= v.top - 1 && q.bottom <= v.bottom + 1 }; });
+      for (const [w, h, pip] of [[1024, 600, 'W'], [360, 740, 'T']]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(150, h - 60); await u.evaluate(p => { __shell.setState('inputs', 'W'); __shell.setState('pip', p); __shell.setState('view', 'T'); }, pip); await u.waitForTimeout(1300);
+        await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(300);
+        await u.evaluate(() => [...document.querySelectorAll('#tradeDrag button')].find(e => e.textContent.trim() === 'Move').focus()); const g0 = await at();
+        await u.keyboard.press('Space'); await u.waitForTimeout(600); const g = await at();
+        check(`#1089 ${w}x${h} analysis: Space on Move in the hovered peek of View options opens the window with Move, which has the focus, wholly in sight`, g0.peek && g0.whole && g0.key === 'Move' && !g.peek && g.state === 'W' && g.key === 'Move' && g.whole, JSON.stringify({ g0, g }));
+        // scrolled to its end by the person, then a resize event: the scroll stays
+        await u.evaluate(() => { const B = document.querySelector('#win-view .s-bd'); B.scrollTop = B.scrollHeight; }); const s0 = await at();
+        await u.evaluate(() => dispatchEvent(new Event('resize'))); await u.waitForTimeout(500); const s1 = await at();
+        check(`#1070 ${w}x${h} analysis: the opened View options, scrolled to its end, keeps its scroll over a resize event`, s0.end > 0 && s0.at > 0 && Math.abs(s1.at - s0.at) <= 1, JSON.stringify({ s0, s1 }));
+      }
+      await u.mouse.move(200, 500); await u.evaluate(x => { document.querySelector(`#tradeDrag [data-v="${x.drag}"]`)?.click(); __shell.setState('view', 'T'); __shell.setState('pip', x.pip); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
     for (const [w, h, as] of [[390, 844, 'I'], [560, 900, 'I'], [1024, 600, 'T'], [1366, 768, 'T']]) {
@@ -1414,6 +1432,43 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     await v.reload({ waitUntil: 'load' }); await v.waitForSelector('#ckResume', { timeout: 15000 }).catch(() => {}); await v.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
     const c1 = [await visible(v, '#ckMsg'), await visible(v, '#ckResume'), await visible(v, '#ckDrop'), !(await visible(v, '#ckKey'))]; await v.click('#ckResume'); const why = await v.textContent('#ckMsg'); await v.click('#ckDrop');
     check('#1067, ?layout=classic: the sentence, Resume it and Discard show there; a refusal says why; Discard takes them away', c1.every(Boolean) && /have changed/.test(why) && !(await visible(v, '#ckBox')) && v.errs.length === 0, JSON.stringify({ c1, why, e: v.errs })); await v.close();
+  }
+
+  // ---------- BPD-99 (#1081; UI-W15, UI-A24, ART-K2, WCAG 2.4.11): on a phone held sideways the Sweep bar's words, asked for by a press, have height enough to use ----------
+  {
+    const u = await openPage(b, srv.url, { width: 740, height: 360 }); await waitRows(u);
+    await u.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
+    const look = () => u.evaluate(() => { const box = e => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width && r.height ? [r.left, r.top, r.right, r.bottom].map(Math.round) : null; };
+      const W = document.getElementById('win-sweep'), w = W.getBoundingClientRect(), over = r => r && w.left < r[2] && r[0] < w.right && w.top < r[3] && r[1] < w.bottom, a = document.activeElement, bd = W.querySelector('.s-bd');
+      const ks = [...W.querySelectorAll('.s-line1 button')].filter(k => k.getClientRects().length).map(k => k.getBoundingClientRect());
+      return { as: W.dataset.state, peek: W.classList.contains('peek'), bar: box(W), keys: ks.length, cut: ks.filter(k => k.top < w.top || k.bottom > w.bottom || k.left < w.left || k.right > w.right).length, room: bd.getClientRects().length ? bd.clientHeight : 0, scrolls: bd.scrollHeight > bd.clientHeight && getComputedStyle(bd).overflowY === 'auto',
+        top: Math.round(Math.max(...['#resCard', '#dockBar'].map(q => box(document.querySelector(q))).filter(Boolean).map(r => r[3]))), pads: [...document.querySelectorAll('.navpad')].map(box).filter(over).length,
+        pip: box(document.getElementById('win-pip')), solid: !/rgba|\/ 0?\./.test(getComputedStyle(W).backgroundColor) && getComputedStyle(W).opacity === '1', on: a.id || a.dataset.ic || a.tagName }; });
+    const set = async (w, h, pip, inp = 'I') => { await u.mouse.move(5, 5); await u.setViewportSize({ width: w, height: h }); await u.evaluate(([pip, inp]) => { __shell.go('analysis'); __shell.setState('drawing', 'W'); __shell.setState('inputs', inp); __shell.setState('pip', pip); __shell.setState('sweep', 'T'); __shell.setState('sweep', 'W');
+      if (document.getElementById('win-sweep').dataset.more === '1') document.getElementById('sweepMore').click(); }, [pip, inp]); await u.waitForTimeout(400); };   // the Chart key open, so the words have no room beside it
+    const ask = async () => { await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.waitForTimeout(300); };
+    for (const [w, h] of [[740, 360], [667, 375]]) for (const pip of ['W', 'T']) {
+      await set(w, h, pip); const a = await look(); await ask(); const c = await look(); await u.click('#sweepMore'); await u.waitForTimeout(300); const d = await look();
+      const tag = `#1081 ${w}x${h}, the small view ${pip === 'W' ? 'open' : 'folded'}`;
+      check(`${tag}: after ⋯ and Sweep settings every key lies inside the bar's frame, and the settings have 100 px or more and scroll`, a.as === 'I' && c.peek && c.keys === 4 && !c.cut && d.peek && d.keys === 4 && !d.cut && d.room >= 100 && d.scrolls, JSON.stringify({ c, d }));
+      check(`${tag}: the bar ends below the top row, clear of the view control, on a solid ground, and the small view stays as it was`, d.bar[1] >= d.top + 8 && d.bar[3] <= h && !d.pads && d.solid && JSON.stringify(a.pip) === JSON.stringify(d.pip), JSON.stringify({ a, d }));
+      await u.focus('#sweepMore'); await u.keyboard.press('Escape'); await u.waitForTimeout(300); const e = await look();
+      check(`${tag}: Esc gives the icons back, with the focus on ⋯`, e.as === 'I' && !e.peek && e.on === 'grow' && JSON.stringify(a.pip) === JSON.stringify(e.pip), JSON.stringify(e));
+    }
+    // the keyboard: whatever has the focus is never under the bar; it gives way
+    await set(740, 360, 'W'); await ask(); await u.click('#sweepMore'); await u.waitForTimeout(300);
+    { const under = () => u.evaluate(() => { const a = document.activeElement, W = document.getElementById('win-sweep'); if (a === document.body || W.contains(a)) return ''; const r = a.getBoundingClientRect(), w = W.getBoundingClientRect(); return W.classList.contains('peek') && r.left < w.right && w.left < r.right && r.top < w.bottom && w.top < r.bottom ? a.id || a.className || a.tagName : ''; });
+      const hid = []; let gone = 0; await u.focus('#sweepMore');
+      for (let i = 0; i < 80 && !gone; i++) { await u.keyboard.press('Tab'); await u.waitForTimeout(30); const x = await under(); if (x) hid.push(x); if (!(await look()).peek) gone = i + 1; }
+      const z = await look(); check('#1081 740x360: when Tab takes the focus out of the bar onto something it covers, the bar gives way and the focus stays there', gone > 0 && !hid.length && z.as === 'I' && z.on !== 'BODY', JSON.stringify({ gone, hid, z })); }
+    // a taller page gives back the icons; with 120 px or more free the bar opens above the small view's corner, as before
+    await set(740, 360, 'W'); await ask(); await u.setViewportSize({ width: 740, height: 700 }); await u.waitForTimeout(400);
+    { const z = await look(); check('#1081: a page that gets taller gives the icons back, with the focus on ⋯', z.as === 'I' && !z.peek && z.on === 'grow', JSON.stringify(z)); }
+    await set(740, 700, 'T'); await ask();
+    { const z = await look(); check('#1081 740x700: with room above the small view\'s corner the bar still opens there, 8 px clear of it', z.peek && z.bar[3] === 700 - 248 && !z.cut, JSON.stringify(z)); }
+    await set(1024, 600, 'T', 'W'); await ask();
+    { const z = await look(); check('#1081 1024x600: the bar still opens in its own place on the bottom edge, no peek', z.as === 'W' && !z.peek && z.bar[0] === 76 && z.bar[3] === 588 && !z.cut, JSON.stringify(z)); }
+    check('#1081: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
   // ---------- ?layout=classic keeps the v61 page ----------
