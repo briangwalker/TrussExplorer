@@ -1129,20 +1129,20 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       for (const look of ['wireframe', 'notebook-calc']) for (const [w, h] of [[320, 640], [768, 600], [1024, 600]]) {
         await u.setViewportSize({ width: w, height: h }); await u.mouse.move(150, h - 60);
         await u.evaluate(t => { __shell.applyTheme(t); for (const [k, v] of [['inputs', 'I'], ['drawing', 'T'], ['sweep', 'W'], ['pip', 'W'], ['view', 'W']]) __shell.setState(k, v); }, look); await u.waitForTimeout(700);
-        const g = await at(), tag = `#1088 ${look} ${w}x${h} analysis`, aside = w < 1000;
+        const g = await at(), tag = `#1088 ${look} ${w}x${h} analysis`, aside = w < 400;   // at 768 x 600 two rows need about the 57 px there are (Wireframe), so the machine's fonts decide who stands aside
         check(`${tag}: the opened View options shows two whole rows of its keys or more, with the small view's saved state open`, g.view && g.whole >= 2 && g.saved === 'WW' && (!aside || (!g.pip && g.open === 'false')), JSON.stringify(g));
         await u.evaluate(() => __shell.layout()); const g2 = await at();
         check(`${tag}: a second layout changes nothing`, g2.boxes === g.boxes, JSON.stringify([g.boxes, g2.boxes]));
-        if (!aside) continue;   // both have room there
+        if (g.pip) continue;   // both have room there
         const o = await press('pip');
         check(`${tag}: a press on the small view's tab opens it with the focus in it, and folds View options, saved`, o.pip && !o.view && o.saved === 'WT' && o.foc === 'pip' && o.open === 'true', JSON.stringify(o));
         const v = await press('view');
         check(`${tag}: a press on the View options tab turns it round, with the focus in it; the small view's saved state stays open`, v.view && !v.pip && v.saved === 'WW' && v.foc === 'view' && v.whole >= 2, JSON.stringify(v));
       }
       // Grow in its hovered peek opens it, as its tab does
-      await u.setViewportSize({ width: 768, height: 600 }); await u.waitForTimeout(500); await u.hover('.tabE[data-tab="pip"]'); await u.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {});
+      await u.setViewportSize({ width: 320, height: 640 }); await u.waitForTimeout(500); await u.evaluate(() => { __shell.setState('pip', 'W'); __shell.setState('view', 'W'); }); await u.waitForTimeout(400); await u.hover('.tabE[data-tab="pip"]'); await u.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {});
       const pk = await at(); await u.click('#win-pip [data-step="grow"]', { timeout: 3000 }).catch(() => {}); await u.waitForTimeout(350); const gr = await at();
-      check('#1088 768x600 analysis: Grow in the hovered peek of the small view that stands aside opens it and folds View options', pk.pip && pk.view && pk.saved === 'WW' && gr.pip && !gr.view && gr.saved === 'WT' && gr.foc === 'pip', JSON.stringify({ pk, gr }));
+      check('#1088 320x640 analysis: Grow in the hovered peek of the small view that stands aside opens it and folds View options', pk.pip && pk.view && pk.saved === 'WW' && gr.pip && !gr.view && gr.saved === 'WT' && gr.foc === 'pip', JSON.stringify({ pk, gr }));
       await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
