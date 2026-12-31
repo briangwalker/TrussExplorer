@@ -1289,6 +1289,31 @@ for (const pl of ['truss', 'analysis']) {
   check(`${at}: in the other place, where the small view is open, it doesn't keep the peek's look`, a.peek && i.foc === 'in' && c.shown && !c.peek, JSON.stringify([a, i, c]));
   check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
+// BPD-98 (#1085, UI-W16): on a phone the folded small view's tab never lies over the Sweep tab: with no room beside it, it stands on its side on
+// the right edge, and the right edge's own tabs and View options keep clear of it there.
+await Promise.all([[390, 844, 'T', 'T'], [360, 560, 'W', 'T'], [360, 560, 'I', 'T'], [480, 320, 'T', 'T']].map(async ([w, h, view, key]) => {
+  const p = await openPage(b, srv.url, { width: w, height: h });
+  for (const pl of ['truss', 'analysis']) {
+    const at = `#1085 ${w} x ${h} ${pl}, Inputs in words${pl === 'analysis' && view !== 'T' ? `, View options ${view}` : ''}`;
+    await p.evaluate(([pl, view, key]) => { __shell.go(pl); for (const [id, s] of [['inputs', 'W'], ['sweep', 'T'], ['pip', 'T'], ['view', view], ['drawing', key]]) __shell.setState(id, s); }, [pl, view, key]);
+    await settle(p);
+    const m = await p.evaluate(() => {
+      const box = e => { const r = e.getBoundingClientRect(); return { id: e.id || 'tab-' + e.dataset.tab, l: r.left, t: r.top, r: r.right, b: r.bottom }; }, on = e => !e.closest('[hidden]') && e.getClientRects().length > 0;
+      return { tabs: [...document.querySelectorAll('#stage .tabE')].filter(on).map(box), wins: ['inputs', 'view'].map(i => document.getElementById('win-' + i)).filter(e => on(e) && !e.classList.contains('peek')).map(box) };
+    });
+    const all = [...m.tabs, ...m.wins], stage = { l: 0, t: 0, r: w, b: h };
+    const hit = m.tabs.flatMap((a, i) => all.slice(i + 1).filter(c => ov(a, c)).map(c => `${a.id} x ${c.id}`));
+    check(`${at}: no edge tab lies over another, or over a window`, ['tab-sweep', 'tab-pip'].every(i => m.tabs.some(t => t.id === i)) && hit.length === 0, hit.join(', '));
+    check(`${at}: every edge tab is whole on the page`, m.tabs.every(t => inside(t, stage)), JSON.stringify(m.tabs.filter(t => !inside(t, stage))));
+    const s = m.tabs.find(t => t.id === 'tab-sweep');
+    await p.mouse.click((s.l + s.r) / 2, (s.t + s.b) / 2); await settle(p);
+    const st = await p.evaluate(() => { const o = __shell.state.w[__shell.state.place]; return { sweep: o.sweep, pip: o.pip }; });
+    check(`${at}: a click on the middle of the Sweep tab opens the Sweep bar`, st.sweep !== 'T' && st.pip === 'T', JSON.stringify(st));
+    await p.mouse.move(w / 2, h / 2);
+  }
+  check(`#1085 ${w} x ${h}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+  await p.close();
+}));
 
 // UIE-56 (TE-B-2313, #1093; UI-W17, ART-K2, WCAG 2.4.11): the small view's hovered peek lies above every window it crosses, on a solid ground, and moves
 // none of them; it lies over no other window's tab, and the open results list stays above it (UI-W8)

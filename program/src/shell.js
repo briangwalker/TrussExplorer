@@ -711,6 +711,7 @@ if (!SH_CLASSIC) {
   });
   // hover a tab to peek at the window; it goes away when the pointer leaves both
   let peekT = null;
+  let swTabW = 0;   // the Sweep tab's last width, for when it is hidden (BPD-98)
   // each window has its own close timer: pointing at another tab meanwhile must not leave the first peek open. 1000 ms for the Sweep bar, whose keys
   // stand far to the right of its tab, 400 ms for the others (UI-W17, WCAG 1.4.13). While the focus is inside the peek it stays,
   // and the wait starts when the focus leaves (UI-W17, #245, #1086), as pieces.js does for the other windows
@@ -1014,6 +1015,11 @@ if (!SH_CLASSIC) {
   // or a stage with room for them (growSweep). In memory only, like sweepAsked: nothing is saved. Holds the stage width the peek opened at
   // (0 = no peek), so a narrower stage closes it and gives the icons back (#532, BPD-21).
   let sweepPeek = 0;
+  // BPD-99 (#1081, UI-W15): on a page too low for that peek above the small view's corner (less than LOW_PEEK px free there) it stands at the
+  // bottom of the page and may lie over the small view or its tab. sweepLow: it does now. sweepRest: where the bar was before that peek (null:
+  // folded), which the open small view goes on docking to, so the peek never moves it. In memory only
+  const LOW_PEEK = 120;
+  let sweepLow = false, sweepRest = null;
   function endSweepPeek(focusMore) {
     if (!sweepPeek) return;
     sweepPeek = 0; wins.sweep.classList.remove('peek'); layout();
@@ -1022,6 +1028,12 @@ if (!SH_CLASSIC) {
   // Esc from inside the peek, or a press anywhere outside the bar, gives back the fitted icons; Esc puts focus on ⋯ (UI-W15 1.5.14)
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && sweepPeek && wins.sweep.contains(document.activeElement)) { ev.preventDefault(); ev.stopPropagation(); endSweepPeek(true); } }, true);
   document.addEventListener('pointerdown', ev => { if (sweepPeek && !wins.sweep.contains(ev.target)) endSweepPeek(false); }, true);
+  // BPD-99 (WCAG 2.4.11): on that low page the bar gives way when the focus goes to something it covers, so the focus is never hidden
+  document.addEventListener('focusin', ev => {
+    const W = wins.sweep; if (!sweepLow || W.contains(ev.target)) return;
+    const a = W.getBoundingClientRect(), b = ev.target.getBoundingClientRect();
+    if (a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom) endSweepPeek(false);
+  });
   // ---------- UIE-28 (TE-B-2086; UI-W16, UI-W15, UI-K2, WCAG 2.4.3): the Drawing window / Chart key with no room ----------
   // Where the right-edge stack leaves it less than its title row, it opens as its edge tab (layout() below, data-fit). Only what is shown
   // changes: the saved state stays, so a taller stage or a folded small view gives the window back. Asking for it there (its tab) never does
@@ -1397,7 +1409,11 @@ if (!SH_CLASSIC) {
     const pipHome = pipSt !== 'T' && !pipAt && !inPage;   // the window itself holds the reserve
     // UIE-55 (#1084, UI-W17): the bar's hovered peek is not the bar: the open small view stays, and the peek lies over it (solid ground, below)
     const swHov = st.sweep === 'T' && wins.sweep.classList.contains('peek') && !sweepPeek;
-    const sw0 = !swHov && wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
+    let sw0 = !swHov && wins.sweep.getClientRects().length ? wins.sweep.getBoundingClientRect() : null;
+    // BPD-99 (UI-W15): the words asked for on a low page move nothing about the small view: it docks to where the bar was before them
+    const lowPage = vh - (TABLE.windows.pip.h + 8) - (Math.max(barB, cardB) + 8) < LOW_PEEK;
+    if (sweepPeek && lowPage) sw0 = sweepRest && { top: vh - sweepRest.up, right: sweepRest.right };
+    else sweepRest = sw0 && !(st.sweep === 'T' && wins.sweep.classList.contains('peek')) ? { up: vh - sw0.top, right: sw0.right } : null;
     const dock = !!sw0 && (phone || (vw < 1100 && sw0.right > vw - 360 - 8));
     const pipPB = dock ? Math.round(Math.max(PB, vh - sw0.top + 8)) : PB;
     const pipH = pipOpen ? Math.max(0, Math.min(pipWh, vh - pipPB - (Math.max(barB, cardB) + 8))) : (PIP.offsetHeight || 80);
@@ -1421,6 +1437,23 @@ if (!SH_CLASSIC) {
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
     const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), iW = eff('inputs') === 'W' && !inFit && !inHov ? iWords : 52;
     const iShown = shown('inputs') && !inPage && !inHov, leftUsed = iShown ? iW + 2 * M : 0;
+    // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
+    // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
+    // on the right edge above ⓘ
+    let pipUp = false;
+    if (!pipBox) {
+      pipTab.classList.add('pip-low');
+      const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
+      Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
+      pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw;
+      // BPD-98 (#1085, UI-W16): with no room for it beside the folded Sweep bar's tab (a phone, Inputs in words), it stands on its side on the
+      // right edge, as beside the open small view. Placed before the right edge's windows and tabs, which keep clear of it (tabTop)
+      if (st.sweep === 'T' && tabs.sweep && pipLeft < (leftUsed || 40) + (swTabW = tabs.sweep.offsetWidth || swTabW) + 8) {
+        pipUp = true; pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' });
+        const r = pipTab.getBoundingClientRect(); pipTop = tabTop = Math.floor(r.top); pipLeft = Math.floor(r.left);
+      }
+      pipKeep = Math.ceil(vw - M - (pipLeft - 8));
+    }
     // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
     // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
@@ -1444,10 +1477,11 @@ if (!SH_CLASSIC) {
     else { V.dataset.state = 'T'; V.classList.toggle('peek', viewPeek === P || wasPeek); V.hidden = !V.classList.contains('peek'); }
     if (vTabOn) vT.hidden = false;   // hidden again below, once the focus is moved off it
     const vShown = () => shown('view') && !vFit;
-    let vTop = top0, vRB = 0, vTabLow = false;
+    let vTop = top0, vRB = 0, vTabLow = false, ctlB = Math.max(padB, cubeB), ctlL = ctlB ? padLeft : 0;   // ctlB, ctlL: the view control's bottom and left edge
     if (anal) {
       let vcB = Math.max(padB, cubeB), vcL = vcB ? padLeft : 0, vcT = 0;
       if (!vcB) for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) { vcB = Math.max(vcB, Math.ceil(r.bottom)); vcL = vcL ? Math.min(vcL, r.left) : r.left; vcT = r.top; } }
+      ctlB = vcB; ctlL = vcL;
       vTop = vcB ? vcB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
       // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
       const iTab = !iShown && tabs.inputs && !tabs.inputs.hidden && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect() : null;
@@ -1459,15 +1493,15 @@ if (!SH_CLASSIC) {
         const pt = vh - pipPB - pipH, vr = V.getBoundingClientRect();
         if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8 && vCap(pt - 8 - vTop)) return layout(true, vPeek, vFoc);
       }
-      // ...and 8 px above the folded small view's tab, which lies on the bottom edge (placed below)
-      if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > vh - 36 && vCap(vh - 36 - vTop)) return layout(true, vPeek, vFoc);
+      // ...and 8 px above the folded small view's tab
+      if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > tabTop - 8 && vCap(tabTop - 8 - vTop)) return layout(true, vPeek, vFoc);
       if (vShown() && !(st.view === 'T' && V.classList.contains('peek'))) vRB = Math.ceil(V.getBoundingClientRect().bottom);   // a hovered peek moves nothing: the Chart key and its tab stay (UIE-51, UI-W17)
       if (vT) {
         vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px'; vT.classList.remove('tab-low');
         if (vTabOn && vT.getClientRects().length) {
           // #962: with no room for the tab under the view control (and for the Chart key's tab, 28 px, under it), it stands left of the view
           // control; where the open small view leaves no room there either, it lies beside the Chart key's tab (below)
-          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipBox && pipOpen ? pipBox.t : pipTab.hidden ? vh : vh - 28) - 8;
+          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipBox && pipOpen ? pipBox.t : pipTab.hidden ? vh : pipUp ? tabTop : vh - 28) - 8;
           if (vTop + th + keyH > end) {
             vT.classList.add('tab-low'); th = vT.offsetHeight;   // a lower tab; its peek is placed by placeFitPeek
             const t = vcL ? Math.ceil(Math.max(vcT, top0 + 4)) : vTop, x = (vcL ? vcL - 8 : vw - M) - vT.offsetWidth;
@@ -1480,15 +1514,6 @@ if (!SH_CLASSIC) {
     // UI-W19 with BPD-27: the Drawing / Chart key window and its tab open 8 px under the lowest of the 2D pad, the cube (with Look from)
     // and, in Analysis 3D, View options
     const stackB = Math.max(padB, cubeB, vRB); let dTop = stackB ? Math.max(top0, stackB + 8) : top0;
-    // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
-    // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
-    // on the right edge above ⓘ
-    if (!pipBox) {
-      pipTab.classList.add('pip-low');
-      const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
-      Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
-      pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw; pipKeep = Math.ceil(vw - M - (pipLeft - 8));
-    }
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
     const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
@@ -1511,7 +1536,7 @@ if (!SH_CLASSIC) {
     // view, and View options ends higher when the two need it (its body scrolls)
     dT.classList.remove('tab-low');
     if (!dT.hidden) {
-      const end = pipBox ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
+      const end = pipBox || pipUp ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
       if (t + h > end) {
         if (dTop + h <= end) t = end - h;
         else {
@@ -1526,7 +1551,7 @@ if (!SH_CLASSIC) {
           t = dTop;
           // ...and never on the open small view's title row, whose keys stay free (UI Designer on #959): 8 px below it
           if (pipBox && pipOpen) { const tl = pipTop + PIP.querySelector('.s-ph').offsetHeight + 8; if (t + low + 8 > pipTop && t < tl) t = tl; }
-          if (pipBox && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
+          if ((pipBox || pipUp) && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
         }
       }
       dT.style.top = t + 'px'; dT.style.right = dR + 'px';
@@ -1577,6 +1602,7 @@ if (!SH_CLASSIC) {
       // #532 (UI-A2, UI-W15): after the stage narrows, a peek whose words no longer fit between the bar's left edge and the stage's right
       // edge closes and the icons come back, the same rule a fresh load applies at that width; the saved state stays 'W'
       if (sweepPeek && vw < sweepPeek && need > vw - sl - M) { sweepPeek = 0; W.classList.remove('peek'); }
+      if (sweepPeek && sweepLow && !lowPage) { sweepPeek = 0; W.classList.remove('peek'); }   // BPD-99: a taller page gives back the icons too
       if (room < need && !sweepPeek) fit = 'I';
     } else if (st.sweep === 'T') {
       // #245 (UI-W9, UI-W15, WCAG 2.4.7): the hovered peek of the folded bar shows the words at their whole width where they have the room beside the
@@ -1606,7 +1632,11 @@ if (!SH_CLASSIC) {
     // card, the view control (all at the top) or the bottom-right PIP reserve (360 x 240, UI-W7, UI-W16): when it would reach into the
     // reserve's column it sits 8 px above the reserve, and its height stops 8 px under the top row.
     let sB = M, sMax = Math.round(vh * .55);
-    if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
+    // BPD-99 (#1081, UI-W15): with less than LOW_PEEK px there, it stays at the bottom, over the small view or its tab, and may be as high as
+    // the page leaves it: to 8 px under the top row, or under the view control where the two share a column. Sweep settings scrolls inside
+    sweepLow = !!sweepPeek && lowPage && sl + sW > vw - 360;
+    if (sweepLow) sMax = Math.max(0, Math.floor(vh - sB - (ctlB && sl + sW > ctlL - 8 ? Math.max(top0, ctlB + 8) : top0)));
+    else if (sweepPeek) { if (sl + sW > vw - 360) sB = 240 + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     // UIE-48 (#245, UI-W9, UI-W17): the hovered peek of the folded bar opens 8 px above its tab, never over it, and ends below the top row
     else if (st.sweep === 'T' && W.classList.contains('peek') && tabs.sweep) { sB = tabs.sweep.offsetHeight + 8; sMax = Math.max(0, Math.min(sMax, vh - sB - top0)); }
     Object.assign(W.style, { left: sl + 'px', bottom: sB + 'px', top: 'auto', width: typeof sW === 'number' ? sW + 'px' : sW, maxHeight: sMax + 'px', right: 'auto' });
@@ -1710,7 +1740,7 @@ if (!SH_CLASSIC) {
       pipAt = { x: Math.max(x0, Math.min(vw - w, pipAt.x)), y };
       Object.assign(PIP.style, { left: Math.round(pipAt.x) + 'px', top: Math.round(pipAt.y) + 'px', right: 'auto', bottom: 'auto' });
     } else {
-      const sr = dock && W.getClientRects().length ? W.getBoundingClientRect() : null;
+      const sr = !dock ? null : sweepPeek && lowPage ? sw0 : W.getClientRects().length ? W.getBoundingClientRect() : null;   // BPD-99: a low page's peek moves it nowhere
       const pb = Math.round(sr ? Math.max(PB, vh - sr.top + 8) : PB);
       Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
       if (pipOpen && sr) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
@@ -1761,6 +1791,8 @@ if (!SH_CLASSIC) {
     { const on = anal && !vFit && st.view === 'T' && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');
       const over = on && [dShown && D, hp].some(e => { const d = e && e.getClientRects().length && e.getBoundingClientRect(); return d && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom; });
       V.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; V.style.opacity = over ? '1' : ''; }
+    // BPD-99 (UI-W15, ART-K2): the Sweep bar's words over the small view on a low page have a solid ground
+    if (sweepLow || W.dataset.low) { W.dataset.low = sweepLow ? '1' : ''; W.style.backgroundColor = sweepLow ? 'rgb(from var(--te-panel) r g b / 1)' : ''; W.style.opacity = sweepLow ? '1' : ''; }
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
