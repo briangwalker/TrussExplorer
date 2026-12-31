@@ -1184,11 +1184,13 @@ if (!SH_CLASSIC) {
     if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
     const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
     const pv = pipAt || (S.shell.w[place()].pip === 'T' && !pipAway()) ? null : PIP;   // UIE-56 (UI-W17): the small view's hovered peek moves nothing, this peek included
-    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
-    const left = Math.round(Math.max(M, x - W)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
-    const sr = box(wins.sweep), bot = sr && sr.left < left + W && sr.right > left ? sr.top - 8 : innerHeight - M;
+    // #1130 (UI-W15, UI-W17): 8 px clear of the small view's own tab: left of it where it stands upright, above it where it lies flat. Only the Sweep bar at rest counts
+    const pt = box(tabs.pip), flat = !!pt && tabs.pip.classList.contains('pip-low');
+    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T, flat ? null : tabs.pip].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const w = Math.min(W, x - M), left = Math.round(Math.max(M, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
+    const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8, bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
     const put = o => Object.entries(o).forEach(([k, v]) => { if (D.style[k] !== v) D.style[k] = v; });
-    put({ width: W + 'px', maxHeight: Math.max(0, Math.floor(bot - top0)) + 'px', left: 'auto', right: (vw - left - W) + 'px', bottom: 'auto' });
+    put({ width: w + 'px', maxHeight: Math.max(0, Math.floor(bot - top0)) + 'px', left: 'auto', right: (vw - left - w) + 'px', bottom: 'auto' });
     put({ top: Math.round(Math.max(top0, Math.min(T.getBoundingClientRect().top, bot - D.offsetHeight))) + 'px' });
   }
   // the window piece places a hovered peek beside its tab by itself: put it where it fits
@@ -1668,7 +1670,7 @@ if (!SH_CLASSIC) {
     // the stage, and 8 px clear of Inputs and of the sweep bar where they share a height. Without room for a row it stays a 52 px column.
     { const n = anal && st.drawing === 'I' && dShown ? D.querySelectorAll('.te-keysw').length : 0; let row = 0;
       if (n) {
-        const iR = iShown ? I : tabs.inputs, ir = iR && iR.getClientRects().length ? iR.getBoundingClientRect() : null, sr = W.getClientRects().length ? W.getBoundingClientRect() : null;
+        const iR = iShown ? I : tabs.inputs, ir = iR && iR.getClientRects().length ? iR.getBoundingClientRect() : null, sr = !swHov && W.getClientRects().length ? W.getBoundingClientRect() : null;   // its hovered peek moves nothing (#1130, UI-W17)
         row = Math.floor(Math.min(WIN.drawing.w, vw * 0.4, vw - M - (ir ? ir.right + 8 : M)));
         D.dataset.row = '1'; Object.assign(D.style, { width: 'auto', maxWidth: row + 'px' });
         if (sr && D.getBoundingClientRect().bottom > sr.top - 8) { row = Math.min(row, Math.floor(vw - M - sr.right - 8)); D.style.maxWidth = row + 'px'; }
@@ -1678,7 +1680,7 @@ if (!SH_CLASSIC) {
     }
     // BPD-49 update (TE-B-1807, UI-W15, UI-W16): on an Analysis screen View options ends 8 px above the sweep bar's top when the two share
     // a column, at any stage height; it keeps its place and width and its body scrolls (the window piece's .s-bd), never the bar
-    if (anal && vShown() && !V.classList.contains('peek') && W.getClientRects().length) {
+    if (anal && vShown() && !swHov && !V.classList.contains('peek') && W.getClientRects().length) {   // #1130 (UI-W17): not for the bar's hovered peek, which lies over it
       const sr = W.getBoundingClientRect(), vr = V.getBoundingClientRect();
       if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8 && vCap(sr.top - 8 - vTop)) return layout(true, vPeek, vFoc);
     }
@@ -1777,16 +1779,6 @@ if (!SH_CLASSIC) {
       const a = t.getBoundingClientRect(), c = PIP.getBoundingClientRect(), x = Math.floor(a.left - 8);
       if (c.left < a.right && a.left < c.right && c.top < a.bottom && a.top < c.bottom && x - c.width >= M) PIP.style.right = (vw - x) + 'px';
     }
-    // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below).
-    // UIE-55 (#1084): the Sweep bar's has it over the small view too, open or as icons (they carry words), on every place; a hidden one has no box
-    // UIE-56 (#1093): the small view's has it over every other window too
-    { const hp = anal && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]'), h = hp && hp.getClientRects().length && hp.getBoundingClientRect();
-      for (const [e, t] of [[W, st.sweep], [PIP, pipSt]]) {
-        const p = t === 'T' && e.classList.contains('peek') && e.getBoundingClientRect(), on = b => !!b && p.left < b.right && b.left < p.right && p.top < b.bottom && b.top < p.bottom;
-        const over = p && (on(h) || (e === W && on(PIP.getBoundingClientRect()))
-          || (e === PIP && pipHov && Object.values(wins).some(q => q !== PIP && q.getClientRects().length && on(q.getBoundingClientRect()))));
-        e.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; e.style.opacity = over ? '1' : '';
-      } }
     // UI-A24: the list was fitted to where the small view stood before this pass. When the sweep bar it docks to has changed since (its words for its
     // icons, on a much smaller stage), the small view has moved: once more, at most twice in a row, so it can't go to and fro
     if (histPip !== null && Math.abs(PIP.getBoundingClientRect().top - histPip) > 1 && histAgain < 2) { histAgain++; layoutSoon(); } else histAgain = 0;
@@ -1808,6 +1800,17 @@ if (!SH_CLASSIC) {
       // RMA-148 (#1070; UI-W9, UI-A24): there too it ends inside the page, and what doesn't fit scrolls inside it
       if (room < Math.min(200, wide)) V.style.maxHeight = Math.max(0, Math.floor(vh - M - V.getBoundingClientRect().top)) + 'px';
     }
+    // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below).
+    // UIE-55 (#1084): the Sweep bar's has it over the small view too, open or as icons (they carry words), on every place; a hidden one has no box
+    // UIE-56 (#1093): the small view's has it over every other window too
+    // #1130: asked here, once the words of the Chart key and View options have their place and height (above); the Sweep bar's has it over every other window
+    { const hp = anal && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]'), h = hp && hp.getClientRects().length && hp.getBoundingClientRect();
+      for (const [e, t] of [[W, st.sweep], [PIP, pipSt]]) {
+        const p = t === 'T' && e.classList.contains('peek') && e.getBoundingClientRect(), on = b => !!b && p.left < b.right && b.left < p.right && p.top < b.bottom && b.top < p.bottom;
+        const over = p && (on(h) || (e === W && Object.values(wins).some(q => q !== W && q.getClientRects().length && on(q.getBoundingClientRect())))
+          || (e === PIP && pipHov && Object.values(wins).some(q => q !== PIP && q.getClientRects().length && on(q.getBoundingClientRect()))));
+        e.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; e.style.opacity = over ? '1' : '';
+      } }
     // UIE-51, UIE-52 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window, or the Design history list, it has a solid
     // ground, so their words don't show through
     { const on = anal && !vFit && st.view === 'T' && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');

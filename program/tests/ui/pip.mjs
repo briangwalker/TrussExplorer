@@ -1374,6 +1374,32 @@ for (const [w, h, pl] of [[1024, 600, 'truss'], [1024, 600, 'analysis'], [740, 3
   check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
 
+// #1130 (UI-W15, UI-W17, ART-K2): in Analysis on a small page the Chart key's words asked for by a press lie over no part of the small view's tab, upright or flat,
+// nor of the Sweep tab; pointing at the Sweep tab changes the place and state of no other window or tab, and its peek has a solid ground over them
+for (const [w, h, theme, inp] of [[390, 844, 'wireframe', 'W'], [390, 844, 'notebook-calc', 'I'], [360, 640, 'wireframe', 'W'], [360, 640, 'notebook-calc', 'I'], [320, 640, 'wireframe', 'I'], [740, 360, 'wireframe', 'W'], [740, 360, 'notebook-calc', 'W']]) {
+  const p = await openPage(b, srv.url, { width: w, height: h }), at = `#1130 ${w}x${h} ${theme}, Inputs ${inp}`;
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+  await p.evaluate(([t, i]) => { __shell.state.pipFirst = 2; __shell.go('analysis'); __shell.applyTheme(t); for (const [k, s] of [['pip', 'T'], ['sweep', 'T'], ['drawing', 'T'], ['view', 'W'], ['inputs', i]]) __shell.setState(k, s); }, [theme, inp]);
+  await settle(p); await p.click('.tabE[data-tab="drawing"]'); await p.mouse.move(2, h * 0.3); await p.waitForTimeout(700);
+  const look = () => p.evaluate(() => {
+    const box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10) : null; };
+    const win = i => document.getElementById('win-' + i), tab = i => document.querySelector(`.tabE[data-tab="${i}"]`), on = (a, c) => !!a && !!c && a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3];
+    const D = win('drawing'), W = win('sweep'), d = box(D), q = box(W), c = getComputedStyle(W), ids = ['inputs', 'view', 'drawing', 'pip'], peek = W.classList.contains('peek') && !!q;
+    return { words: D.classList.contains('peek') && !!d, d, pip: box(tab('pip')), sweep: box(tab('sweep')), onPip: on(d, box(tab('pip'))), onSweep: on(d, box(tab('sweep'))), inside: !!d && d[0] >= 0 && d[2] <= innerWidth && d[3] <= innerHeight, peek,
+      crosses: peek && ids.some(i => on(q, box(win(i)))), solid: c.opacity === '1' && !/rgba|\//.test(c.backgroundColor), all: JSON.stringify(ids.map(i => [i, box(win(i)), box(tab(i)), win(i).dataset.state])) };
+  });
+  const was = await look();
+  check(`${at}: the Chart key's words lie over no part of the small view's tab or the Sweep tab, inside the page`, was.words && was.pip && was.sweep && !was.onPip && !was.onSweep && was.inside, JSON.stringify([was.words, was.d, was.pip, was.sweep]));
+  await p.mouse.move((was.sweep[0] + was.sweep[2]) / 2, (was.sweep[1] + was.sweep[3]) / 2);
+  await p.waitForFunction(() => document.getElementById('win-sweep').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const now = await look();
+  check(`${at}: pointing at the Sweep tab opens its peek and changes the place and state of no other window or tab`, now.peek && now.all === was.all, now.peek ? was.all + ' -> ' + now.all : 'no peek');
+  check(`${at}: ...and where that peek lies over a window it has a solid ground`, now.peek && (!now.crosses || now.solid), JSON.stringify([now.crosses, now.solid]));
+  await p.mouse.move(2, h * 0.3); await p.waitForFunction(() => !document.getElementById('win-sweep').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const end = await look(); check(`${at}: when it closes, everything is where it was`, !end.peek && end.all === was.all, end.all);
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);
