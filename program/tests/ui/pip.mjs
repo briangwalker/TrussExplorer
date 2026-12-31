@@ -1342,6 +1342,24 @@ for (const [w, h, pl] of [[1024, 600, 'truss'], [1024, 600, 'analysis'], [740, 3
   check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
 
+// #1114 (UI-W7, UI-W9): the small view isn't drawn while it is folded, so its hovered peek draws what is there now: after a reload, and after a change
+// in Inputs, the peek's picture is the one a fresh drawing gives
+for (const [w, h, dim] of [[1366, 768, '2'], [1366, 768, '3'], [390, 844, '2']]) {
+  const p = await openPage(b, srv.url, { width: w, height: h }), at = `#1114 ${w}x${h} ${dim}D`, T = '.tabE[data-tab="pip"]';
+  await p.evaluate(d => { __shell.state.pipFirst = 2; const s = document.querySelector(`[data-sw="t:${d}"]`); if (s) s.click(); __shell.go('analysis'); __shell.setState('pip', 'T'); }, dim); await settle(p);
+  const pic = () => p.evaluate(d => { const e = document.getElementById(d === '3' ? 'pipView3' : 'pipDraw'), W = document.getElementById('win-pip'); if (e.hasAttribute('hidden') || !W.getClientRects().length) return '';
+    return d === '3' ? e.toDataURL() : e.innerHTML; }, dim);
+  const peek = async () => { await p.mouse.move(w / 2, h * 0.4); await p.waitForTimeout(700); await p.hover(T); await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p); return pic(); };
+  const again = async () => { await p.evaluate(() => document.body.dispatchEvent(new Event('change', { bubbles: true }))); await settle(p); return pic(); };   // the same box, drawn once more
+  await p.waitForTimeout(1200); await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(p);
+  const st = await p.evaluate(() => [__shell.state.place, __shell.state.w.analysis.pip]), a = await peek(), a1 = await again();
+  check(`${at}: folded, then a reload: the hovered peek shows the bridge that is loaded`, st.join() === 'analysis,T' && a.length > 500 && a === a1, JSON.stringify([st, a.length, a1.length]));
+  await p.evaluate(() => { const i = document.getElementById('height'); i.value = +i.value + 15; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }); await settle(p);
+  const c = await peek(), c1 = await again();
+  check(`${at}: a new height while it is folded: the hovered peek shows the new bridge`, c1 !== a1 && c === c1, JSON.stringify([c1 !== a1, c === c1, c === a1]));
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 await b.close(); srv.close();
 const bad = check.results.filter(r => !r.ok);
 console.log(`\n${check.results.length - bad.length}/${check.results.length} PIP checks passed`);
