@@ -24,11 +24,11 @@ function paint3Chips() {
       b.type = 'button'; b.className = 'chip' + (code !== 'N' ? ' on' : '') + (isFrame && S.d3.sec === i ? ' sel' : '');
       b.textContent = sym[code]; b.dataset.chip = key + ':' + i;
       b.title = `${isFrame ? 'Station' : 'Panel'} ${i + 1}: ${(isFrame ? FRAME_WORD : LAT_WORD)[code]}${isFrame && S.d3.sec === i ? ', shown in the end view' : ''}`; b.setAttribute('aria-label', b.title);
-      b.addEventListener('click', () => { setPat(key, i, cyc[(cyc.indexOf(code) + 1) % cyc.length], half); if (isFrame) S.d3.sec = i; save(); d3Changed(); });
+      b.addEventListener('click', ev => { paint3Chips.kb = !ev.detail; setPat(key, i, cyc[(cyc.indexOf(code) + 1) % cyc.length], half); if (isFrame) S.d3.sec = i; save(); d3Changed(); });
       el.appendChild(b);
     }
     if (!half) el.innerHTML = '<span class="note">none here</span>';
-    if (had) { const f = el.querySelector(`[data-chip="${had}"]`); if (f) f.focus(); }
+    if (had) { const f = el.querySelector(`[data-chip="${had}"]`); if (f) f.focus({ preventScroll: !paint3Chips.kb }); }   // RMA-152 (#1092): made again after a mouse press or a tap, the key scrolls nothing; after Enter or Space (a click with detail 0) it still comes into view
   };
   paint3Chips.mk = mk;
   mk('d3Top', 'topPat', m3.topPanels, LAT_CYCLE, LAT_SYM, false);

@@ -1307,6 +1307,53 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`RMA-149: ${w} x ${h}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // RMA-152 (#1092, #1077, UI-K4, ART-S5): Tab and Shift+Tab leave room for the ring above and below too; a click on a whole key near the edge, or a tap on a
+  // box that is partly past the side edge, scrolls nothing
+  { const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u);
+    await u.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }); await u.waitForTimeout(500);
+    // from the pane's first (or last) control, one key at a time until the focus leaves the pane: each stop's room to the top and bottom edge of the window's body, which scrolls up and down
+    for (const [key, end] of [['Tab', 0], ['Shift+Tab', -1]]) {
+      await u.evaluate(end => { const P = document.querySelector('#win-inputs > .s-bd'); P.scrollTop = end ? P.scrollHeight : 0;
+        [...document.getElementById('inputsPane').querySelectorAll('button, input, select, summary, textarea, a[href]')].filter(e => !e.disabled && e.tabIndex >= 0 && e.getClientRects().length).at(end).focus({ preventScroll: true }); }, end);
+      const o = []; for (let i = 0; i < 400; i++) { await u.keyboard.press(key); await u.waitForTimeout(20);
+        const s = await u.evaluate(() => { const P = document.querySelector('#win-inputs > .s-bd'), I = document.getElementById('inputsPane'), a = document.activeElement; if (!I.contains(a) || a === I) return null; const c = a.getBoundingClientRect(), t = P.getBoundingClientRect().top + P.clientTop;
+          return { on: a.id || a.textContent.trim().slice(0, 20) || a.tagName, t: Math.round((c.top - t) * 10) / 10, b: Math.round((t + P.clientHeight - c.bottom) * 10) / 10 }; });
+        if (!s) break; o.push(s); }
+      const cut = o.filter(s => s.t < 6 || s.b < 6);
+      check(`RMA-152: 1366 x 768, ${key}: each control in Inputs has 6 px clear above and below it`, o.length > 100 && o.length < 400 && cut.length === 0, JSON.stringify({ stops: o.length, cut: cut.length, first: cut.slice(0, 5) })); }
+    // a Cross-frames key wholly in view, its bottom 3 px above the pane's
+    const at = await u.evaluate(() => { document.activeElement.blur(); const P = document.querySelector('#win-inputs > .s-bd'), k = document.querySelector('#d3Frames button'), low = () => P.getBoundingClientRect().top + P.clientTop + P.clientHeight - k.getBoundingClientRect().bottom;
+      P.scrollTop += Math.round(3 - low()); const c = k.getBoundingClientRect(); return { top: P.scrollTop, low: low(), x: c.left + c.width / 2, y: c.top + c.height / 2, name: k.textContent }; });
+    await u.mouse.click(at.x, at.y); await u.waitForTimeout(300);
+    const now = await u.evaluate(() => ({ top: document.querySelector('#win-inputs > .s-bd').scrollTop, name: document.querySelector('#d3Frames button').textContent, foc: document.activeElement === document.querySelector('#d3Frames button') }));
+    check('RMA-152: a click on a bracing key 3 px from the bottom edge of Inputs works, keeps the focus and scrolls nothing', at.low >= 2 && at.low <= 4 && now.name !== at.name && now.foc && now.top === at.top, JSON.stringify({ at, now }));
+    // the same key reached by Tab, then scrolled out of view: Enter works and brings it back, as before
+    await u.evaluate(() => document.querySelector('#d3Frames button').focus({ preventScroll: true })); await u.keyboard.press('Tab');
+    const was = await u.evaluate(() => { const P = document.querySelector('#win-inputs > .s-bd'), a = document.activeElement; P.scrollTop -= 700; return { chip: a.dataset.chip, name: a.textContent, out: a.getBoundingClientRect().top > P.getBoundingClientRect().bottom }; });
+    await u.keyboard.press('Enter'); await u.waitForTimeout(300);
+    const is = await u.evaluate(() => { const P = document.querySelector('#win-inputs > .s-bd'), a = document.activeElement, c = a.getBoundingClientRect(), t = P.getBoundingClientRect().top; return { chip: a.dataset.chip, name: a.textContent, t: Math.round(c.top - t), b: Math.round(t + P.clientHeight - c.bottom) }; });
+    check('RMA-152: Enter on a bracing key that was scrolled out of view works and brings it back into view', was.out && was.chip === 'framePat:1' && is.chip === was.chip && is.name !== was.name && is.t >= 0 && is.b >= 0, JSON.stringify({ was, is }));
+    // and a click on it, 3 px from the bottom edge, still scrolls nothing: a key that Tab reached keeps :focus-visible when it is clicked
+    const at2 = await u.evaluate(() => { const P = document.querySelector('#win-inputs > .s-bd'), k = document.activeElement, low = () => P.getBoundingClientRect().top + P.clientTop + P.clientHeight - k.getBoundingClientRect().bottom;
+      P.scrollTop += Math.round(3 - low()); const c = k.getBoundingClientRect(); return { top: P.scrollTop, low: low(), x: c.left + c.width / 2, y: c.top + c.height / 2, name: k.textContent }; });
+    await u.mouse.click(at2.x, at2.y); await u.waitForTimeout(300);
+    const now2 = await u.evaluate(() => ({ top: document.querySelector('#win-inputs > .s-bd').scrollTop, name: document.activeElement.textContent, chip: document.activeElement.dataset.chip }));
+    check('RMA-152: a click on a key that Tab reached, 3 px from the bottom edge, scrolls nothing either', at2.low >= 2 && at2.low <= 4 && now2.chip === 'framePat:1' && now2.name !== at2.name && now2.top === at2.top, JSON.stringify({ at2, now2 }));
+    check('RMA-152: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+  { const c = await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true }), u = await openPage({ newPage: () => c.newPage() }, srv.url); await waitRows(u);
+    await u.evaluate(() => { __shell.applyTheme('wireframe'); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }); await u.waitForTimeout(500);
+    // the first number box that the right edge can cut with 12 px or more of it in view, in the middle of the pane's height
+    const at = await u.evaluate(() => { const P = document.getElementById('inputsPane'), l = P.getBoundingClientRect().left + P.clientLeft, r = l + P.clientWidth;
+      for (const e of P.querySelectorAll('input[type="number"]')) { if (e.disabled || !e.getClientRects().length) continue; e.scrollIntoView({ block: 'center', inline: 'nearest' });
+        for (let x = 0; x <= P.scrollWidth - P.clientWidth; x += 4) { P.scrollLeft = x; const c = e.getBoundingClientRect(), px = Math.max(c.left, l) + 6, py = c.top + c.height / 2;
+          if (c.left > l && c.left <= r - 12 && c.right >= r + 8 && document.elementFromPoint(px, py) === e) return { id: e.id, left: P.scrollLeft, x: px, y: py, past: Math.round(c.right - r) }; } } return null; });
+    if (at) { await u.touchscreen.tap(at.x, at.y); await u.waitForTimeout(300); }
+    const now = await u.evaluate(() => ({ left: document.getElementById('inputsPane').scrollLeft, on: document.activeElement.id }));
+    check('RMA-152: 390 x 844, touch: a tap on a box partly past the side edge of Inputs puts the focus in it and scrolls nothing', !!at && now.on === at.id && now.left === at.left, JSON.stringify({ at, now }));
+    check('RMA-152: touch: no script errors', u.errs.length === 0, u.errs.join(' | ')); await c.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   // Only pixels that change by 24 levels or more count (n24, med24; RMA-147), so faint wood grain doesn't; n and med are printed to compare
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
