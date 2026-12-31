@@ -1174,7 +1174,8 @@ if (!SH_CLASSIC) {
     const D = wins[id], T = tabs[id], vw = innerWidth, W = id === 'view' ? Math.floor(Math.min(640, Math.max(vw * 0.4, 280), vw - 2 * M)) : Math.min(WIN.drawing.w, vw - 2 * M);
     if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
     const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
-    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pipAt ? null : PIP, T].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const pv = pipAt || (S.shell.w[place()].pip === 'T' && !pipAway()) ? null : PIP;   // UIE-56 (UI-W17): the small view's hovered peek moves nothing, this peek included
+    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
     const left = Math.round(Math.max(M, x - W)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = box(wins.sweep), bot = sr && sr.left < left + W && sr.right > left ? sr.top - 8 : innerHeight - M;
     const put = o => Object.entries(o).forEach(([k, v]) => { if (D.style[k] !== v) D.style[k] = v; });
@@ -1498,7 +1499,8 @@ if (!SH_CLASSIC) {
       const leftKeep = Math.max(M, leftUsed, iTab ? Math.ceil(iTab.right) + 8 : 0);
       Object.assign(V.style, { left: 'auto', right: M + 'px', top: vTop + 'px', width: 'auto', maxWidth: Math.max(0, Math.min(640, Math.floor(vw * 0.4), vw - M - leftKeep)) + 'px', maxHeight: 'none', bottom: 'auto' });   // UI-W15: 640 px, 40 % of the stage
       // #818 (UI-W16, UI-W7): where the open small view shares its column, View options ends 8 px above it and its body scrolls
-      if (pipOpen && !pipAt && !inPage && !pipAway() && !vFit && !V.classList.contains('peek') && V.getClientRects().length) {
+      // UIE-56 (#1093, UI-W17): its hovered peek is not the open small view: it lies over View options and moves nothing
+      if (pipOpen && pipSt !== 'T' && !pipAt && !inPage && !pipAway() && !vFit && !V.classList.contains('peek') && V.getClientRects().length) {
         const pt = vh - pipPB - pipH, vr = V.getBoundingClientRect();
         if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8 && vCap(pt - 8 - vTop)) return layout(true, vPeek, vFoc);
       }
@@ -1738,7 +1740,9 @@ if (!SH_CLASSIC) {
     // RMA-115 (#659, UI-W16, UI-W20): once moved, it is held below the top bar and lies above the other windows, so its grip can always be
     // reached. It gets the windows' own layer (76) and is above them only because #win-pip comes after them in the page: keep it last. The edge
     // tabs (77 up; its own tab too, UI-W7), peeks, pop-ups and the Inputs page stay above it. Back home it is at rest again
-    PIP.style.zIndex = pipAt && !inPage ? '76' : '';
+    // UIE-56 (#1093, UI-W17, WCAG 2.4.11): its hovered peek lies above every window it crosses (76), and under the open results list (79, below) and ☰
+    const pipHov = pipSt === 'T' && PIP.classList.contains('peek') && !pipAway();
+    PIP.style.zIndex = inPage ? '' : pipHov ? '78' : pipAt ? '76' : '';
     if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
       const w = PIP.offsetWidth, h = PIP.offsetHeight, y = Math.max(top0, Math.min(vh - h, pipAt.y));
       // folded Inputs' tab on the left edge (its top is set below): beside it, not under it, where it would cover the title row
@@ -1756,19 +1760,27 @@ if (!SH_CLASSIC) {
       if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
       if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => { const had = pipIn(); pipToCorner(false); pipTabFocus(had); }); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
+    // UIE-56 (UI-W17): a hovered peek lies over no other window's tab: where it would (a page as low as 360 px), it ends 8 px left of that tab
+    if (pipHov && !pipAt) for (const t of [tabs.drawing, tabs.view]) {
+      if (!t || t.hidden || !t.getClientRects().length) continue;
+      const a = t.getBoundingClientRect(), c = PIP.getBoundingClientRect(), x = Math.floor(a.left - 8);
+      if (c.left < a.right && a.left < c.right && c.top < a.bottom && a.top < c.bottom && x - c.width >= M) PIP.style.right = (vw - x) + 'px';
+    }
     // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below).
     // UIE-55 (#1084): the Sweep bar's has it over the small view too, open or as icons (they carry words), on every place; a hidden one has no box
+    // UIE-56 (#1093): the small view's has it over every other window too
     { const hp = anal && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]'), h = hp && hp.getClientRects().length && hp.getBoundingClientRect();
       for (const [e, t] of [[W, st.sweep], [PIP, pipSt]]) {
         const p = t === 'T' && e.classList.contains('peek') && e.getBoundingClientRect(), on = b => !!b && p.left < b.right && b.left < p.right && p.top < b.bottom && b.top < p.bottom;
-        const over = p && (on(h) || (e === W && on(PIP.getBoundingClientRect())));
+        const over = p && (on(h) || (e === W && on(PIP.getBoundingClientRect()))
+          || (e === PIP && pipHov && Object.values(wins).some(q => q !== PIP && q.getClientRects().length && on(q.getBoundingClientRect()))));
         e.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; e.style.opacity = over ? '1' : '';
       } }
     // UI-A24: the list was fitted to where the small view stood before this pass. When the sweep bar it docks to has changed since (its words for its
     // icons, on a much smaller stage), the small view has moved: once more, at most twice in a row, so it can't go to and fro
     if (histPip !== null && Math.abs(PIP.getBoundingClientRect().top - histPip) > 1 && histAgain < 2) { histAgain++; layoutSoon(); } else histAgain = 0;
     // the full results under the card
-    const RS = wins.results;
+    const RS = wins.results; RS.style.zIndex = pipHov ? '79' : '';   // UI-W8: an open pop-up stays above the peek (UIE-56)
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (Math.max(cardB, badgeB_) + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - Math.max(cardB, badgeB_) - 16) + 'px', bottom: 'auto', right: 'auto' });
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
