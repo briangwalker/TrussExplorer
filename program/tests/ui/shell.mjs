@@ -1143,6 +1143,21 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.setViewportSize({ width: 320, height: 640 }); await u.waitForTimeout(500); await u.evaluate(() => { __shell.setState('pip', 'W'); __shell.setState('view', 'W'); }); await u.waitForTimeout(400); await u.hover('.tabE[data-tab="pip"]'); await u.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {});
       const pk = await at(); await u.click('#win-pip [data-step="grow"]', { timeout: 3000 }).catch(() => {}); await u.waitForTimeout(350); const gr = await at();
       check('#1088 320x640 analysis: Grow in the hovered peek of the small view that stands aside opens it and folds View options', pk.pip && pk.view && pk.saved === 'WW' && gr.pip && !gr.view && gr.saved === 'WT' && gr.foc === 'pip', JSON.stringify({ pk, gr }));
+      // RMA-157 (TE-B-2328, #1088; UI-W16, UI-A24, WCAG 2.4.11): with the Sweep bar folded the small view's tab lies on its side 8 px above the Sweep tab, so
+      // View options keeps its two rows; the same with the small view folded by hand. With Inputs in words its name may end in "…", never over Inputs
+      const tabsAt = () => u.evaluate(() => { const q = s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return { on: r.width > 0, l: r.left, t: r.top, r: r.right, b: r.bottom }; }, t = document.querySelector('.tabE[data-tab="pip"]');
+        return { pip: q('.tabE[data-tab="pip"]'), sweep: q('.tabE[data-tab="sweep"]'), inputs: q('#win-inputs'), view: q('#win-view'), name: t.getAttribute('aria-label'), title: t.title, words: t.textContent.replace(/^\W+/, '') }; });
+      await u.setViewportSize({ width: 320, height: 640 });
+      for (const look of ['wireframe', 'notebook-calc', 'notebook-calc-calc']) for (const [pip, inp] of look === 'notebook-calc-calc' ? [['T', 'W']] : [['W', 'I'], ['T', 'I']]) {
+        await u.mouse.move(150, 580); await u.evaluate(([t, pip, inp]) => { __shell.applyTheme(t); for (const [k, v] of [['inputs', inp], ['drawing', 'T'], ['sweep', 'T'], ['pip', pip], ['view', 'W']]) __shell.setState(k, v); }, [look, pip, inp]); await u.waitForTimeout(700);
+        const g = await at(), t = await tabsAt(), tag = `#1088 ${look} 320x640 analysis, Sweep bar folded, Inputs ${inp === 'W' ? 'in words' : 'as icons'}, the small view ${pip === 'W' ? 'open' : 'folded by hand'}`;
+        check(`${tag}: the opened View options shows two whole rows of its keys or more`, g.view && g.whole >= 2, JSON.stringify(g));
+        check(`${tag}: the small view's tab is whole on the page, 8 px or more clear of the Sweep tab, and off Inputs and View options`, t.pip.on && t.sweep.on && t.pip.t >= 0 && t.pip.b <= 640 && t.sweep.t - t.pip.b >= 8 && t.pip.l >= t.inputs.r && t.view.b <= t.pip.t, JSON.stringify(t));
+        if (inp === 'W') { check(`${tag}: the tab's spoken name and tooltip have the small view's whole name`, t.words.length > 3 && t.name.includes(t.words) && t.title.includes(t.words), JSON.stringify(t)); continue; }
+        await u.hover('.tabE[data-tab="pip"]'); await u.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(300); const h = await at();
+        const others = x => x.boxes.split(', ').filter(e => !/^pip /.test(e)).join(', '), tabOf = x => x.boxes.split(', ').filter(e => /^pip /.test(e)).pop();
+        check(`${tag}: pointing at the small view's tab moves nothing`, h.pip && others(h) === others(g) && tabOf(h) === tabOf(g), JSON.stringify([g.boxes, h.boxes]));
+      }
       await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before

@@ -1440,7 +1440,7 @@ if (!SH_CLASSIC) {
     // words (UI-A2, UI-W15) and the PIP takes the room over it (where the bar was at the last layout; a second layout settles it).
     const PB = 40, pipSt = pipS(), pipOpen = pipSt === 'W' || PIP.classList.contains('peek'), phone = vw < 700;
     pipTab.classList.remove('pip-low');
-    Object.assign(pipTab.style, { top: 'auto', bottom: PB + 'px', right: '0px', left: 'auto' });
+    Object.assign(pipTab.style, { top: 'auto', bottom: PB + 'px', right: '0px', left: 'auto', maxWidth: '', overflow: '', textOverflow: '', whiteSpace: '' });
     const tabR = pipTab.getBoundingClientRect(); let tabTop = Math.floor(tabR.height > 0 ? tabR.top : vh - PB - 96);
     const pipWw = Math.max(0, Math.min(TABLE.windows.pip.w - 36, vw - 36 - M)), pipWh = Math.max(0, Math.min(TABLE.windows.pip.h - PB, vh - PB - (Math.max(barB, cardB) + 8)));
     PIP.style.width = pipSt === 'I' && !PIP.classList.contains('peek') ? 'auto' : pipWw + 'px';
@@ -1488,7 +1488,9 @@ if (!SH_CLASSIC) {
       // BPD-98 (#1085, UI-W16): with no room for it beside the folded Sweep bar's tab (a phone, Inputs in words), it stands on its side on the
       // right edge, as beside the open small view. Placed before the right edge's windows and tabs, which keep clear of it (tabTop)
       if (st.sweep === 'T' && tabs.sweep && pipLeft < (leftUsed || 40) + (swTabW = tabs.sweep.offsetWidth || swTabW) + 8) {
-        pipUp = true; pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' });
+        // RMA-157 (#1088, UI-W16): with View options open it lies on its side instead, 8 px above the Sweep tab, so View options keeps two whole rows. A name
+        // too long for the room beside Inputs ends in "…" (the tooltip and the spoken name stay whole)
+        pipUp = true; if (P === 'analysis' && st.view === 'W' && wins.view.dataset.empty !== '1') Object.assign(pipTab.style, { right: '0px', bottom: Math.ceil(vh - tabs.sweep.getBoundingClientRect().top + 8) + 'px', maxWidth: vw - leftUsed + 8 + 'px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }); else { pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' }); }
         const r = pipTab.getBoundingClientRect(); pipTop = tabTop = Math.floor(r.top); pipLeft = Math.floor(r.left);
       }
       pipKeep = Math.ceil(vw - M - (pipLeft - 8));
