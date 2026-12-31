@@ -369,9 +369,12 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage :where(#inputsPane) :is(input,select):focus-visible{outline:3px solid var(--te-focus);outline-offset:3px}
 #stage :where(#inputsPane) input[type="checkbox"]:focus-visible{outline-offset:1px}
 #stage[data-theme^="notebook-calc"] :where(#inputsPane) :is(input,select):focus-visible{outline-style:dashed}
-/* RMA-146 (#218, ART-S5): the small bracing keys (Top plane, Bottom plane, Cross-frames) have 'ends only', 'all single' ... right below them,
-   drawn later, so those covered the lower side of the ring. The key with the keyboard focus lies on top while it has it */
-#stage :is(#d3Top,#d3Bot,#d3Frames) button:focus-visible{position:relative;z-index:1}
+/* RMA-156 (#1111, UI-K4, ART-S5; was RMA-146's rule for the small bracing keys only, #218): the keys in Inputs stand close together, and the next one,
+   drawn later, covered a side of the ring. The key with the keyboard focus lies on top while it has it; it keeps its place and size.
+   Wireframe's brown ring can't be told from a picked brown key beside it, so there the 3 px between key and ring show the panel. Only in .seg:
+   the Sweep chips' ring falls under 3:1 with it */
+#stage #inputsPane button:focus-visible{position:relative;z-index:1}
+#stage[data-theme="wireframe"] #inputsPane .seg button:focus-visible{box-shadow:0 0 0 3px var(--te-panel)}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane>details.grp>summary{margin-left:6px;margin-right:6px;padding-left:10px;padding-right:10px;scroll-margin-block:7px}
 #stage .s-pan[data-win="inputs"]:not(.page) #inputsPane{padding-bottom:7px}
 
