@@ -1782,9 +1782,10 @@ if (!SH_CLASSIC) {
       Object.assign(PIP.style, { left: Math.round(pipAt.x) + 'px', top: Math.round(pipAt.y) + 'px', right: 'auto', bottom: 'auto' });
     } else {
       const sr = !dock ? null : sweepPeek && lowPage ? sw0 : W.getClientRects().length ? W.getBoundingClientRect() : null;   // BPD-99: a low page's peek moves it nowhere
-      const pb = Math.round(sr ? Math.max(PB, vh - sr.top + 8) : PB);
+      // RMA-157 (UI-W17): above its own tab where that lies on its side over the Sweep tab, or the peek would cover the tab and take the press meant for it
+      const own = pipUp && pipOpen && pipTab.classList.contains('pip-low'), pb = Math.round(Math.max(PB, sr ? vh - sr.top + 8 : 0, own ? vh - tabTop + 8 : 0));
       Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
-      if (pipOpen && sr) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
+      if (pipOpen && (sr || own)) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
       // UI-H9: its first times start near the stage's centre; the corner stays kept for it, so no other window moves
       const away = pipAway(); PIP.classList.toggle('pip-away', away); pipHold.hidden = !away || pipSt !== 'W';
       if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
