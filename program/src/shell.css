@@ -97,6 +97,9 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage .nb.r{width:36px;height:36px;border-radius:18px;padding:0;justify-content:center;font-size:18px}
 #stage .nb.r.sm{width:28px;font-size:14px}
 #stage .nb:disabled{opacity:.4;cursor:default}
+/* BPD-102 (#1120, UI-K4, ART-S5): the key with the keyboard focus lies above its neighbours in the bar, so none covers a side of its ring. A key inside
+   a place's pill lifts the whole pill */
+#stage #shellNav>:is(:focus-visible,:has(:focus-visible)){position:relative;z-index:3}
 #stage .ng{display:flex;gap:2px;padding:2px;border-radius:18px;background:rgba(0,0,0,.25)}
 #stage .vp{display:flex;align-items:center;gap:6px;height:42px;border-radius:21px;padding:0 4px}
 #stage .vp.on{background:var(--te-surface);color:var(--te-ink)}
