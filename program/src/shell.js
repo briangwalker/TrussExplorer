@@ -778,14 +778,14 @@ if (!SH_CLASSIC) {
     if (id === 'inputs') return [...R.pane.querySelectorAll(':scope > details.grp')].map((d, k) => { const h = d.querySelector('summary h3'); const t = h ? h.textContent.trim() : 'Section ' + (k + 1); const m = t.match(/^(\d+)/); return { ic: 'g' + k, g: d.dataset.glyph || (m ? m[1] : t[0]), label: t }; });   // step 8a: each category's own glyph
     if (id === 'drawing' && place() === 'truss') return Object.entries(VIEW_ICONS).filter(([k]) => TOGGLES.includes(k) && togShown(k)).map(([k, [g, label]]) => ({ ic: k, g, label, on: $(k).checked }));
     if (id === 'view' && place() === 'analysis') return [...document.querySelectorAll('#trackTabs [role="tab"]')].map(b => ({ ic: 't:' + b.dataset.t, g: TABLE.tabIcons[b.dataset.t] || '•', label: b.textContent.trim(), on: b.getAttribute('aria-selected') === 'true' }));
-    if (id === 'sweep') return TABLE.sweepIcons.filter(x => x.ic !== 'resume' || canResume()).map(x => ({ label: $('ckKey').title, ...x }));   // ▮▶ only while a stopped search is on offer (ART-W7, UI-S9)
+    if (id === 'sweep') { const n = sweepN(); return TABLE.sweepIcons.flatMap(x => x.ic !== 'resume' ? [x] : canResume() ? [{ label: $('ckKey').title, ...x }] : n ? [{ ic: 'count', g: n, label: R.sweepCount.textContent.trim(), text: true }] : []); }   // ▮▶ only while a stopped search is on offer, else the number of designs in its place (UI-W6, ART-W7, UI-S9; RMA-153)
     return [{ ic: 'grow', g: WIN[id].glyph, label: 'Show ' + WIN[id].title() }];
   }
   function paintIcons(id) {
     if (id === 'drawing' && place() === 'analysis' && paintKey()) return;
     const box = wins[id].querySelector('.s-icons'), list = icons(id), at = box.contains(document.activeElement) ? document.activeElement.dataset.ic : null;
     box.setAttribute('aria-label', WIN[id].title() + ' (icons)');
-    box.innerHTML = list.map(x => `<button type="button" class="s-ic${x.on ? ' on' : ''}" data-ic="${escH(x.ic)}" title="${escH(x.label)}" aria-label="${escH(x.label)}"${x.on != null ? ` aria-pressed="${!!x.on}"` : ''}>${escH(x.g)}</button>`).join('');
+    box.innerHTML = list.map(x => x.text ? `<span class="te-swn" role="img" title="${escH(x.label)}" aria-label="${escH(x.label)}">${escH(x.g)}</span>` : `<button type="button" class="s-ic${x.on ? ' on' : ''}" data-ic="${escH(x.ic)}" title="${escH(x.label)}" aria-label="${escH(x.label)}"${x.on != null ? ` aria-pressed="${!!x.on}"` : ''}>${escH(x.g)}</button>`).join('');
     if (at != null) { const f = [...box.children].find(e => e.dataset.ic === (at === 'resume' && !canResume() ? 'run' : at)); if (f) f.focus({ preventScroll: true }); }   // a repaint keeps the focus (UI-K2, WCAG 2.4.3; RMA-129, #978)
   }
   // BPD-60 (#794, UI-W11): folded, the Chart key shows one swatch per group, read off the open key's own legend: its order, colours, names
@@ -822,6 +822,10 @@ if (!SH_CLASSIC) {
     const f = $('sweepMore'); if (f) f.focus({ preventScroll: true });
   }
   // UI-S9 (#1067, BPD-97): the offer to resume a stopped large search is on: the app shows its key (95-keep-safe.js)
+  // the number the count line starts with, as it is written there in any language; none for 'Step is 0 for ...' (UI-W6, #1074). From 1 million on
+  // a short form, 9.2M, so that the bar never grows over its neighbours: the whole number is in the title and the spoken name
+  const sweepN = () => { const t = (/^\p{Nd}(?:[^\p{L}]*\p{Nd})?/u.exec(R.sweepCount.textContent.trim()) || [''])[0], d = t.replace(/\D/g, '');
+    return d.length > 6 ? new Intl.NumberFormat(undefined, { notation: d.length > 15 ? 'scientific' : 'compact', maximumFractionDigits: 1 }).format(+d) : t; };
   const canResume = () => !!$('ckKey') && !$('ckKey').hidden;
   // that search can't carry on: the bar shows its words, Sweep settings is open and at its top, where the reason is, and the focus stays on the key
   // that was pressed (from the icons: on the words' own key)
@@ -974,6 +978,13 @@ if (!SH_CLASSIC) {
     const ck = $('ckKey'), offer = () => { W.classList.toggle('resume', canResume()); };
     if (!W._ck) { W._ck = new MutationObserver(() => { offer(); paintWins(); if (W.dataset.fit === 'I') paintIcons('sweep'); }); W._ck.observe(ck, { attributes: true, attributeFilter: ['hidden', 'title'] }); }
     offer();
+    // as icons the number follows the count line, in place: a repaint between mouse down and up would lose a press on the keys beside it (#1074)
+    if (!W._n) { W._n = new MutationObserver(() => {
+      if (W.dataset.state !== 'I') return;
+      const e = W.querySelector('.te-swn'), n = canResume() ? '' : sweepN(); if (!e && !n) return;
+      if (!e || !n) { paintIcons('sweep'); layout(); return; }
+      const was = e.textContent; e.textContent = n; e.title = R.sweepCount.textContent.trim(); e.setAttribute('aria-label', e.title); if (was.length !== n.length) layout();
+    }); W._n.observe(R.sweepCount, { childList: true, characterData: true, subtree: true }); }
     const st = document.querySelector('.staleMsg');
     if (st && !W._stale) { const paint = () => W.classList.toggle('stale', !st.hidden); W._stale = new MutationObserver(paint); W._stale.observe(st, { attributes: true, attributeFilter: ['hidden'] }); paint(); }
   }
