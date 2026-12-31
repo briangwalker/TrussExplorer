@@ -1182,6 +1182,31 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         await u.evaluate(() => document.querySelector('#win-pip .s-ph [data-step="shrink"]').focus()); await u.setViewportSize({ width: 320, height: 640 }); await u.waitForTimeout(500); const f = await at();
         check(`${tag}: turned to 320x640 with the focus in the small view, the focus stays with it, in the window or on its tab, never on <body>`, f.foc === 'pip' && !(await over()), JSON.stringify(f));
       }
+      // RMA-159 (TE-B-2338, #1098; UI-W16, UI-W17, WCAG 2.4.3, 2.4.11): on a short, narrow page with the other windows folded, no edge tab lies over the view control,
+      // Inputs or another tab: Inputs in words shows as its icons there, its saved state stays words, and the words asked for open clear of every tab
+      const edge = pl => u.evaluate(pl => { const on = e => e.getClientRects().length > 0, box = e => e.getBoundingClientRect(), hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+        const T = [...document.querySelectorAll('.tabE')].filter(on), I = document.getElementById('win-inputs'), pads = [...document.querySelectorAll('.navpad')].filter(on), keys = pads.flatMap(p => [...p.querySelectorAll('[data-d]')]), over = [], a = document.activeElement;
+        T.forEach((t, i) => { const b = box(t); if (pads.some(p => hit(b, box(p)))) over.push(t.dataset.tab + ' over the view control'); if (on(I) && hit(b, box(I))) over.push(t.dataset.tab + ' over Inputs'); T.slice(i + 1).forEach(q => { if (hit(b, box(q))) over.push(t.dataset.tab + ' over ' + q.dataset.tab); }); });
+        return { over, tabs: T.length, keys: keys.length, lost: keys.filter(k => { const r = box(k), e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !e || !k.contains(e); }).map(k => k.dataset.d), inputs: I.dataset.state, peek: I.classList.contains('peek'), saved: __shell.state.w[pl].inputs, foc: a.closest('.s-pan')?.dataset.win || a.dataset.tab || a.tagName,
+          boxes: [...T, ...document.querySelectorAll('#stage .s-pan')].filter(on).map(e => { const r = box(e); return [e.dataset.tab || e.dataset.win, r.left, r.top, r.right, r.bottom].map(x => +x ? Math.round(x) : x).join(' '); }).join(', ') }; }, pl);
+      // after a new page size the results card takes a moment to find its place, and the tabs under it move with it: read once two readings agree
+      const still = async pl => { let g = await edge(pl); for (let i = 0; i < 20; i++) { await u.waitForTimeout(250); const n = await edge(pl); if (n.boxes === g.boxes) return n; g = n; } return g; };
+      const truss0 = await u.evaluate(() => ({ ...__shell.state.w.truss }));
+      for (const look of ['wireframe', 'notebook-calc']) for (const pl of ['truss', 'analysis']) for (const [w, h] of [[480, 320], [390, 400], [360, 440], [360, 520]]) for (const inp of ['W', 'I']) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(w / 2, 90);
+        await u.evaluate(([t, pl, inp]) => { __shell.applyTheme(t); __shell.go(pl); for (const [k, v] of [['inputs', inp], ['drawing', 'T'], ['sweep', 'T'], ['pip', 'T'], ['view', 'T']]) __shell.setState(k, v); }, [look, pl, inp]); await u.waitForTimeout(250);
+        const g = await still(pl), tag = `#1098 ${look} ${w}x${h} ${pl}, Inputs ${inp === 'W' ? 'in words' : 'as icons'}`;
+        check(`${tag}: no edge tab lies over the view control, Inputs or another tab, each key of the view control gets its own click, and the saved state stays`, g.tabs >= 3 && g.keys === 7 && !g.over.length && !g.lost.length && g.saved === inp, JSON.stringify(g));
+        if (inp === 'I' || h > 400) continue;
+        await u.evaluate(() => __shell.layout()); const g2 = await edge(pl);
+        check(`${tag}: a second layout changes nothing`, g2.boxes === g.boxes, JSON.stringify([g.boxes, g2.boxes]));
+        await u.focus('#win-inputs [data-step="grow"]'); await u.keyboard.press('Enter'); const p = await still(pl);
+        await u.keyboard.press('Escape'); const e = await still(pl);
+        check(`${tag}: Enter on › opens the words clear of every tab, Esc gives the icons back, with the focus in Inputs both times`, p.inputs === 'W' && p.peek && !p.over.length && p.foc === 'inputs' && e.inputs === 'I' && !e.peek && e.foc === 'inputs' && e.saved === 'W', JSON.stringify({ p, e }));
+      }
+      await u.setViewportSize({ width: 360, height: 900 }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'W'); }); await u.waitForTimeout(250); const tall = await still('truss');
+      check('#1098 360x900 truss: on a taller page Inputs is in words again', tall.inputs === 'W' && !tall.peek && !tall.over.length, JSON.stringify(tall));
+      await u.evaluate(x => { __shell.go('truss'); for (const k of ['inputs', 'drawing', 'sweep', 'pip']) __shell.setState(k, x[k]); __shell.go('analysis'); }, truss0);
       await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before

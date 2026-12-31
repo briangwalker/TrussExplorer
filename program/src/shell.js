@@ -1071,7 +1071,10 @@ if (!SH_CLASSIC) {
   let inFit = '', inTry = '';   // the stage and windows (fitKey) Inputs is fitted to its icons for, or ''; and the ones the words were last tried in
   let inPeek = false, inAsk = false;   // the words were asked for; a press inside the window is being handled
   wins.inputs.addEventListener('click', ev => { inAsk = !inHov || !!ev.target.closest('[data-step="grow"]'); setTimeout(() => { inAsk = false; }, 0); }, true);
-  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && pipS() === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing, w.sweep].join() : ''; };
+  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && pipS() === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing, w.sweep].join() : lowKey(); };
+  // RMA-159 (#1098, UI-W16): the same for the folded small view beside the folded Sweep bar, on every place, where Inputs in words leaves the small view's tab
+  // no clear place on a short, narrow page (layout() below)
+  const lowKey = () => { const w = S.shell.w[place()]; return w.inputs === 'W' && w.sweep === 'T' && (pipS() === 'T' || pipAt) && !inPage ? ['low', place(), innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing].join() : ''; };
   // draws Inputs as fitted (its icons, or the peek) or, on = false, as its saved state again
   function fitInputs(on) {
     const I = wins.inputs, st = S.shell.w[place()].inputs, W = on ? inPeek : st === 'W', first = on && !I.dataset.fit;
@@ -1499,7 +1502,11 @@ if (!SH_CLASSIC) {
       if (st.sweep === 'T' && tabs.sweep && pipLeft < (leftUsed || 40) + (swTabW = tabs.sweep.offsetWidth || swTabW) + 8) {
         // RMA-157 (#1088, UI-W16): with View options open it lies on its side instead, 8 px above the Sweep tab, so View options keeps two whole rows. A name
         // too long for the room beside Inputs ends in "…" (the tooltip and the spoken name stay whole)
-        pipUp = true; if (P === 'analysis' && st.view === 'W' && wins.view.dataset.empty !== '1') Object.assign(pipTab.style, { right: '0px', bottom: Math.ceil(vh - tabs.sweep.getBoundingClientRect().top + 8) + 'px', maxWidth: vw - leftUsed + 8 + 'px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }); else { pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' }); }
+        pipUp = true; pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' });
+        const cB = Math.max(padB, cubeB, ...[...stage.querySelectorAll('.navpad')].filter(q => !q.hidden && q.getClientRects().length).map(q => q.getBoundingClientRect()).filter(r => r.right > vw / 2).map(r => r.bottom));
+        // RMA-159 (#1098): and where it would lie over the view control with Inputs as its icons already, so Inputs can't make room
+        const flat = (P === 'analysis' && st.view === 'W' && wins.view.dataset.empty !== '1') || (iW === 52 && cB > 0 && pipTab.getBoundingClientRect().top < cB + 8);
+        if (flat) { pipTab.classList.add('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: Math.ceil(vh - tabs.sweep.getBoundingClientRect().top + 8) + 'px', maxWidth: vw - leftUsed + 8 + 'px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }); }
         const r = pipTab.getBoundingClientRect(); pipTop = tabTop = Math.floor(r.top); pipLeft = Math.floor(r.left);
       }
       pipKeep = Math.ceil(vw - M - (pipLeft - 8));
@@ -1612,6 +1619,9 @@ if (!SH_CLASSIC) {
       const kr = !dT.hidden && dT.getClientRects().length ? dT.getBoundingClientRect() : null, t = Math.max(kr ? kr.top : vTop, pipBox && pipOpen ? pipBox.t + PIP.querySelector('.s-ph').offsetHeight + 8 : 0);
       vT.style.top = Math.round(t) + 'px'; vT.style.left = Math.max(M, Math.floor((kr ? kr.left - 8 : vw - 36) - vT.offsetWidth)) + 'px';
     }
+    // RMA-159 (#1098, UI-W16): the small view's tab stands on its side only because Inputs in words leaves no room on the bottom edge. Where it would then lie over
+    // the view control, or push View options' tab over Inputs, Inputs shows as its icons; its saved state stays words
+    if (pipUp && iShown && !inFit && lowKey() && ((ctlB && tabTop < ctlB + 8) || (vTabOn && vT.getClientRects().length && vT.getBoundingClientRect().left < leftUsed))) { inFit = fitKey(); return layout(); }
     if (vFit && ((V.hidden && V.contains(vFoc)) || (vFoc === vT && document.activeElement !== vT))) vT.focus({ preventScroll: true });
     else if (vFitWas && !vTabOn && vFoc === vT && !V.hidden) { const f = [...V.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
     if (!vFit) viewPeek = '';
@@ -1771,6 +1781,14 @@ if (!SH_CLASSIC) {
     if (!inFit) inPeek = false;
     // the peek: the words' own width and never over the small view or the sweep bar
     else if (inPeek && pipBox) Object.assign(I.style, { width: Math.floor(Math.min(WIN.inputs.w, vw * 0.4, pipBox.l - 8 - M)) + 'px', bottom: (W.getClientRects().length ? Math.max(M, Math.ceil(vh - W.getBoundingClientRect().top) + 8) : M) + 'px' });
+    // RMA-159 (#1098, UI-W17, WCAG 2.4.11): on that low page no edge tab lies over the peek: it ends 8 px above the Sweep tab, starts 8 px under View options'
+    // tab where the two share a column, and ends 8 px left of the small view's tab where that lies on its side beside it
+    else if (inPeek && lowKey()) {
+      const box = t => (t && !t.hidden && t.getClientRects().length ? t.getBoundingClientRect() : null), sT = box(tabs.sweep), vR = anal ? box(vT) : null, pR = box(pipTab), end = sT ? Math.floor(sT.top) - 8 : vh - M;
+      let w = Math.floor(Math.min(WIN.inputs.w, vw * 0.4, vw - 2 * M)); const top = vR && vR.left < M + w + 8 && vR.top < end && vR.bottom + 8 > vB ? Math.ceil(vR.bottom) + 8 : vB;
+      if (pR && pR.top < end + 8 && pR.left < M + w + 8) w = Math.floor(pR.left) - 8 - M;
+      Object.assign(I.style, { width: w + 'px', top: top + 'px', bottom: vh - end + 'px' });
+    }
     if (inWas || inFit) fitFocus();
     fitSeen();
     if (inWas && !inFit) layoutSoon();   // the words are back: the bar and the small view move once more
