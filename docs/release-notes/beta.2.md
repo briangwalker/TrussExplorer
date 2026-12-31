@@ -16,7 +16,8 @@ Improved
 - The ✎ tags on the drawing work from the keyboard, and their editor opens above every window (#900, #776).
 - Undo: a change message names its input, Ctrl+Z right after Enter does what its Undo does, and one drag is one change (#509, #974, #980).
 - Folded windows open beside their tab when you point at it, Esc closes them, and one click keeps them open (#245).
-- Pointing at a folded window no longer moves the Design history list, and on a narrow page all of it can be reached by scrolling (#245, #1080, #1070).
+- Pointing at a folded window no longer moves the open small view or the Design history list, and on a narrow page all of that list can be reached by scrolling (#245, #1080, #1084, #1070).
+- Point at the folded small view and its picture opens above the windows it crosses, on a solid ground (#1093).
 - Folded to icons, the sweep bar shows the number of designs (#1074).
 - After a reload, the offer to resume a stopped large search can be seen and pressed (#1067).
 
@@ -39,7 +40,8 @@ Behind the scenes
 
 Known
 - A number outside a box's limits is still accepted; the limits checks switch on in a later release (#420, #421).
-- On a page under 1100 px wide, pointing at the folded Sweep bar can still move the open small view (#1084).
+- On a page up to about 580 px wide, the › key can make the top bar wider than the page (#1100).
+- On a narrow page, Tab can move to a control that lies under the Sweep bar's opened words (#1107).
 - On a phone held sideways, the open small view covers 'Zoom in' (#1109).
 
 The solver was not touched.
