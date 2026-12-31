@@ -17,6 +17,7 @@ Improved
 - Undo: a change message names its input, Ctrl+Z right after Enter does what its Undo does, and one drag is one change (#509, #974, #980).
 - Folded windows open beside their tab when you point at it, Esc closes them, and one click keeps them open (#245).
 - Pointing at a folded window no longer moves the Design history list, and on a narrow page all of it can be reached by scrolling (#245, #1080, #1070).
+- Folded to icons, the sweep bar shows the number of designs (#1074).
 - After a reload, the offer to resume a stopped large search can be seen and pressed (#1067).
 
 Fixed
