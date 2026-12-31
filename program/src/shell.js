@@ -1350,9 +1350,13 @@ if (!SH_CLASSIC) {
   // tab, if that gives View options its two rows (else it stays: pipKept). Measured with the small view in its place; the answer holds while
   // nothing it was measured for has changed (cedeKey), as inFit does. Its saved state stays open
   const cedeKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && w.view === 'W' && w.pip === 'W' && !pipAt && !inPage && !pipAway() ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, S.tab, S.tradeDim, w.inputs, w.drawing, w.sweep].join() : ''; };
-  let pipKept = '';
+  // RMA-158 (TE-B-2334, #962): with no room for View options at all, a press on its tab opens its words as a peek. The small view steps aside only where
+  // that peek would lie over it; beside it both stay in sight. A hovered peek moves nothing (UI-W17). cedeAsk: it stands aside for such a press
+  let pipKept = '', cedeAsk = false;
+  const peekOver = () => { const a = wins.view.getBoundingClientRect(), b = PIP.getBoundingClientRect(); return viewPeek === place() && a.width > 0 && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
   const viewShort = () => {
-    const V = wins.view, B = V.querySelector('.s-bd'); if (V.dataset.empty === '1' || V.dataset.fit === 'T' || !cedeKey()) return false;   // fit: no room at all, #962's rule stays
+    const V = wins.view, B = V.querySelector('.s-bd'); if (V.dataset.empty === '1' || !cedeKey()) return false;
+    if (V.dataset.fit === 'T') return peekOver();   // no room at all
     const v = B.getBoundingClientRect(), up = B.scrollTop, rows = [];
     for (const q of [...B.querySelectorAll('button, input, select')].map(k => k.getBoundingClientRect()).filter(q => q.width > 0 && q.height > 0).sort((a, b) => a.top - b.top)) { const z = rows[rows.length - 1]; if (z && q.top < z.b - 2) z.b = Math.max(z.b, q.bottom); else rows.push({ b: q.bottom }); }
     return rows.length > 0 && rows[Math.min(1, rows.length - 1)].b + up > v.bottom + 0.5;
@@ -1362,8 +1366,9 @@ if (!SH_CLASSIC) {
     if (pipCede || !viewShort() || pipKept === cedeKey()) return;
     layDeep++; try {
       layoutAll(); if (!viewShort()) { layoutSoon(); return; }   // the small view docks to where the Sweep bar was: once more, settled
-      const had = PIP.contains(foc); pipCede = cedeKey(); PIP.classList.remove('peek'); pipRepaint(); layoutAll(); layoutAll();
-      if (wins.view.dataset.fit === 'T' || viewShort()) { pipKept = pipCede; pipCede = ''; pipRepaint(); layoutAll(); layoutAll(); if (had && foc.getClientRects().length) foc.focus({ preventScroll: true }); return; }
+      const had = PIP.contains(foc), asked = viewPeek; pipCede = cedeKey(); PIP.classList.remove('peek'); pipRepaint(); layoutAll(); layoutAll();
+      if (wins.view.dataset.fit === 'T' || viewShort()) { pipKept = pipCede; pipCede = ''; pipRepaint(); viewPeek = asked; layoutAll(); layoutAll(); if (had && foc.getClientRects().length) foc.focus({ preventScroll: true }); return; }
+      cedeAsk = !!asked;
       if (had) pipTab.focus({ preventScroll: true }); else if (foc && foc !== document.activeElement && foc.getClientRects && foc.getClientRects().length) foc.focus({ preventScroll: true });
     } finally { layDeep--; }
   }
@@ -1375,7 +1380,11 @@ if (!SH_CLASSIC) {
       const m = Math.max(0, Math.min(5, (v.height - q.height) / 2)); return q.top < v.top || q.height > v.height ? q.top - m - v.top : q.bottom + m - v.bottom;
     };
     const seen = inB && !off();
-    layDeep++; try { layoutAll(noRoom, wasPeek, foc0); } finally { layDeep--; }
+    // RMA-158: View options was asked for by a press: this one, or the one the small view stood aside for before the page changed. It stays asked for
+    // until the layout has settled (the small view docks to where the Sweep bar was at the last one), so it never folds under the person's hands
+    const asked = !layDeep && !!cedeKey() && (pipCede ? cedeAsk && pipCede !== cedeKey() : viewPeek === P);
+    if (asked) viewPeek = P;
+    layDeep++; try { layoutAll(noRoom, wasPeek, foc0); if (asked && !viewPeek) { viewPeek = P; layoutAll(); } } finally { layDeep--; }
     if (!layDeep) stepAside(f);
     if (at && B.scrollTop !== at) B.scrollTop = at;
     if (!seen) return;

@@ -1161,6 +1161,27 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         await u.mouse.click(x, y); await u.waitForTimeout(350); const c = await at();
         check(`${tag}: a click there, with its peek showing, opens the small view: the peek doesn't lie over its own tab`, c.pip && c.saved === 'WT', JSON.stringify([h.boxes, c]));
       }
+      // RMA-158 (TE-B-2334, #1088, #962; UI-W16, UI-W17, WCAG 2.4.3, 2.4.11): with the Sweep bar as icons and no room for View options, the small view steps aside
+      // only where the peek a press opens would lie over it; where it opens beside it, both stay in sight. A hovered peek moves nothing
+      const over = () => u.evaluate(() => { const [a, b] = ['win-view', 'win-pip'].map(i => document.getElementById(i).getBoundingClientRect()); return a.width > 0 && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; });
+      for (const look of ['wireframe', 'notebook-calc']) {
+        const set = async (w, h) => { await u.setViewportSize({ width: w, height: h }); await u.mouse.move(100, 300); await u.evaluate(t => { __shell.applyTheme(t); for (const [k, v] of [['inputs', 'I'], ['drawing', 'T'], ['sweep', 'I'], ['pip', 'W'], ['view', 'T']]) __shell.setState(k, v); }, look); await u.waitForTimeout(500); };
+        const tag = `#1088 ${look} analysis, Sweep bar as icons`;
+        await set(320, 640); const g = await press('view'), go = await over();
+        check(`${tag}, 320x640: View options opened with Enter shows two whole rows of its keys or more, off the small view, with the focus in it`, g.view && g.whole >= 2 && !go && g.foc === 'view' && g.saved === 'WW', JSON.stringify({ g, go }));
+        await u.setViewportSize({ width: 320, height: 641 }); await u.waitForTimeout(500); const n = await at(), no = await over();
+        check(`${tag}: a page 1 px taller leaves View options open, off the small view, with the focus in it`, n.view && n.whole >= 2 && !no && n.foc === 'view', JSON.stringify({ n, no }));
+        await u.setViewportSize({ width: 320, height: 1000 }); await u.waitForTimeout(500); const t = await at();
+        check(`${tag}: on a taller page the small view is back beside View options, and the focus is where it was`, t.view && t.pip && t.foc === 'view', JSON.stringify(t));
+        await u.setViewportSize({ width: 320, height: 640 }); await u.waitForTimeout(500); const r = await at();
+        if (!r.view) {   // at rest as its tab there, in the looks with no room at all for it
+          await u.hover('.tabE[data-tab="view"]'); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(300); const h = await at();
+          check(`${tag}, 320x640: pointing at the View options tab only peeks: the small view stays`, r.pip && h.view && h.pip && h.saved === 'WW', JSON.stringify([r, h])); }
+        await set(844, 390); const w = await press('view'), wo = await over();
+        check(`${tag}, 844x390: View options opened with Enter and the small view are both in sight, neither over the other`, w.view && w.pip && !wo && w.whole >= 2, JSON.stringify({ w, wo }));
+        await u.evaluate(() => document.querySelector('#win-pip .s-ph [data-step="shrink"]').focus()); await u.setViewportSize({ width: 320, height: 640 }); await u.waitForTimeout(500); const f = await at();
+        check(`${tag}: turned to 320x640 with the focus in the small view, the focus stays with it, in the window or on its tab, never on <body>`, f.foc === 'pip' && !(await over()), JSON.stringify(f));
+      }
       await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
