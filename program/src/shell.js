@@ -1029,9 +1029,10 @@ if (!SH_CLASSIC) {
   document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && sweepPeek && wins.sweep.contains(document.activeElement)) { ev.preventDefault(); ev.stopPropagation(); endSweepPeek(true); } }, true);
   document.addEventListener('pointerdown', ev => { if (sweepPeek && !wins.sweep.contains(ev.target)) endSweepPeek(false); }, true);
   // BPD-99, BPD-100 (#1107, UI-W15, WCAG 2.4.11): the bar gives way when the focus goes to something under it, so the focus is never hidden. The
-  // picture as a whole doesn't count (it always lies partly under something), nor does what lies over the bar: a dialog opened from it, a toast
+  // picture as a whole doesn't count (it always lies partly under something), except on that low page, where the bar covers much of it; nor does
+  // what lies over the bar: a dialog opened from it, a toast
   document.addEventListener('focusin', ev => {
-    const W = wins.sweep; if (!sweepPeek || W.contains(ev.target) || ev.target.matches('canvas, #draw, body')) return;
+    const W = wins.sweep; if (!sweepPeek || W.contains(ev.target) || (!sweepLow && ev.target.matches('canvas, #draw, body'))) return;
     const a = W.getBoundingClientRect(), b = ev.target.getBoundingClientRect(), l = Math.max(a.left, b.left), r = Math.min(a.right, b.right), t = Math.max(a.top, b.top), d = Math.min(a.bottom, b.bottom);
     if (l < r && t < d && W.contains(document.elementFromPoint((l + r) / 2, (t + d) / 2))) endSweepPeek(false);
   });
