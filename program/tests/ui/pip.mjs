@@ -1347,6 +1347,39 @@ for (const [w, h] of [[390, 844], [360, 640], [740, 360]]) {
   check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
 
+// BPD-103 (#1133, UI-W17, UI-W9): on a narrow page, where the small view's hovered peek can't end left of the Chart key's tab, it starts lower: no other
+// window's tab covers any part of its keys, which begin 4 px or more under that tab. Its lower edge, the tab and the keys' size stay as they are
+for (const [w, h] of [[390, 844], [360, 640]]) {
+  const p = await openPage(b, srv.url, { width: w, height: h });
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+  for (const theme of ['notebook-calc', 'og', 'wireframe']) for (const asked of [false, true]) {
+    const at = `#1133 ${w}x${h} ${theme}, the Chart key's words ${asked ? 'asked for' : 'folded'}`;
+    await p.evaluate(t => { __shell.applyTheme(t); __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'T'], ['drawing', 'T'], ['view', 'W'], ['inputs', 'W']]) __shell.setState(i, s); }, theme);
+    await p.mouse.move(2, h * 0.3); await settle(p);
+    if (asked) { await p.click('.tabE[data-tab="drawing"]'); await p.mouse.move(2, h * 0.3); await p.waitForTimeout(700); }
+    const look = () => p.evaluate(() => {
+      const box = e => { const r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }, seen = e => e.getClientRects().length > 0, P = document.getElementById('win-pip'), q = box(P);
+      const keys = [...P.querySelectorAll('.s-ph button')].filter(seen).map(box), tabs = [...document.querySelectorAll('#stage .tabE:not([data-tab="pip"])')].filter(seen).map(e => ({ id: e.dataset.tab, ...box(e) }));
+      return { words: document.getElementById('win-drawing').classList.contains('peek'), peek: P.classList.contains('peek') && seen(P), top: q.t, bottom: q.b, keys: keys.length,
+        covered: tabs.filter(t => keys.some(k => t.l < k.r && k.l < t.r && t.t < k.b && k.t < t.b)).map(t => t.id),
+        gap: Math.min(...tabs.filter(t => t.id === 'drawing' && t.l < q.r && q.l < t.r).map(t => Math.min(...keys.map(k => k.t)) - t.b)),
+        size: keys.map(k => Math.round(k.r - k.l) + 'x' + Math.round(k.b - k.t)).join(), tabs: JSON.stringify(tabs), pipTab: document.querySelector('.tabE[data-tab="pip"]').getBoundingClientRect().bottom }; });
+    // its tab may be partly under the words (360 x 640): point where it is free
+    const to = await p.evaluate(() => { const t = document.querySelector('.tabE[data-tab="pip"]'), r = t.getBoundingClientRect(); for (const f of [0.5, 0.8, 0.95]) { const x = r.left + r.width * f, y = (r.top + r.bottom) / 2; if (t.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; });
+    const was = await look(); if (to) await p.mouse.move(...to);
+    await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+    const now = await look();
+    check(`${at}: no other window's tab covers any part of the hovered peek's keys, which begin 4 px or more under the Chart key's tab`, now.words === asked && now.peek && now.keys > 0 && !now.covered.length && now.gap >= 4 && now.gap < 1000, JSON.stringify([now.words, now.keys, now.covered, now.gap]));
+    // the peek stands by its lower edge, level with its own tab's (UIE-18), however low it starts
+    check(`${at}: ...its lower edge stays level with its tab's, and the other tabs stay where they were`, now.peek && Math.abs(now.bottom - now.pipTab) < 1 && now.tabs === was.tabs, JSON.stringify([now.bottom, now.pipTab, was.tabs, now.tabs]));
+    await p.evaluate(() => window.dispatchEvent(new Event('resize'))); await settle(p); const again = await look();
+    check(`${at}: ...and a second layout gives the same place`, now.peek && again.top === now.top && again.bottom === now.bottom && again.size === now.size, JSON.stringify([now.top, again.top, now.size, again.size]));
+    await p.mouse.move(2, h * 0.3); await p.waitForFunction(() => !document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+    if (asked) { await p.keyboard.press('Escape'); await settle(p); }
+  }
+  check(`#1133 ${w}x${h}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 // UIE-56 (TE-B-2313, #1093; UI-W17, ART-K2, WCAG 2.4.11): the small view's hovered peek lies above every window it crosses, on a solid ground, and moves
 // none of them; it lies over no other window's tab, and the open results list stays above it (UI-W8)
 for (const [w, h, pl] of [[1024, 600, 'truss'], [1024, 600, 'analysis'], [740, 360, 'analysis']]) {

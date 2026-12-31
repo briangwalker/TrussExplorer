@@ -1775,7 +1775,14 @@ if (!SH_CLASSIC) {
     if (pipHov && !pipAt) for (const t of [tabs.drawing, tabs.view]) {
       if (!t || t.hidden || !t.getClientRects().length) continue;
       const a = t.getBoundingClientRect(), c = PIP.getBoundingClientRect(), x = Math.floor(a.left - 8);
-      if (c.left < a.right && a.left < c.right && c.top < a.bottom && a.top < c.bottom && x - c.width >= M) PIP.style.right = (vw - x) + 'px';
+      if (!(c.left < a.right && a.left < c.right && c.top < a.bottom && a.top < c.bottom)) continue;
+      if (x - c.width >= M) { PIP.style.right = (vw - x) + 'px'; continue; }
+      // BPD-103 (#1133, UI-W17, UI-W9): no room left of the tab (a narrow page), and it lies on the title row: the peek starts lower, so its keys
+      // begin 4 px under the tab. It stands by its bottom, so only its height changes, and the picture keeps at least a title row's height
+      const ph = PIP.querySelector('.s-ph'), r = ph.getBoundingClientRect(), k = [...ph.querySelectorAll('button')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect().top);
+      if (!k.length || a.top >= r.bottom) continue;
+      const cut = Math.ceil(a.bottom + 4 - Math.min(...k)), h = parseFloat(PIP.style.height) - cut;
+      if (cut > 0 && h >= 2 * r.height) PIP.style.height = h + 'px';
     }
     // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below).
     // UIE-55 (#1084): the Sweep bar's has it over the small view too, open or as icons (they carry words), on every place; a hidden one has no box
