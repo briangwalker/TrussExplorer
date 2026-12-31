@@ -1116,6 +1116,34 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#1070 ${w}x${h} analysis: the opened View options, scrolled to its end, keeps its scroll over a resize event`, s0.end > 0 && s0.at > 0 && Math.abs(s1.at - s0.at) <= 1, JSON.stringify({ s0, s1 }));
       }
       await u.mouse.move(200, 500); await u.evaluate(x => { document.querySelector(`#tradeDrag [data-v="${x.drag}"]`)?.click(); __shell.setState('view', 'T'); __shell.setState('pip', x.pip); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
+    // RMA-154 (TE-B-2316, #1088; UI-W16, UI-A24, WCAG 2.4.3): where the opened View options would have less than two whole rows of its keys beside the open
+    // small view, the small view shows as its tab with its saved state still open. A press on either of the two tabs opens that one, with the focus in it.
+    // The Chart key is folded: asked for in words on the narrow page it shows as a peek, which can move by 1 px on the next layout (on the base too)
+    { const was = await u.evaluate(() => { const theme = document.getElementById('stage').dataset.theme; __shell.go('analysis'); const q = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = q.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; q[0].click();
+        return { on, theme, w: { ...__shell.state.w.analysis } }; });
+      const at = () => u.evaluate(() => { const V = document.getElementById('win-view'), B = V.querySelector('.s-bd'), v = B.getBoundingClientRect(), on = e => e.getClientRects().length > 0, a = document.activeElement, w = __shell.state.w.analysis, ends = [];
+        for (const r of [...B.querySelectorAll('button, input, select')].map(k => k.getBoundingClientRect()).filter(r => r.width && r.height).sort((x, y) => x.top - y.top)) { const n = ends.length - 1; if (n >= 0 && r.top < ends[n] - 2) ends[n] = Math.max(ends[n], r.bottom); else ends.push(r.bottom); }
+        return { view: on(V), pip: on(document.getElementById('win-pip')), whole: on(V) ? ends.filter(y => y + B.scrollTop <= v.bottom + 0.5).length : 0, saved: w.pip + w.view, foc: a.closest('.s-pan')?.dataset.win || a.dataset.tab || a.tagName,
+          open: document.querySelector('.tabE[data-tab="pip"]').getAttribute('aria-expanded'), boxes: [...document.querySelectorAll('#stage .s-pan, #stage .tabE')].filter(on).map(e => { const r = e.getBoundingClientRect(); return [e.dataset.win || e.dataset.tab, r.left, r.top, r.right, r.bottom].map(x => +x ? Math.round(x) : x).join(' '); }).join(', ') }; });
+      const press = async id => { await u.focus(`.tabE[data-tab="${id}"]`); await u.keyboard.press('Enter'); await u.waitForTimeout(350); return at(); };
+      for (const look of ['wireframe', 'notebook-calc']) for (const [w, h] of [[320, 640], [768, 600], [1024, 600]]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(150, h - 60);
+        await u.evaluate(t => { __shell.applyTheme(t); for (const [k, v] of [['inputs', 'I'], ['drawing', 'T'], ['sweep', 'W'], ['pip', 'W'], ['view', 'W']]) __shell.setState(k, v); }, look); await u.waitForTimeout(700);
+        const g = await at(), tag = `#1088 ${look} ${w}x${h} analysis`, aside = w < 1000;
+        check(`${tag}: the opened View options shows two whole rows of its keys or more, with the small view's saved state open`, g.view && g.whole >= 2 && g.saved === 'WW' && (!aside || (!g.pip && g.open === 'false')), JSON.stringify(g));
+        await u.evaluate(() => __shell.layout()); const g2 = await at();
+        check(`${tag}: a second layout changes nothing`, g2.boxes === g.boxes, JSON.stringify([g.boxes, g2.boxes]));
+        if (!aside) continue;   // both have room there
+        const o = await press('pip');
+        check(`${tag}: a press on the small view's tab opens it with the focus in it, and folds View options, saved`, o.pip && !o.view && o.saved === 'WT' && o.foc === 'pip' && o.open === 'true', JSON.stringify(o));
+        const v = await press('view');
+        check(`${tag}: a press on the View options tab turns it round, with the focus in it; the small view's saved state stays open`, v.view && !v.pip && v.saved === 'WW' && v.foc === 'view' && v.whole >= 2, JSON.stringify(v));
+      }
+      // Grow in its hovered peek opens it, as its tab does
+      await u.setViewportSize({ width: 768, height: 600 }); await u.waitForTimeout(500); await u.hover('.tabE[data-tab="pip"]'); await u.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {});
+      const pk = await at(); await u.click('#win-pip [data-step="grow"]', { timeout: 3000 }).catch(() => {}); await u.waitForTimeout(350); const gr = await at();
+      check('#1088 768x600 analysis: Grow in the hovered peek of the small view that stands aside opens it and folds View options', pk.pip && pk.view && pk.saved === 'WW' && gr.pip && !gr.view && gr.saved === 'WT' && gr.foc === 'pip', JSON.stringify({ pk, gr }));
+      await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
     // width where they have the room, else the icons; closed again, the bar is its folded tab as before
     for (const [w, h, as] of [[390, 844, 'I'], [560, 900, 'I'], [1024, 600, 'T'], [1366, 768, 'T']]) {
