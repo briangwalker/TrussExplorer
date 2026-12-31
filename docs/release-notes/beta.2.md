@@ -27,7 +27,7 @@ Fixed
 - The .py export writes your numbers in full, so the course script gives the app's own forces (#76).
 - Bridge files no longer hold the theme or the window layout, so the same bridge keeps the same code. A design you save again gets a new code once; older files open as before (#181).
 - Saving a bridge file keeps the design's name (#1046).
-- Keyboard: focus isn't dropped to the page when windows fold or tables redraw, and many more focus rings can be seen, also in a narrow Inputs (#242, #640, #218, #1077).
+- Keyboard: focus isn't dropped to the page when windows fold or tables redraw, and many more focus rings can be seen, also in a narrow Inputs (#242, #640, #218, #1077, #1092).
 - On a phone, the folded small view's tab no longer covers the Sweep tab, and held sideways the sweep bar's words have room (#1085, #1081).
 - View options keeps its scroll, and the key you press there stays in sight when the window opens (#1089).
 - Screen readers: sweep ranges, Design history's buttons and the window keys say what they are and whether they are open (#993, #934, #242). The 3D bracing keys say their place and state in words (#1076).
