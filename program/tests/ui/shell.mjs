@@ -1488,6 +1488,33 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('#1081: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- BPD-100 (#1107; UI-W15, UI-A24, WCAG 2.4.11, 2.4.3): on a taller page too, Tab never puts the focus under the Sweep bar's opened words ----------
+  {
+    const u = await openPage(b, srv.url, { width: 390, height: 844 }); await waitRows(u);
+    await u.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
+    const open = async place => { await u.mouse.move(5, 5); await u.evaluate(place => { __shell.go(place); __shell.setState('drawing', 'W'); __shell.setState('inputs', 'I'); __shell.setState('pip', 'T'); __shell.setState('sweep', 'T'); __shell.setState('sweep', 'W');
+      if (document.getElementById('win-sweep').dataset.more === '1') document.getElementById('sweepMore').click(); }, place); await u.waitForTimeout(400);
+      await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.waitForTimeout(300); await u.click('#sweepMore'); await u.waitForTimeout(300); await u.focus('#sweepMore'); };
+    const at = () => u.evaluate(() => { const a = document.activeElement, W = document.getElementById('win-sweep'), r = a.getBoundingClientRect(), w = W.getBoundingClientRect(), peek = W.classList.contains('peek');
+      return { on: a.id || a.getAttribute('aria-label') || a.textContent.trim().slice(0, 30) || a.tagName, body: a === document.body, shown: r.width > 0 && r.height > 0, peek, as: W.dataset.state,
+        whole: peek && !W.contains(a) && a !== document.body && r.left >= w.left - 1 && r.right <= w.right + 1 && r.top >= w.top - 1 && r.bottom <= w.bottom + 1 }; });
+    for (const place of ['truss', 'analysis']) for (const key of ['Tab', 'Shift+Tab']) {
+      await open(place); const o = await at(), hid = []; let gone = 0, z = null;
+      for (let i = 0; i < 80 && !gone; i++) { await u.keyboard.press(key); await u.waitForTimeout(30); z = await at(); if (z.whole) hid.push(z.on); if (!z.peek) gone = i + 1; }
+      const tag = `#1107 390x844, ${place}, Sweep settings open, ${key}`;
+      check(`${tag}: no control with the focus is wholly under the bar; the bar gives way to its icons`, o.peek && !hid.length && gone > 0 && z.as === 'I', JSON.stringify({ o, gone, hid: hid.slice(0, 5), z }));
+      await u.waitForTimeout(500); const e = await at();
+      check(`${tag}: the focus stays on a control that shows, never on the page`, gone > 0 && !z.body && !e.body && e.shown, JSON.stringify({ z, e }));
+    }
+    for (const [place, pic] of [['truss', '#draw'], ['analysis', '#tradeCanvas']]) { await open(place); await u.focus(pic); await u.waitForTimeout(300);
+      const z = await at(); check(`#1107 390x844, ${place}: with the focus on the picture itself the bar stays open`, z.peek && z.as === 'W' && '#' + z.on === pic, JSON.stringify(z)); }
+    // a dialog opened from the bar lies over it: the bar stays, so closing the dialog gives the focus back to its key
+    await open('truss'); await u.focus('#abOpen'); await u.keyboard.press('Enter'); await u.waitForTimeout(400);
+    { const shown = await visible(u, '#abModal'), d = await at(); await u.keyboard.press('Escape'); await u.waitForTimeout(400); const z = await at();
+      check('#1107: a dialog opened from the bar leaves it open, and Esc gives the focus back to the key that opened it', shown && d.peek && !(await visible(u, '#abModal')) && z.peek && z.on === 'abOpen', JSON.stringify({ shown, d, z })); }
+    check('#1107: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- ?layout=classic keeps the v61 page ----------
   const c = await openPage(b, srv.url + '?layout=classic');
   check('?layout=classic: the v61 page, no #stage', await c.evaluate(() => !document.getElementById('stage') && !window.SHELL_ON) && await visible(c, 'header.top'));
