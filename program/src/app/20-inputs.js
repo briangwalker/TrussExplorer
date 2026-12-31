@@ -871,13 +871,24 @@ const InputsPage = (function () {
   }
   // ---- pop-ups (UI-W8, UI-I1): one at a time, inside the card (so #inputsPane's listeners see every change), placed by its opener
   // under its row; over it when there is no room under and there is above, measured in the pane's area on screen, not in the card
-  // (the UI Designer's MUST on #748: Lateral bracing's pop-up is taller than its card, so it opened past the page's end; UI-S3)
+  // (the UI Designer's MUST on #748: Lateral bracing's pop-up is taller than its card, so it opened past the page's end; UI-S3).
+  // No room on either side (a low page, #1124): never taller than the area, scrolling inside itself; the page scrolls by what is still
+  // cut off, and where it can't go that far the pop-up moves up over its row
   function placePop(p, opener) {
     const card = opener.closest('details.grp'), cr = card.getBoundingClientRect(), orr = opener.closest('.pgrow').getBoundingClientRect();
-    p.style.left = '8px'; p.style.right = '8px';
+    const at = p.scrollTop; p.style.left = '8px'; p.style.right = '8px'; p.style.maxHeight = p.style.overflow = '';
     const h = p.offsetHeight, view = pane.parentElement.getBoundingClientRect(), top = cr.top + card.clientTop;
     const under = view.bottom - orr.bottom, over = orr.top - view.top;
     p.style.top = (h > under - 8 && h <= over - 4 ? orr.top - top - h - 2 : orr.bottom - top + 2) + 'px';
+    if (h <= under - 8 || h <= over - 4) return;
+    const box = pane.parentElement, end = () => p.getBoundingClientRect().bottom - (view.bottom - 8);
+    if (h > view.height - 16) {
+      p.style.maxHeight = view.height - 16 + 'px'; p.style.overflow = 'auto'; p.scrollTop = at;
+      // the focus it gets as it opens (set with preventScroll) is in sight, ring and all; only that one, so a press later scrolls nothing
+      if (!p.contains(document.activeElement)) p.addEventListener('focusin', ev => { p.scrollTop += Math.max(0, ev.target.getBoundingClientRect().bottom + 8 - p.getBoundingClientRect().bottom); }, { once: true });
+    }
+    if (end() > 0) box.scrollTop += Math.ceil(end());
+    if (end() > 0) p.style.top = parseFloat(p.style.top) - end() + 'px';
   }
   function newPop(it, opener, title) {
     closePop(false);
