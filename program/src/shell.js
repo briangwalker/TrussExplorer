@@ -1179,6 +1179,23 @@ if (!SH_CLASSIC) {
     D.dataset.solid = over ? '1' : ''; D.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; D.style.opacity = over ? '1' : '';
   }
   function placeViewPeek() { placeFitPeek('view'); }
+  // UIE-59 (#1134, UI-W17, ART-K2, WCAG 2.4.11): a window's words asked for by a press count as a window, so while they show, a hovered peek of another
+  // window takes the layer above theirs (79), on a solid ground where it lies over them; an open results list goes one up again (UI-W8). The small
+  // view's peek has its own (#1115, in layout), and the ground of Drawing or the Chart key is groundKeyPeek()'s. It writes only what changes
+  let resZ = '';   // the results list's layer over the small view's peek, from layout()
+  function layerPeeks() {
+    const put = (e, k, v) => { if (e.style[k] !== v) e.style[k] = v; }, box = e => e.getClientRects().length ? e.getBoundingClientRect() : null;
+    const four = [['drawing', keyPeek], ['view', viewPeek], ['inputs', inPeek], ['sweep', sweepPeek]].map(([id, on]) => [wins[id], on]).filter(([W]) => W.classList.contains('peek'));
+    const asked = four.filter(([, on]) => on).map(([W]) => box(W)).filter(Boolean), hov = asked.length ? four.filter(([, on]) => !on).map(([W]) => W) : [];
+    ['drawing', 'view', 'inputs', 'sweep'].forEach(id => put(wins[id], 'zIndex', hov.includes(wins[id]) ? '80' : ''));
+    put(wins.results, 'zIndex', hov.length ? '81' : resZ);
+    for (const W of [wins.view, wins.inputs, wins.sweep]) {
+      const p = hov.includes(W) && box(W), over = !!p && asked.some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
+      if (over) { if (W.style.opacity !== '1') { W.style.backgroundColor = 'rgb(from var(--te-panel) r g b / 1)'; W.style.opacity = '1'; if (W === wins.inputs) W.dataset.solid = '1'; } }
+      // layout() takes it off the other two; Inputs' peek opens and closes without one, and its icons and its own words keep theirs
+      else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
+    }
+  }
   function placeFitPeek(id) {
     const D = wins[id], T = tabs[id], vw = innerWidth, W = id === 'view' ? Math.floor(Math.min(640, Math.max(vw * 0.4, 280), vw - 2 * M)) : Math.min(WIN.drawing.w, vw - 2 * M);
     if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
@@ -1194,6 +1211,8 @@ if (!SH_CLASSIC) {
   // the window piece places a hovered peek beside its tab by itself: put it where it fits
   new MutationObserver(placeKeyPeek).observe(wins.drawing, { attributes: true, attributeFilter: ['class', 'style'] });
   new MutationObserver(placeViewPeek).observe(wins.view, { attributes: true, attributeFilter: ['class', 'style'] });
+  // UIE-59: the window piece opens, places and closes the hovered peeks of Drawing and Inputs without a layout()
+  { const mo = new MutationObserver(layerPeeks); [wins.drawing, wins.inputs].forEach(W => mo.observe(W, { attributes: true, attributeFilter: ['class', 'style'] })); }
   // UI-W15 with UI-W16: the narrowest the bar's words state can be with every part whole: Run sweep, the progress bar at its 60 px minimum,
   // Cancel or the Resume key when they show, and 'Sweep settings ▾'. The count line and #bigMsg ellipsise, so they count as 0.
   // Each part counts its own border box (a Notebook button has a 2 px border that scrollWidth leaves out), and the bar adds the
@@ -1791,7 +1810,7 @@ if (!SH_CLASSIC) {
     // icons, on a much smaller stage), the small view has moved: once more, at most twice in a row, so it can't go to and fro
     if (histPip !== null && Math.abs(PIP.getBoundingClientRect().top - histPip) > 1 && histAgain < 2) { histAgain++; layoutSoon(); } else histAgain = 0;
     // the full results under the card
-    const RS = wins.results; RS.style.zIndex = overAsked ? '80' : pipHov ? '79' : '';   // UI-W8: an open pop-up stays above the peek (UIE-56)
+    const RS = wins.results; resZ = overAsked ? '80' : pipHov ? '79' : '';   // UI-W8: an open pop-up stays above the peek (UIE-56)
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (Math.max(cardB, badgeB_) + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - Math.max(cardB, badgeB_) - 16) + 'px', bottom: 'auto', right: 'auto' });
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
@@ -1815,6 +1834,7 @@ if (!SH_CLASSIC) {
       V.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; V.style.opacity = over ? '1' : ''; }
     // BPD-99 (UI-W15, ART-K2): the Sweep bar's words over the small view on a low page have a solid ground
     if (sweepLow || W.dataset.low) { W.dataset.low = sweepLow ? '1' : ''; W.style.backgroundColor = sweepLow ? 'rgb(from var(--te-panel) r g b / 1)' : ''; W.style.opacity = sweepLow ? '1' : ''; }
+    layerPeeks();
     if (tabs.view && !anal) { tabs.view.style.left = (S.shell.bar === 'T' ? navR.right + 8 : M + 24) + 'px'; tabs.view.style.top = (cardDown ? top0 : barB) + 'px'; }
     if (tabs.sweep) { tabs.sweep.style.left = (leftUsed || 40) + 'px'; }
     // the picture fills the whole stage (UI-A3): only the page size changes it, never the windows
