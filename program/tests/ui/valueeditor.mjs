@@ -92,7 +92,7 @@ try {
   await closing();
   await textUndo();
   await tags2D();
-  await tagsRedraw(); await tagsUnder();
+  await tagsRedraw(); await tagsUnder(); await tagsPictures();
   await tagsPip();
 } finally { await b.close(); srv.close(); }
 
@@ -420,6 +420,32 @@ async function tagsUnder() {
       await p.evaluate(() => document.activeElement.blur()); const m0 = await seen(p), t = m0.tags.height; await p.mouse.click(t.at[0] + 4, t.at[1] + t.at[2]); await p.waitForTimeout(200); const m1 = await seen(p);
       say('a mouse press on a half covered tag moves nothing', t.hid > 0 && m1.view === m0.view && await p.evaluate(() => !document.getElementById('dimPop').hidden), [m0.view, m1.view, t.hid]);
     }
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+  }
+}
+// #1144 (UI-K4): in Truss 3D on a low page the plan and section pictures stand over the 3D view too: a focused tag and its ring come clear of them,
+// and with both pictures switched off there is nothing to come clear of, so the view stays
+async function tagsPictures() {
+  for (const look of ['wireframe', 'notebook-calc']) {
+    const p = await openPage(b, srv.url, { width: 844, height: 390 }); await waitRows(p);
+    await p.evaluate(l => __shell.applyTheme(l), look); await p.waitForTimeout(300); await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(600);
+    const walk = async () => {
+      const out = [];
+      for (let i = 0; i < 90; i++) {
+        await p.keyboard.press('Tab'); await p.waitForTimeout(40);
+        const n = await p.evaluate(() => { const a = document.activeElement; if (!a.matches('.d3lab')) return null; const r = a.getBoundingClientRect();
+          const on = [...document.querySelectorAll('#d3Views > div')].map(e => e.getBoundingClientRect()).filter(q => q.width && r.left - 6 < q.right && q.left < r.right + 6 && r.top - 6 < q.bottom && q.top < r.bottom + 6).length;
+          return { k: a.dataset.var, fv: a.matches(':focus-visible'), on, pan: [__dbg.v3.px || 0, __dbg.v3.py || 0].map(Math.round).join() }; });
+        if (n) out.push(n); else if (out.length) break;
+      }
+      return out;
+    };
+    const say = (what, ok, info) => check(`#1144 Truss 3D, 844 x 390, ${look}: ${what}`, ok, JSON.stringify(info));
+    const shown = await p.evaluate(() => [...document.querySelectorAll('#d3Views > div')].filter(e => e.getBoundingClientRect().height > 0).length), w = await walk();
+    say('the plan and section pictures cover no part of a focused tag or its ring', shown === 2 && w.length === 5 && w.every(t => t.fv && !t.on) && w.some(t => t.pan !== '0,0'), { shown, w });
+    await p.evaluate(() => { document.activeElement.blur(); __dbg.v3.px = __dbg.v3.py = 0; ['d3ShowPlan', 'd3ShowSec'].forEach(id => { const e = document.getElementById(id); e.checked = false; e.dispatchEvent(new Event('change', { bubbles: true })); }); });
+    await p.waitForTimeout(300); const z = await walk();
+    say('with both pictures off the view stays', z.length === 5 && z.every(t => t.pan === '0,0'), z);
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
   }
 }

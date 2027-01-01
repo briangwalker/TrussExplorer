@@ -740,9 +740,9 @@ function tagRing() {
 }
 function tagOutside(g) { const r = g.getBoundingClientRect(), b = $('draw').getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }
 // #1127 (UI-K4, WCAG 2.4.11): what lies over the picture in the window layout, as boxes [l, t, r, b] on the page: the windows, their edge tabs, the
-// top bar, the results card, and the picture's own view control. The classic layout has no windows: none
+// top bar, the results card, the picture's own view control, and in 3D the plan and section pictures (#1144). The classic layout has no windows: none
 function tagCovers() {
-  return [...document.querySelectorAll('#stage > :is(.s-pan, .tabE, #shellNav, #resCard), #stage :is(.navpad, .navcube)')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => [r.left, r.top, r.right, r.bottom]);
+  return [...document.querySelectorAll('#stage > :is(.s-pan, .tabE, #shellNav, #resCard), #stage :is(.navpad, .navcube, #d3Views > div)')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => [r.left, r.top, r.right, r.bottom]);
 }
 const tagHit = (q, W, g) => W.some(w => q[0] - g < w[2] && w[0] < q[2] + g && q[1] - g < w[3] && w[1] < q[3] + g);
 const TAGRING = 6;   // the focus ring stands 3 px off the tag and is 3 px wide
