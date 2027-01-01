@@ -92,7 +92,7 @@ try {
   await closing();
   await textUndo();
   await tags2D();
-  await tagsRedraw(); await tagsUnder();
+  await tagsRedraw(); await tagsUnder(); await tagsViews();
   await tagsPip();
 } finally { await b.close(); srv.close(); }
 
@@ -420,6 +420,25 @@ async function tagsUnder() {
       await p.evaluate(() => document.activeElement.blur()); const m0 = await seen(p), t = m0.tags.height; await p.mouse.click(t.at[0] + 4, t.at[1] + t.at[2]); await p.waitForTimeout(200); const m1 = await seen(p);
       say('a mouse press on a half covered tag moves nothing', t.hid > 0 && m1.view === m0.view && await p.evaluate(() => !document.getElementById('dimPop').hidden), [m0.view, m1.view, t.hid]);
     }
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+  }
+}
+// #1144 (UI-K4): on a low page the plan and section views of Truss 3D lie on the picture: Tab brings a tag and its ring (6 px) out from under them too,
+// and moves nothing for a tag that is clear. Boxes, not points: a view that lets the pointer through still covers
+async function tagsViews() {
+  const at = p => p.evaluate(() => { const box = e => e.getBoundingClientRect(), a = document.activeElement, tags = {};
+    const W = [...document.querySelectorAll('#stage > :is(.s-pan, .tabE, #shellNav, #resCard), #stage :is(.navpad, .navcube)')], V = [...document.querySelectorAll('#d3Views > div')], shown = L => L.map(box).filter(r => r.width && r.height);
+    document.querySelectorAll('.d3labs .d3lab').forEach(g => { const r = box(g), on = L => shown(L).some(w => r.left - 6 < w.right && w.left < r.right + 6 && r.top - 6 < w.bottom && w.top < r.bottom + 6); tags[g.dataset.var] = { view: on(V), other: on(W) }; });
+    return { tag: a.matches('.d3lab') ? a.dataset.var : null, tags, views: shown(V).length, pan: [__dbg.v3.px || 0, __dbg.v3.py || 0].join() }; });
+  for (const look of ['wireframe', 'notebook-calc']) {
+    const p = await openPage(b, srv.url, { width: 844, height: 390 }); await waitRows(p);
+    await p.evaluate(l => __shell.applyTheme(l), look); await p.waitForTimeout(300); await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(600);
+    await p.evaluate(() => __shell.setState('drawing', 'W')); await p.waitForTimeout(400);
+    const say = (what, ok, info) => check(`#1144 Truss 3D, 844 x 390, ${look}: ${what}`, ok, JSON.stringify(info)), walk = []; let was = await at(p); const first = was;
+    for (let i = 0; i < 90; i++) { await p.keyboard.press('Tab'); await p.waitForTimeout(40); const n = await at(p); if (n.tag) walk.push({ k: n.tag, was: was.tags[n.tag], now: n.tags[n.tag], moved: n.pan !== was.pan }); else if (walk.length) break; was = n; }
+    say('both views show, and at first they lie on a tag or its ring', first.views === 2 && Object.values(first.tags).some(t => t.view), first);
+    say('no focused tag or ring lies under a view or a window', walk.length >= 5 && walk.length === Object.keys(first.tags).length && walk.every(t => !t.now.view && !t.now.other), walk);
+    say('a tag that was clear moved nothing', walk.some(t => !t.moved) && walk.every(t => t.was.view || t.was.other || !t.moved), walk);
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
   }
 }
