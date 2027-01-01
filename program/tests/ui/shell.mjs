@@ -1091,6 +1091,28 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         await start(); const had = await peeks(); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="drawing"]'))); await u.waitForTimeout(1300); const left = await peeks();
         check(`#1099 ${w}x${h} analysis: resting on the Chart key's tab leaves only its own peek`, had === 'view' && left === 'drawing', JSON.stringify({ had, left }));
       }
+      // a press on the other tab closes the peek at once (QA's and the UI Designer's MUST on #1136): a quick click, before the 215 ms are over, and by
+      // key. The window that opens has the focus, with nothing over it. A press on the peek's own tab still opens that window
+      const clear = id => u.evaluate(id => { const W = document.getElementById('win-' + id), a = document.activeElement, r = W.getBoundingClientRect(), f = a.getBoundingClientRect(), on = (x, y) => W.contains(document.elementFromPoint(x, y)); let n = 0;
+        for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (!on(r.left + r.width * i / 10, r.top + r.height * j / 10)) n++;
+        return { state: W.dataset.state, focus: W.contains(a), key: on((f.left + f.right) / 2, (f.top + f.bottom) / 2), covered: n, peeks: [...document.querySelectorAll('.s-pan.peek')].map(e => e.dataset.win).join() }; }, id);
+      const isClear = c => c.state !== 'T' && c.focus && c.key && c.covered === 0 && c.peeks === '';
+      for (const [w, h] of [[360, 560], [320, 640]]) {
+        const reset = () => u.evaluate(() => { ['view', 'drawing'].forEach(x => __shell.setState(x, 'T')); if (document.activeElement) document.activeElement.blur(); });
+        const start = async () => { await reset(); await u.mouse.move(100, 300); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="view"]')));
+          await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150); return peeks(); };
+        for (const ms of [60, 120]) {
+          const had = await start(); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="drawing"]'))); await u.waitForTimeout(ms); await u.mouse.down(); await u.mouse.up(); await u.waitForTimeout(700); const c = await clear('drawing');
+          check(`#1136 ${w}x${h} analysis: a click on the Chart key's tab ${ms} ms after reaching it closes the peek of View options, and nothing lies over the Chart key`, had === 'view' && isClear(c), JSON.stringify({ had, c }));
+        }
+        for (const key of ['Enter', 'Space']) {
+          const had = await start(); await u.evaluate(() => document.querySelector('.tabE[data-tab="drawing"]').focus({ preventScroll: true })); await u.keyboard.press(key); await u.waitForTimeout(700); const c = await clear('drawing');
+          check(`#1136 ${w}x${h} analysis: ${key} on the Chart key's tab does the same while the pointer rests on the View options tab`, had === 'view' && isClear(c), JSON.stringify({ had, c }));
+        }
+        const had = await start(); await u.mouse.down(); await u.mouse.up(); await u.waitForTimeout(700); const c = await clear('view');
+        check(`#1136 ${w}x${h} analysis: a click on the View options tab while its peek shows still opens View options`, had === 'view' && c.state !== 'T' && c.focus && c.key, JSON.stringify({ had, c }));
+        await reset();
+      }
       await u.mouse.move(100, 300); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(1300);
       await u.evaluate(({ q, on }) => { q.forEach(([x, s]) => __shell.setState(x, s)); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === on).click(); }, were); await u.waitForTimeout(300);
     }
