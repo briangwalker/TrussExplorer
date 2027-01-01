@@ -1220,9 +1220,10 @@ if (!SH_CLASSIC) {
     const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
     const pv = pipAt || (pipS() === 'T' && !pipAway()) ? null : PIP;   // UIE-56 (UI-W17): the small view's hovered peek moves nothing, this peek included
     // RMA-160 (#1130, UI-W15, UI-W17): 8 px clear of the small view's own tab: left of it where it stands upright, above it where it lies flat; and above the
-    // Sweep tab. Only the Sweep bar at rest counts, never its hovered peek. One place, written once: the observer below watches style
+    // Sweep tab. Only the Sweep bar at rest counts, never its hovered peek. One place, written once: the observer below watches style.
+    // #1143: Drawing's and the Chart key's stand left of View options' tab too, where that window is folded
     const pt = box(tabs.pip), flat = !!pt && tabs.pip.classList.contains('pip-low');
-    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T, flat ? null : tabs.pip].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, id === 'drawing' ? tabs.view : null, pv, T, flat ? null : tabs.pip].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
     const w = Math.min(W, x - M), left = Math.round(Math.max(M, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8;
     const bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
@@ -1623,11 +1624,14 @@ if (!SH_CLASSIC) {
     let dFit = false;
     if (!dEmpty && st.drawing !== 'T') {
       const ph = D.querySelector('.s-ph'), k = ph.querySelector('[data-step="shrink"]'), c = getComputedStyle(ph);
-      const need = st.drawing === 'W' ? ph.offsetHeight : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+      // #1151, #1143 (UI-W15, UI-K4): its title row alone is no use either. It needs one row of its keys too, with 8 px above and below for a focus ring
+      // (scroll-padding in shell.css); with less it is its tab, and a press opens all of its words as a peek
+      const key = st.drawing === 'W' && [...D.querySelectorAll('button, input, select')].find(e => !ph.contains(e) && e.offsetHeight > 0);
+      const need = st.drawing === 'W' ? ph.offsetHeight + (key ? key.offsetHeight + 16 + D.offsetHeight - D.clientHeight : 0) : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
       dFit = parseFloat(dMax) < need;
     }
     D.dataset.fit = dFit ? 'T' : '';
-    if (!dFit || keyPeek !== P) { if (keyPeek || (dFitWas && !dFit)) D.classList.remove('peek'); keyPeek = ''; }
+    if (!dFit || keyPeek !== P) { if (keyPeek || (dFitWas && !dFit)) { D.classList.remove('peek'); if (!dFit) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', bottom: 'auto' }); } keyPeek = ''; }   // #1143: back in its home, not where the peek stood
     if (dFit) { D.dataset.state = 'T'; D.classList.toggle('peek', !!keyPeek || D.classList.contains('peek')); D.hidden = !D.classList.contains('peek'); }
     else if (dFitWas && st.drawing === 'I') paintIcons('drawing');
     if (!dEmpty) dT.hidden = !dFit && st.drawing !== 'T';
