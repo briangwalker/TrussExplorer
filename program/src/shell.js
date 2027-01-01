@@ -1198,7 +1198,9 @@ if (!SH_CLASSIC) {
     ['drawing', 'view', 'inputs', 'sweep'].forEach(id => put(wins[id], 'zIndex', hov.includes(wins[id]) ? '80' : ''));
     put(wins.results, 'zIndex', hov.length ? '81' : resZ);
     for (const W of [wins.view, wins.inputs, wins.sweep]) {
-      const p = hov.includes(W) && box(W), over = !!p && asked.some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
+      // RMA-160 (#1130): the folded Sweep bar's hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
+      const bar = W === wins.sweep && !sweepPeek && S.shell.w[place()].sweep === 'T' && W.classList.contains('peek');
+      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
       if (over) { if (W.style.opacity !== '1') { W.style.backgroundColor = 'rgb(from var(--te-panel) r g b / 1)'; W.style.opacity = '1'; if (W === wins.inputs) W.dataset.solid = '1'; } }
       // layout() takes it off the other two; Inputs' peek opens and closes without one, and its icons and its own words keep theirs
       else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
@@ -1209,11 +1211,15 @@ if (!SH_CLASSIC) {
     if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
     const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
     const pv = pipAt || (pipS() === 'T' && !pipAway()) ? null : PIP;   // UIE-56 (UI-W17): the small view's hovered peek moves nothing, this peek included
-    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
-    const left = Math.round(Math.max(M, x - W)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
-    const sr = box(wins.sweep), bot = sr && sr.left < left + W && sr.right > left ? sr.top - 8 : innerHeight - M;
+    // RMA-160 (#1130, UI-W15, UI-W17): 8 px clear of the small view's own tab: left of it where it stands upright, above it where it lies flat; and above the
+    // Sweep tab. Only the Sweep bar at rest counts, never its hovered peek. One place, written once: the observer below watches style
+    const pt = box(tabs.pip), flat = !!pt && tabs.pip.classList.contains('pip-low');
+    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T, flat ? null : tabs.pip].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const w = Math.min(W, x - M), left = Math.round(Math.max(M, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
+    const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8;
+    const bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
     const put = o => Object.entries(o).forEach(([k, v]) => { if (D.style[k] !== v) D.style[k] = v; });
-    put({ width: W + 'px', maxHeight: Math.max(0, Math.floor(bot - top0)) + 'px', left: 'auto', right: (vw - left - W) + 'px', bottom: 'auto' });
+    put({ width: w + 'px', maxHeight: Math.max(0, Math.floor(bot - top0)) + 'px', left: 'auto', right: (vw - left - w) + 'px', bottom: 'auto' });
     put({ top: Math.round(Math.max(top0, Math.min(T.getBoundingClientRect().top, bot - D.offsetHeight))) + 'px' });
   }
   // the window piece places a hovered peek beside its tab by itself: put it where it fits
@@ -1736,7 +1742,7 @@ if (!SH_CLASSIC) {
     // the stage, and 8 px clear of Inputs and of the sweep bar where they share a height. Without room for a row it stays a 52 px column.
     { const n = anal && st.drawing === 'I' && dShown ? D.querySelectorAll('.te-keysw').length : 0; let row = 0;
       if (n) {
-        const iR = iShown ? I : tabs.inputs, ir = iR && iR.getClientRects().length ? iR.getBoundingClientRect() : null, sr = W.getClientRects().length ? W.getBoundingClientRect() : null;
+        const iR = iShown ? I : tabs.inputs, ir = iR && iR.getClientRects().length ? iR.getBoundingClientRect() : null, sr = !swHov && W.getClientRects().length ? W.getBoundingClientRect() : null;   // RMA-160 (#1130, UI-W17): nor for its hovered peek
         row = Math.floor(Math.min(WIN.drawing.w, vw * 0.4, vw - M - (ir ? ir.right + 8 : M)));
         D.dataset.row = '1'; Object.assign(D.style, { width: 'auto', maxWidth: row + 'px' });
         if (sr && D.getBoundingClientRect().bottom > sr.top - 8) { row = Math.min(row, Math.floor(vw - M - sr.right - 8)); D.style.maxWidth = row + 'px'; }
@@ -1746,7 +1752,7 @@ if (!SH_CLASSIC) {
     }
     // BPD-49 update (TE-B-1807, UI-W15, UI-W16): on an Analysis screen View options ends 8 px above the sweep bar's top when the two share
     // a column, at any stage height; it keeps its place and width and its body scrolls (the window piece's .s-bd), never the bar
-    if (anal && vShown() && !V.classList.contains('peek') && W.getClientRects().length) {
+    if (anal && vShown() && !swHov && !V.classList.contains('peek') && W.getClientRects().length) {   // RMA-160 (#1130, UI-W17): not for the bar's hovered peek, which lies over it
       const sr = W.getBoundingClientRect(), vr = V.getBoundingClientRect();
       if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8 && vCap(sr.top - 8 - vTop)) return layout(true, vPeek, vFoc);
     }
