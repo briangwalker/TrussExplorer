@@ -577,16 +577,16 @@ function paintResOverlay() {
 }
 // Where Home would put the drawing with Inputs (and the state badge) as they are now, while a zoomed or panned view keeps its own older fit
 // (UI-A13, UI-D7, #860): the same steps as renderDrawing() and Home, in a hidden copy of #draw. Nothing on the screen or in the page's
-// own fit changes: homeIn, homeBadge and homeClear's memo are put back. Costs one more drawing, so it is asked only when homeIn is out of date.
+// own fit changes: homeIn, homeBadge and the two memos are put back. Costs one more drawing, so it is asked only when homeIn is out of date.
 function homeNow() {
-  const was = [homeIn, homeBadge, homeClearMemo], svg = $('draw').cloneNode(false); svg.removeAttribute('id');
+  const was = [homeIn, homeBadge, homeClearMemo, homeGiveMemo], svg = $('draw').cloneNode(false); svg.removeAttribute('id');
   svg.style.cssText += ';position:absolute;left:0;top:0;visibility:hidden;pointer-events:none'; $('drawWrap').appendChild(svg);
   try {
     homeIn = homeInputs(); homeBadge = homeBadgeBox();
     const design = currentDesign(), opts = { hl: -1, ghosts: S.showGhosts !== false, dims: S.showDims !== false, results: true, fit: true };
-    let d = drawingSVG(design, opts); svg.innerHTML = d.svg; if (d.home) d = homeClear(svg, design, opts, d);
+    let d = drawingSVG(design, opts); svg.innerHTML = d.svg; if (d.home) d = homeGive(svg, design, opts, homeClear(svg, design, opts, d));
     return { home: d.home || null, svg };
-  } finally { svg.remove(); [homeIn, homeBadge, homeClearMemo] = was; }
+  } finally { svg.remove(); [homeIn, homeBadge, homeClearMemo, homeGiveMemo] = was; }
 }
 // ---------- UI-D7: Home frames the drawing in the part of the stage the windows leave free in their DEFAULT homes (#503)
 // The free box is worked out from where the shell puts the windows by default (the Drawing window as icons on the right under the
@@ -601,8 +601,16 @@ var homeIn = null;
 // BPD-41 (UI-D7 1.5.24, Brian D30.1 b): the PIP's DEFAULT home box (bottom right, 360 x 240, viewport px), never where it is now or its state
 function homePipBox() { const sh = window.__shell, b = sh && sh.pipDefault; return b && isFinite(b.l) && isFinite(b.t) ? b : null; }
 // #810 (UI-D7, UI-A13): the state badge's room under the results card on a visit that has shown it (shell.js badgeHome), else null.
-// Like homeIn, the drawing takes it up only while the view is at Home, so a zoomed or panned view is left alone.
-var homeBadge = null;
+// Like homeIn, the drawing takes it up only while the view is at Home, so a zoomed or panned view is left alone. And the badge coming never moves
+// the drawing (UI-M4, BPD-104): a first room is taken up only at a Home, that is the first view, ⌂, a new bridge, a new page size or Inputs
+// changing (homeBadgeKey). Once held, it follows the badge's place.
+var homeBadge = null, homeBadgeKey = '';
+function homeTakeBadge(design) {
+  if (v2.zoom !== 1 || v2.px || v2.py || !homeFree()) return;
+  const key = JSON.stringify([design.tr.nodes, design.S.load, innerWidth, innerHeight, homeInputs()]);
+  if (homeBadge || key !== homeBadgeKey) homeBadge = homeBadgeBox();
+  homeBadgeKey = key;
+}
 function homeBadgeBox() { const sh = window.__shell, b = sh && sh.badgeHome; return b && isFinite(b.l) && isFinite(b.b) ? b : null; }
 function homeInputs() { const sh = window.__shell; const m = sh && typeof sh.inputsMode === 'function' ? sh.inputsMode() : 'W'; return 'WITP'.includes(m) && m ? m : 'W'; }
 function homeFree() {
@@ -633,14 +641,15 @@ function homeFree() {
   return f;
 }
 // the viewBox (whole svg) that puts the drawing's box b = [x, y, w, h] inside the free box, centred, with the 16 px margin.
-// sCap (BPD-41): a smaller scale to fit at, when sliding can't clear the PIP's box (homeClear); never below the alpha.12 fit s12.
-function homeFit(b, sCap) {
+// sCap (BPD-41): a smaller scale to fit at, when sliding can't clear the PIP's box (homeClear); never below the alpha.12 fit s12,
+// unless low is set (BPD-104: homeGive has a limit of its own).
+function homeFit(b, sCap, low) {
   const f = homeFree(); if (!f || !b) return null;
   const m = HOMEFIT.margin, scale = a => Math.min((a.r - a.l - 2 * m) / b[2], (a.b - a.t - 2 * m) / b[3]);
   const fw = f.r - f.l - 2 * m, fh = f.b - f.t - 2 * m; if (fw <= 0 || fh <= 0) return null;
   const s0 = Math.min(fw / b[2], fh / b[3]);
   const s12 = Math.min(s0, f.alts12 && f.alts12.length ? Math.max(...f.alts12.map(scale)) : s0);
-  const s = sCap > 0 ? Math.max(s12, Math.min(s0, sCap)) : s0, W = f.svg.width / s, H = f.svg.height / s;
+  const s = sCap > 0 ? Math.max(low ? 0 : s12, Math.min(s0, sCap)) : s0, W = f.svg.width / s, H = f.svg.height / s;
   const cx = (f.l + f.r) / 2 - f.svg.left, cy = (f.t + f.b) / 2 - f.svg.top;
   const v = [b[0] + b[2] / 2 - cx / s, b[1] + b[3] / 2 - cy / s, W, H];
   v.s = s; v.wide = f.wide;   // screen px per mm at Home, and whether the text floors apply (stage 1024 px or wider)
@@ -728,6 +737,65 @@ function homeClear(svg, design, opts, d) {
   }
   return keep(lo0, 0, 0);
 }
+// ---------- BPD-104 (#1120, UI-D7, UI-K4): on a visit that has shown the state badge, Home keeps the books and the callouts clear of the badge's room
+var homeGiveMemo = { key: '', to: null };
+// Where the drawing goes at scale s: [dx, dy], its slide left and up from the middle of the free box f (screen px, as in homeSlideAt; down is under 0),
+// the nearest one to the slide it has now (at); null if there is none. keep = homeKeep()'s items, each with up (it stays off the badge's room) and
+// down (it stays off the PIP's box). It slides down for the badge, and further left only where the PIP's box is in the way of that. Pure geometry:
+// no drawing, no DOM.
+function homeGiveAt(keep, s, f, b, pip, room, at) {
+  const m = HOMEFIT.margin, cx = (f.l + f.r) / 2, cy = (f.t + f.b) / 2, bx = b[0] + b[2] / 2, by = b[1] + b[3] / 2;
+  const maxX = Math.max(0, (f.r - f.l) / 2 - m - b[2] * s / 2), maxY = Math.max(0, (f.b - f.t) / 2 - m - b[3] * s / 2), x0 = Math.min(at[0], maxX);
+  const q = keep.map(i => ({ l: cx + (i.x - bx) * s, t: cy + (i.y - by) * s, r: cx + (i.x + i.w - bx) * s, b: cy + (i.y + i.h - by) * s, g: i.g, up: i.up, down: i.down }));
+  const ups = q.filter(i => i.up), downs = pip ? q.filter(i => i.down) : [];
+  let best = null;
+  [x0, ...downs.map(i => Math.ceil(i.r + i.g - pip.l + 0.5))].filter(d => d >= x0 && d <= maxX).forEach(dx => {
+    const hi = Math.min(maxY, ...ups.filter(i => i.l - dx < room.r + 2 && i.r - dx > room.l - 2).map(i => Math.floor(i.t - room.b - 2)));   // at most this far up
+    const lo = Math.max(-maxY, ...downs.filter(i => i.r + i.g - dx > pip.l).map(i => i.b + i.g - pip.t));   // and at least this far
+    if (lo > hi) return;
+    const dy = Math.max(lo, Math.min(hi, at[1])), far = dx - x0 + Math.abs(dy - at[1]);
+    if (!best || far < best[2]) best = [dx, dy, far];
+  });
+  return best && best.slice(0, 2);
+}
+// After homeClear: if the books or a callout lie on the badge's room, the drawing slides down at the same size, else it fits smaller, only as far as
+// it must and never under HOMEMIN. What was clear of the PIP's box stays clear of it; what homeClear had to leave there doesn't count. If there is
+// no such place, or something would run further off the picture's edge, the drawing stays and the badge lies over it. The answer is kept like homeClear's.
+function homeGive(svg, design, opts, d) {
+  const h = d.home, room = homeBadge; if (!h || !room) return d;
+  const f = h.f, pip = homePipBox(), L = f.svg.left, T = f.svg.top;
+  const box = (i, v) => ({ l: L + (i.x - v[0]) * v.s, t: T + (i.y - v[1]) * v.s, r: L + (i.x + i.w - v[0]) * v.s, b: T + (i.y + i.h - v[1]) * v.s });
+  const on = (i, v, o, g) => { const q = box(i, v); return !!o && q.l - g < o.r && q.r + g > o.l && q.t - g < o.b && q.b + g > o.t; };
+  const kinds = () => [...svg.querySelectorAll('[data-keep]')].map(e => e.dataset.keep);
+  const was = homeKeep(svg), names = kinds(); if (was.length !== names.length) return d;   // an empty box: nothing to go by
+  const clear = was.map((i, n) => !on(i, h, pip, i.g - 0.5)), top = n => /^(books|callout)$/.test(names[n]);
+  if (!was.some((i, n) => top(n) && on(i, h, room, 0))) return d;
+  const mark = items => items.map((i, n) => Object.assign(i, { up: top(n), down: clear[n] }));
+  const mid = v => [v.b[0] + v.b[2] / 2 - ((f.l + f.r) / 2 - L) / v.s, v.b[1] + v.b[3] / 2 - ((f.t + f.b) / 2 - T) / v.s];   // the view with no slide
+  const c = mid(h), at = [(h[0] - c[0]) * h.s, (h[1] - c[1]) * h.s];
+  const draw = (cap, pan) => { const e = drawingSVG(design, Object.assign({}, opts, { sCap: cap, sLow: true, place: d.place, pan })); svg.innerHTML = e.svg; return e; };
+  const put = (e, to) => { const v = e.home, o = mid(v); v[0] = o[0] + to[0] / v.s; v[1] = o[1] + to[1] / v.s; v.slid = to; return e; };
+  const go = (cap, to) => put(draw(cap, to[0]), to);
+  const key = d.svg + JSON.stringify([h, f.l, f.t, f.r, f.b, L, T, f.svg.width, f.svg.height, pip && [pip.l, pip.t, pip.r, pip.b], room.l, room.r, room.b]);
+  if (homeGiveMemo.key === key) { const q = homeGiveMemo.to; return q ? go(q[0], q[1]) : d; }
+  const done = (cap, to) => { homeGiveMemo = { key, to: [cap, to] }; return go(cap, to); };
+  let to = homeGiveAt(mark(was), h.s, f, h.b, pip, room, at);
+  if (to) { if (Math.abs(to[0] - at[0]) < 0.01) return put(d, to); return done(h.s, to); }   // the same size, and no further left: nothing to draw again
+  const past = (items, v) => items.map(i => { const q = box(i, v); return [L - q.l, T - q.t, q.r - L - f.svg.width, q.b - T - f.svg.height].map(k => Math.max(0, k)); });
+  const off = past(was, h), ends = design.tr.nodes.map(n => n[0]), min = HOMEMIN / (Math.max(...ends) - Math.min(...ends));
+  let items = was, b = h.b, cap = h.s;
+  for (let k = 0; k < 6; k++) {
+    // the biggest size with a place, by the boxes alone; then it is drawn and measured, as text at its floor is bigger in a smaller drawing
+    for (to = null; !to && cap * 0.998 >= min;) { cap *= 0.998; to = homeGiveAt(items, cap, f, b, pip, room, at); }
+    if (!to) break;
+    const e = draw(cap, to[0]); if (!e.home) break;
+    items = mark(homeKeep(svg)); b = e.home.b; to = homeGiveAt(items, e.home.s, f, b, pip, room, at); cap = e.home.s;
+    if (!to) continue;
+    put(e, to); if (past(items, e.home).some((p, n) => p.some((v, j) => v > (off[n] ? off[n][j] : 0) + 1))) break;
+    return done(cap, to);
+  }
+  svg.innerHTML = d.svg; homeGiveMemo = { key, to: null }; return d;
+}
 // UI-D7 text floors at Home (ui-spec 1.5.12): the callouts (both lines) and the sweep legend at 10 px or more on screen, other drawing text at 8 px
 var TEXTFLOOR = { result: 10, other: 8 };
 function v2Box() { return renderDrawing.home || renderDrawing.base; }
@@ -755,7 +823,7 @@ function applyV2() {
 }
 function nav2D(d) {
   const b = v2Box(); if (!b) return; const w = b[2] / v2.zoom, h = b[3] / v2.zoom;
-  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs() || homeBadge !== homeBadgeBox()) { renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
+  if (d === 'home') { v2.zoom = 1; v2.px = 0; v2.py = 0; if (homeIn !== homeInputs() || homeBadge !== homeBadgeBox()) { homeBadgeKey = ''; renderDrawing(); return; } }   // UI-D7: Home fits to Inputs as it is now
   else if (d === 'in') v2.zoom = Math.min(8, v2.zoom * 1.25); else if (d === 'out') v2.zoom = Math.max(0.5, v2.zoom / 1.25);
   else if (d === 'left') v2.px += 0.15 * w; else if (d === 'right') v2.px -= 0.15 * w; else if (d === 'up') v2.py += 0.15 * h; else if (d === 'down') v2.py -= 0.15 * h;
   applyV2();
@@ -774,12 +842,16 @@ function renderDrawing(target, design, opts) {
   const main = !target || target === $('draw');
   const svg = target || $('draw');
   opts = Object.assign(main ? { hl: hlElem, ghosts: S.showGhosts !== false, dims: S.showDims !== false, results: true, fit: true } : { hl: -1, ghosts: false, dims: false, results: false, fit: false }, opts);
+  if (main && opts.fit) homeTakeBadge(design || currentDesign());
   let d = drawingSVG(design || currentDesign(), opts);
   if (!main) { svg.setAttribute('viewBox', d.base.join(' ')); svg.innerHTML = d.svg; return; }
   const had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.var : null;   // the ✎ tag with focus: it is drawn again
   const away = !!had && tagOutside(document.activeElement);   // measured before the redraw: a tag that a new value pushes out is still brought back
   svg.innerHTML = d.svg;
-  if (opts.fit && d.home) d = homeClear(svg, design || currentDesign(), opts, d);   // BPD-41: UI-D7, the PIP sits over the picture
+  if (opts.fit && d.home) {
+    const now = design || currentDesign();
+    d = homeGive(svg, now, opts, homeClear(svg, now, opts, d));   // BPD-41, BPD-104: UI-D7, the PIP sits over the picture, and so does the state badge
+  }
   renderDrawing.base = d.base; renderDrawing.home = d.home || null; applyV2(); paintResOverlay();
   svg.dataset.homeFit = d.home ? JSON.stringify({ s: d.home.s, s0: d.home.s0, s12: d.home.s12 }) : '';   // read by tests/ui/pip.mjs (BPD-41)
   svg.querySelectorAll('.dimlab').forEach(g => { if (adj && g.dataset.var === adj.key) g.classList.add('act'); g.addEventListener('click', ev => { ev.stopPropagation(); openDimPop(g.dataset.var); });
@@ -814,7 +886,7 @@ function drawingSVG(design, opts) {
     yBot = opts.results ? -112 - Math.max(0, 19 * kC - 26) : -76;   // the results strip (callouts, wood pile) needs the extra floor
     base = [x0, 0, x1 - x0, yTop - yBot];
     // UI-D7: in the main view the Home box is wider than the drawing; the tables (UI-S1) still run to its edges
-    const h2 = opts.fit && typeof homeFit === 'function' ? homeFit(base, opts.sCap) : null;
+    const h2 = opts.fit && typeof homeFit === 'function' ? homeFit(base, opts.sCap, opts.sLow) : null;
     const same = home && h2 && Math.abs(h2.s - home.s) < 1e-6 * home.s;
     home = h2; if (!home || !home.wide) { fl = size => size; break; }
     const sc = home.s; fl = (size, px) => Math.max(size, px / sc);
@@ -989,7 +1061,6 @@ function drawingSVG(design, opts) {
     // legend, clear of the envelope label, the books and their label (UI-D6). If there is no such room it stays and homeClear slides or shrinks.
     // Worked out once, on the first (no-PIP scale) draw; homeClear's smaller draws get the same answer in opts.place, so it never drifts.
     const pipB = opts.fit && home && typeof homePipBox === 'function' ? homePipBox() : null;
-    if (opts.fit && v2.zoom === 1 && !v2.px && !v2.py) homeBadge = homeBadgeBox();
     const under = (x, y, w, h, g, B = pipB) => { if (!B) return false; const s = home.s, L = home.f.svg.left + (x - home[0]) * s, T = home.f.svg.top + (y - home[1]) * s;
       return L - g < B.r && L + w * s + g > B.l && T - g < B.b && T + h * s + g > B.t; };
     const hit = (a, b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;

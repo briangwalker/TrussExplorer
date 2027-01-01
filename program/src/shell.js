@@ -1408,7 +1408,9 @@ if (!SH_CLASSIC) {
     // the cube's home is under the band the card makes (placeCube below), wherever the card is
     if (cardDown) {
       if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
-      cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
+      // BPD-104 (#1120, UI-K4, ART-S5): 8 px under the bar, and 14 where a key's focus ring and the card's frame need them: in the Notebook looks the
+      // ring ends 7 px under the bar (its keys fill it) and the card's frame is drawn 6 px outside the card. The bar as a tab has its rings inside it
+      cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + (S.shell.bar !== 'T' && stage.dataset.theme.startsWith('notebook-calc') ? 14 : 8));
     }
     card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     let cardB = card.getBoundingClientRect().bottom || 46, badgeB_ = 0;
