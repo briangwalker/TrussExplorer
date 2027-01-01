@@ -1345,13 +1345,14 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
 
   // ---------- RMA-160 (TE-B-2342, #1130; UI-W15, UI-W17, ART-K2): in Analysis on a small page the Chart key's words asked for by a press lie over no edge tab;
   // pointing at the folded Sweep bar's tab changes the place and state of no other window or tab, and its peek has a solid ground ----------
+  // At 390 x 844 the fonts decide whether its title row just fits under View options: then Enter gives the window itself, not a peek (UI-W16). Both are its words.
   for (const look of ['wireframe', 'notebook-calc']) {
     const u = await openPage(b, srv.url, { width: 390, height: 844 }); await waitRows(u); await u.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
     const see = () => u.evaluate(() => {
       const box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10) : null; };
       const win = i => document.getElementById('win-' + i), tab = i => document.querySelector(`.tabE[data-tab="${i}"]`), on = (a, c) => !!a && !!c && a[0] < c[2] && c[0] < a[2] && a[1] < c[3] && c[1] < a[3];
       const ids = ['inputs', 'view', 'drawing', 'pip'], D = win('drawing'), W = win('sweep'), d = box(D), q = box(W), c = getComputedStyle(W);
-      return { words: D.classList.contains('peek') && !!d, d, over: [...ids, 'sweep'].filter(i => on(d, box(tab(i)))), pip: box(tab('pip')), sweep: box(tab('sweep')), inside: !!d && d[0] >= 0 && d[1] >= 0 && d[2] <= innerWidth && d[3] <= innerHeight,
+      return { words: !d ? '' : D.classList.contains('peek') ? 'peek' : D.dataset.state === 'W' ? 'window' : '', d, over: [...ids, 'sweep'].filter(i => on(d, box(tab(i)))), pip: box(tab('pip')), sweep: box(tab('sweep')), inside: !!d && d[0] >= 0 && d[1] >= 0 && d[2] <= innerWidth && d[3] <= innerHeight,
         peek: W.classList.contains('peek') && !!q, crosses: ids.filter(i => on(q, box(win(i)))), solid: c.opacity === '1' && !/rgba|\//.test(c.backgroundColor), all: ids.map(i => [i, win(i).dataset.state, box(win(i)), box(tab(i))].join(' ')).join(' | ') };
     });
     const rest = async () => { let g = await see(); for (let i = 0; i < 20; i++) { await u.waitForTimeout(150); const n = await see(); if (JSON.stringify(n) === JSON.stringify(g)) return n; g = n; } return { ...g, all: 'never came to rest' }; };
@@ -1362,7 +1363,7 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.evaluate(([t, inp, key]) => { __shell.applyTheme(t); __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'T'], ['drawing', key], ['view', 'W'], ['inputs', inp]]) __shell.setState(i, s); }, [look, inp, key]); await rest();
       if (key === 'T') { await u.focus('.tabE[data-tab="drawing"]'); await u.keyboard.press('Enter'); }
       const was = await rest();
-      if (key === 'T') check(`${tag}: the Chart key's words, opened with Enter, lie over no edge tab and inside the page`, was.words && !!was.pip && !!was.sweep && !was.over.length && was.inside, JSON.stringify(was));
+      if (key === 'T') check(`${tag}: the Chart key's words, opened with Enter, lie over no edge tab and inside the page`, (was.words === 'peek' || (was.words === 'window' && w === 390)) && !!was.pip && !!was.sweep && !was.over.length && was.inside, JSON.stringify(was));
       await u.mouse.move((was.sweep[0] + was.sweep[2]) / 2, (was.sweep[1] + was.sweep[3]) / 2); await sweepPeek(true); const now = await rest();
       check(`${tag}${key === 'I' ? ', the Chart key as its keys' : ''}: pointing at the Sweep tab moves, folds and opens no other window or tab`, now.peek && now.all === was.all, now.peek ? was.all + ' -> ' + now.all : 'no peek');
       check(`${tag}${key === 'I' ? ', the Chart key as its keys' : ''}: ...and its peek has a solid ground over the windows it crosses`, now.peek && (now.crosses.length ? now.solid : w !== 390), JSON.stringify([now.crosses, now.solid]));
