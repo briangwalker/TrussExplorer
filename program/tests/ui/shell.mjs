@@ -1312,6 +1312,37 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('#1022: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- UIE-59 (#1134; UI-W17, UI-W8, ART-K2, WCAG 2.4.11): in Analysis on a narrow page, the Sweep bar's words asked for by a press count as a
+  // window: the hovered peek of View options, Inputs or the Chart key lies above them on a solid ground, and they are still there when it closes ----------
+  for (const [w, h, look] of [[390, 844, 'notebook-calc'], [360, 640, 'wireframe']]) {
+    const u = await openPage(b, srv.url, { width: w, height: h }), tag = `#1134 ${w}x${h} ${look}`;
+    await waitRows(u); await u.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+    const look59 = id => u.evaluate(id => {
+      const W = document.getElementById('win-' + id), K = document.getElementById('win-sweep'), c = getComputedStyle(W), at = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
+      const p = at(W), k = at(K), z = e => +getComputedStyle(e).zIndex, mid = e => { const r = e.getBoundingClientRect(); return [(r.left + r.right) / 2, (r.top + r.bottom) / 2]; };
+      const keys = [...W.querySelectorAll('button,input,select,summary')].filter(e => { const r = e.getBoundingClientRect(), [x, y] = mid(e); return r.width > 2 && r.height > 2 && x > p[0] && x < p[2] && y > p[1] && y < p[3]; });
+      return { peek: W.classList.contains('peek'), words: K.classList.contains('peek') && K.dataset.state === 'W', k: k.join(), over: p[0] < k[2] && k[0] < p[2] && p[1] < k[3] && k[1] < p[3], n: keys.length,
+        covered: keys.filter(e => !W.contains(document.elementFromPoint(...mid(e)))).map(e => e.title || e.id || e.textContent.trim().slice(0, 20)), solid: c.opacity === '1' && !/rgba|\//.test(c.backgroundColor),
+        res: z(document.getElementById('win-results')) > z(W), menu: z(document.getElementById('dockMenu')) > z(W), left: W.style.zIndex + W.style.backgroundColor + W.style.opacity };
+    }, id);
+    await u.evaluate(t => { __shell.applyTheme(t); __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'I'], ['drawing', 'T'], ['view', 'T'], ['inputs', 'T']]) __shell.setState(i, s); }, look);
+    await u.waitForTimeout(400); await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.waitForTimeout(300);
+    for (const [id, name] of [['view', 'View options'], ['inputs', 'Inputs'], ['drawing', 'the Chart key']]) {
+      const was = await look59(id);
+      // a tab may be partly under the words: point where it is free
+      const to = await u.evaluate(id => { const t = document.querySelector(`.tabE[data-tab="${id}"]`), r = t.getBoundingClientRect(); for (const f of [0.5, 0.2, 0.8, 0.05, 0.95]) { const x = (r.left + r.right) / 2, y = r.top + r.height * f; if (t.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; }, id);
+      if (to) await u.mouse.move(...to);
+      await u.waitForFunction(id => document.getElementById('win-' + id).classList.contains('peek'), id, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(200);
+      const now = await look59(id);
+      check(`${tag}: the hovered peek of ${name} crosses the Sweep bar's words, and the middle of each of its keys is that peek's`, was.words && now.words && now.peek && now.over && now.n > 0 && !now.covered.length, JSON.stringify({ over: now.over, n: now.n, covered: now.covered }));
+      check(`${tag}: ...on a solid ground, under the results list and ☰, and the words keep their place`, now.peek && now.solid && now.res && now.menu && now.k === was.k, JSON.stringify([now.solid, now.res, now.menu, was.k, now.k]));
+      await u.mouse.move(w / 2, 100); await u.waitForFunction(id => !document.getElementById('win-' + id).classList.contains('peek'), id, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(200);
+      const end = await look59(id);
+      check(`${tag}: when it closes, the words are still there, in the same place, and nothing of its layer or ground is left`, !end.peek && end.words && end.k === was.k && !end.left, JSON.stringify([end.peek, end.words, end.k, end.left]));
+    }
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
   {
     const u = await openPage(b, srv.url, { width: 640, height: 712 }), T = '.tabE[data-tab="inputs"]';
