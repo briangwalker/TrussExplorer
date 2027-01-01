@@ -1370,6 +1370,23 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.mouse.move(2, h * 0.3); await sweepPeek(false); const end = await rest();
       if (end.peek || end.all !== was.all) check(`${tag}: when the peek closes everything is where it was`, false, end.all);
     }
+    // the UI Designer's MUST on #1147 (UI-W15, WCAG 2.4.11): Tab never leaves the focus on a control wholly under those words: they give way, the focus stays
+    const at = () => u.evaluate(() => {
+      const a = document.activeElement, D = document.getElementById('win-drawing'), peek = D.classList.contains('peek'), q = a.getBoundingClientRect(), d = D.getBoundingClientRect(), r = [q.left, q.top, q.right, q.bottom];
+      for (let n = a.parentElement; n && n.id !== 'stage'; n = n.parentElement) if (getComputedStyle(n).overflowY !== 'visible') { const c = n.getBoundingClientRect(); r[0] = Math.max(r[0], c.left); r[1] = Math.max(r[1], c.top); r[2] = Math.min(r[2], c.right); r[3] = Math.min(r[3], c.bottom); }
+      return { on: a.id || a.getAttribute('aria-label') || a.textContent.trim().slice(0, 30) || a.tagName, body: a === document.body, shown: q.width > 0 && q.height > 0, peek, inside: D.contains(a), tab: !!document.querySelector('.tabE[data-tab="drawing"]').getClientRects().length,
+        under: peek && !D.contains(a) && a !== document.body && r[0] < r[2] && r[1] < r[3] && r[0] >= d.left - 1 && r[2] <= d.right + 1 && r[1] >= d.top - 1 && r[3] <= d.bottom + 1 };
+    });
+    for (const [w, h] of [[390, 844], [360, 640], [740, 360]]) for (const key of ['Tab', 'Shift+Tab']) {
+      await u.setViewportSize({ width: w, height: h }); await u.mouse.move(2, h * 0.3); await u.keyboard.press('Escape');
+      await u.evaluate(t => { __shell.applyTheme(t); __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'T'], ['drawing', 'T'], ['view', 'W'], ['inputs', 'W']]) __shell.setState(i, s); __shell.setState('drawing', 'W'); }, look); await rest();
+      const t = '.tabE[data-tab="drawing"]'; if (await u.evaluate(t => !!document.querySelector(t).getClientRects().length, t)) { await u.focus(t); await u.keyboard.press('Enter'); } await rest();
+      const o = await at(), hid = []; let gave = null, z = null, n = 0;
+      if (o.peek) for (; n < 150 && !gave; n++) { await u.keyboard.press(key); await u.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); z = await at(); if (z.under) hid.push(z.on); if (!z.peek) gave = z; }
+      const e = gave && (await u.waitForTimeout(300), await at());
+      check(`#1130 ${w}x${h} ${look}, Inputs in words, ${key} from the Chart key's words: the focus is never wholly under them; where they give way, it stays where it went`,
+        (o.peek || w === 390) && !hid.length && (!gave || (!gave.body && gave.shown && !gave.inside && e.on === gave.on && !e.body && e.tab)), JSON.stringify({ o, n, hid: hid.slice(0, 6), gave, e }));
+    }
     check(`#1130 ${look}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 

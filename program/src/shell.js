@@ -1060,6 +1060,14 @@ if (!SH_CLASSIC) {
     if (!keyPeek) return;
     keyPeek = ''; wins.drawing.classList.remove('peek'); layout();   // focus inside it goes to its tab (layout)
   }
+  // RMA-160 (#1130, UI-W15, WCAG 2.4.11): those words give way when the focus goes to a control that lies wholly under them; the focus stays where it
+  // went. Looked at in the next frame, because the browser scrolls the control into view after focusin. Only the part its scrollers show counts
+  document.addEventListener('focusin', () => { if (keyPeek) requestAnimationFrame(() => {
+    const D = wins.drawing, e = document.activeElement; if (!keyPeek || !e || e === document.body || D.contains(e) || !e.getClientRects().length) return;
+    const d = D.getBoundingClientRect(), q = e.getBoundingClientRect(), r = { l: Math.max(0, q.left), t: Math.max(0, q.top), r: Math.min(innerWidth, q.right), b: Math.min(innerHeight, q.bottom) };
+    for (let n = e.parentElement; n && n !== stage; n = n.parentElement) if (getComputedStyle(n).overflowY !== 'visible') { const c = n.getBoundingClientRect(); r.l = Math.max(r.l, c.left); r.t = Math.max(r.t, c.top); r.r = Math.min(r.r, c.right); r.b = Math.min(r.b, c.bottom); }
+    if (r.l < r.r && r.t < r.b && r.l >= d.left - 1 && r.r <= d.right + 1 && r.t >= d.top - 1 && r.b <= d.bottom + 1 && D.contains(document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2))) endKeyPeek();
+  }); });
   function endViewPeek() {
     if (!viewPeek) return;
     viewPeek = ''; wins.view.classList.remove('peek'); layout();
