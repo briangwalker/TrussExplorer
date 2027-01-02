@@ -943,7 +943,6 @@ body.hidesame table .samecol { display: none; }
         <summary class="tabsum"><h2>Analysis</h2><button type="button" class="btn ghost sm datatgl" data-level="quiet" id="toggleData" aria-pressed="false">Show data and notes</button><div class="tabs" role="tablist" id="trackTabs">
             <span class="tabgrp"><button type="button" role="tab" data-t="trade" aria-selected="true">Trade-off chart</button></span>
             <button type="button" role="tab" data-t="hist" aria-selected="false">Design history</button>
-            <button type="button" role="tab" data-t="curve" aria-selected="false">Required-wood curve</button>
             <button type="button" role="tab" data-t="mem" aria-selected="false">Members</button>
           </div><button type="button" class="btn ghost sm" id="logHere" title="Add the bridge on screen to the design history, to compare later">+ Log design</button><button type="button" class="btn ghost sm fsbtn" data-level="quiet" data-fs="#trackBody" title="Show the whole Analysis section full screen (Esc to leave)">⛶ Full screen</button></summary>
         <div class="bd" style="display:grid;gap:12px" id="trackBody">
@@ -1027,18 +1026,6 @@ body.hidesame table .samecol { display: none; }
             <div class="legend" id="c3Legend" style="margin-top:6px"></div>
           </div>
 
-          <div data-panel="curve" hidden>
-            <p class="note" style="margin:0 0 6px"><b>How to read it:</b> each line is one group of designs. For every load level along the bottom, the dot is the <b>least wood any design in that group needs to still pass</b> at that load. Flat stretches mean the same design keeps working; a jump means a heavier design is needed; a line that stops means nothing in that group can carry more. Pick the load you want to be safe at, then the lowest line there is the cheapest way to get it.</p>
-            <div class="row" style="max-width:520px">
-              <span class="lbl">Load levels (% of the book load, with FS still applied)</span>
-              <input type="text" id="curveLevels" value="100, 125, 150, 175, 200, 250, 300, 400">
-            </div>
-            <p class="note tdata" style="margin:6px 0 8px">For each level, the least wood among the swept designs that still pass every check (strength and deflection) at that load. Uses the last sweep's designs, so widen the sweep to explore more.</p>
-            <div class="chartbox"><canvas id="curveCanvas" aria-label="Least wood needed at each load level"></canvas><div class="tip" id="curveTip" hidden></div></div>
-            <div class="legend" id="curveLegend" style="margin-top:6px"></div>
-            <div class="tablewrap tdata" style="margin-top:10px"><table id="curveTbl"></table></div>
-          </div>
-
           <div data-panel="mem" hidden id="memPanel" data-pc></div>
         </div>
       </details>
@@ -1098,7 +1085,7 @@ body.hidesame table .samecol { display: none; }
       <button type="button" role="radio" data-view="inputs">Inputs</button>
       <button type="button" role="radio" data-view="both">Both</button>
       <span class="bridgegrp"><button type="button" role="radio" data-view="bridge">Bridge</button><span class="anain" id="anaSwitch" role="radiogroup" aria-label="Analysis model" title="2D: one side truss, carrying half the load. 3D: both trusses with the ties, bracing and cross-frames; the bracing wood counts."><button type="button" role="radio" data-ana="2d">2D</button><button type="button" role="radio" data-ana="3d">3D</button></span></span>
-      <span class="bridgegrp"><button type="button" role="radio" data-view="analysis" title="The Analysis section full screen: trade-off chart, history and required-wood curve">Analysis</button><span class="anain" id="chartDimDock" title="Trade-off chart: flat 2D or 3D with a third axis"><button type="button" data-cd="trade">2D</button><button type="button" data-cd="c3">3D</button></span></span>
+      <span class="bridgegrp"><button type="button" role="radio" data-view="analysis" title="The Analysis section full screen: trade-off chart, design history and members">Analysis</button><span class="anain" id="chartDimDock" title="Trade-off chart: flat 2D or 3D with a third axis"><button type="button" data-cd="trade">2D</button><button type="button" data-cd="c3">3D</button></span></span>
     </div>
     <button type="button" class="dockesc" id="dockEsc" hidden title="Leave full screen (Esc)">✕ Esc</button>
   </div>

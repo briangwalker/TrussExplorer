@@ -297,7 +297,7 @@ try {
     // F. Analysis view: axe on every tab (QA 2026-11-19)
     if (!classic && await p.locator('[data-view="analysis"]').count()) {
       await p.evaluate(() => { const bs = [...document.querySelectorAll('[data-view="analysis"]')]; (bs.find(b => b.offsetParent) || bs[0]).click(); }); await p.waitForTimeout(600);
-      for (const t of ['trade', 'hist', 'curve', 'mem']) {
+      for (const t of ['trade', 'hist', 'mem']) {
         const tab = p.locator(`[role="tab"][data-t="${t}"]`).first(); if (!(await tab.count())) continue;
         const name = (await tab.textContent()).trim(); await tab.evaluate(e => e.click()); await p.waitForTimeout(500);
         const v = await p.evaluate(async () => { const res = await axe.run(document.getElementById('stage') || document, { resultTypes: ['violations'] }); return res.violations.filter(x => ['critical', 'serious'].includes(x.impact)).map(x => `${x.id} ×${x.nodes.length} (${x.nodes[0].target.join(' ')})`); });

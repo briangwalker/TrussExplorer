@@ -27,10 +27,10 @@ try {
   await p.waitForTimeout(1500);
   const n = await p.evaluate(() => __dbg.rows.length);
   check(`a ${N.toLocaleString()}-design sweep file opens`, n === N, String(n));
-  for (const t of ['trade', 'curve', 'c3']) {
+  for (const t of ['trade', 'c3']) {
     const e = await p.evaluate(t => { try { __dbg.S.tab = t; __dbg.drawTrackers(); return ''; } catch (err) { return t + ': ' + err.name + ' ' + err.message; } }, t); if (e) p.errs.push(e); await p.waitForTimeout(400);
   }
-  check('the trade chart, the curve and the 3D chart draw with no script error (no call-stack overflow)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+  check('the trade chart and the 3D chart draw with no script error (no call-stack overflow)', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
   await p.close();
 } finally { await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true }); }
 const bad = check.results.filter(r => !r.ok);

@@ -325,9 +325,9 @@ try {
     const p = await openPage(b, srv.url); await waitRows(p);
     await p.evaluate(() => { document.getElementById('s-track').open = true; });
     await p.selectOption('#groupBy', 'pattern'); await p.waitForTimeout(400);
-    for (const tab of ['trade', 'c3', 'curve']) {
+    for (const tab of ['trade', 'c3']) {
       await p.evaluate(t => { __dbg.S.tab = t; __dbg.drawTrackers(); }, tab); await p.waitForTimeout(300);
-      const lg = { trade: '#tradeLegend', c3: '#c3Legend', curve: '#curveLegend' }[tab];
+      const lg = { trade: '#tradeLegend', c3: '#c3Legend' }[tab];
       const ha = await p.$(lg + ' [data-hideall]');
       if (ha) await ha.click();
       else { await p.evaluate(l => document.querySelectorAll(l + ' [data-g]').forEach(s => { __dbg.S.hideG[__dbg.S.groupBy + '|' + s.dataset.g] = 1; }), lg); await p.evaluate(() => __dbg.drawTrackers()); }
@@ -1117,13 +1117,13 @@ try {
   });
 
   // BPD-49 (#697, UI-W3, UI-W16, UI-W19, UI-A24): on EVERY Analysis screen, 2D and 3D, the chart and every tab, View options sits on the
-  // right edge, 8 px (±1) under the view control's box (the 2D pad, the cube, or the curve's pad), or 12 px under the top bar's band
+  // right edge, 8 px (±1) under the view control's box (the 2D pad or the cube), or 12 px under the top bar's band
   // when no view control shows; it overlaps no other window, edge tab, the view control, the bar or the results card; the Drawing /
   // Chart key window (or its tab) starts at or below View options' bottom + 8; Inputs (open) starts at top0, alone on the left edge.
   // At 1366x768, 1857x960 and 1024x600 (UI-W15: a window that doesn't fit opens smaller on the same edge), Notebook + Calculator and
   // Wireframe, light, with Inputs open and as its tab. Red on the base in 2D (View options at x 12 there), green after.
   await section('BPD-49 View options on the right on every Analysis screen', async () => {
-      const screens = [['2', 'trade'], ['2', 'hist'], ['2', 'curve'], ['2', 'mem'], ['3', 'trade'], ['3', 'hist'], ['3', 'curve'], ['3', 'mem']];
+      const screens = [['2', 'trade'], ['2', 'hist'], ['2', 'mem'], ['3', 'trade'], ['3', 'hist'], ['3', 'mem']];
       // BPD-49 update (TE-B-1807): also 1024x560 (the sweep bar check), and Notebook + Calculator dark at two sizes (the ring check)
       const runs = [];
       for (const [w, h] of [[1366, 768], [1857, 960], [1024, 600], [1024, 560]]) runs.push(['notebook-calc', 'light', w, h], ['wireframe', 'light', w, h]);

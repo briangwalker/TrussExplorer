@@ -126,6 +126,8 @@ function standardValues(codes, s) {
   });
 }
 savedValues(S);
+// BPD-108 (UI-S6): the Required-wood chart is gone. A page that was left on it opens on the trade-off chart, in the form it had (2D or 3D).
+if (S.tab === 'curve') S.tab = S.tradeDim === 'c3' ? 'c3' : 'trade';
 // BPD-57 (#767, UI-C10): has the person picked a Group by? 1 = yes, keep it; 0 = no, the charts work out a start (groupStart, 70-charts.js).
 // It sits in S.c3, the charts' own saved settings, because that is already saved in this browser and never in a bridge code or file (UI_ONLY,
 // 50-files.js). A save from before this change has no flag: there 'none' was only the default, so it counts as not picked, and any other

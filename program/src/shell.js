@@ -45,7 +45,7 @@ if (!SH_CLASSIC) {
     viewIcons: { showDims: ['✎', 'Input labels'], resOnDraw: ['Σ', 'Results on the drawing'], showForces: ['F', 'Member forces'], d3ShowPlan: ['⊞', 'Plan view (3D)'], d3ShowSec: ['⊡', 'End view (3D)'],
       showGhosts: ['◌', 'Sweep ranges'], showIds: ['#', 'Node numbers'], showElems: ['№', 'Member numbers'], showDef: ['∿', 'Deformed shape'] },
     // Analysis tabs (#trackTabs data-t) -> icon in View options' I state
-    tabIcons: { trade: '⋰', hist: '☰', curve: '⌒', mem: '▤' },
+    tabIcons: { trade: '⋰', hist: '☰', mem: '▤' },
     sweepIcons: [{ ic: 'run', g: '▶', label: 'Run the sweep' }, { ic: 'resume', g: '▮▶' }, { ic: 'grow', g: '⋯', label: 'Show the sweep' }],
   };
   const PLACES = TABLE.places, STATES = ['W', 'I', 'T'];
@@ -95,7 +95,7 @@ if (!SH_CLASSIC) {
     t3: '<svg width="84" height="36" viewBox="0 0 84 36" aria-hidden="true" style="display:block;flex:none"><rect x="1" y="4" width="82" height="28" rx="14" style="fill:var(--te-surface-2);stroke:var(--te-ctl-line)"/><path d="M13 25H37M16 14H34M13 25L16 14L21 25L25 14L29 25L34 14L37 25" stroke="#9aa3ac" stroke-width="1.3" fill="none" stroke-linejoin="round"/><rect x="41" y="6" width="40" height="24" rx="12" style="fill:var(--te-strong)"/><g style="stroke:var(--te-on-strong)" stroke-width="1.1" fill="none" stroke-linejoin="round"><path d="M48 26H65M51 17H65M48 26L51 17L56 26L59 17L65 26"/><path d="M53 22H70M56 13H70M65 17L70 13M65 26L70 22M51 17L56 13M70 13V22" opacity=".75"/></g></svg>',
     a2: '<svg width="84" height="36" viewBox="0 0 84 36" aria-hidden="true" style="display:block;flex:none"><rect x="1" y="4" width="82" height="28" rx="14" style="fill:var(--te-surface-2);stroke:var(--te-ctl-line)"/><rect x="3" y="6" width="40" height="24" rx="12" style="fill:var(--te-strong)"/><path d="M12 10V26H34" style="stroke:var(--te-on-strong)" stroke-width="1.3" fill="none"/><g style="fill:var(--te-on-strong)"><circle cx="17" cy="22" r="1.7"/><circle cx="21" cy="19" r="1.7"/><circle cx="25" cy="20" r="1.7"/><circle cx="28" cy="15" r="1.7"/><circle cx="31" cy="13" r="1.7"/></g><path d="M62 21V9M62 21L75 26M62 21L51 27" stroke="#9aa3ac" stroke-width="1.2" fill="none"/><g fill="#9aa3ac"><circle cx="66" cy="16" r="2.1"/><circle cx="70" cy="20" r="1.8"/><circle cx="58" cy="18" r="1.4"/><circle cx="64" cy="12" r="1.2"/><circle cx="56" cy="23" r="1.6"/></g></svg>',
     a3: '<svg width="84" height="36" viewBox="0 0 84 36" aria-hidden="true" style="display:block;flex:none"><rect x="1" y="4" width="82" height="28" rx="14" style="fill:var(--te-surface-2);stroke:var(--te-ctl-line)"/><path d="M15 10V26H37" stroke="#9aa3ac" stroke-width="1.3" fill="none"/><g fill="#9aa3ac"><circle cx="20" cy="22" r="1.7"/><circle cx="24" cy="19" r="1.7"/><circle cx="28" cy="20" r="1.7"/><circle cx="31" cy="15" r="1.7"/><circle cx="34" cy="13" r="1.7"/></g><rect x="41" y="6" width="40" height="24" rx="12" style="fill:var(--te-strong)"/><path d="M59 21V9M59 21L72 26M59 21L48 27" style="stroke:var(--te-on-strong)" stroke-width="1.2" fill="none"/><g style="fill:var(--te-on-strong)"><circle cx="63" cy="16" r="2.1"/><circle cx="67" cy="20" r="1.8"/><circle cx="55" cy="18" r="1.4"/><circle cx="61" cy="12" r="1.2"/><circle cx="53" cy="23" r="1.6"/></g></svg>' };
-  const TABNAME = { trade: 'Trade-off', c3: 'Trade-off 3D', hist: 'History', curve: 'Wood curve' };
+  const TABNAME = { trade: 'Trade-off', c3: 'Trade-off 3D', hist: 'History' };
   const nav = el('nav', 'nav'); nav.setAttribute('aria-label', 'Main'); nav.id = 'shellNav';
   const menuBtn = $('dockBtn'); menuBtn.className = 'nb r'; menuBtn.setAttribute('aria-label', 'Menu'); menuBtn.title = 'Menu: files, export, sweep, look and controls, help';
   const backBtn = el('button', 'nb r', '←'); backBtn.type = 'button'; backBtn.id = 'navBack'; backBtn.setAttribute('aria-label', 'Back'); backBtn.title = 'Back to where you were';
@@ -325,8 +325,8 @@ if (!SH_CLASSIC) {
     return r && r.stable ? `Σ ${r.wood.toFixed(0)} mm · ${r.capKg.toFixed(1)} kg` : '✕';
   }
   let pipHit = null;   // the PIP chart's hit(x, y) from TrussApp.chartInto, or null when the PIP shows the bridge
-  // the chart the PIP paints: the curve when the curve is what it shows (part 2b), else the Trade-off chart in the dimension S.tradeDim says
-  const pipChartTab = () => pipWhat() === 'curve' ? 'curve' : S.tradeDim === 'c3' ? 'c3' : 'trade';
+  // the chart the PIP paints: the Trade-off chart in the dimension S.tradeDim says
+  const pipChartTab = () => S.tradeDim === 'c3' ? 'c3' : 'trade';
   // UI-H10: the bridge is drawn in 3D when the top bar's Truss switch says 3D (a preview: when that design was worked out in 3D)
   const pipIs3 = () => (pipPrev ? pipPrev.S : S).anaMode === '3d';
   // the picture's element now: the chart's canvas, the 3D bridge's canvas, the 2D drawing's <svg> or the Inputs page's box
@@ -364,8 +364,7 @@ if (!SH_CLASSIC) {
   function pipChartPaint(cv) {
     const r = A.res || {}, rows = A.rows, st = document.querySelector('.staleMsg');
     const sig = JSON.stringify([rows && rows.length, S.axX, S.axY, S.groupBy, S.colorFails, S.hideG, S.tradeDim, S.c3, S.clickMode, r.stable, r.wood, r.capKg, r.midDefl, r.maxUtil, r.massTotal,
-      cv.clientWidth, cv.clientHeight, window.devicePixelRatio, stage.dataset.theme, document.documentElement.dataset.theme, !!st && st.hidden, pipChartTab(),
-      ($('curveLevels') || {}).value]);
+      cv.clientWidth, cv.clientHeight, window.devicePixelRatio, stage.dataset.theme, document.documentElement.dataset.theme, !!st && st.hidden, pipChartTab()]);
     if (sig === pipCh.sig && rows === pipCh.rows && pipHit) return;
     const wait = pipCh.at + 1000 - performance.now();
     if (wait > 0) { clearTimeout(pipCh.t); pipCh.t = setTimeout(pipSoon, wait); return; }
@@ -406,20 +405,20 @@ if (!SH_CLASSIC) {
   }
   function pipSoon() { cancelAnimationFrame(pipT); pipT = requestAnimationFrame(paintPip); }
   // ---------- UIE-24 (#619, #620; UI-H8, UI-H7): the ▾ picker and the swap ----------
-  // What the PIP shows is a key: 'truss' or an Analysis tab ('trade', 'hist', 'curve', 'mem', from #trackTabs). By default it is the other
+  // What the PIP shows is a key: 'truss' or an Analysis tab ('trade', 'hist', 'mem', from #trackTabs). By default it is the other
   // screen (UI-W7): Analysis' current tab on Truss, Truss on Analysis. ▾ picks another, never what the main view shows (one PIP at a time,
   // and the height stays as it is, UI-H8). The SWAP puts what the PIP shows in the main view through go() and the Analysis tab buttons, so
   // both views keep their own state (zoom, scroll, the focused row) as any trip does, and the PIP then shows what the main view showed.
   // Truss: no ⛶; a click on the picture, or Enter / Space on it, swaps. Analysis: ⛶ in the title row swaps; the picture is a picture.
   // UI-H7: nothing in the PIP opens another PIP, and the picker's last line says so. In memory only: nothing new is saved (RMA-35).
   // Part 2 (TE-B-1910): the chart is drawn small through TrussApp.chartInto (the Trade-off or 3D chart, as S.tradeDim says), and a dot in
-  // it previews in the main view (UI-H6, above). Part 2b: the Required-wood curve too. History and Members come when their small
+  // it previews in the main view (UI-H6, above). History and Members come when their small
   // pictures exist; Inputs is UIE-26, above. On Truss the default is Analysis' current tab when the PIP can draw it, else the Trade-off chart (UI-W7).
   let pipPage = false;   // the Inputs page was opened by the small view's swap
   let pipShow = null;   // the picked key, or null: the other screen
-  // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss, the chart and (part 2b) the
-  // curve. History and Members (lists) come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
-  const PIP_CHARTS = ['trade', 'curve'];
+  // part 2: the picker offers only what the PIP can draw (UI-A19: a name always matches its picture): Truss, Inputs and
+  // the chart. History and Members (lists) come when their small picture is built (UI Designer on #751: no entry that shows the bridge).
+  const PIP_CHARTS = ['trade'];
   const pipCan = () => ['truss'].concat(window.TrussInputsPage && typeof window.TrussInputsPage.picture === 'function' ? ['inputs'] : [], PIP_CHARTS);
   const curTab = () => (S.tab === 'c3' ? 'trade' : S.tab) || 'trade';
   const mainShows = () => inPage ? 'inputs' : place() === 'truss' ? 'truss' : curTab();
@@ -804,7 +803,7 @@ if (!SH_CLASSIC) {
   }
   // the app rewrites the legend for a new Group by, a hidden group, a new sweep or new colours: the folded key follows at once
   { const mo = new MutationObserver(() => { if (place() === 'analysis' && S.shell.w.analysis.drawing === 'I') { paintIcons('drawing'); layout(); } });
-    ['tradeLegend', 'c3Legend', 'curveLegend'].forEach(id => { if ($(id)) mo.observe($(id), { childList: true }); }); }
+    ['tradeLegend', 'c3Legend'].forEach(id => { if ($(id)) mo.observe($(id), { childList: true }); }); }
   // ⋯ on a bar fitted to icons never does nothing (QA MUST on #538, TE-B-715): the bar takes the room beside the windows; if its words
   // still don't fit there, Inputs goes one state smaller, words to icons (UI-W16); if there is still no room, the words open as a peek
   // over the picture (UI-W15 1.5.14, UI-W17's dashed edge; BPD-20, TE-B-733). Then Sweep settings is on screen, inside the bar, and focused.
@@ -1471,8 +1470,7 @@ if (!SH_CLASSIC) {
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
     // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
     // BPD-49 (#697, UI-W3, UI-W16, UI-W19, UI-A24): the same on EVERY Analysis screen, 2D and 3D, the chart and every tab: View options
-    // and its tab sit on the right edge, 8 px under the view control's box (the 2D pad, the cube, or the Required-wood curve's own pad,
-    // which placePad doesn't place: it is only read here, never moved); with no view control on screen, 12 px under the top bar's band.
+    // and its tab sit on the right edge, 8 px under the view control's box (the 2D pad or the cube); with no view control on screen, 12 px under the top bar's band.
     // Truss places have no View options window (UI-W3) and keep the rule below.
     const V = wins.view, anal = P === 'analysis';
     // #962 (UI-W16): with less height than its title row (as icons: its keys), View options shows as its tab, as the Chart key does. It is

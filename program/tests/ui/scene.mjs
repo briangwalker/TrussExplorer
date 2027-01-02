@@ -132,7 +132,7 @@ try {
     check('(4) the swap in Truss did swap', await none('the small view’s picture', () => document.querySelector('#win-pip [role="button"]').dispatchEvent(new MouseEvent('click', { bubbles: true }))) === 'analysis');
     check('(4) the swap in Analysis did swap', await none('the small view’s ⛶', () => document.querySelector('.te-pip-full').click()) === 'truss');
     check('(4) ← did go back', await none('←', () => document.getElementById('navBack').click()) === 'analysis');
-    await none('a tab in Analysis', () => document.querySelector('#trackTabs [data-t="curve"]').click());
+    await none('a tab in Analysis', () => document.querySelector('#trackTabs [data-t="hist"]').click());
     await none('3D in the same place', () => document.querySelector('[data-sw="a:3"]').click());
     await none('2D in the same place', () => document.querySelector('[data-sw="a:2"]').click());
     await none('the place you are on', () => document.querySelector('[data-go="analysis"]').click());
@@ -324,7 +324,7 @@ try {
     // nothing changed: coming back costs the app's own redraw and no second one
     await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(2000); const k0 = await p.evaluate(() => window.paints); await p.evaluate(() => __shell.go('analysis')); await p.clock.runFor(2000);
     const k1 = await p.evaluate(() => window.paints); check('(9) with nothing changed, coming back paints the chart once', k1 - k0 === 1, String(k1 - k0));
-    for (const [tab, q] of [['hist', '[data-panel="hist"]'], ['mem', '#memPanel'], ['curve', '#curveCanvas'], ['trade', '#tradeCanvas']]) {
+    for (const [tab, q] of [['hist', '[data-panel="hist"]'], ['mem', '#memPanel'], ['trade', '#tradeCanvas']]) {
       await p.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), tab); await p.clock.runFor(500); await p.evaluate(() => __shell.go('truss')); await p.clock.runFor(1000);
       await p.evaluate(() => { const h = document.getElementById('height'); h.value = +h.value + 3; h.dispatchEvent(new Event('change', { bubbles: true })); }); await p.clock.runFor(500); await p.evaluate(() => __shell.go('analysis')); await p.clock.runFor(1500);
       const got = await p.evaluate(q => { const e = document.querySelector(q); return { on: e.getClientRects().length > 0, full: e.tagName === 'CANVAS' ? e.width > 300 : e.textContent.trim().length > 20 }; }, q); check(`(9) ${tab}: shown and filled again after a change on Truss`, got.on && got.full, JSON.stringify(got));

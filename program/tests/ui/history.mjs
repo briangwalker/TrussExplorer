@@ -248,9 +248,9 @@ async function short() {
     const a = await look(); await p.evaluate(() => { __shell.layout(); __shell.layout(); }); const c = await look();
     check(`1366x768 straight to 800x480, ${th}, the small view open: the list is clear of every window, and laying out again doesn't change its height`, a.pip && !a.over.length && a.page === 0 && a.box[1] === c.box[1] && a.box[3] === c.box[3], JSON.stringify({ a, again: c.box }));
   }
-  // Inputs open: no narrower box is wide enough, and at 768 px high the folded text makes room for the 3rd row
-  let g = await set(1366, 768, { pip: 'W', inputs: 'W', view: 'W' }, 'notebook-calc');
-  check('1366x768, Inputs open: the help text is folded behind the ⓘ, and 3 whole rows show', g.rows >= 3 && !g.help && g.info && g.open === 'false', JSON.stringify(g));
+  // Inputs open: no narrower box is wide enough, and at 750 px high the folded text makes room for the 3rd row
+  let g = await set(1280, 750, { pip: 'W', inputs: 'W', view: 'W' }, 'notebook-calc');
+  check('1280x750, Inputs open: the help text is folded behind the ⓘ, and 3 whole rows show', g.rows >= 3 && !g.help && g.info && g.open === 'false', JSON.stringify(g));
   await p.focus('#clearLog'); await p.keyboard.press('Tab'); const at0 = await look();
   await p.keyboard.press('Enter'); await p.waitForTimeout(200); g = await look();
   check('Tab from Clear history reaches the ⓘ, and Enter opens the text with focus still on it', at0.focus === 'histHelpBtn' && g.help && g.open === 'true' && g.focus === 'histHelpBtn', JSON.stringify({ at0, g }));
