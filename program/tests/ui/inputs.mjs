@@ -1288,6 +1288,20 @@ try {
     check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
     await q.close();
   }
+
+  // ---------- RMA-155 (#1110, WCAG 4.1.2, 1.3.1; TE-B-2317): in Sweep settings the 'at most ... designs' box has its own name, and the
+  // switch before it keeps the whole sentence as its name ----------
+  {
+    const q = await openPage(b, srv.url, { width: 1366, height: 900 }); await q.waitForTimeout(300);
+    const cdp = await q.context().newCDPSession(q); await cdp.send('Accessibility.enable');
+    const said = async id => { const { result } = await cdp.send('Runtime.evaluate', { expression: `document.getElementById('${id}')` }); const { nodes } = await cdp.send('Accessibility.getPartialAXTree', { objectId: result.objectId, fetchRelatives: false }); const n = nodes[0]; return `${n.role && n.role.value}: ${n.name ? n.name.value : ''}`; };
+    await q.evaluate(() => { __shell.setState('sweep', 'W'); const m = document.getElementById('sweepMore'); if (m.getAttribute('aria-expanded') !== 'true') m.click(); }); await q.waitForTimeout(300);
+    const box = await said('autoLimit'), sw = await said('autoRerun'), cap = await said('bigCap');
+    check("#1110: the 'at most ... designs' box is named 'Re-run automatically: at most this many designs'", box === 'spinbutton: Re-run automatically: at most this many designs', box);
+    check("#1110: the switch before it keeps the whole sentence as its name, and 'Max designs per run' its own", /^(checkbox|switch): Re-run automatically when the sweep has at most .*designs$/.test(sw) && cap === 'spinbutton: Max designs per run', JSON.stringify([sw, cap]));
+    check('#1110: no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
 } finally { await b.close(); srv.close(); }
 const bad = check.results.filter(r => !r.ok);
 console.log(`${check.results.length - bad.length}/${check.results.length} inputs checks pass`);
