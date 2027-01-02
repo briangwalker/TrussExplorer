@@ -602,7 +602,7 @@ if (!SH_CLASSIC) {
   }
   const pieceWin = {};
   const popOpen = () => ['dimPop', 'infoBox', 'dockMenu'].some(x => $(x) && !$(x).hidden);   // a pop-up that takes Esc before a peek does (UI-W9)
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { get peekPad() { return id !== 'inputs' ? 0 : lowPeek() ? innerHeight - lowEnd() : 12; }, held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -1083,6 +1083,20 @@ if (!SH_CLASSIC) {
   // RMA-159 (#1098, UI-W16): the same for the folded small view beside the folded Sweep bar, on every place, where Inputs in words leaves the small view's tab
   // no clear place on a short, narrow page (layout() below)
   const lowKey = () => { const w = S.shell.w[place()]; return w.inputs === 'W' && w.sweep === 'T' && (pipS() === 'T' || pipAt) && !inPage ? ['low', place(), innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing].join() : ''; };
+  // BPD-105 (TE-B-2352, #1150, UI-W15, UI-W9): would a click on Inputs' folded tab give those icons? Asked of layoutAll() itself, as if the words were open
+  // (lowTry 1): it stops where RMA-159 decides, and the layout that follows (2) places everything again. What the try can shut is put back
+  let lowTry = 0, lowTop = 0;   // lowTop: where the windows start, from the last layout
+  // the peek of those icons ends 8 px above the Sweep tab, never over it (UI-W17); the piece places it with this (peekPad)
+  const lowPeek = () => inHov && inLow, lowEnd = () => Math.floor(tabs.sweep.getBoundingClientRect().top) - 8, lowMax = () => Math.max(40, lowEnd() - lowTop) + 'px';
+  function lowTab(...pass) {
+    const keep = [wins.drawing, wins.view, tabs.drawing, tabs.view].filter(Boolean).map(e => [e, e.className, e.hidden, e.dataset.state, e.dataset.fit]), asked = [keyPeek, viewPeek];
+    lowTry = 1; inLow = false;
+    try { layoutAll(); } finally { lowTry = 2; }
+    try {
+      for (const [e, c, h, st, fit] of keep) { e.className = c; e.hidden = h; if (st != null) e.dataset.state = st; if (fit == null) delete e.dataset.fit; else e.dataset.fit = fit; }
+      [keyPeek, viewPeek] = asked; layoutAll(...pass);
+    } finally { lowTry = 0; }
+  }
   // draws Inputs as fitted (its icons, or the peek) or, on = false, as its saved state again
   function fitInputs(on) {
     const I = wins.inputs, st = S.shell.w[place()].inputs, W = on ? inPeek : st === 'W', first = on && !I.dataset.fit;
@@ -1095,16 +1109,17 @@ if (!SH_CLASSIC) {
   // UIE-46 (TE-B-2244, UI-W15 1.5.65, UI-W9): where a click on its tab would give those icons (inWould, from layout() below), pointing at the tab
   // peeks at them too, never at the words. The window piece still opens, places and closes the peek; only what it shows changes, and the saved
   // state stays the tab. A click keeps the icons; on › it asks for the words (inAsk above)
-  let inWould = false, inHov = false, tabLost = false;   // tabLost: the piece, closing the peek of icons, hid the tab that had the focus
+  // BPD-105 (TE-B-2352, #1150): inLow is the same answer for RMA-159's short, narrow page (lowTab(), below). Kept apart from the list's
+  let inWould = false, inLow = false, inHov = false, tabLost = false;   // tabLost: the piece, closing the peek of icons, hid the tab that had the focus
   tabs.inputs.addEventListener('blur', () => { tabLost = inHov && tabs.inputs.hidden; });
   function hovInputs() {
-    const I = wins.inputs, st = S.shell.w[place()].inputs, on = inWould && !inPage && st === 'T' && I.classList.contains('peek');
+    const I = wins.inputs, st = S.shell.w[place()].inputs, on = (inWould || inLow) && !inPage && st === 'T' && I.classList.contains('peek');
     if (!on && !inHov) return;
     const first = on && !inHov, had = !on && st === 'T' && (tabLost || I.contains(document.activeElement)), empty = I.dataset.empty === '1';
     inHov = on; tabLost = false; if (!inPage) I.dataset.state = on ? 'I' : st;
     I.style.backgroundColor = on ? 'rgb(from var(--te-panel) r g b / 1)' : ''; I.style.opacity = on ? '1' : '';   // over the list's words, as the pressed peek
     I.querySelector('.s-ph [data-step="shrink"]').hidden = on; I.querySelector('.s-ph [data-step="grow"]').hidden = !on && st === 'W';
-    if (on) { I.style.width = '52px'; if (first) paintIcons('inputs'); return; }
+    if (on) { I.style.width = '52px'; if (inLow) I.style.maxHeight = lowMax(); if (first) paintIcons('inputs'); return; }
     I.hidden = empty || (st === 'T' && !inPage && !I.classList.contains('peek')); tabs.inputs.hidden = empty || st !== 'T' || inPage;
     if (had && (I.hidden || !document.activeElement.getClientRects().length)) tabs.inputs.focus({ preventScroll: true });   // the focus was on the tab, or in the peek and Esc closed it: the piece's own try came while the tab was hidden. Or on an icon, and a new page size gave the peek its words (UIE-47)
     layoutSoon();   // its words' width again
@@ -1524,16 +1539,16 @@ if (!SH_CLASSIC) {
     // measured in its own state; the fit (no room: its tab) is worked out again below
     const dT = tabs.drawing, dEmpty = D.dataset.empty === '1', dFitWas = D.dataset.fit === 'T', dFoc = document.activeElement;
     if (dFitWas) { D.dataset.state = st.drawing; D.hidden = dEmpty; }
-    const top0 = Math.max(barB, cardB) + 8;
+    const top0 = lowTop = Math.max(barB, cardB) + 8;
     // UI-W19: the 2D pad first, then the Drawing window (and its tab) 8 px below the pad's box; folding Drawing never moves the pad
     padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
-    const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), iW = eff('inputs') === 'W' && !inFit && !inHov ? iWords : 52;
-    const iShown = shown('inputs') && !inPage && !inHov, leftUsed = iShown ? iW + 2 * M : 0;
+    const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), asWords = lowTry === 1, iW = asWords || (eff('inputs') === 'W' && !inFit && !inHov) ? iWords : 52;   // asWords: BPD-105's try
+    const iShown = asWords || (shown('inputs') && !inPage && !inHov), leftUsed = iShown ? iW + 2 * M : 0;
     // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
     // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
     // on the right edge above ⓘ
-    let pipUp = false;
+    let pipUp = false, lowMay = false;
     if (!pipBox) {
       pipTab.classList.add('pip-low');
       const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
@@ -1541,18 +1556,21 @@ if (!SH_CLASSIC) {
       pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity); pipLeft = vw - 40 - tw;
       // BPD-98 (#1085, UI-W16): with no room for it beside the folded Sweep bar's tab (a phone, Inputs in words), it stands on its side on the
       // right edge, as beside the open small view. Placed before the right edge's windows and tabs, which keep clear of it (tabTop)
+      lowMay = st.sweep === 'T' && st.inputs === 'T' && !inPage && I.dataset.empty !== '1' && !!tabs.sweep && pipLeft < iWords + 2 * M + (tabs.sweep.offsetWidth || swTabW) + 8;   // BPD-105
+      if (lowMay && !lowTry) return lowTab(noRoom, wasPeek, foc0);
       if (st.sweep === 'T' && tabs.sweep && pipLeft < (leftUsed || 40) + (swTabW = tabs.sweep.offsetWidth || swTabW) + 8) {
         // RMA-157 (#1088, UI-W16): with View options open it lies on its side instead, 8 px above the Sweep tab, so View options keeps two whole rows. A name
         // too long for the room beside Inputs ends in "…" (the tooltip and the spoken name stay whole)
         pipUp = true; pipTab.classList.remove('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: PB + 'px' });
         const cB = Math.max(padB, cubeB, ...[...stage.querySelectorAll('.navpad')].filter(q => !q.hidden && q.getClientRects().length).map(q => q.getBoundingClientRect()).filter(r => r.right > vw / 2).map(r => r.bottom));
         // RMA-159 (#1098): and where it would lie over the view control with Inputs as its icons already, so Inputs can't make room
-        const flat = (P === 'analysis' && st.view === 'W' && wins.view.dataset.empty !== '1') || (iW === 52 && cB > 0 && pipTab.getBoundingClientRect().top < cB + 8);
+        const flat = (P === 'analysis' && st.view === 'W' && wins.view.dataset.empty !== '1') || (iW === 52 && !inHov && cB > 0 && pipTab.getBoundingClientRect().top < cB + 8);
         if (flat) { pipTab.classList.add('pip-low'); Object.assign(pipTab.style, { right: '0px', bottom: Math.ceil(vh - tabs.sweep.getBoundingClientRect().top + 8) + 'px', maxWidth: vw - leftUsed + 8 + 'px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }); }
         const r = pipTab.getBoundingClientRect(); pipTop = tabTop = Math.floor(r.top); pipLeft = Math.floor(r.left);
       }
       pipKeep = Math.ceil(vw - M - (pipLeft - 8));
     }
+    if (!lowMay) inLow = false;
     // BPD-24 (#495) with BPD-27 (#449, UI-W3, Brian's 56a, TE-B-295): in Analysis 3D, View options (the ‹ › row and the four chart-type
     // buttons) and its tab sit on the right, 8 px under the cube's box, so the left edge holds Inputs alone; with the cube turned off,
     // 12 px under the top bar's band (the BPD-24 rule: never under the bar, its tab or the card)
@@ -1663,7 +1681,9 @@ if (!SH_CLASSIC) {
     }
     // RMA-159 (#1098, UI-W16): the small view's tab stands on its side only because Inputs in words leaves no room on the bottom edge. Where it would then lie over
     // the view control, or push View options' tab over Inputs, Inputs shows as its icons; its saved state stays words
-    if (pipUp && iShown && !inFit && lowKey() && ((ctlB && tabTop < ctlB + 8) || (vTabOn && vT.getClientRects().length && vT.getBoundingClientRect().left < leftUsed))) { inFit = fitKey(); return layout(); }
+    const noPlace = pipUp && iShown && ((ctlB && tabTop < ctlB + 8) || (vTabOn && vT.getClientRects().length && vT.getBoundingClientRect().left < leftUsed));
+    if (asWords) { inLow = !!noPlace; return; }   // BPD-105: only the answer was asked for
+    if (noPlace && !inFit && lowKey()) { inFit = fitKey(); return layout(); }
     if (vFit && ((V.hidden && V.contains(vFoc)) || (vFoc === vT && document.activeElement !== vT))) vT.focus({ preventScroll: true });
     else if (vFitWas && !vTabOn && vFoc === vT && !V.hidden) { const f = [...V.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
     if (!vFit) viewPeek = '';
@@ -1685,7 +1705,7 @@ if (!SH_CLASSIC) {
     // The piece gives a peek a top but no bottom, so the height the open window may have at most is its cap too: it scrolls inside (#911, UI-A24)
     const iMax = Math.max(40, vh - top0 - M) + 'px';
     if (inFit || !I.classList.contains('peek')) Object.assign(I.style, { left: M + 'px', top: vB + 'px', bottom: M + 'px', width: iW + 'px', right: 'auto', maxHeight: iMax });
-    else Object.assign(I.style, { width: iW + 'px', maxHeight: iMax });
+    else Object.assign(I.style, { width: iW + 'px', maxHeight: lowPeek() ? lowMax() : iMax });
     if (inPage) Object.assign(I.style, { left: M + 'px', top: top0 + 'px', bottom: M + 'px', width: (vw - 2 * M) + 'px', right: 'auto', maxHeight: 'none' });
     // sweep at the bottom, beside the inputs
     // UI-W15 (#534): the bar is up to 640 px AND never wider than 40 % of the stage; its count line ellipsises. Its floor is what the

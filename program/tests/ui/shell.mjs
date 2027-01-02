@@ -1206,6 +1206,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       }
       await u.setViewportSize({ width: 360, height: 900 }); await u.evaluate(() => { __shell.go('truss'); __shell.setState('inputs', 'W'); }); await u.waitForTimeout(250); const tall = await still('truss');
       check('#1098 360x900 truss: on a taller page Inputs is in words again', tall.inputs === 'W' && !tall.peek && !tall.over.length, JSON.stringify(tall));
+      // BPD-105 (TE-B-2352, #1150; UI-W15, UI-W9, UI-W17): there, pointing at the folded Inputs tab peeks at those icons, the state a click gives, clear of every
+      // tab; the hovered peek moves nothing. Where a click opens the words, it still peeks at the words
+      for (const look of ['wireframe', 'notebook-calc']) for (const pl of ['truss', 'analysis']) for (const [w, h] of [[390, 400], [480, 320], [390, 844]]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(w / 2, 90);
+        await u.evaluate(([t, pl]) => { __shell.applyTheme(t); __shell.go(pl); for (const [k, v] of [['inputs', 'W'], ['drawing', 'T'], ['sweep', 'T'], ['pip', 'T'], ['view', 'T'], ['inputs', 'T']]) __shell.setState(k, v); }, [look, pl]); await u.waitForTimeout(250);
+        const wide = () => u.evaluate(() => Math.round(document.getElementById('win-inputs').getBoundingClientRect().width)), rest = x => x.boxes.split(', ').filter(e => !/^inputs 3\d /.test(e)).join(', ');
+        const point = async () => { await u.hover('.tabE[data-tab="inputs"]'); await u.waitForFunction(() => document.getElementById('win-inputs').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); return still(pl); };
+        const g = await still(pl), p = await point(), pw = await wide(), tag = `#1150 ${look} ${w}x${h} ${pl}`;
+        if (h > 400) {
+          await u.click('.tabE[data-tab="inputs"]'); const c = await still(pl);
+          check(`${tag}: pointing at the folded Inputs tab still peeks at the words, and a click opens them`, p.peek && p.inputs === 'T' && pw > 100 && p.saved === 'T' && c.inputs === 'W' && !c.peek && await wide() === pw, JSON.stringify({ p, pw, c })); continue; }
+        check(`${tag}: pointing at the folded Inputs tab peeks at its icons, over no tab, moves nothing, and the saved state stays the tab`, p.peek && p.inputs === 'I' && pw === 52 && !p.over.length && p.saved === 'T' && rest(p) === rest(g), JSON.stringify({ g, p, pw }));
+        await u.evaluate(() => __shell.layout()); const p2 = await edge(pl);
+        check(`${tag}: a second layout changes nothing`, p2.boxes === p.boxes && p2.inputs === 'I', JSON.stringify([p.boxes, p2.boxes]));
+        await u.keyboard.press('Escape'); const e = await still(pl); await u.mouse.move(w / 2, 90); await point();
+        await u.click('.tabE[data-tab="inputs"]'); const c = await still(pl), cw = await wide();
+        check(`${tag}: Esc gives the tab back, and a click on the tab keeps the same icons, with the focus in Inputs`, !e.peek && e.inputs === 'T' && e.boxes === g.boxes && c.inputs === 'I' && !c.peek && cw === 52 && c.saved === 'W' && c.foc === 'inputs', JSON.stringify({ e, c, cw }));
+      }
       await u.evaluate(x => { __shell.go('truss'); for (const k of ['inputs', 'drawing', 'sweep', 'pip']) __shell.setState(k, x[k]); __shell.go('analysis'); }, truss0);
       await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
