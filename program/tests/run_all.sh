@@ -22,6 +22,8 @@ while [ $# -gt 0 ]; do case "$1" in --slow) slow="--slow";; --published) pub="$2
 # On 2026-12-26 1/3 was cancelled at 60 minutes on 32e5677 with nothing wrong in the code. The three parts together take 129 to
 # 151 minutes, so on a slow runner no way of dividing them by three leaves room. CI and the deploy now run FOUR parts (1/4 to
 # 4/4), divided by the suite times in CI's logs of four runs that day. The 2- and 3-part lists stay as they were.
+# On 2027-01-02 1/4 had reached 56 of its 60 minutes (d264995) while 2/4 and 3/4 took 33 and 34: lookfrom moved from 1/4 to 2/4 and
+# valueeditor from 1/4 to 3/4.
 # A file added to tests/ui/ that no list of that split names runs in the LAST part (2/2, 3/3, 4/4); move it into a list when the
 # times say so. No --part: every suite, in the same order as always.
 parts() { case "$1" in
@@ -42,10 +44,10 @@ parts() { case "$1" in
        ui/pickload.mjs ui/pieces.mjs ui/reportbug.mjs ui/resdraw.mjs ui/restless.mjs ui/savedclamp.mjs \
        ui/sheets.mjs ui/sweeplimits.mjs ui/tabicon.mjs ui/theme-meaning.mjs \
        ui/viewswitch.mjs";;
-  1/4) echo "node cmp ui/smoke.mjs ui/saving.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs ui/lookfrom.mjs ui/valueeditor.mjs";;
-  2/4) echo "ui/files.mjs ui/regressions.mjs ui/reloadstate.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/pip.mjs";;
+  1/4) echo "node cmp ui/smoke.mjs ui/saving.mjs ui/documents.mjs ui/shell.mjs ui/inputs.mjs";;
+  2/4) echo "ui/files.mjs ui/regressions.mjs ui/reloadstate.mjs ui/sweep-state.mjs ui/sweepbar.mjs ui/pip.mjs ui/lookfrom.mjs";;
   3/4) echo "ui/memberstab.mjs ui/scene.mjs ui/undotoast.mjs ui/groupstart.mjs ui/filebad.mjs ui/sweeplimits.mjs \
-       ui/chartstates.mjs ui/docsdialog.mjs ui/keylevels.mjs";;
+       ui/chartstates.mjs ui/docsdialog.mjs ui/keylevels.mjs ui/valueeditor.mjs";;
   4/4) echo "ui/autoname.mjs ui/bigsweep.mjs ui/c3fit.mjs ui/csp.mjs ui/darkmode.mjs ui/drawing.mjs ui/gallery.mjs \
        ui/gridedit.mjs ui/limitsboxes.mjs ui/members.mjs ui/memsticks.mjs ui/noresult.mjs ui/ntruss.mjs ui/ogunlock.mjs \
        ui/pickload.mjs ui/pieces.mjs ui/reportbug.mjs ui/resdraw.mjs ui/restless.mjs ui/savedclamp.mjs ui/sheets.mjs \
