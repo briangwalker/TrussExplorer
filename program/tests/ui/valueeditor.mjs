@@ -92,7 +92,7 @@ try {
   await closing();
   await textUndo();
   await tags2D();
-  await tagsRedraw();
+  await tagsRedraw(); await tagsUnder();
   await tagsPip();
 } finally { await b.close(); srv.close(); }
 
@@ -388,6 +388,40 @@ async function tagsRedraw() {
   }
   say("the ring is the theme's ink in Blueprint, and its focus colour in Wireframe", ink[0][0] === ink[0][1] && ink[0][1] !== ink[0][2] && ink[1][0] === ink[1][2], ink);
   say('panned and drawn again: no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+}
+// #1127 (UI-K4, WCAG 2.4.11): Tab onto a ✎ tag that lies under a window moves the picture just far enough: the tag and its ring stand 8 px clear.
+// Real keys; the Drawing window is open. seen(): each tag's box with its ring (6 px), and how much of it something else covers
+async function tagsUnder() {
+  const seen = p => p.evaluate(() => {
+    const o = {}, over = [...document.querySelectorAll('#stage > :is(.s-pan, .tabE, #shellNav, #resCard)')].map(e => e.getBoundingClientRect()).filter(r => r.width && r.height);
+    document.querySelectorAll('#draw .dimlab, .d3labs .d3lab').forEach(g => { const r = (g.querySelector('rect') || g).getBoundingClientRect(); if (!r.width) return; const l = r.left - 6, t = r.top - 6, R = r.right + 6, B = r.bottom + 6; let n = 0, c = 0;
+      for (let x = l + 1; x < R; x += 3) for (let y = t + 1; y < B; y += 3) { n++; const e = document.elementFromPoint(x, y); if (!e || !e.closest('#drawWrap, #c3d, .d3labs') || e.closest('.navpad, .navcube')) c++; }
+      o[g.dataset.var] = { hid: c / n, gap: Math.min(...over.map(w => Math.max(w.left - R, l - w.right, w.top - B, t - w.bottom))), at: [r.left, r.top, r.height / 2] }; });
+    const a = document.activeElement; return { tag: a.matches('.dimlab, .d3lab') ? a.dataset.var : null, fv: a.matches(':focus-visible'), tags: o, view: document.getElementById('draw').getAttribute('viewBox') + '|' + [__dbg.v3.px, __dbg.v3.py] }; });
+  for (const [width, height, look] of [[390, 844, 'wireframe'], [390, 844, 'notebook-calc'], [768, 1024, 'wireframe']]) for (const mode of ['2', '3']) {
+    const p = await openPage(b, srv.url, { width, height }); await waitRows(p);
+    await p.evaluate(l => __shell.applyTheme(l), look); await p.waitForTimeout(300); if (mode === '3') { await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(600); }
+    await p.evaluate(() => __shell.setState('drawing', 'W')); await p.waitForTimeout(400);
+    const say = (what, ok, info) => check(`#1127 Truss ${mode}D, ${width} x ${height}, ${look}: ${what}`, ok, JSON.stringify(info));
+    const v0 = (await seen(p)).view, walk = []; let was = await seen(p);
+    for (let i = 0; i < 90; i++) { await p.keyboard.press('Tab'); await p.waitForTimeout(40); const n = await seen(p); if (n.tag) walk.push({ k: n.tag, fv: n.fv, was: was.tags[n.tag].hid, now: n.tags[n.tag].hid, gap: Math.round(n.tags[n.tag].gap), moved: n.view !== was.view }); else if (walk.length) break; was = n; }
+    const all = Object.keys(was.tags).length, hid = walk.filter(t => t.was > 0);
+    say('Tab stops once on every tag, with the ring', all >= 5 && walk.length === all && new Set(walk.map(t => t.k)).size === all && walk.every(t => t.fv), walk.map(t => t.k));
+    say('no focused tag or ring is covered at all; one that was stands 8 px clear of every window', hid.length > 0 && walk.every(t => t.now === 0) && hid.every(t => t.gap >= 8), walk);
+    say('the picture moves for a covered tag and never for one in sight', walk.some(t => !t.was) && walk.every(t => t.moved === t.was > 0), walk.filter(t => t.moved !== t.was > 0));
+    if (mode === '2' && width === 390) {
+      // the focus is on the page; a window drawn over the focused tag and a redraw: the picture stays (UI-D1). Then Home, and a press on a half covered tag
+      await p.evaluate(() => document.querySelector('#draw .dimlab[data-var="height"]').focus()); await p.evaluate(() => __shell.setState('drawing', 'I')); await p.waitForTimeout(300);
+      await p.keyboard.press('Home'); await p.evaluate(() => document.querySelector('#drawWrap .navpad [data-nav="home"], #drawWrap .navpad [aria-label^="Home"]')?.click()); await p.waitForTimeout(300);
+      const home = await seen(p); await p.evaluate(() => __shell.setState('drawing', 'W')); await p.waitForTimeout(400);
+      const u = await seen(p); await p.evaluate(() => { const h = document.getElementById('height'); h.value = '71'; h.dispatchEvent(new Event('input', { bubbles: true })); h.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(300); const z = await seen(p), far = Math.hypot(...['0', '1'].map(i => z.tags.height.at[i] - u.tags.height.at[i]));
+      say('⌂ Home gives the first view back', home.view === v0, [v0, home.view]);
+      say('a window opened over the focused tag, then a new value: the picture stays', u.tag === 'height' && u.tags.height.hid > 0 && z.tag === 'height' && z.tags.height.hid > 0 && far < 8, { u: u.tags.height, z: z.tags.height, far });
+      await p.evaluate(() => document.activeElement.blur()); const m0 = await seen(p), t = m0.tags.height; await p.mouse.click(t.at[0] + 4, t.at[1] + t.at[2]); await p.waitForTimeout(200); const m1 = await seen(p);
+      say('a mouse press on a half covered tag moves nothing', t.hid > 0 && m1.view === m0.view && await p.evaluate(() => !document.getElementById('dimPop').hidden), [m0.view, m1.view, t.hid]);
+    }
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+  }
 }
 // the tags are part of the picture, not controls to keep clear of: the small view opens where it does with the tags switched off
 async function tagsPip() {
