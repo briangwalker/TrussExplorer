@@ -1529,7 +1529,9 @@ if (!SH_CLASSIC) {
     padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
     const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), iW = eff('inputs') === 'W' && !inFit && !inHov ? iWords : 52;
-    const iShown = shown('inputs') && !inPage && !inHov, leftUsed = iShown ? iW + 2 * M : 0;
+    // UIE-62 (#1161, UI-W17): a hovered peek of Inputs, its words or its icons, counts as the tab it is: it moves nothing. The words asked for by a press are
+    // another thing: there the saved state is 'W'
+    const iShown = shown('inputs') && st.inputs !== 'T' && !inPage && !inHov, leftUsed = iShown ? iW + 2 * M : 0;
     // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
     // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
     // on the right edge above ⓘ

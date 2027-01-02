@@ -1367,6 +1367,32 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`${tag}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- UIE-62 (#1161; UI-W17): at 740 x 360 in Analysis, a page that lays itself out while Inputs' hovered peek is open changes neither the place nor the
+  // state of any other window or tab, and neither does closing the peek. The Sweep bar in words jumped right and turned into its icons ----------
+  for (const look of ['wireframe', 'notebook-calc']) {
+    const u = await openPage(b, srv.url, { width: 740, height: 360 }), tag = `#1161 740x360 ${look}`;
+    await waitRows(u); await u.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+    const see = () => u.evaluate(() => {
+      const box = e => { if (!e || !e.getClientRects().length) return '-'; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round).join(); }, I = document.getElementById('win-inputs'), K = document.getElementById('win-sweep');
+      const tab = i => box(document.querySelector(`.tabE[data-tab="${i}"]`));
+      return { peek: I.classList.contains('peek') && I.dataset.state, words: !K.hidden && !K.classList.contains('peek') && K.dataset.state === 'W',
+        all: ['sweep', 'view', 'drawing', 'pip'].map(i => { const W = document.getElementById('win-' + i); return [i, W.dataset.state, box(W), tab(i)].join(' '); }).join(' | ') + ' | inputs ' + tab('inputs') };
+    });
+    const twice = async () => { for (let i = 0; i < 2; i++) { await u.evaluate(() => window.dispatchEvent(new Event('resize'))); await u.waitForTimeout(250); } };
+    await u.evaluate(t => { __shell.applyTheme(t); __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'I'], ['drawing', 'T'], ['view', 'T'], ['inputs', 'T']]) __shell.setState(i, s); }, look);
+    await u.waitForTimeout(400); await u.click('#win-sweep .s-icons [data-ic="grow"]'); await u.mouse.move(370, 60); await u.waitForTimeout(500);
+    const was = await see(); await u.hover('.tabE[data-tab="inputs"]');
+    await u.waitForFunction(() => document.getElementById('win-inputs').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(200);
+    await twice(); const now = await see();
+    check(`${tag}: two new layouts under Inputs' hovered peek, its words, move, fold and open no other window or tab`, was.words && now.peek === 'T' && now.all === was.all, JSON.stringify([was, now]));
+    await u.mouse.move(370, 60); await u.waitForFunction(() => !document.getElementById('win-inputs').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(200);
+    const end = await see();
+    check(`${tag}: ...and neither does closing it, with no new layout`, now.peek === 'T' && !end.peek && end.all === was.all, JSON.stringify(end));
+    await twice(); const late = await see();
+    check(`${tag}: ...nor the layouts after it`, !late.peek && late.all === was.all, late.all);
+    check(`${tag}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- RMA-160 (TE-B-2342, #1130; UI-W15, UI-W17, ART-K2): in Analysis on a small page the Chart key's words asked for by a press lie over no edge tab;
   // pointing at the folded Sweep bar's tab changes the place and state of no other window or tab, and its peek has a solid ground ----------
   // At 390 x 844 the fonts decide whether its title row just fits under View options: then Enter gives the window itself, not a peek (UI-W16). Both are its words.
