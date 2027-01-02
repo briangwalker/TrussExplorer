@@ -82,7 +82,7 @@ const DEFAULT = {
   pattern: 'pratt', diagLeft: ['P', 'P'], diagMiddle: 'X', vertPreset: 'all', vertLeft: [true, true],
   mat: Object.assign({}, COURSE.mat), load: Object.assign({}, COURSE.load), opts: Object.assign({}, COURSE.opts),
   showIds: true, showElems: false, showDef: true, defScale: 20, wide: false, openMap: {}, tab: 'trade',
-  history: [], baseline: 0,
+  history: [], baseline: 0, memberLine: 'pencil',   // memberLine: 'pencil' | 'pen', the Notebook looks' member lines (UI-T8, ART-O7); UI_ONLY
 };
 // Everything that comes from outside this page (an opened file, or data an earlier visit stored) is cleaned before
 // the app uses it: text can never become markup, and keys that would reach an object's prototype are dropped.
