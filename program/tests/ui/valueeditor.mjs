@@ -92,7 +92,7 @@ try {
   await closing();
   await textUndo();
   await tags2D();
-  await tagsRedraw(); await tagsUnder(); await tagsViews();
+  await tagsRedraw(); await tagsUnder(); await tagsViews(); await tagsOnTop();
   await tagsPip();
 } finally { await b.close(); srv.close(); }
 
@@ -439,6 +439,27 @@ async function tagsViews() {
     say('both views show, and at first they lie on a tag or its ring', first.views === 2 && Object.values(first.tags).some(t => t.view), first);
     say('no focused tag or ring lies under a view or a window', walk.length >= 5 && walk.length === Object.keys(first.tags).length && walk.every(t => !t.now.view && !t.now.other), walk);
     say('a tag that was clear moved nothing', walk.some(t => !t.moved) && walk.every(t => t.was.view || t.was.other || !t.moved), walk);
+    say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
+  }
+}
+// #1152 (UI-K4): on a small page the tags of Truss 3D lie over each other: the one with the keyboard focus is above the rest, under its ring (6 px) too, and
+// afterwards they lie as before. Over the ring a tag has no box of its own, so there the layers say it: no other tag on that spot is as high as the focused one
+async function tagsOnTop() {
+  const at = p => p.evaluate(() => { const a = document.activeElement, tags = [...document.querySelectorAll('.d3labs .d3lab')], z = e => +getComputedStyle(e).zIndex || 0, box = e => e.getBoundingClientRect();
+    const o = { tag: a.matches('.d3lab') ? a.dataset.var : null, order: tags.map(t => t.dataset.var).join(), z: tags.map(z).join(), lie: tags.map(t => [box(t).left, box(t).top].map(Math.round)).join(), pts: 0, under: 0, crossed: [], ring: [] };
+    if (!o.tag) return o;
+    const r = box(a), hit = r => tags.filter(t => t !== a && box(t).left < r.right && box(t).right > r.left && box(t).top < r.bottom && box(t).bottom > r.top), i = tags.indexOf(a);
+    for (let x = r.left + 2; x < r.right - 2; x += 3) for (let y = r.top + 2; y < r.bottom - 2; y += 3) { o.pts++; if (document.elementsFromPoint(x, y).find(e => e.matches('.d3lab')) !== a) o.under++; }
+    o.crossed = hit(r).filter(t => tags.indexOf(t) > i).map(t => t.dataset.var); o.ring = hit({ left: r.left - 6, top: r.top - 6, right: r.right + 6, bottom: r.bottom + 6 }).filter(t => z(t) > z(a) || (z(t) === z(a) && tags.indexOf(t) > i)).map(t => t.dataset.var); return o; });
+  for (const [width, height] of [[740, 360], [844, 390]]) for (const look of ['wireframe', 'notebook-calc']) {
+    const p = await openPage(b, srv.url, { width, height }); await waitRows(p);
+    await p.evaluate(l => __shell.applyTheme(l), look); await p.waitForTimeout(300); await p.click('#shellNav [data-sw="t:3"]'); await p.waitForTimeout(600);
+    await p.evaluate(() => __shell.setState('drawing', 'W')); await p.waitForTimeout(400);
+    const say = (what, ok, info) => check(`#1152 Truss 3D, ${width} x ${height}, ${look}: ${what}`, ok, JSON.stringify(info)), first = await at(p), walk = []; let n = first;
+    for (let i = 0; i < 90; i++) { await p.keyboard.press('Tab'); await p.waitForTimeout(40); n = await at(p); if (n.tag) walk.push(n); else if (walk.length) break; }
+    say('Tab stops on every tag, in the same order as ever', walk.length >= 5 && walk.map(t => t.tag).join() === first.order, walk.map(t => t.tag));
+    say('no other tag covers the focused one or its ring, where a later tag lies on it too', walk.some(t => t.crossed.length) && walk.every(t => t.pts > 20 && !t.under && !t.ring.length), walk.map(t => [t.tag, t.pts, t.under, t.crossed.join('+'), t.ring.join('+')]));
+    say('when the focus has left, the tags lie as before', !n.tag && n.order === first.order && n.z === first.z && n.lie === walk.at(-1).lie, [first.z, n.z, walk.at(-1).lie, n.lie]);
     say('no script errors', p.errs.length === 0, p.errs.slice(0, 2)); await p.close();
   }
 }

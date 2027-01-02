@@ -477,6 +477,7 @@ body:not(.free3d) #sideSheet #c3d { cursor: default !important; }
 .d3labs { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .d3lab { position: absolute; pointer-events: auto; transform: translate(-50%, -50%); font: 500 11px var(--f-mono, monospace); background: var(--sheet); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 1px 5px; cursor: pointer; white-space: nowrap; }
 .d3lab:hover { border-color: var(--accent); color: var(--accent); }
+.d3lab:focus-visible { z-index: 1; }   /* #1152 (UI-K4): the tag with the keyboard focus lies above the other tags; the layer's own z-index keeps it under everything else */
 .d3lab.act { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 .chartbox > .dimpop { z-index: 6; }
 .staleMsg.anamix { border-color: var(--warn) !important; font-weight: 600; }
