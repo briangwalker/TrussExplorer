@@ -112,7 +112,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
         const by = (x, y, o) => [(x - o[0]) * t[0] + (y - o[1]) * t[1], (y - o[1]) * t[0] - (x - o[0]) * t[1]];
         return Object.assign(q, { i: e.i, j: e.j, flip, d1: by(x1, y1, flip ? b : a), d2: by(x2, y2, flip ? a : b) });
       });
-      const box = inkBox(p.pts.concat(p.from || []).map(q => [q.x, y0 - q.y])), m = 12;   // m: a shake and a lift, in mm
+      const box = inkBox(p.pts.concat(p.from || []).map(q => [q.x, y0 - q.y]), Math.max(...tr.elems.map(memW))), m = 12;   // m: a shake and a lift, in mm
       p.ink = { lines, boxes: [...ink.querySelectorAll('filter')].map(f => part(f, ['x', 'y', 'width', 'height'])) };
       p.ink.boxes.forEach(b => put(b, [box[0] - m, box[1] - m, box[2] + 2 * m, box[3] + 2 * m]));
     }

@@ -17,7 +17,7 @@ const ink = sel => p.evaluate(sel => {
   const own = g ? [...g.querySelectorAll('g[data-layer]')].map(l => ({ n: l.querySelectorAll('line').length, opacity: +l.getAttribute('opacity'), filter: l.getAttribute('filter') || '', blend: l.style.mixBlendMode })) : [];
   return { style: g && g.dataset.ink, own, mem: mem.length, clear: mem.filter(l => l.getAttribute('stroke-opacity') === '0').length, touched: mem.filter(l => l.hasAttribute('stroke-opacity')).length,
     found: own.every(l => !l.filter || d.querySelectorAll('filter' + l.filter.slice(4, -1)).length === 1), dashed: mem.filter(l => getComputedStyle(l).strokeDasharray !== 'none').length,
-    under: !g || !!(g.compareDocumentPosition(mem[0]) & Node.DOCUMENT_POSITION_FOLLOWING), zero: g ? g.querySelectorAll('line[stroke="#848f99"]').length : 0 };
+    under: !g || !!(g.compareDocumentPosition(mem[0]) & Node.DOCUMENT_POSITION_FOLLOWING), zero: g ? g.querySelectorAll('line[stroke="#747f89"]').length : 0 };
 }, sel);
 const html = () => p.evaluate(() => document.getElementById('draw').innerHTML.replace(/ data-(part|slot)="[^"]*"/g, ''));
 // every element with its attributes, whatever order they were set in
@@ -31,9 +31,19 @@ for (const t of NOTEBOOK) {
   await look(t, 'pen'); await redraw(); i = await ink('#draw');
   check(`${t}: 'pen' is a band (.55, multiply) and a pen line`, i.style === 'pen' && i.own.length === 2 && i.own.every(l => l.n === i.mem) && i.own[0].opacity === .55 && i.own[0].blend === 'multiply' && i.own[1].opacity === 1 && !i.own[1].filter && i.found, JSON.stringify(i));
 }
+// ART-D6's sizes are the drawing's mm: a stroke lies where TrussPencil puts it at u = 1, and a small page draws the same
+{
+  const at = () => p.evaluate(() => { TrussApp.redraw(); const d = document.getElementById('draw'), v = (l, n) => +l.getAttribute(n); let w = 0;
+    for (const m of d.querySelectorAll('line.mem')) { const s = TrussPencil.strokes({ k: +m.dataset.k, x1: v(m, 'x1'), y1: v(m, 'y1'), x2: v(m, 'x2'), y2: v(m, 'y2'), w: v(m, 'stroke-width') }, 'pen', 1);
+      [...d.querySelectorAll(`.memink line[data-m="${m.dataset.k}"]`)].forEach((l, i) => ['x1', 'y1', 'x2', 'y2'].forEach(n => { w = Math.max(w, Math.abs(v(l, n) - s[i][n])); })); }
+    return { off: w, pen: d.querySelector('[data-layer="1"] line').getAttribute('stroke-width'), scale: +d.getScreenCTM().a.toFixed(2) }; });
+  await look('notebook-calc', 'pen'); const a = await at(); await p.setViewportSize({ width: 390, height: 844 }); await p.waitForTimeout(700); const z = await at();
+  await p.setViewportSize({ width: 1366, height: 768 }); await p.waitForTimeout(700);
+  check("the sizes are in the drawing's mm, on a phone's page too: the pen is 1.7", [a, z].every(q => q.off < .001 && q.pen === '1.7') && a.scale !== z.scale, JSON.stringify([a, z]));
+}
 for (const t of OTHER) {
   await look(t, 'pen'); const i = await ink('#draw');
-  check(`${t}: today's lines, no stroke and no attribute of one`, i.style === null && i.touched === 0 && i.mem > 0 && !/memink|848f99|<filter/.test(await html()), JSON.stringify(i));
+  check(`${t}: today's lines, no stroke and no attribute of one`, i.style === null && i.touched === 0 && i.mem > 0 && !/memink|747f89|<filter/.test(await html()), JSON.stringify(i));
 }
 await look('notebook-calc', 'pencil'); await p.evaluate(() => { __dbg.S.memberLine = { x: '"><b>' }; TrussApp.redraw(); });
 check('a saved value that is neither is pencil', (await ink('#draw')).style === 'pencil');
@@ -80,7 +90,6 @@ await p.evaluate(() => { __dbg.S.memberLine = 'pencil'; TrussApp.redraw(); });
 }
 
 // 5. contrast on the real pixels at 1x, the median along the members' centres against the same pixels without them (ART-C2).
-// Grey: #848f99 is 3.11 : 1 on the flat #fbf8f1, but the picture's paper is darker (2.7 for a solid line), so here a stroke may only lose little of it.
 for (const line of ['pencil', 'pen']) {
   await look('notebook-calc', line);
   await p.evaluate(() => { for (const id of ['showDef', 'showIds', 'showForces', 'showDims', 'showGhosts']) { const e = document.getElementById(id); if (e && e.checked) { e.checked = false; e.dispatchEvent(new Event('change', { bubbles: true })); } } TrussApp.redraw(); });
@@ -90,16 +99,13 @@ for (const line of ['pencil', 'pen']) {
   const pts = await p.evaluate(() => { const o = [], m = [...document.querySelectorAll('#draw .mem')], v = (l, n) => +l.getAttribute(n), low = Math.max(...m.map(l => v(l, 'y1'))) - 1;
     m.forEach(l => { if (v(l, 'y1') > low && v(l, 'y2') > low) return; const c = l.getScreenCTM(); for (let f = .15; f < .86; f += .01) { const x = c.a * (v(l, 'x1') + (v(l, 'x2') - v(l, 'x1')) * f) + c.e, y = c.d * (v(l, 'y1') + (v(l, 'y2') - v(l, 'y1')) * f) + c.f; if (document.elementFromPoint(x, y) === l) o.push([l.getAttribute('stroke').slice(6, -1), x, y]); } }); return o; });
   await p.evaluate(() => { document.querySelector('#draw .memink').style.display = 'none'; }); const off = await shot();
-  await p.evaluate(() => document.querySelectorAll('#draw .mem').forEach(l => { l.removeAttribute('stroke-opacity'); if (l.getAttribute('stroke') === 'var(--zero)') l.style.stroke = '#848f99'; })); const solid = await shot();
-  const r = await p.evaluate(async ([pts, off, ...pics]) => {
+  const r = await p.evaluate(async ([pts, off, pic]) => {
     const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height); };
     const f = v => { v /= 255; return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }, L = (d, x, y) => { const i = 4 * (Math.floor(y) * d.width + Math.floor(x)); return .2126 * f(d.data[i]) + .7152 * f(d.data[i + 1]) + .0722 * f(d.data[i + 2]); };
-    const Z = await px(off), out = [];
-    for (const s of pics) { const A = await px(s), by = {}; pts.forEach(([c, x, y]) => { const a = L(A, x, y), z = L(Z, x, y); (by[c] = by[c] || []).push((Math.max(a, z) + .05) / (Math.min(a, z) + .05)); }); out.push(Object.fromEntries(Object.entries(by).map(([c, v]) => [c, +v.sort((m, n) => m - n)[v.length >> 1].toFixed(2)]))); }
-    return out;
-  }, [pts, off, on, solid]);
-  check(`${line}: red and blue are 3 : 1 or more on the paper`, r[0].comp >= 3 && r[0].tens >= 3, JSON.stringify(r[0]));
-  check(`${line}: grey keeps 95 % of a solid line's contrast`, r[0].zero >= .95 * r[1].zero, `${r[0].zero} of ${r[1].zero}`);
+    const Z = await px(off), A = await px(pic), by = {};
+    pts.forEach(([c, x, y]) => { const a = L(A, x, y), z = L(Z, x, y); (by[c] = by[c] || []).push((Math.max(a, z) + .05) / (Math.min(a, z) + .05)); }); return Object.fromEntries(Object.entries(by).map(([c, v]) => [c, +v.sort((m, n) => m - n)[v.length >> 1].toFixed(2)]));
+  }, [pts, off, on]);
+  check(`${line}: red, blue and grey are 3 : 1 or more on the paper`, ['comp', 'tens', 'zero'].every(c => r[c] >= 3), JSON.stringify(r));
   await redraw();
 }
 check('no page errors', p.errs.length === 0, p.errs.join(' | '));

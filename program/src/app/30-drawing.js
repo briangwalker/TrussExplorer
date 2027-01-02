@@ -773,42 +773,42 @@ function nav2D(d) {
 function currentDesign() { return { tr, res, S }; }
 // ---------- pencil member lines (RMA-166; ART-D6, UI-T8, #221): in the three Notebook looks the loaded bridge's members are painted by hand.
 // src/pencil.js says where each stroke goes; the grain, the wobble and the streaks are the filters here. Today's lines (.mem) stay on top,
-// transparent, so hover, click, highlight() and the restless bridge find them where they always were.
-const INKLOOK = /^notebook-calc(-gen|-calc)?$/, INKZERO = '#848f99', INKPX = 2.7;   // INKZERO: zero force on Notebook paper only (ART-D6); INKPX: px per mm for a picture with no size yet
+// transparent, so hover, click, highlight() and the restless bridge find them where they always were. The sizes are in the drawing's mm, as in
+// the mock-up ART-D6 comes from (Graphics on #1190), so strokes() gets u = 1.
+const INKLOOK = /^notebook-calc(-gen|-calc)?$/, INKZERO = '#747f89';   // INKZERO: zero force on Notebook paper only (ART-D6): 3 : 1 on the paper as it is on screen
 let inkN = 0;
 // what drawingSVG's opts.stroke needs for this <svg>, or null for today's plain lines: another look, or a design that isn't the loaded one
-// (a preview stays plain and dashed, UI-T8). id keeps the filters of two pictures apart; w, h = the picture's size in screen px
+// (a preview stays plain and dashed, UI-T8). id keeps the filters of two pictures apart
 function inkFor(svg, design) {
   const st = $('stage');
   if (!st || !INKLOOK.test(st.dataset.theme || '') || !window.TrussPencil || design.tr !== tr) return null;
-  const r = svg.getBoundingClientRect();
-  return { style: S.memberLine === 'pen' ? 'pen' : 'pencil', id: (svg.id || 'ink' + (++inkN)) + '-ink', w: r.width, h: r.height };
+  return { style: S.memberLine === 'pen' ? 'pen' : 'pencil', id: (svg.id || 'ink' + (++inkN)) + '-ink' };
 }
-// one filter per layer, in the drawing's units (u = mm per screen px). First the wobble (pencil only), then the paper showing through.
+// one filter per layer, in the drawing's mm. First the wobble (pencil only), then the paper showing through.
 // cut = [slope, offset] of the grain's alpha: where the noise is under (offset - 1) / slope the line is whole, so most of it is (UI-A17, ART-C2)
-function inkFilter(id, u, box, seed, style) {
+function inkFilter(id, box, seed, style) {
   const n = v => +v.toFixed(4), pencil = style === 'pencil';
-  const wob = pencil ? `<feTurbulence type="fractalNoise" baseFrequency="${n(.02 / u)}" numOctaves="1" seed="${seed}" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="${n(1.1 * u)}" xChannelSelector="R" yChannelSelector="G" result="d"/>` : '';
+  const wob = pencil ? `<feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="1" seed="${seed}" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="d"/>` : '';
   const freq = pencil ? [1.4, .55] : [.25, .02], cut = pencil ? [-3.4, 2.75] : [-.9, 1.25];
   return `<filter id="${id}" filterUnits="userSpaceOnUse" x="${n(box[0])}" y="${n(box[1])}" width="${n(box[2])}" height="${n(box[3])}" color-interpolation-filters="sRGB">${wob}`
-    + `<feTurbulence type="fractalNoise" baseFrequency="${n(freq[0] / u)} ${n(freq[1] / u)}" numOctaves="2" seed="${seed + 1}" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${cut[0]} ${cut[1]}" result="a"/><feComposite in="${pencil ? 'd' : 'SourceGraphic'}" in2="a" operator="in"/></filter>`;
+    + `<feTurbulence type="fractalNoise" baseFrequency="${freq.join(' ')}" numOctaves="2" seed="${seed + 1}" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${cut[0]} ${cut[1]}" result="a"/><feComposite in="${pencil ? 'd' : 'SourceGraphic'}" in2="a" operator="in"/></filter>`;
 }
 // the strokes of every member, layer by layer with the opacity on the layer's group, so a joint doesn't get darker where members cross.
 // mem = [{ k, x1, y1, x2, y2, w, col }] in the drawing's units; hl = the picked member, whose strokes are hidden (ART-D2)
-function inkSVG(ink, mem, u, hl) {
+function inkSVG(ink, mem, hl) {
   const layers = [], n = v => +v.toFixed(3);
-  mem.forEach(m => window.TrussPencil.strokes(m, ink.style, u).forEach((l, i) => {
+  mem.forEach(m => window.TrussPencil.strokes(m, ink.style, 1).forEach((l, i) => {
     (layers[i] = layers[i] || { role: l.role, opacity: l.opacity, out: [] }).out.push(`<line data-m="${m.k}" x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${m.col === 'var(--zero)' ? INKZERO : m.col}" stroke-width="${n(l.w)}" stroke-linecap="${l.cap}"${m.k === hl ? ' display="none"' : ''}/>`);
   }));
-  const box = inkBox(mem.flatMap(m => [[m.x1, m.y1], [m.x2, m.y2]]));
-  const defs = layers.map((L, i) => L.role === 'pen' ? '' : inkFilter(`${ink.id}${i}`, u, box, 21 + 16 * i, ink.style)).join('');
+  const box = inkBox(mem.flatMap(m => [[m.x1, m.y1], [m.x2, m.y2]]), Math.max(...mem.map(m => m.w)));
+  const defs = layers.map((L, i) => L.role === 'pen' ? '' : inkFilter(`${ink.id}${i}`, box, 21 + 16 * i, ink.style)).join('');
   return `<g class="memink" data-ink="${ink.style}" fill="none" pointer-events="none" aria-hidden="true"><defs>${defs}</defs>`
     + layers.map((L, i) => `<g data-layer="${i}" opacity="${L.opacity}"${L.role === 'pen' ? '' : ` filter="url(#${ink.id}${i})"`}${L.role === 'highlighter' ? ' style="mix-blend-mode:multiply"' : ''}>${L.out.join('')}</g>`).join('') + '</g>';
 }
-// the filters' region [x, y, w, h] round these points: 8 mm more on each side, enough for the widest band and its overshoot
-function inkBox(pts) {
-  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs) - 8, y = Math.min(...ys) - 8;
-  return [x, y, Math.max(...xs) + 8 - x, Math.max(...ys) + 8 - y];
+// the filters' region [x, y, w, h] round these points, with room on each side for the band of the widest member (w, mm) and its overshoot
+function inkBox(pts, w) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), p = 6 + w, x = Math.min(...xs) - p, y = Math.min(...ys) - p;
+  return [x, y, Math.max(...xs) + p - x, Math.max(...ys) + p - y];
 }
 function renderDrawing(target, design, opts) {
   const main = !target || target === $('draw');
@@ -896,11 +896,7 @@ function drawingSVG(design, opts) {
   });
   const memCol = k => { const m = ok ? res.members[k] : null; return !m ? 'var(--ink)' : m.F < 0 ? 'var(--comp)' : m.F > 0 ? 'var(--tens)' : 'var(--zero)'; };
   const ink = opts.stroke;
-  if (ink) {
-    // px per mm: the Home fit's, so zooming in enlarges the strokes as it does the lines; without one, the whole picture fitted into its <svg>
-    const s = home ? home.s : Math.min(ink.w / base[2], ink.h / base[3]);
-    o.push(inkSVG(ink, tr.elems.map((e, k) => ({ k, x1: tr.nodes[e.i][0], y1: Y(tr.nodes[e.i][1]), x2: tr.nodes[e.j][0], y2: Y(tr.nodes[e.j][1]), w: memWOf(S, e), col: memCol(k) })), 1 / (s > 0 && isFinite(s) ? s : INKPX), opts.hl));
-  }
+  if (ink) o.push(inkSVG(ink, tr.elems.map((e, k) => ({ k, x1: tr.nodes[e.i][0], y1: Y(tr.nodes[e.i][1]), x2: tr.nodes[e.j][0], y2: Y(tr.nodes[e.j][1]), w: memWOf(S, e), col: memCol(k) })), opts.hl));
   tr.elems.forEach((e, k) => {
     const a = tr.nodes[e.i], b = tr.nodes[e.j], col = memCol(k), m = ok ? res.members[k] : null;
     const tip = m ? `Member ${k} (${X.TYPE_LABEL[e.type]}): ${m.F.toFixed(2)} N ${m.TC}, L ${m.L.toFixed(1)} mm, Pcr ${m.Pcr.toFixed(1)} N, use ${(m.util * 100).toFixed(0)}%` : `Member ${k}`;
