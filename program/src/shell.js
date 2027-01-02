@@ -1079,10 +1079,12 @@ if (!SH_CLASSIC) {
   let inFit = '', inTry = '';   // the stage and windows (fitKey) Inputs is fitted to its icons for, or ''; and the ones the words were last tried in
   let inPeek = false, inAsk = false;   // the words were asked for; a press inside the window is being handled
   wins.inputs.addEventListener('click', ev => { inAsk = !inHov || !!ev.target.closest('[data-step="grow"]'); setTimeout(() => { inAsk = false; }, 0); }, true);
-  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && pipS() === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing, w.sweep].join() : lowKey(); };
+  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && pipS() === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing, w.sweep].join() : lowKey() || sideKey(); };
   // RMA-159 (#1098, UI-W16): the same for the folded small view beside the folded Sweep bar, on every place, where Inputs in words leaves the small view's tab
   // no clear place on a short, narrow page (layout() below)
   const lowKey = () => { const w = S.shell.w[place()]; return w.inputs === 'W' && w.sweep === 'T' && (pipS() === 'T' || pipAt) && !inPage ? ['low', place(), innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing].join() : ''; };
+  // RMA-161 (#1109, UI-W16): and for the open small view where it stands left of the view control (a phone held sideways), on every place
+  const sideKey = () => { const w = S.shell.w[place()]; return w.inputs === 'W' && pipS() === 'W' && !pipAt && !inPage ? ['side', place(), innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, place() === 'analysis' ? [S.tab, S.tradeDim] : S.anaMode, w.view, w.drawing, w.sweep].join() : ''; };
   // draws Inputs as fitted (its icons, or the peek) or, on = false, as its saved state again
   function fitInputs(on) {
     const I = wins.inputs, st = S.shell.w[place()].inputs, W = on ? inPeek : st === 'W', first = on && !I.dataset.fit;
@@ -1198,6 +1200,7 @@ if (!SH_CLASSIC) {
   // UIE-59 (#1134, UI-W17, ART-K2, WCAG 2.4.11): a window's words asked for by a press count as a window, so while they show, a hovered peek of another
   // window takes the layer above theirs (79), on a solid ground where it lies over them; an open results list goes one up again (UI-W8). The small
   // view's peek has its own (#1115, in layout), and the ground of Drawing or the Chart key is groundKeyPeek()'s. It writes only what changes
+  const overOpen = (W, p) => !!p && [pipS() === 'W' && PIP, W === wins.view && wins.inputs].some(e => { const r = e && e.getClientRects().length && e.getBoundingClientRect(); return !!r && p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom; });
   let resZ = '';   // the results list's layer over the small view's peek, from layout()
   function layerPeeks() {
     const put = (e, k, v) => { if (e.style[k] !== v) e.style[k] = v; }, box = e => e.getClientRects().length ? e.getBoundingClientRect() : null;
@@ -1208,7 +1211,8 @@ if (!SH_CLASSIC) {
     for (const W of [wins.view, wins.inputs, wins.sweep]) {
       // RMA-160 (#1130): the folded Sweep bar's hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
       const bar = W === wins.sweep && !sweepPeek && S.shell.w[place()].sweep === 'T' && W.classList.contains('peek');
-      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
+      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom)
+        || (W !== wins.sweep && W.classList.contains('peek') && overOpen(W, box(W)));   // RMA-161 (#1109): the small view beside the view control stands where the peeks of View options and Inputs open, or sends them over Inputs
       if (over) { if (W.style.opacity !== '1') { W.style.backgroundColor = 'rgb(from var(--te-panel) r g b / 1)'; W.style.opacity = '1'; if (W === wins.inputs) W.dataset.solid = '1'; } }
       // layout() takes it off the other two; Inputs' peek opens and closes without one, and its icons and its own words keep theirs
       else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
@@ -1220,9 +1224,12 @@ if (!SH_CLASSIC) {
     const box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null;
     const pv = pipAt || (pipS() === 'T' && !pipAway()) ? null : PIP;   // UIE-56 (UI-W17): the small view's hovered peek moves nothing, this peek included
     // RMA-160 (#1130, UI-W15, UI-W17): 8 px clear of the small view's own tab: left of it where it stands upright, above it where it lies flat; and above the
-    // Sweep tab. Only the Sweep bar at rest counts, never its hovered peek. One place, written once: the observer below watches style
+    // Sweep tab. Only the Sweep bar at rest counts, never its hovered peek. One place, written once: the observer below watches style.
+    // #1143: Drawing's and the Chart key's stand left of View options' tab too, where that window is folded
     const pt = box(tabs.pip), flat = !!pt && tabs.pip.classList.contains('pip-low');
-    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, pv, T, flat ? null : tabs.pip].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const edge = list => Math.min(vw - M, ...list.map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const keep = [id === 'drawing' ? tabs.view : null, T, flat ? null : tabs.pip]; let x = edge([id === 'view' ? null : wins.view, pv, ...keep]);
+    if (x - M < 144) x = edge(keep);   // no width left beside an open window (the small view on a phone): it lies over that window, on its solid ground, and still over no tab
     const w = Math.min(W, x - M), left = Math.round(Math.max(M, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8;
     const bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
@@ -1507,16 +1514,28 @@ if (!SH_CLASSIC) {
     const lowPage = vh - (TABLE.windows.pip.h + 8) - (Math.max(barB, cardB) + 8) < LOW_PEEK;
     if (sweepPeek && lowPage) sw0 = sweepRest && { top: vh - sweepRest.up, right: sweepRest.right };
     else sweepRest = sw0 && !(st.sweep === 'T' && wins.sweep.classList.contains('peek')) ? { up: vh - sw0.top, right: sw0.right } : null;
-    const dock = !!sw0 && (phone || (vw < 1100 && sw0.right > vw - 360 - 8));
-    const pipPB = dock ? Math.round(Math.max(PB, vh - sw0.top + 8)) : PB;
-    const pipH = pipOpen ? Math.max(0, Math.min(pipWh, vh - pipPB - (Math.max(barB, cardB) + 8))) : (PIP.offsetHeight || 80);
+    let dock = !!sw0 && (phone || (vw < 1100 && sw0.right > vw - 360 - 8)), pipPB, pipH;
+    const pipDock = () => { pipPB = dock ? Math.round(Math.max(PB, vh - sw0.top + 8)) : PB; pipH = pipOpen ? Math.max(0, Math.min(pipWh, vh - pipPB - (Math.max(barB, cardB) + 8))) : (PIP.offsetHeight || 80); };
+    pipDock();
+    const top0 = Math.max(barB, cardB) + 8;
+    // UI-W19: the 2D pad first, then the Drawing window (and its tab) 8 px below the pad's box; folding Drawing never moves the pad
+    padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
+    // the view control on the screen: its bottom, left edge and (a pad that is only read here) top. The Required-wood curve has a pad of its own
+    let vcB = Math.max(padB, cubeB), vcL = vcB ? padLeft : 0, vcT = 0;
+    if (!vcB && P === 'analysis') for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) { vcB = Math.max(vcB, Math.ceil(r.bottom)); vcL = vcL ? Math.min(vcL, r.left) : r.left; vcT = r.top; } }
+    // RMA-161 (#1109, UI-W16, WCAG 2.4.11): where the open small view can't stand clear under the view control, it stands left of it, 8 px clear, at the same
+    // size and height; 8 px left of an edge tab that would still lie on it (pipPush() below). pipR: how far its right edge is from the page's. Beside it
+    // the right edge's column belongs to the other tabs, so its own tab lies flat on the bottom edge, as when it is folded
+    const pipSide = pipHome && pipOpen && vcB > 0 && vh - pipPB - pipH < vcB + 8 && vcL - 8 - pipWw >= 52 + 2 * M;
+    let pipR = pipSide ? Math.ceil(vw - vcL + 8) : 36;
+    if (pipSide && sw0 && !dock) { dock = true; pipDock(); }   // further left it shares a column with the Sweep bar: above it, as on a phone
     if (pipOpen) PIP.style.height = pipH + 'px';
-    const pipBox = pipHome ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH } : null;
+    const pipBox = pipHome ? { l: vw - pipR - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH } : null, pipCol = !!pipBox && !pipSide;   // pipCol: it holds the right edge's column
     let pipLeft = Math.min(vw - 28, pipBox ? pipBox.l : Infinity), pipTop = Math.min(tabTop, pipBox ? pipBox.t : Infinity);
     // UI-D7 with UI-A13 (UI Designer MUST on #644): Home's free area leaves out the PIP's home box while the PIP is open (W or I), also
     // when the grip has moved it or the Inputs page covers it (Home frames the drawing for the default homes, UI-S3); folded, only its tab, which already sits under the sweep
     // allowance. Read by 30-drawing.js homeFree() through window.__shell.pipHome; viewport px. A change here never refits by itself (only Home).
-    pipFreeBox = pipSt !== 'T' ? { l: vw - 36 - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH, r: vw - 36, b: vh - pipPB } : null;
+    const pipFree = () => { pipFreeBox = pipSt !== 'T' ? { l: vw - pipR - (pipSt === 'I' && !pipOpen ? (PIP.offsetWidth || 52) : pipWw), t: vh - pipPB - pipH, r: vw - pipR, b: vh - pipPB } : null; }; pipFree();
     // what the sweep bar leaves free on the right for the PIP (sCap below): under 1100 px only the tab (an open PIP docks above the bar)
     let pipKeep = Math.ceil(vw - M - ((vw < 1100 ? vw - 28 : pipLeft) - 8));
     // drawing / chart key on the right edge
@@ -1524,9 +1543,6 @@ if (!SH_CLASSIC) {
     // measured in its own state; the fit (no room: its tab) is worked out again below
     const dT = tabs.drawing, dEmpty = D.dataset.empty === '1', dFitWas = D.dataset.fit === 'T', dFoc = document.activeElement;
     if (dFitWas) { D.dataset.state = st.drawing; D.hidden = dEmpty; }
-    const top0 = Math.max(barB, cardB) + 8;
-    // UI-W19: the 2D pad first, then the Drawing window (and its tab) 8 px below the pad's box; folding Drawing never moves the pad
-    padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
     const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), iW = eff('inputs') === 'W' && !inFit && !inHov ? iWords : 52;
     const iShown = shown('inputs') && !inPage && !inHov, leftUsed = iShown ? iW + 2 * M : 0;
@@ -1534,7 +1550,7 @@ if (!SH_CLASSIC) {
     // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
     // on the right edge above ⓘ
     let pipUp = false;
-    if (!pipBox) {
+    if (!pipCol) {
       pipTab.classList.add('pip-low');
       const tw = pipTab.offsetWidth || 90; tabTop = vh - 28;
       Object.assign(pipTab.style, { top: 'auto', right: '40px', left: 'auto', bottom: '0px' });
@@ -1578,8 +1594,6 @@ if (!SH_CLASSIC) {
     const vShown = () => shown('view') && !vFit;
     let vTop = top0, vRB = 0, vTabLow = false, ctlB = Math.max(padB, cubeB), ctlL = ctlB ? padLeft : 0;   // ctlB, ctlL: the view control's bottom and left edge
     if (anal) {
-      let vcB = Math.max(padB, cubeB), vcL = vcB ? padLeft : 0, vcT = 0;
-      if (!vcB) for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) { vcB = Math.max(vcB, Math.ceil(r.bottom)); vcL = vcL ? Math.min(vcL, r.left) : r.left; vcT = r.top; } }
       ctlB = vcB; ctlL = vcL;
       vTop = vcB ? vcB + 8 : Math.ceil(Math.max(barB, cardB) + 12);
       // never over Inputs on the left edge: its window, or its tab when Inputs is folded (a wide window wraps its rows instead)
@@ -1590,21 +1604,22 @@ if (!SH_CLASSIC) {
       // UIE-56 (#1093, UI-W17): its hovered peek is not the open small view: it lies over View options and moves nothing
       if (pipOpen && pipSt !== 'T' && !pipAt && !inPage && !pipAway() && !vFit && !V.classList.contains('peek') && V.getClientRects().length) {
         const pt = vh - pipPB - pipH, vr = V.getBoundingClientRect();
-        if (vr.right > vw - 36 - pipWw && vr.bottom > pt - 8 && vCap(pt - 8 - vTop)) return layout(true, vPeek, vFoc);
+        if (vr.right > vw - pipR - pipWw && vr.left < vw - pipR + 8 && vr.bottom > pt - 8 && vCap(pt - 8 - vTop)) return layout(true, vPeek, vFoc);
       }
       // ...and 8 px above the folded small view's tab
-      if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > tabTop - 8 && vCap(tabTop - 8 - vTop)) return layout(true, vPeek, vFoc);
+      if (!pipCol && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > tabTop - 8 && vCap(tabTop - 8 - vTop)) return layout(true, vPeek, vFoc);
       if (vShown() && !(st.view === 'T' && V.classList.contains('peek'))) vRB = Math.ceil(V.getBoundingClientRect().bottom);   // a hovered peek moves nothing: the Chart key and its tab stay (UIE-51, UI-W17)
       if (vT) {
-        vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px'; vT.classList.remove('tab-low');
+        vT.classList.remove('tab-low'); vT.style.left = '0px';   // measured with the whole page's room, not with what its last place left it: there its words could wrap, and the next layout moved it (RMA-161)
+        vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px';
         if (vTabOn && vT.getClientRects().length) {
           // #962: with no room for the tab under the view control (and for the Chart key's tab, 28 px, under it), it stands left of the view
           // control; where the open small view leaves no room there either, it lies beside the Chart key's tab (below)
-          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipBox && pipOpen ? pipBox.t : pipTab.hidden ? vh : pipUp ? tabTop : vh - 28) - 8;
+          let th = vT.offsetHeight; const keyH = wins.drawing.dataset.empty === '1' ? 0 : 36, end = (pipCol && pipOpen ? pipBox.t : pipTab.hidden ? vh : pipUp ? tabTop : vh - 28) - 8;
           if (vTop + th + keyH > end) {
-            vT.classList.add('tab-low'); th = vT.offsetHeight;   // a lower tab; its peek is placed by placeFitPeek
+            vT.classList.add('tab-low'); vT.style.left = '0px'; th = vT.offsetHeight;   // a lower tab; its peek is placed by placeFitPeek
             const t = vcL ? Math.ceil(Math.max(vcT, top0 + 4)) : vTop, x = (vcL ? vcL - 8 : vw - M) - vT.offsetWidth;
-            if (t + th <= end && x >= leftKeep) { vT.style.top = t + 'px'; vT.style.left = Math.floor(x) + 'px'; } else vTabLow = true;
+            if (t + th <= (pipSide ? pipBox.t - 8 : end) && x >= leftKeep) { vT.style.top = t + 'px'; vT.style.left = Math.floor(x) + 'px'; } else vTabLow = true;
           }
           if (!vTabLow) vRB = Math.max(vRB, Math.ceil(vT.getBoundingClientRect().bottom));
         }
@@ -1615,7 +1630,7 @@ if (!SH_CLASSIC) {
     const stackB = Math.max(padB, cubeB, vRB); let dTop = stackB ? Math.max(top0, stackB + 8) : top0;
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
-    const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
+    const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, (pipSide && M + dW + 8 <= pipR ? tabTop : pipTop) - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
     // a peeking Drawing window is placed by the window piece, beside its tab (UI-W17); its home is put back when the peek ends
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });
@@ -1635,32 +1650,43 @@ if (!SH_CLASSIC) {
     // view, and View options ends higher when the two need it (its body scrolls)
     dT.classList.remove('tab-low');
     if (!dT.hidden) {
-      const end = pipBox || pipUp ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
+      const end = pipCol || pipUp ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
       if (t + h > end) {
         if (dTop + h <= end) t = end - h;
         else {
           // the small view's tab: beside its open window it takes the right edge's 28 px, so this one lies 8 px left of it; folded it lies
           // on the bottom edge, so this one ends 8 px above it (#658, UI-W16: nothing covers that tab)
           const pTab = !pipTab.hidden;
-          dT.classList.add('tab-low'); const low = dT.offsetHeight, stop = pipBox ? pipTop - 8 : pTab ? Math.min(end, tabTop - 8) : end;
+          dT.classList.add('tab-low'); const low = dT.offsetHeight, stop = pipCol ? pipTop - 8 : pTab ? Math.min(end, tabTop - 8) : end;
           if (dTop + low > stop && anal && vShown() && !V.classList.contains('peek')) {
             if (vCap(stop - low - 8 - vTop)) return layout(true, vPeek, vFoc);
             dTop = Math.ceil(V.getBoundingClientRect().bottom) + 8;
           }
           t = dTop;
           // ...and never on the open small view's title row, whose keys stay free (UI Designer on #959): 8 px below it
-          if (pipBox && pipOpen) { const tl = pipTop + PIP.querySelector('.s-ph').offsetHeight + 8; if (t + low + 8 > pipTop && t < tl) t = tl; }
-          if ((pipBox || pipUp) && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
+          if (pipCol && pipOpen) { const tl = pipTop + PIP.querySelector('.s-ph').offsetHeight + 8; if (t + low + 8 > pipTop && t < tl) t = tl; }
+          if ((pipCol || pipUp) && pTab && t + low + 8 > tabTop && t < vh - PB + 8) dR = 36;
         }
       }
       dT.style.top = t + 'px'; dT.style.right = dR + 'px';
     }
+    // RMA-161 (#1109): the small view beside the view control, pushed 8 px left of a tab that would lie on it. False where there is no room for that
+    const pipPush = r => {
+      if (!pipSide || r.top >= vh - pipPB + 8 || r.bottom <= pipBox.t - 8 || r.left >= vw - pipR + 8 || r.right <= pipBox.l) return true;
+      const l = Math.floor(r.left) - 8 - pipWw; if (l < 52 + 2 * M) return false;
+      pipBox.l = l; pipR = vw - l - pipWw; pipFree(); return true;
+    };
+    if (pipSide && !dT.hidden && dT.getClientRects().length) pipPush(dT.getBoundingClientRect());
     // #962: View options' tab with no clear place of its own: left of the Chart key's tab, or in its place where that tab isn't on screen;
     // never on the open small view's title row
     if (vTabLow) {
-      const kr = !dT.hidden && dT.getClientRects().length ? dT.getBoundingClientRect() : null, t = Math.max(kr ? kr.top : vTop, pipBox && pipOpen ? pipBox.t + PIP.querySelector('.s-ph').offsetHeight + 8 : 0);
+      const kr = !dT.hidden && dT.getClientRects().length ? dT.getBoundingClientRect() : null, t0 = kr ? kr.top : vTop, x = Math.floor((kr ? kr.left - 8 : vw - 36) - vT.offsetWidth);
+      const free = pipSide && pipPush({ left: x, right: x + vT.offsetWidth, top: t0, bottom: t0 + vT.offsetHeight }), t = Math.max(t0, pipBox && pipOpen && !free ? pipBox.t + PIP.querySelector('.s-ph').offsetHeight + 8 : 0);
       vT.style.top = Math.round(t) + 'px'; vT.style.left = Math.max(M, Math.floor((kr ? kr.left - 8 : vw - 36) - vT.offsetWidth)) + 'px';
     }
+    else if (pipSide && vTabOn && vT.getClientRects().length) pipPush(vT.getBoundingClientRect());
+    // RMA-161 (#1109, UI-W15, UI-W16): where the small view would then meet Inputs in words, Inputs shows as its icons; its saved state stays words
+    if (pipSide && iShown && !inFit && iW > 52 && pipBox.l < leftUsed && fitKey()) { inFit = fitKey(); return layout(); }
     // RMA-159 (#1098, UI-W16): the small view's tab stands on its side only because Inputs in words leaves no room on the bottom edge. Where it would then lie over
     // the view control, or push View options' tab over Inputs, Inputs shows as its icons; its saved state stays words
     if (pipUp && iShown && !inFit && lowKey() && ((ctlB && tabTop < ctlB + 8) || (vTabOn && vT.getClientRects().length && vT.getBoundingClientRect().left < leftUsed))) { inFit = fitKey(); return layout(); }
@@ -1751,7 +1777,7 @@ if (!SH_CLASSIC) {
     { const n = anal && st.drawing === 'I' && dShown ? D.querySelectorAll('.te-keysw').length : 0; let row = 0;
       if (n) {
         const iR = iShown ? I : tabs.inputs, ir = iR && iR.getClientRects().length ? iR.getBoundingClientRect() : null, sr = !swHov && W.getClientRects().length ? W.getBoundingClientRect() : null;   // RMA-160 (#1130, UI-W17): nor for its hovered peek
-        row = Math.floor(Math.min(WIN.drawing.w, vw * 0.4, vw - M - (ir ? ir.right + 8 : M)));
+        row = Math.floor(Math.min(WIN.drawing.w, vw * 0.4, vw - M - (ir ? ir.right + 8 : M), pipSide ? pipR - 8 - M : Infinity));   // RMA-161: nor does it reach the small view beside the view control
         D.dataset.row = '1'; Object.assign(D.style, { width: 'auto', maxWidth: row + 'px' });
         if (sr && D.getBoundingClientRect().bottom > sr.top - 8) { row = Math.min(row, Math.floor(vw - M - sr.right - 8)); D.style.maxWidth = row + 'px'; }
         if (row < 130) row = 0;
@@ -1807,7 +1833,7 @@ if (!SH_CLASSIC) {
           if (sr && st.sweep === 'W' && !fit && !sweepPeek && Math.floor(room) < need) {   // the bar would go to its icons: measured as them, then put back
             const w0 = W.style.width; W.dataset.state = 'I'; W.style.width = 'auto'; paintIcons('sweep'); const q = W.getBoundingClientRect(); sw = q.width; sh = vh - q.top; W.dataset.state = 'W'; W.style.width = w0;
           }
-          const dock2 = !!sr && (phone || (vw < 1100 && l2 + sw > vw - 360 - 8)), pb = dock2 ? Math.round(Math.max(PB, sh + 8)) : PB;
+          const dock2 = !!sr && (phone || pipSide || (vw < 1100 && l2 + sw > vw - 360 - 8)), pb = dock2 ? Math.round(Math.max(PB, sh + 8)) : PB;
           const t2 = vh - pb - Math.max(0, Math.min(pipWh, vh - pb - (Math.max(barB, cardB) + 8)));
           inWould = (t2 <= vh * 0.4 || t2 - 8 - want < 40) && Math.min(end, Math.floor(pipBox.l) - 8) - (M + iWords + 8) < 110;
         }
@@ -1822,12 +1848,14 @@ if (!SH_CLASSIC) {
     hovInputs();
     if (!inFit) inPeek = false;
     // the peek: the words' own width and never over the small view or the sweep bar
-    else if (inPeek && pipBox) Object.assign(I.style, { width: Math.floor(Math.min(WIN.inputs.w, vw * 0.4, pipBox.l - 8 - M)) + 'px', bottom: (W.getClientRects().length ? Math.max(M, Math.ceil(vh - W.getBoundingClientRect().top) + 8) : M) + 'px' });
+    else if (inPeek && pipBox && !pipSide) Object.assign(I.style, { width: Math.floor(Math.min(WIN.inputs.w, vw * 0.4, pipBox.l - 8 - M)) + 'px', bottom: (W.getClientRects().length ? Math.max(M, Math.ceil(vh - W.getBoundingClientRect().top) + 8) : M) + 'px' });
     // RMA-159 (#1098, UI-W17, WCAG 2.4.11): on that low page no edge tab lies over the peek: it ends 8 px above the Sweep tab, starts 8 px under View options'
     // tab where the two share a column, and ends 8 px left of the small view's tab where that lies on its side beside it
-    else if (inPeek && lowKey()) {
-      const box = t => (t && !t.hidden && t.getClientRects().length ? t.getBoundingClientRect() : null), sT = box(tabs.sweep), vR = anal ? box(vT) : null, pR = box(pipTab), end = sT ? Math.floor(sT.top) - 8 : vh - M;
-      let w = Math.floor(Math.min(WIN.inputs.w, vw * 0.4, vw - 2 * M)); const top = vR && vR.left < M + w + 8 && vR.top < end && vR.bottom + 8 > vB ? Math.ceil(vR.bottom) + 8 : vB;
+    // RMA-161 (#1109): the same beside the small view that stands left of the view control, and above the open Sweep bar. They end 8 px left of the small view;
+    // with less than 144 px there nobody could use them, so they lie over it, on their solid ground
+    else if (inPeek && (pipSide || lowKey())) {
+      const box = t => (t && !t.hidden && t.getClientRects().length ? t.getBoundingClientRect() : null), sT = box(tabs.sweep), vR = anal ? box(vT) : null, pR = box(pipTab), end = sT ? Math.floor(sT.top) - 8 : pipSide && W.getClientRects().length ? Math.floor(W.getBoundingClientRect().top) - 8 : vh - M;
+      let w = Math.floor(Math.min(WIN.inputs.w, vw * 0.4, vw - 2 * M)); if (pipSide && pipBox.l - 8 - M >= 144) w = Math.min(w, Math.floor(pipBox.l) - 8 - M); const top = vR && vR.left < M + w + 8 && vR.top < end && vR.bottom + 8 > vB ? Math.ceil(vR.bottom) + 8 : vB;
       if (pR && pR.top < end + 8 && pR.left < M + w + 8) w = Math.floor(pR.left) - 8 - M;
       Object.assign(I.style, { width: w + 'px', top: top + 'px', bottom: vh - end + 'px' });
     }
@@ -1855,11 +1883,11 @@ if (!SH_CLASSIC) {
       const sr = !dock ? null : sweepPeek && lowPage ? sw0 : W.getClientRects().length ? W.getBoundingClientRect() : null;   // BPD-99: a low page's peek moves it nowhere
       // RMA-157 (UI-W17): above its own tab where that lies on its side over the Sweep tab, or the peek would cover the tab and take the press meant for it
       const own = pipUp && pipOpen && pipTab.classList.contains('pip-low'), pb = Math.round(Math.max(PB, sr ? vh - sr.top + 8 : 0, own ? vh - tabTop + 8 : 0));
-      Object.assign(PIP.style, { right: '36px', left: 'auto', top: 'auto', bottom: pb + 'px' });
+      Object.assign(PIP.style, { right: pipR + 'px', left: 'auto', top: 'auto', bottom: pb + 'px' });
       if (pipOpen && (sr || own)) PIP.style.height = Math.max(0, Math.min(pipWh, vh - pb - top0)) + 'px';
       // UI-H9: its first times start near the stage's centre; the corner stays kept for it, so no other window moves
       const away = pipAway(); PIP.classList.toggle('pip-away', away); pipHold.hidden = !away || pipSt !== 'W';
-      if (!pipHold.hidden) Object.assign(pipHold.style, { right: '36px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
+      if (!pipHold.hidden) Object.assign(pipHold.style, { right: pipR + 'px', bottom: PIP.style.bottom, width: PIP.style.width, height: PIP.style.height });
       if (pipMid) { const c = pipCentre(top0); if (!c) queueMicrotask(() => { const had = pipIn(); pipToCorner(false); pipTabFocus(had); }); else Object.assign(PIP.style, { right: 'auto', bottom: 'auto', left: Math.round(c.x) + 'px', top: Math.round(c.y) + 'px' }); }
     }
     // UIE-56 (UI-W17): a hovered peek lies over no other window's tab: where it would (a page as low as 360 px), it ends 8 px left of that tab
@@ -1893,7 +1921,7 @@ if (!SH_CLASSIC) {
       const r = vT.getBoundingClientRect(), it = tabs.inputs && tabs.inputs.getClientRects().length ? tabs.inputs.getBoundingClientRect().right + 8 : M;
       const wide = parseFloat(V.style.maxWidth), room = Math.floor(r.left - 8 - Math.max(it, leftUsed));
       // UIE-49 (UI-W17): too little room beside the tab, on a very narrow page: the peek keeps placeViewPeek()'s place, at its own width
-      if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor(vh - M - r.top)) + 'px' });
+      if (room >= Math.min(200, wide)) Object.assign(V.style, { right: (vw - r.left + 8) + 'px', top: r.top + 'px', maxWidth: Math.min(wide, room) + 'px', maxHeight: Math.max(0, Math.floor((pipSide ? tabTop - 8 : vh - M) - r.top)) + 'px' });   // RMA-161: and above the small view's own tab, which lies flat there
       // UIE-51 (UI-W17): there it may lie over its own tab, never over the Chart key's, which no longer moves out of its way
       else if (!dT.hidden) { const d = dT.getBoundingClientRect(), p = V.getBoundingClientRect(); if (d.width && p.right > d.left - 8 && p.left < d.right && p.bottom > d.top - 8 && p.top < d.bottom) V.style.right = Math.ceil(vw - d.left + 8) + 'px'; }
       // RMA-148 (#1070; UI-W9, UI-A24): there too it ends inside the page, and what doesn't fit scrolls inside it
