@@ -1206,9 +1206,9 @@ if (!SH_CLASSIC) {
     ['drawing', 'view', 'inputs', 'sweep'].forEach(id => put(wins[id], 'zIndex', hov.includes(wins[id]) ? '80' : ''));
     put(wins.results, 'zIndex', hov.length ? '81' : resZ);
     for (const W of [wins.view, wins.inputs, wins.sweep]) {
-      // RMA-160 (#1130): the folded Sweep bar's hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
-      const bar = W === wins.sweep && !sweepPeek && S.shell.w[place()].sweep === 'T' && W.classList.contains('peek');
-      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
+      // RMA-160 (#1130), UIE-60 (#1145): a hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
+      const any = four.some(([q, on]) => q === W && !on) && (W !== wins.sweep || S.shell.w[place()].sweep === 'T');
+      const p = (any || hov.includes(W)) && box(W), over = !!p && (any ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
       if (over) { if (W.style.opacity !== '1') { W.style.backgroundColor = 'rgb(from var(--te-panel) r g b / 1)'; W.style.opacity = '1'; if (W === wins.inputs) W.dataset.solid = '1'; } }
       // layout() takes it off the other two; Inputs' peek opens and closes without one, and its icons and its own words keep theirs
       else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
