@@ -1113,6 +1113,19 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         check(`#1136 ${w}x${h} analysis: a click on the View options tab while its peek shows still opens View options`, had === 'view' && c.state !== 'T' && c.focus && c.key, JSON.stringify({ had, c }));
         await reset();
       }
+      // UIE-61 (TE-B-2353, #1149; UI-W17, WCAG 2.4.11): on these pages the peek lies over its own tab, so closing it by a key press puts that tab under the
+      // resting pointer again. That is no arrival: no peek opens over the Chart key. The next real move on the tab, however small, opens it
+      const look61 = await u.evaluate(() => document.getElementById('stage').dataset.theme);
+      for (const look of ['wireframe', 'notebook-calc']) for (const [w, h] of [[360, 640], [390, 844]]) for (const key of ['Enter', 'Space']) {
+        await u.evaluate(t => { __shell.applyTheme(t); ['view', 'drawing'].forEach(x => __shell.setState(x, 'T')); if (document.activeElement) document.activeElement.blur(); }, look);
+        await u.mouse.move(100, 300); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="view"]')));
+        await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150); const had = await peeks();
+        await u.evaluate(() => document.querySelector('.tabE[data-tab="drawing"]').focus({ preventScroll: true })); await u.keyboard.press(key); await u.waitForTimeout(2000); const c = await clear('drawing');
+        check(`#1149 ${w}x${h} analysis, ${look}: 2 s after ${key} on the Chart key's tab, with the pointer still on the View options tab, the Chart key has the focus and nothing lies over it`, had === 'view' && isClear(c), JSON.stringify({ had, c }));
+        const t = mid(await rect(u, '.tabE[data-tab="view"]')); await u.mouse.move(t[0] + 2, t[1] + 2); await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 3000 }).catch(() => {}); const again = await peeks();
+        check(`#1149 ${w}x${h} analysis, ${look}: after ${key}, a small move on the View options tab opens its peek again`, c.peeks === '' && again === 'view', JSON.stringify({ after: c.peeks, again }));
+      }
+      await u.evaluate(t => { __shell.applyTheme(t); ['view', 'drawing'].forEach(x => __shell.setState(x, 'T')); if (document.activeElement) document.activeElement.blur(); }, look61);
       await u.mouse.move(100, 300); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(1300);
       await u.evaluate(({ q, on }) => { q.forEach(([x, s]) => __shell.setState(x, s)); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === on).click(); }, were); await u.waitForTimeout(300);
     }

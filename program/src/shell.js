@@ -718,9 +718,10 @@ if (!SH_CLASSIC) {
   // peekAsked: this peek isn't a hovered one. It was asked for by a press, or it is the small view open or in its first times near the centre (UI-H9)
   const peekAsked = id => id === 'sweep' ? !!sweepPeek : id === 'pip' ? pipAway() || S.shell.w[place()].pip !== 'T' : !!viewPeek;
   const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' && pipAway()) && !(wins[id].contains(document.activeElement) && !(id === 'pip' && peekAsked(id)))) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
+  const rest = id => { clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); };   // dataset 'T' too: View options with no room (#962)
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
-    t.addEventListener('mouseenter', () => { if (escStill) return; clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
+    t.addEventListener('mouseenter', () => { if (!escStill) rest(id); });
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
@@ -743,20 +744,25 @@ if (!SH_CLASSIC) {
   // moment the pointer enters that tab, which may only lie on the way to the peek, but just before its own peek opens (220 ms, here and in pieces.js).
   // A press on that tab doesn't wait: the peek closes at once, so the window that opens is never under it (QA on #1136)
   let crossT = 0;
-  const closeOthers = at => ['sweep', 'view'].forEach(id => {
-    const W = wins[id]; if (id === at || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
-    W.classList.remove('peek'); layout();
-  });
+  const closeOthers = at => ['sweep', 'view'].filter(id => {
+    const W = wins[id]; if (id === at || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return false;
+    W.classList.remove('peek'); layout(); return true;
+  }).length > 0;
   Object.entries(tabs).forEach(([at, t]) => {
     t.addEventListener('mouseenter', () => { clearTimeout(crossT); crossT = setTimeout(closeOthers, 215, at); });
     t.addEventListener('mouseleave', () => clearTimeout(crossT));
-    t.addEventListener('click', () => { clearTimeout(crossT); closeOthers(at); });   // Enter and Space come here too
+    t.addEventListener('click', ev => { clearTimeout(crossT); if (closeOthers(at) && !ev.detail) escStill = 'press'; });   // Enter and Space come here too: detail 0
   });
   // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these three as well (the small view's: #1086), without moving the pointer, by pieces.js's rules: from inside it or
   // its tab, focus goes to the tab; with focus anywhere else, what has it hears Esc first, an open pop-up takes the key, and the focus stays. A
   // number typed but not entered is never applied: the first Esc gives the one in use back, the next closes the peek
   let escStill = false;   // closed by Esc, and the pointer hasn't moved since: the tab that comes up under a still pointer doesn't peek again
-  document.addEventListener('mousemove', ev => { if (ev.movementX || ev.movementY) escStill = false; }, true);
+  // UIE-61 (#1149, UI-W17, WCAG 2.4.11): 'press' is the same after Enter or Space on another tab closed the peek. The first real move then peeks at the
+  // tab it is on, without leaving that tab first
+  document.addEventListener('mousemove', ev => {
+    if (!ev.movementX && !ev.movementY) return;
+    const id = escStill === 'press' && ['sweep', 'view', 'pip'].find(x => tabs[x].matches(':hover')); escStill = false; if (id) rest(id);
+  }, true);
   ['sweep', 'view', 'pip'].forEach(id => {
     const W = wins[id], T = tabs[id], hovered = () => W.classList.contains('peek') && !peekAsked(id);
     const shut = () => { const had = W.contains(document.activeElement); clearTimeout(peekT); escStill = true; W.classList.remove('peek'); layout(); if (had) T.focus({ preventScroll: true }); };
