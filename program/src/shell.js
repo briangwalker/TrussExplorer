@@ -600,7 +600,7 @@ if (!SH_CLASSIC) {
   }
   const pieceWin = {};
   const popOpen = () => ['dimPop', 'infoBox', 'dockMenu'].some(x => $(x) && !$(x).hidden);   // a pop-up that takes Esc before a peek does (UI-W9)
-  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
+  Object.keys(PIECE).forEach(id => { pieceWin[id] = PC.mountWindow(wins[id], tabs[id], { peekPad: id === 'inputs' ? 12 : 0, still: () => escStill === 'press', held: () => (id === 'drawing' && !!keyPeek) || (id === 'inputs' && inPeek), popOpen, onState: st => { S.shell.w[place()][id] = st; save(); if (id === 'drawing') keyPeek = st === 'W' ? place() : ''; if (id === 'inputs') inPeek = st === 'W' && (inPeek || inAsk); paintWins(); } }); });
   // ---------- the full-screen Inputs page (UI-S3 1.5.15, TE-B-805, BPD-23) ----------
   // ⤢ in the Inputs window's title row opens the page: the Inputs window covers the stage under the top bar and the results card (the top
   // bar and ☰ stay, UI-A5). ⤡ (the same control), ✕ or Esc close it, with focus back on ⤢ (UI-K2). The window keeps the state it had
@@ -738,17 +738,36 @@ if (!SH_CLASSIC) {
       const k = b && b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });   // Grow hides in words: focus goes to Shrink, never <body> (UI-K2)
     }, true);
   });
-  // UIE-50 (#245, UI-W9): one hovered peek at a time: pointing at another tab closes the peek of these two at once, not after its wait. One that
-  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17)
-  Object.entries(tabs).forEach(([at, t]) => t.addEventListener('mouseenter', () => ['sweep', 'view'].forEach(id => {
-    const W = wins[id]; if (id === at || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
+  // UIE-50 (#245, UI-W9): one hovered peek at a time: resting on another tab closes the peek of these two, not after its own wait. One that
+  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17). UIE-58 (#1099, WCAG 1.4.13): not the
+  // moment the pointer enters that tab, which may only lie on the way to the peek, but just before its own peek opens (220 ms, here and in pieces.js).
+  // A press on that tab doesn't wait: the peek closes at once, so the window that opens is never under it (QA on #1136)
+  let crossT = 0;
+  const closeOthers = (at, ids = ['sweep', 'view']) => ids.forEach(id => {
+    const W = wins[id]; if (id === at || !W.classList.contains('peek') || peekAsked(id) || W.contains(document.activeElement)) return;
     W.classList.remove('peek'); layout();
-  })));
+  });
+  // UIE-63 (#1171, UI-W17, WCAG 2.4.11): a press closes the hovered peek of every other window, the small view and the window piece's three too. By
+  // key, where the pointer rests on another tab, a peek about to open there doesn't open either
+  const pressed = (at, byKey) => {
+    clearTimeout(crossT); closeOthers(at, ['sweep', 'view', 'pip']); Object.keys(pieceWin).forEach(id => { if (id !== at) pieceWin[id].closePeek(); });
+    if (byKey) { clearTimeout(peekT); escStill = 'press'; }
+  };
+  Object.entries(tabs).forEach(([at, t]) => {
+    t.addEventListener('mouseenter', () => { clearTimeout(crossT); crossT = setTimeout(closeOthers, 215, at); });
+    t.addEventListener('mouseleave', () => clearTimeout(crossT));
+    t.addEventListener('click', ev => pressed(at, !ev.detail));   // Enter and Space come here too: detail 0
+  });
   // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these three as well (the small view's: #1086), without moving the pointer, by pieces.js's rules: from inside it or
   // its tab, focus goes to the tab; with focus anywhere else, what has it hears Esc first, an open pop-up takes the key, and the focus stays. A
   // number typed but not entered is never applied: the first Esc gives the one in use back, the next closes the peek
   let escStill = false;   // closed by Esc, and the pointer hasn't moved since: the tab that comes up under a still pointer doesn't peek again
-  document.addEventListener('mousemove', ev => { if (ev.movementX || ev.movementY) escStill = false; }, true);
+  // UIE-61 (#1149, UI-W17, WCAG 2.4.11): 'press' is the same after Enter or Space on a tab, for the window piece's tabs too (its still()). The first
+  // real move then counts as the arrival on the tab it is on, without leaving that tab first
+  document.addEventListener('mousemove', ev => {
+    if (!ev.movementX && !ev.movementY) return;
+    const id = escStill === 'press' && Object.keys(tabs).find(x => tabs[x].matches(':hover')); escStill = false; if (id) tabs[id].dispatchEvent(new MouseEvent('mouseenter'));
+  }, true);
   ['sweep', 'view', 'pip'].forEach(id => {
     const W = wins[id], T = tabs[id], hovered = () => W.classList.contains('peek') && !peekAsked(id);
     const shut = () => { const had = W.contains(document.activeElement); clearTimeout(peekT); escStill = true; W.classList.remove('peek'); layout(); if (had) T.focus({ preventScroll: true }); };
