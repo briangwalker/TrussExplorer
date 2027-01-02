@@ -90,12 +90,16 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 #stage #navTabBox[hidden]{display:none}
 #stage #navTabBox .nb{width:28px;height:28px;border-radius:0;padding:0;font-size:15px;background:transparent;color:inherit}
 #stage #navTabBox .tablab{border:0;background:transparent;color:inherit;font:inherit;letter-spacing:inherit;text-transform:inherit;height:28px;padding:0 10px 0 4px;cursor:pointer}
-#stage .nav{position:absolute;left:10px;top:8px;display:flex;align-items:center;gap:6px;padding:4px;border-radius:24px;background:var(--te-strong);box-shadow:0 4px 14px rgba(0,0,0,.2);z-index:80}
+/* its own width, also on a narrower page: shell.js fitBar() and fitTop() read it to choose what fits, and no word is squeezed or wrapped (UI-W1, #1100) */
+#stage .nav{width:max-content;position:absolute;left:10px;top:8px;display:flex;align-items:center;gap:6px;padding:4px;border-radius:24px;background:var(--te-strong);box-shadow:0 4px 14px rgba(0,0,0,.2);z-index:80}
 #stage .nb{height:32px;border:0;border-radius:16px;background:transparent;color:var(--te-on-strong);font:600 13px var(--te-font-ui);padding:0 12px;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
 #stage .nb.on{background:var(--te-ctl-bg);color:var(--te-ink)}
 #stage .nb.r{width:36px;height:36px;border-radius:18px;padding:0;justify-content:center;font-size:18px}
 #stage .nb.r.sm{width:28px;font-size:14px}
 #stage .nb:disabled{opacity:.4;cursor:default}
+/* BPD-102 (#1120, UI-K4, ART-S5): the key with the keyboard focus lies above its neighbours in the bar, so none covers a side of its ring. A key inside
+   a place's pill lifts the whole pill */
+#stage #shellNav>:is(:focus-visible,:has(:focus-visible)){position:relative;z-index:3}
 #stage .ng{display:flex;gap:2px;padding:2px;border-radius:18px;background:rgba(0,0,0,.25)}
 #stage .vp{display:flex;align-items:center;gap:6px;height:42px;border-radius:21px;padding:0 4px}
 #stage .vp.on{background:var(--te-surface);color:var(--te-ink)}
