@@ -196,7 +196,8 @@ function render3D() {
 })();
 function draw3Labels(proj, w, h) {
   const box = $('c3d').parentElement; let lay = box.querySelector('.d3labs');
-  if (!lay) { lay = document.createElement('div'); lay.className = 'd3labs'; box.appendChild(lay); lay.addEventListener('click', ev => { const b = ev.target.closest('[data-var]'); if (!b) return; ev.stopPropagation(); if (adj && adj.key === b.dataset.var) closeAdj(); else { openDimPop(b.dataset.var); draw3D(); } }); }
+  if (!lay) { lay = document.createElement('div'); lay.className = 'd3labs'; box.appendChild(lay); lay.addEventListener('click', ev => { const b = ev.target.closest('[data-var]'); if (!b) return; ev.stopPropagation(); if (adj && adj.key === b.dataset.var) closeAdj(); else { openDimPop(b.dataset.var); draw3D(); } });
+    lay.addEventListener('focusin', tag3InSight); }
   if (S.showDims === false || !m3) { lay.innerHTML = ''; return; }
   const W = +S.opts.width || 60, H = +S.height, ph = (+S.d3.tilt || 0) * Math.PI / 180, mid = 100;
   const at = (x, y, z) => { const q = proj(x, y, z); return [q[0], q[1]]; };
@@ -207,7 +208,21 @@ function draw3Labels(proj, w, h) {
     ['overlap', `overlap ${fmt1(+tr.overlap || 0)}`, at(-Math.max(8, (+tr.overlap || 0) / 2), -W / 2, -2)],
     ['panels', `${S.panels} panels`, at(150, W / 2 - H * Math.sin(ph), H * Math.cos(ph) + 8)],
   ];
-  lay.innerHTML = L.map(([k, t, [x, y]]) => `<button type="button" class="d3lab${adj && adj.key === k ? ' act' : ''}" data-var="${k}" style="left:${Math.max(4, Math.min(w - 90, x)).toFixed(0)}px;top:${Math.max(4, Math.min(h - 22, y)).toFixed(0)}px" title="${DIMVARS[k].label.replace(/"/g, '&quot;')}">✎ ${t}</button>`).join('');
+  lay.at = Object.fromEntries(L.map(([k, , q]) => [k, q]));   // where each tag belongs, before it is kept inside the picture (tag3InSight)
+  if (tag3Keeps && lay.children.length === L.length) { L.forEach(([k, , q], i) => { const e = lay.children[i], [x, y] = tag3At(q, w, h); e.style.left = `${x}px`; e.style.top = `${y}px`; }); return; }
+  lay.innerHTML = L.map(([k, t, q]) => [k, t, tag3At(q, w, h)]).map(([k, t, [x, y]]) => `<button type="button" class="d3lab${adj && adj.key === k ? ' act' : ''}" data-var="${k}" style="left:${x}px;top:${y}px" title="${DIMVARS[k].label.replace(/"/g, '&quot;')}">✎ ${t}</button>`).join('');
+}
+const tag3At = ([x, y], w, h) => [Math.max(4, Math.min(w - 90, x)).toFixed(0), Math.max(4, Math.min(h - 22, y)).toFixed(0)];   // a tag's middle, kept inside the picture
+// #1127 (UI-K4, WCAG 2.4.11): the keyboard reached a ✎ tag that lies under a window, or partly off the picture: it moves just far enough for the tag and its ring to
+// stand clear, as in 2D (tagMove in 30-drawing.js). The tags move with it and are not made again, so the focus stays where it is
+var tag3Keeps = false;
+function tag3InSight(ev) {
+  const g = ev.target, q = this.at && this.at[g.dataset.var]; if (!q || !g.matches(':focus-visible')) return;
+  const r = g.getBoundingClientRect(), b = this.getBoundingClientRect(), p = TAGRING, hw = r.width / 2 + p, hh = r.height / 2 + p;
+  if (!tagCovered(g) && r.left - p >= b.left && r.right + p <= b.right && r.top - p >= b.top && r.bottom + p <= b.bottom) return;
+  const d = tagMove(r, [b.left, b.top, b.right - 90 + hw, b.bottom - 22 + hh], tagCovers(), false); if (!d[0] && !d[1]) return;
+  v3.px = (v3.px || 0) + (r.left + r.right) / 2 + d[0] - b.left - q[0]; v3.py = (v3.py || 0) + (r.top + r.bottom) / 2 + d[1] - b.top - q[1];
+  tag3Keeps = true; try { draw3D(); } finally { tag3Keeps = false; }
 }
 // #774 (UI-D7): the legend's corner at Home, 'l' (top left) or 'r' (top right): the first where its box lies on neither the books nor a joint
 // number, else the one with fewer of them under it. box = side => [l, t, r, b]; books = their 8 corners and nums = the joints, at the Home camera, in px.

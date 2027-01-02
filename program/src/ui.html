@@ -743,14 +743,14 @@ body.hidesame table .samecol { display: none; }
             <label class="check"><input type="checkbox" id="swOnU"> Bottom ties: try with and without</label>
           </div>
           <div class="d3in">
-            <div><b>Top plane (xy)</b> <span class="hint">lateral bracing per panel, left half; the right half mirrors</span>
-              <div class="chips" id="d3Top" role="group" aria-label="Top plane"></div>
+            <div role="group" aria-label="Top plane"><b>Top plane (xy)</b> <span class="hint">lateral bracing per panel, left half; the right half mirrors</span>
+              <div class="chips" id="d3Top"></div>
               <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:S">all single</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:X">all X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="top:N">none</button></div></div>
-            <div><b>Bottom plane (xy)</b> <span class="hint">lateral bracing per panel</span>
-              <div class="chips" id="d3Bot" role="group" aria-label="Bottom plane"></div>
+            <div role="group" aria-label="Bottom plane"><b>Bottom plane (xy)</b> <span class="hint">lateral bracing per panel</span>
+              <div class="chips" id="d3Bot"></div>
               <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:S">all single</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:X">all X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="bot:N">none</button></div></div>
-            <div><b>Cross-frames (zy)</b> <span class="hint">at each station, left half; click a frame to see it in the end view</span>
-              <div class="chips" id="d3Frames" role="group" aria-label="Cross-frames"></div>
+            <div role="group" aria-label="Cross-frames"><b>Cross-frames (zy)</b> <span class="hint">at each station, left half; click a frame to see it in the end view</span>
+              <div class="chips" id="d3Frames"></div>
               <div class="btns"><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:ends">ends only</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:D">every station</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:X">every station X</button><button type="button" class="btn ghost sm" data-level="quiet" data-pre="frame:N">none</button></div></div>
           </div>
           <span class="hint">Click a chip to change it. Lateral bracing: · none, ╱ single, ╲ the other way, ✕ both. Cross-frames: · none, ⟋ / ⟍ one diagonal, ✕ both, K a K-brace from mid-width of the top tie.</span>
@@ -851,7 +851,7 @@ body.hidesame table .samecol { display: none; }
             <span class="note tdata" id="sweepMsg"></span><div class="nonepassmsg" id="nonePass" hidden>No design in this range passes every check. Try taller trusses, more panels, or turning verticals on.</div><div class="abdone" id="abDone" hidden></div>
           </div>
           <div class="staleMsg" hidden>Inputs changed since the last sweep, so the results and charts below are out of date. <button type="button" class="btn ghost sm staleRun">Re-run sweep</button></div>
-          <label class="check" style="font-size:13px"><input type="checkbox" id="autoRerun"> Re-run automatically when the sweep has at most <input type="number" id="autoLimit" min="1" step="50" style="width:80px;display:inline-block"> designs</label>
+          <label class="check" style="font-size:13px"><input type="checkbox" id="autoRerun"> Re-run automatically when the sweep has at most <input type="number" id="autoLimit" aria-label="Re-run automatically: at most this many designs" min="1" step="50" style="width:80px;display:inline-block"> designs</label>
           <div class="btns">
             <button type="button" class="btn ghost" id="bigSearch">Large search (pilot first)</button>
             <label class="note">Max designs per run <input type="number" id="bigCap" min="1000" step="10000" style="width:120px;display:inline-block"></label>
