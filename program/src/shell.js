@@ -720,7 +720,7 @@ if (!SH_CLASSIC) {
   const unpeek = id => { clearTimeout(peekT); clearTimeout(unpeek[id]); unpeek[id] = setTimeout(() => { if (!wins[id].matches(':hover') && !(tabs[id] && tabs[id].matches(':hover')) && !(id === 'pip' && pipAway()) && !(wins[id].contains(document.activeElement) && !(id === 'pip' && peekAsked(id)))) { wins[id].classList.remove('peek'); layout(); } }, id === 'sweep' ? 1000 : 400); };
   Object.entries(tabs).forEach(([id, t]) => {
     if (PIECE[id] != null) return;   // the window piece peeks for itself (UI-W9, UI-W17)
-    t.addEventListener('mouseenter', () => { if (escStill) return; clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); } }, 220); });   // dataset 'T' too: View options with no room (#962)
+    t.addEventListener('mouseenter', () => { if (escStill) return; clearTimeout(peekT); peekT = setTimeout(() => { if (S.shell.w[place()][id] === 'T' || wins[id].dataset.state === 'T') { wins[id].classList.add('peek'); layout(); if (id === 'pip') paintPip(); } }, 220); });   // dataset 'T' too: View options with no room (#962). The small view isn't drawn while it is folded, so its peek draws at once (#1114)
     t.addEventListener('mouseleave', () => unpeek(id));
     wins[id].addEventListener('mouseleave', () => { if (wins[id].classList.contains('peek') && !(id === 'sweep' && sweepPeek) && !(id === 'pip' && pipAway())) unpeek(id); });   // the ⋯ peek stays until Esc, a click outside or room (growSweep)
     wins[id].addEventListener('mouseenter', () => { if (wins[id].classList.contains('peek')) clearTimeout(peekT); });
