@@ -1221,9 +1221,9 @@ if (!SH_CLASSIC) {
     ['drawing', 'view', 'inputs', 'sweep'].forEach(id => put(wins[id], 'zIndex', hov.includes(wins[id]) ? '80' : ''));
     put(wins.results, 'zIndex', hov.length ? '81' : resZ);
     for (const W of [wins.view, wins.inputs, wins.sweep]) {
-      // RMA-160 (#1130): the folded Sweep bar's hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
-      const bar = W === wins.sweep && !sweepPeek && S.shell.w[place()].sweep === 'T' && W.classList.contains('peek');
-      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
+      // RMA-160 (#1130), UIE-60 (#1145): a hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
+      const any = four.some(([q, on]) => q === W && !on) && (W !== wins.sweep || S.shell.w[place()].sweep === 'T');
+      const p = (any || hov.includes(W)) && box(W), over = !!p && (any ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
       if (over) { if (W.style.opacity !== '1') { W.style.backgroundColor = 'rgb(from var(--te-panel) r g b / 1)'; W.style.opacity = '1'; if (W === wins.inputs) W.dataset.solid = '1'; } }
       // layout() takes it off the other two; Inputs' peek opens and closes without one, and its icons and its own words keep theirs
       else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
@@ -1544,7 +1544,9 @@ if (!SH_CLASSIC) {
     padLeft = 0; const padB = placePad(top0 - 8), cubeB = placeCube(top0 - 8);
     // inputs' width first: in Analysis 3D, View options on the right never reaches over it
     const I = wins.inputs, iWords = Math.floor(Math.min(WIN.inputs.w, vw - 2 * M, vw * 0.4)), asWords = lowTry === 1, iW = asWords || (eff('inputs') === 'W' && !inFit && !inHov) ? iWords : 52;   // asWords: BPD-105's try
-    const iShown = asWords || (shown('inputs') && !inPage && !inHov), leftUsed = iShown ? iW + 2 * M : 0;
+    // UIE-62 (#1161, UI-W17): a hovered peek of Inputs, its words or its icons, counts as the tab it is: it moves nothing. The words asked for by a press are
+    // another thing: there the saved state is 'W'
+    const iShown = asWords || (shown('inputs') && st.inputs !== 'T' && !inPage && !inHov), leftUsed = iShown ? iW + 2 * M : 0;
     // a folded PIP (or one the grip moved away): its tab lies on the bottom edge, just left of ⓘ (8 px gap), inside the reserve, so the
     // Drawing / Chart key window keeps its room down to ⓘ (WCAG 2.4.11, UI-W16) and the tab stays on screen; beside the open PIP it stands
     // on the right edge above ⓘ
