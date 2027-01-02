@@ -155,23 +155,49 @@ if (!SH_CLASSIC) {
   const sw = (which, d) => `<span class="swb">${SWP[which + (d === '3d' || d === 'c3' ? '3' : '2')]}<button type="button" style="left:0" data-sw="${which}:2" aria-label="${which === 't' ? 'Truss' : 'Analysis'} in 2D" aria-pressed="${!(d === '3d' || d === 'c3')}" title="${which === 't' ? 'Truss' : 'Analysis'} in 2D"></button><button type="button" style="right:0" data-sw="${which}:3" aria-label="${which === 't' ? 'Truss' : 'Analysis'} in 3D" aria-pressed="${d === '3d' || d === 'c3'}" title="${which === 't' ? 'Truss' : 'Analysis'} in 3D"></button></span>`;
   function passCount() { try { let n = 0; for (const r of A.rows) if (r.passes) n++; return n; } catch (e) { return 0; } }
   let navAna = null;   // the 2D/3D mode the bar was last painted for (#835)
+  // the two places' keys, [Truss, Analysis]: with their words, or the 2D/3D switches alone
+  function placeKeys(words, last) {
+    const tOn = place() === 'truss', n = passCount();
+    return [(words ? `<button type="button" class="lab" data-go="truss" aria-pressed="${tOn}">Truss</button>` : '') + sw('t', S.anaMode),
+      (words ? `<button type="button" class="lab" data-go="analysis" aria-pressed="${!tOn}">Analysis${n ? ` <span class="badge" title="designs that pass in the sweep">${n.toLocaleString()}</span>` : ''}</button>` : '') + sw('a', S.tab === 'c3' ? 'c3' : 'trade')
+      + (words ? `<button type="button" class="lab" data-go="analysis" id="navLast" title="The analysis tab you were on">${last}</button>` : '')];
+  }
+  // BPD-101 (#1100; UI-W1, UI-A3, WCAG 1.4.10): where the bar's words don't fit between the page's edges it shows its icons, without ›. Only what is
+  // shown changes: S.shell.bar keeps the person's choice, and a wider page gives the words back. barSt() is what is on screen. The words' width is
+  // taken once per look, place and last word, on a hidden copy, so the keys themselves are never made again for it (a press would be lost); it leaves
+  // out the sweep's count, which fitTop() hides first, so the count coming in never turns the words to icons
+  let barTight = false, barNeed = 0, barKey = '';
+  const barSt = () => S.shell.bar === 'W' && barTight ? 'I' : S.shell.bar;
+  const lastWord = () => TABNAME[S.tab] || '';
+  // last: the last word the bar has or gets. Opening a tab doesn't paint the bar, so the word on screen can be an older tab's
+  function fitBar(last) {   // true: what the bar shows has to change
+    const k = [stage.dataset.theme, place(), last].join(), was = barTight;
+    if (k !== barKey) {
+      barKey = k; const c = nav.cloneNode(true), v = c.querySelectorAll('.vp'), t = placeKeys(true, last);
+      if (menuBtn.parentNode !== nav) c.prepend(menuBtn.cloneNode(true));
+      v[0].innerHTML = t[0]; v[1].innerHTML = t[1]; c.querySelector('#navGrow').hidden = true; c.hidden = false; c.classList.add('top-short');
+      Object.assign(c.style, { visibility: 'hidden', gap: '' });
+      stage.append(c); tagAll(); barNeed = c.getBoundingClientRect().right; c.remove();
+    }
+    barTight = barNeed > innerWidth; return barTight !== was;
+  }
+  if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { barKey = ''; layoutSoon(); });   // the words' own font came in
   function paintNav() {
-    navAna = S.anaMode;
-    const P = place(), st = S.shell.bar, words = st === 'W', tOn = P === 'truss';
+    navAna = S.anaMode; fitBar(lastWord());
+    const P = place(), st = barSt(), words = st === 'W', tOn = P === 'truss';
     // the innerHTML below replaces the view buttons: the one that had focus gets it back (#782, UI-K2, WCAG 2.4.3)
     const had = vpT.contains(document.activeElement) || vpA.contains(document.activeElement) ? document.activeElement : null;
-    const same = had && (had.id ? '#' + had.id : had.dataset.sw ? `[data-sw="${had.dataset.sw}"]` : `[data-go="${had.dataset.go}"]`);
+    // a word that goes for want of room hands it to its place's lit switch, and › to ‹ (BPD-101, UI-W15)
+    const same = had && !words && !had.dataset.sw ? `[data-sw^="${had.dataset.go[0]}"][aria-pressed="true"]` : had && (had.id ? '#' + had.id : had.dataset.sw ? `[data-sw="${had.dataset.sw}"]` : `[data-go="${had.dataset.go}"]`);
     nav.hidden = st === 'T'; barTabBox.hidden = st !== 'T';
     if (st === 'T') { if (menuBtn.parentNode !== barTabBox) barTabBox.prepend(menuBtn); }
     else if (menuBtn.parentNode !== nav) nav.prepend(menuBtn);
     vpT.className = 'vp ' + (tOn ? 'on' : 'off'); vpA.className = 'vp ' + (tOn ? 'off' : 'on');
-    vpT.innerHTML = (words ? `<button type="button" class="lab" data-go="truss" aria-pressed="${tOn}">Truss</button>` : '') + sw('t', S.anaMode);
-    const n = passCount();
-    vpA.innerHTML = (words ? `<button type="button" class="lab" data-go="analysis" aria-pressed="${!tOn}">Analysis${n ? ` <span class="badge" title="designs that pass in the sweep">${n.toLocaleString()}</span>` : ''}</button>` : '') + sw('a', S.tab === 'c3' ? 'c3' : 'trade')
-      + (words ? `<button type="button" class="lab" data-go="analysis" id="navLast" title="The analysis tab you were on">${TABNAME[S.tab] || ''}</button>` : '');
+    [vpT.innerHTML, vpA.innerHTML] = placeKeys(words, lastWord());
     if (same) { const e = nav.querySelector(same); if (e) e.focus({ preventScroll: true }); }
     backBtn.disabled = !S.shell.hist.length;
-    growBar.hidden = st === 'W'; foldBar.setAttribute('aria-label', st === 'W' ? 'Shrink the top bar to icons' : 'Shrink the top bar to a tab');
+    const onGrow = document.activeElement === growBar; growBar.hidden = words || barTight; if (onGrow && growBar.hidden && st !== 'T') foldBar.focus({ preventScroll: true });
+    foldBar.setAttribute('aria-label', st === 'W' ? 'Shrink the top bar to icons' : 'Shrink the top bar to a tab');
     growBar.setAttribute('aria-label', 'Grow the top bar to words and icons');
     barTab.textContent = `› ${P === 'truss' ? 'Truss' : 'Analysis'} · ${(P === 'truss' ? S.anaMode === '3d' : S.tab === 'c3') ? '3D' : '2D'}`;
     barTab.setAttribute('aria-label', barTab.textContent.slice(2) + ', show the top bar');   // the words shown, without the ›, then what it does (#1010, WCAG 2.5.3)
@@ -196,7 +222,7 @@ if (!SH_CLASSIC) {
   }
   backBtn.addEventListener('click', () => { const p = S.shell.hist.pop(); if (p) go(p, true); });
   // the pressed key is gone when the bar folds to its tab, opens from it or grows to words: focus goes to the key that undoes the step (UI-K2: never <body>; #242)
-  foldBar.addEventListener('click', () => { S.shell.bar = S.shell.bar === 'W' ? 'I' : 'T'; save(); paintNav(); if (S.shell.bar === 'T') barTab.focus({ preventScroll: true }); });
+  foldBar.addEventListener('click', () => { S.shell.bar = barSt() === 'W' ? 'I' : 'T'; save(); paintNav(); if (S.shell.bar === 'T') barTab.focus({ preventScroll: true }); });
   growBar.addEventListener('click', () => { S.shell.bar = 'W'; save(); paintNav(); foldBar.focus({ preventScroll: true }); });
   barTab.addEventListener('click', () => { S.shell.bar = 'I'; save(); paintNav(); foldBar.focus({ preventScroll: true }); });
 
@@ -1066,7 +1092,7 @@ if (!SH_CLASSIC) {
   let inFit = '', inTry = '';   // the stage and windows (fitKey) Inputs is fitted to its icons for, or ''; and the ones the words were last tried in
   let inPeek = false, inAsk = false;   // the words were asked for; a press inside the window is being handled
   wins.inputs.addEventListener('click', ev => { inAsk = !inHov || !!ev.target.closest('[data-step="grow"]'); setTimeout(() => { inAsk = false; }, 0); }, true);
-  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && w.pip === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, w.view, w.drawing, w.sweep].join() : ''; };
+  const fitKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && S.tab === 'hist' && w.inputs === 'W' && w.pip === 'W' && !pipAt && !inPage ? [innerWidth, innerHeight, barSt(), stage.dataset.theme, w.view, w.drawing, w.sweep].join() : ''; };
   // draws Inputs as fitted (its icons, or the peek) or, on = false, as its saved state again
   function fitInputs(on) {
     const I = wins.inputs, st = S.shell.w[place()].inputs, W = on ? inPeek : st === 'W', first = on && !I.dataset.fit;
@@ -1326,13 +1352,17 @@ if (!SH_CLASSIC) {
   // to spare, so a few px never make the card jump. Hidden from sight only (.top-short in shell.css): the spoken names keep the count and the limits
   let topStep = 0;
   function fitTop(vw) {
+    // BPD-101 (UI-W1): the words give way to the icons, or come back; then, where even the icons don't fit, less space between the keys, never smaller keys
+    const on = vpA.querySelector('#navLast'); if (fitBar(on ? on.textContent : lastWord())) paintNav();
+    nav.style.gap = ''; const own = parseFloat(getComputedStyle(nav).columnGap) || 0;
+    if (barSt() === 'I') for (const g of [3, 0]) if (g < own && nav.getBoundingClientRect().right > vw) nav.style.gap = g + 'px';
     const was = topStep, bar = S.shell.bar === 'T' ? barTabBox : nav; let navR, cw;
     const show = step => {
       nav.classList.toggle('top-short', step === 1 || step === 2); card.classList.toggle('top-short', step === 2);
       navR = bar.getBoundingClientRect(); cw = card.offsetWidth || 360;
     };
     for (topStep = 0; topStep < 3; topStep++) { show(topStep); if (navR.right + 12 + cw <= vw - M - (topStep < was ? 24 : 0)) break; }
-    if (topStep === 3) show(3);
+    if (topStep === 3) { show(3); if (navR.right > vw) { nav.classList.add('top-short'); navR = bar.getBoundingClientRect(); } }   // the words fit without the count only
     return { navR, cw, down: topStep === 3 };
   }
   // noRoom === true: this frame's first pass found less height for View options than its title row (#962), so this pass shows its tab
@@ -1378,7 +1408,9 @@ if (!SH_CLASSIC) {
     // the cube's home is under the band the card makes (placeCube below), wherever the card is
     if (cardDown) {
       if (cw > vw - 2 * M) { card.classList.add('res-wrap'); card.style.maxWidth = (vw - 2 * M) + 'px'; cw = card.offsetWidth || vw - 2 * M; }
-      cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + 8);
+      // BPD-104 (#1120, UI-K4, ART-S5): 8 px under the bar, and 14 where a key's focus ring and the card's frame need them: in the Notebook looks the
+      // ring ends 7 px under the bar (its keys fill it) and the card's frame is drawn 6 px outside the card. The bar as a tab has its rings inside it
+      cl = Math.max(M, vw - M - cw); cTop = Math.ceil(barB + (S.shell.bar !== 'T' && stage.dataset.theme.startsWith('notebook-calc') ? 14 : 8));
     }
     card.style.left = cl + 'px'; card.style.top = cTop + 'px';
     let cardB = card.getBoundingClientRect().bottom || 46, badgeB_ = 0;

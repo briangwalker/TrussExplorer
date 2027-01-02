@@ -378,6 +378,34 @@ try {
     check('1024 x 768, no badge on this visit: \'fits\' is at the top right, as before', await p.evaluate(() => !!document.querySelector('#draw [data-callout="fits"][data-moved]')));
     await close(p, 'no badge');
   }
+  // ---- (7c) BPD-104 (#1120, UI-D7, UI-M4): where the card has its own row, the badge hangs lower, and Home makes way for it: the books and the callouts
+  // stay clear of the badge's room, by a slide or a slightly smaller fit, and nothing lands on the small view's default box. Down to 600 px
+  const spot = p => p.evaluate(() => {
+    const d = document.getElementById('draw'), room = __shell.badgeHome, pip = __shell.pipDefault, bar = document.getElementById('shellNav').getBoundingClientRect(), card = document.getElementById('resCard').getBoundingClientRect();
+    const hit = (o, sel, g) => [...d.querySelectorAll(sel)].filter(e => { const r = e.getBoundingClientRect(); return o && r.left - g < o.r && r.right + g > o.l && r.top - g < o.b && r.bottom + g > o.t; }).map(e => e.dataset.keep);
+    const x = [...d.querySelectorAll('circle[data-n]')].map(e => e.getBoundingClientRect().left);
+    return { view: d.getAttribute('viewBox'), gap: Math.round(card.top - bar.bottom), room: !!room, onBadge: hit(room, '[data-keep="books"], [data-keep="callout"]', 0), onPip: hit(pip, '[data-keep]', 0), wide: Math.round(Math.max(...x) - Math.min(...x)) };
+  });
+  for (const [w, h] of [[880, 680], [800, 680], [740, 560], [600, 600]]) {
+    const p = await open({ size: { width: w, height: h } }), tag = `#1120 ${w} x ${h}`; await p.clock.runFor(1000); const a = await spot(p);
+    check(`${tag}: the card stands 14 px under the bar, and the badge's room is clear of the books and the callouts`, a.gap === 14 && a.room && !a.onBadge.length, JSON.stringify(a));
+    check(`${tag}: nothing went onto the small view's default box, and the bridge is 150 px wide or more`, !a.onPip.length && a.wide >= 150, JSON.stringify(a));
+    await p.click('#myBridge'); await p.clock.runFor(1000);   // on again and off, as in (7b): then no badge is left
+    for (const v of [true, false]) { await p.evaluate(v => { const s = document.getElementById('swRestless'); s.checked = v; s.dispatchEvent(new Event('change', { bubbles: true })); }, v); await p.clock.runFor(500); }
+    await p.evaluate(() => TrussApp.redraw()); const z = await spot(p);
+    check(`${tag}: the badge going away moves nothing`, !(await badge(p)).shown && z.view === a.view, `${a.view} → ${z.view}`);
+    await close(p, tag);
+  }
+  {
+    const p = await open({ size: { width: 880, height: 680 }, stored: '{"stopped":true}' }), tag = '#1120 turned on by hand'; await p.clock.runFor(1000); const a = await spot(p);
+    await p.evaluate(() => { const s = document.getElementById('swRestless'); s.checked = true; s.dispatchEvent(new Event('change', { bubbles: true })); }); await p.clock.runFor(500); await p.evaluate(() => TrussApp.redraw()); const z = await spot(p);
+    check(`${tag}: the badge coming doesn't move the drawing`, !a.room && z.room && (await badge(p)).shown && z.view === a.view, `${a.view} → ${z.view}`);
+    await p.focus('#drawWrap'); await p.keyboard.press('Home'); await p.clock.runFor(100); const k = await spot(p);
+    check(`${tag}: ... and the next Home makes way for it`, k.view !== a.view && !k.onBadge.length && !k.onPip.length, JSON.stringify(k));
+    await p.keyboard.press('+'); await p.clock.runFor(100); const u = (await spot(p)).view; await p.evaluate(() => TrussApp.redraw());
+    check(`${tag}: a zoomed view stays as it is at a redraw`, u !== k.view && (await spot(p)).view === u, u);
+    await close(p, tag);
+  }
 
   // ---- (8) the small view in Analysis
   {
