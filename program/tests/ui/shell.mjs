@@ -1384,6 +1384,38 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('RMA-152: touch: no script errors', u.errs.length === 0, u.errs.join(' | ')); await c.close();
   }
 
+  // RMA-156 (#1111, UI-K4, ART-S5): in Inputs the key with the keyboard focus lies above the next one, so the right side of its ring shows; before, the next key covered it.
+  // 'right' is the share of the key's right edge with a pixel that changed by 24 levels or more within 8 px of it, unfocused against focused. In Wireframe the
+  // 3 px between Parabola and its ring show the panel, not the picked Flat beside it ('gap': the share of rows where the 2nd pixel left of Parabola went from Flat's colour to the panel's,
+  // give or take 48, as the panel is 94 % opaque). The Notebook ring is dashed, so there 'right' is 0.7, not 1
+  { const u = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(u);
+    const edge = async (q, pick = '') => {
+      await u.mouse.move(2, 450);
+      const at = () => u.evaluate(q => { const r = document.querySelector(q).getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; }, q);
+      await u.evaluate(q => { document.activeElement.blur(); document.querySelector(q).scrollIntoView({ block: 'center', inline: 'nearest' }); }, q); await u.waitForTimeout(120);
+      const box = await at(), x = Math.floor(box[0]) - 10, y = Math.floor(box[1]) - 10, clip = { x, y, width: Math.ceil(box[2]) + 20, height: Math.ceil(box[3]) + 20 }, off = await u.screenshot({ clip });
+      await u.keyboard.press('Shift'); const fv = await u.evaluate(q => { const e = document.querySelector(q); e.focus({ preventScroll: true }); return e.matches(':focus-visible'); }, q); await u.waitForTimeout(120);
+      const now = await at(), on = await u.screenshot({ clip });
+      const r = await u.evaluate(async ([a, b, k, pick]) => {
+        const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, im.width, im.height); };
+        const A = await px(a), B = await px(b), rgb = (D, x, y) => [...D.data.slice((y * D.width + x) * 4, (y * D.width + x) * 4 + 3)], far = (m, n) => m.reduce((t, v, i) => t + Math.abs(v - n[i]), 0);
+        const css = v => { const c = document.createElement('canvas'), g = c.getContext('2d'); g.fillStyle = v; g.fillRect(0, 0, 1, 1); return [...g.getImageData(0, 0, 1, 1).data.slice(0, 3)]; };
+        const l = Math.round(k[0]), r = Math.round(k[0] + k[2]), t = Math.round(k[1]) + 6, e = Math.round(k[1] + k[3]) - 6; let right = 0, gap = 0;
+        const flat = pick && css(getComputedStyle(document.querySelector(pick)).backgroundColor), pan = css(getComputedStyle(document.getElementById('stage')).getPropertyValue('--te-panel'));
+        for (let y = t; y < e; y++) { for (let d = 0; d < 8; d++) if (far(rgb(A, r + d, y), rgb(B, r + d, y)) >= 24) { right++; break; }
+          if (pick && far(rgb(A, l - 2, y), flat) < 24 && far(rgb(B, l - 2, y), pan) < 48) gap++; }
+        return { right: +(right / (e - t)).toFixed(2), gap: +(gap / (e - t)).toFixed(2) }; }, [off.toString('base64'), on.toString('base64'), [box[0] - x, box[1] - y, box[2], box[3]], pick]);
+      return { q, fv, same: box.join() === now.join(), ...r }; };
+    for (const th of ['wireframe', 'notebook-calc']) {
+      await u.evaluate(th => { __shell.applyTheme(th); __shell.setState('inputs', 'W'); document.querySelectorAll('#inputsPane details').forEach(d => { d.open = true; }); }, th); await u.waitForTimeout(500);
+      const o = []; for (const q of ['#topShape [data-v="flat"]', '#pattern [data-v="pratt"]', '#addLoad [data-v="uniform"]']) o.push(await edge(q));
+      check(`RMA-156: ${th}: with the focus from the keyboard on Flat, Pratt and + Uniform, the right side of the ring shows`, o.every(r => r.fv && r.right >= 0.5), JSON.stringify(o));
+      check(`RMA-156: ${th}: and the key keeps its place and size`, o.every(r => r.same), JSON.stringify(o.map(r => r.same)));
+      if (th === 'wireframe') { const g = await edge('#topShape [data-v="parabola"]', '#topShape [data-v="flat"]'), on = await u.evaluate(() => document.querySelector('#topShape [data-v="flat"]').classList.contains('on'));
+        check('RMA-156: wireframe: beside the picked Flat, the gap between Parabola and its ring shows the panel', on && g.fv && g.same && g.gap >= 0.9, JSON.stringify({ on, ...g })); } }
+    check('RMA-156: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // #1006 (ART-S5, UI-K4, WCAG 1.4.11): the top bar folded to its tab: the ring on ☰ and on 'Show the top bar' reads in every theme, OG too
   // Only pixels that change by 24 levels or more count (n24, med24; RMA-147), so faint wood grain doesn't; n and med are printed to compare
   { const u = await openPage(b, srv.url); await u.waitForTimeout(500);
