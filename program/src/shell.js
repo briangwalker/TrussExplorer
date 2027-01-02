@@ -1200,7 +1200,6 @@ if (!SH_CLASSIC) {
   // UIE-59 (#1134, UI-W17, ART-K2, WCAG 2.4.11): a window's words asked for by a press count as a window, so while they show, a hovered peek of another
   // window takes the layer above theirs (79), on a solid ground where it lies over them; an open results list goes one up again (UI-W8). The small
   // view's peek has its own (#1115, in layout), and the ground of Drawing or the Chart key is groundKeyPeek()'s. It writes only what changes
-  const overOpen = (W, p) => !!p && [pipS() === 'W' && PIP, W === wins.view && wins.inputs].some(e => { const r = e && e.getClientRects().length && e.getBoundingClientRect(); return !!r && p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom; });
   let resZ = '';   // the results list's layer over the small view's peek, from layout()
   function layerPeeks() {
     const put = (e, k, v) => { if (e.style[k] !== v) e.style[k] = v; }, box = e => e.getClientRects().length ? e.getBoundingClientRect() : null;
@@ -1211,8 +1210,7 @@ if (!SH_CLASSIC) {
     for (const W of [wins.view, wins.inputs, wins.sweep]) {
       // RMA-160 (#1130): the folded Sweep bar's hovered peek moves no window, so it may lie over any of them: solid there too, words asked for or not
       const bar = W === wins.sweep && !sweepPeek && S.shell.w[place()].sweep === 'T' && W.classList.contains('peek');
-      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom)
-        || (W !== wins.sweep && W.classList.contains('peek') && overOpen(W, box(W)));   // RMA-161 (#1109): the small view beside the view control stands where the peeks of View options and Inputs open, or sends them over Inputs
+      const p = (bar || hov.includes(W)) && box(W), over = !!p && (bar ? Object.values(wins).filter(q => q !== W).map(box).filter(Boolean) : asked).some(r => p.left < r.right && r.left < p.right && p.top < r.bottom && r.top < p.bottom);
       if (over) { if (W.style.opacity !== '1') { W.style.backgroundColor = 'rgb(from var(--te-panel) r g b / 1)'; W.style.opacity = '1'; if (W === wins.inputs) W.dataset.solid = '1'; } }
       // layout() takes it off the other two; Inputs' peek opens and closes without one, and its icons and its own words keep theirs
       else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
@@ -1929,8 +1927,9 @@ if (!SH_CLASSIC) {
     }
     // UIE-51, UIE-52 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window, or the Design history list, it has a solid
     // ground, so their words don't show through
-    { const on = anal && !vFit && st.view === 'T' && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');
-      const over = on && [dShown && D, hp].some(e => { const d = e && e.getClientRects().length && e.getBoundingClientRect(); return d && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom; });
+    // RMA-161 (#1109): and over the small view beside the view control or Inputs, pressed open as well: there is little room beside them
+    { const on = anal && (pipSide || (!vFit && st.view === 'T')) && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');
+      const over = on && [dShown && D, hp, pipSide && PIP, pipSide && I].some(e => { const d = e && e.getClientRects().length && e.getBoundingClientRect(); return d && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom; });
       V.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; V.style.opacity = over ? '1' : ''; }
     // BPD-99 (UI-W15, ART-K2): the Sweep bar's words over the small view on a low page have a solid ground
     if (sweepLow || W.dataset.low) { W.dataset.low = sweepLow ? '1' : ''; W.style.backgroundColor = sweepLow ? 'rgb(from var(--te-panel) r g b / 1)' : ''; W.style.opacity = sweepLow ? '1' : ''; }
