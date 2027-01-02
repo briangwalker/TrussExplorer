@@ -20,7 +20,7 @@ const runSweep = async p => {
 const bumpBook = async p => { await p.evaluate(() => { const i = document.getElementById('bookLen'); i.value = String(+i.value + 2); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); }); await p.waitForTimeout(900); };
 const st = (p, id) => p.evaluate(id => {
   const cv = document.getElementById(id), el = cv.parentElement.querySelector(':scope > .chartstate'), btn = el && el.querySelector('.cs-run');
-  return { kind: cv.dataset.chartState, dots: +cv.dataset.dots, alpha: +cv.dataset.dotAlpha, note: el ? { cls: el.className, role: el.getAttribute('role'), live: el.getAttribute('aria-live'), text: el.querySelector('.cs-msg').textContent, btn: btn ? btn.textContent : null, vis: el.getBoundingClientRect().width > 0 } : null,
+  return { kind: cv.dataset.chartState, dots: +cv.dataset.dots, alpha: +cv.dataset.dotAlpha, full: getComputedStyle(document.getElementById('stage')).getPropertyValue('--te-chart-dot').trim() === 'pixel' ? 1 : 0.7, note: el ? { cls: el.className, role: el.getAttribute('role'), live: el.getAttribute('aria-live'), text: el.querySelector('.cs-msg').textContent, btn: btn ? btn.textContent : null, vis: el.getBoundingClientRect().width > 0 } : null,
     barStale: document.getElementById('win-sweep') ? document.getElementById('win-sweep').classList.contains('stale') : null,
     lv: (lv => lv ? { role: lv.getAttribute('role'), live: lv.getAttribute('aria-live'), text: lv.textContent, n: cv.parentElement.querySelectorAll(':scope > .cs-live').length, same: lv.__mark === 1, banner: !!el && !el.hasAttribute('role') && !el.hasAttribute('aria-live') } : null)(cv.parentElement.querySelector(':scope > .cs-live')) };
 }, id);
@@ -131,7 +131,7 @@ try {
   check('after a sweep: focus on the note\'s button moved to Run sweep, not to the page', F.ok, JSON.stringify(F));
   s = await st(p, 'tradeCanvas');
   check('after a sweep: the chart is fresh, with many dots and no note or banner', s.kind === 'fresh' && s.dots > 1 && !s.note, JSON.stringify(s));
-  check('after a sweep: full-strength dots', s.alpha === 0.7, JSON.stringify(s));
+  check('after a sweep: full-strength dots', s.alpha === s.full, JSON.stringify(s));
   check('after a sweep: the bar is not striped', s.barStale === false);
 
   // 3. change an input: out of date
@@ -153,7 +153,7 @@ try {
   F = await focusOk();
   check('run again: focus on the banner\'s button moved to Run sweep, not to the page', F.ok, JSON.stringify(F));
   s = await st(p, 'tradeCanvas');
-  check('run again: the banner is gone and the dots are full strength', s.kind === 'fresh' && !s.note && s.alpha === 0.7, JSON.stringify(s));
+  check('run again: the banner is gone and the dots are full strength', s.kind === 'fresh' && !s.note && s.alpha === s.full, JSON.stringify(s));
   check('run again: the bar is not striped', s.barStale === false);
   // TE-B-2250b: the note names the input itself where one word for its whole part sent the person to the wrong heading in Inputs. Each is changed
   // alone and put back. E and Book 1 keep their part's word.
@@ -289,7 +289,7 @@ try {
   check('quick look: after a pilot the chart is in its quick-look state', s.kind === 'quick-look', JSON.stringify(s));
   check('quick look: the banner says it shows only the pilot\'s {n} random designs (chart.state.quickLook)', !!s.note && s.note.vis && pilotN > 0 && s.note.text === T.t('chart.state.quickLook').replace('{n}', pilotN.toLocaleString('en-US')), JSON.stringify(s.note));
   check('quick look: the chart\'s one live region (from page load) carries the banner\'s words', !!s.note && !!s.lv && s.lv.same && s.lv.n === 1 && s.lv.role === 'status' && s.lv.live === 'polite' && s.lv.text === s.note.text && s.lv.banner, JSON.stringify(s.lv));
-  check('quick look: the dots are full strength (a quick look is not out of date)', s.alpha === 0.7, JSON.stringify(s));
+  check('quick look: the dots are full strength (a quick look is not out of date)', s.alpha === s.full, JSON.stringify(s));
   check('quick look: the banner offers the full search (chart.state.goFull)', !!s.note && s.note.btn === T.t('chart.state.goFull'), JSON.stringify(s.note));
   // the same handler as the pilot box's 'Looks right: run the full search…' (#bigFull): both open the same full-search dialog with the same words
   // (the handler sits inside the app's closure, so the test compares what each button does rather than wrapping the function)

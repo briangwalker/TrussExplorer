@@ -24,11 +24,13 @@ const spy = () => { const P = CanvasRenderingContext2D.prototype, f = P.fillText
   P.clearRect = function (x, y, w, h) { if (!x && !y) { window.__note[this.canvas.id || 'small'] = []; window.__paints = (window.__paints || 0) + 1; } return c.apply(this, arguments); };
   // what lies behind a line's letters when they are drawn: every pixel of a letter or within 1 CSS px of one, against the chart's ground
   const rgb = c => { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data]; };
+  // where a theme gives the chart a screen of its own (--te-chart-ink), words in --bad stand on the results card's pale patch (ART-W16)
+  const patched = (cv, col) => { const v = getComputedStyle(cv), x = document.createElement('canvas').getContext('2d'); x.fillStyle = v.getPropertyValue('--bad').trim(); return !!v.getPropertyValue('--te-chart-ink').trim() && x.fillStyle === col; };
   const groundOf = cv => { for (let e = cv; e; e = e.parentElement) { const q = rgb(getComputedStyle(e).backgroundColor); if (q[3]) return q; } return [255, 255, 255, 255]; };
   const lum = c => { const [r, g, b] = c.map(v => (v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
   window.__ratio = (a, b) => { const [hi, lo] = [lum(a), lum(b)].sort((p, q) => q - p); return (hi + 0.05) / (lo + 0.05); };
   const behind = (g, x0, y0, w, h, draw) => { const cv = g.canvas, d = cv.width / cv.clientWidth, X = Math.max(0, Math.floor(x0 * d) - 3), Y = Math.max(0, Math.floor(y0 * d) - 3), W = Math.ceil(w * d) + 6, H = Math.ceil(h * d) + 6;
-    const a = g.getImageData(X, Y, W, H).data; draw(); const z = g.getImageData(X, Y, W, H).data, k = Math.ceil(d), G = groundOf(cv), on = new Uint8Array(W * H); let all = 0, off = 0;
+    const a = g.getImageData(X, Y, W, H).data; draw(); const z = g.getImageData(X, Y, W, H).data, k = Math.ceil(d), G = patched(cv, g.fillStyle) ? rgb('#f6f8ec') : groundOf(cv), on = new Uint8Array(W * H); let all = 0, off = 0;
     for (let i = 0; i < W * H; i++) if ([0, 1, 2, 3].some(c => a[4 * i + c] !== z[4 * i + c])) for (let v = -k; v <= k; v++) for (let u = Math.abs(v) - k; u <= k - Math.abs(v); u++) { const xx = i % W + u, yy = (i / W | 0) + v; if (xx >= 0 && yy >= 0 && xx < W && yy < H) on[yy * W + xx] = 1; }
     // an empty pixel shows the ground itself; a drawn one must be the ground's colour (3 of 255 for rounding)
     for (let i = 0; i < W * H; i++) if (on[i]) { all++; if (a[4 * i + 3] && [0, 1, 2].some(c => Math.abs(a[4 * i + c] * a[4 * i + 3] / 255 + G[c] * (1 - a[4 * i + 3] / 255) - G[c]) > 3)) off++; }

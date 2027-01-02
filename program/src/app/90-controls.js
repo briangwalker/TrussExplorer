@@ -275,6 +275,7 @@ function setFsCore(key) {
   ['fsBar', 'fsFoot', 'fsPanelBody'].forEach(id => { $(id).innerHTML = ''; });
   if (fsEl === 'inputs') { $('inputsPane').classList.remove('fsOn'); $('inputsPane').style.zoom = ''; $('inputsPane').style.removeProperty('width'); $('inputsPane').style.removeProperty('height'); }
   if (fsEl === '#sideSheet' && key !== '#sideSheet') { v2.zoom = 1; v2.px = 0; v2.py = 0; v3.yaw = -0.55; v3.pitch = 0.42; v3.zoom = 1; v3.px = 0; v3.py = 0; }
+  if (key === '#trackBody' && fsEl !== key) chartPlot.open();   // Analysis opens: LCD dots plot from right to left (ART-M6)
   fsEl = key ? (key === '#inputsPane' ? 'inputs' : key) : null;
   document.body.classList.toggle('fsmode', !!key); $('fsExit').hidden = true; $('dockEsc').hidden = !key; setTimeout(paintView, 0);
   // the inputs in full screen use the condensed layout so more of them fit at once

@@ -28,15 +28,38 @@ function setupCanvas(cv) {
   const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   return { ctx, w, h };
 }
+// The chart's own look (ART-M6, #211), set by a theme on #stage; without these the chart is as it always was. --te-chart-grid, --te-chart-ink
+// (the numbers and words of the axes), --te-chart-font (a family, or a size and a family), --te-chart-dot: round | pixel. pixel = the dots are
+// LCD cells, and they plot from right to left when Analysis opens: --te-dot is a dot's size (2 to 12 px, 6), --lcd-pixel one cell's (2 to 8 px, 3).
+// A chart in the small view (small) stays as it was, on its window's own ground (ART-W16).
+function chartLook(small) {
+  if (small) return { pixel: false, cell: 1, n: 1, grid: cssv('--line'), ink: '', font: '' };
+  const num = (v, lo, hi, d) => { const n = parseFloat(cssv(v)); return n >= lo && n <= hi ? n : d; }, font = cssv('--te-chart-font');
+  const cell = num('--lcd-pixel', 2, 8, 3), dpr = window.devicePixelRatio || 1;   // a cell is whole device pixels, so its edges are crisp
+  return { pixel: cssv('--te-chart-dot') === 'pixel', cell: Math.max(1, Math.round(cell * dpr)) / dpr, n: Math.max(1, Math.round(num('--te-dot', 2, 12, 6) / cell)),
+    grid: cssv('--te-chart-grid') || cssv('--line'), ink: cssv('--te-chart-ink'), font: !font ? '' : /^[\d.]+px\s/.test(font) ? font : '16px ' + font };
+}
+const CHART_PATCH = '#f6f8ec';   // as on the calculator's results card
+// one dot in LCD cells, on the screen's own grid of cells: n x n of them for a design, the outline of that square for a ring, a plus of five cells
+// for a refined design, and for no result (ART-C7) a base of three cells with an upright on its middle
+function cellDot(ctx, L, x, y, kind) {
+  const c = L.cell, at = (v, n) => Math.round(v / c - n / 2) * c;
+  if (kind === 'refined') { const a = at(x, 3), b = at(y, 3); ctx.beginPath(); ctx.rect(a + c, b, c, c); ctx.rect(a, b + c, 3 * c, c); ctx.rect(a + c, b + 2 * c, c, c); ctx.fill(); return; }
+  if (kind === 'none') { const a = at(x, 3), b = at(y, 3); ctx.beginPath(); ctx.rect(a + c, b, c, 2 * c); ctx.rect(a, b + 2 * c, 3 * c, c); ctx.fill(); return; }
+  const a = at(x, L.n), b = at(y, L.n), d = L.n * c;
+  if (kind === 'ring') { ctx.strokeRect(a + 0.5, b + 0.5, d - 1, d - 1); return; }
+  ctx.fillRect(a, b, d, d);
+}
 function axes(ctx, w, h, xr, yr, xl, yl, pad) {
   const P = pad || { l: 58, r: 14, t: 12, b: 40 };
   const X = v => P.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - P.l - P.r);
   const Y = v => h - P.b - (v - yr[0]) / (yr[1] - yr[0]) * (h - P.t - P.b);
-  ctx.font = '11px IBM Plex Mono, monospace'; ctx.lineWidth = 1;
-  ctx.strokeStyle = cssv('--line'); ctx.fillStyle = cssv('--muted');
+  const L = chartLook(pad === SMALL_P);
+  ctx.font = L.font || '11px IBM Plex Mono, monospace'; ctx.lineWidth = 1;
+  ctx.strokeStyle = L.grid; ctx.fillStyle = L.ink || cssv('--muted');
   niceTicks(xr[0], xr[1], 6).forEach(v => { const x = X(v); ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, h - P.b); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(String(v), x, h - P.b + 14); });
   niceTicks(yr[0], yr[1], 5).forEach(v => { const y = Y(v); ctx.beginPath(); ctx.moveTo(P.l, y); ctx.lineTo(w - P.r, y); ctx.stroke(); ctx.textAlign = 'right'; ctx.fillText(String(v), P.l - 6, y + 4); });
-  ctx.fillStyle = cssv('--ink'); ctx.textAlign = 'center'; ctx.fillText(xl, P.l + (w - P.l - P.r) / 2, h - 6);
+  ctx.fillStyle = L.ink || cssv('--ink'); ctx.textAlign = 'center'; ctx.fillText(xl, P.l + (w - P.l - P.r) / 2, h - 6);
   ctx.save(); ctx.translate(13, P.t + (h - P.t - P.b) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText(yl, 0, 0); ctx.restore();
   return { X, Y, P };
 }
@@ -572,6 +595,46 @@ const noteWatch = (() => {
   const arm = () => { if (cv && !timer) timer = setTimeout(tick, 250); };
   return { on(c, b) { if (c.id !== 'tradeCanvas') return; cv = c; drawn = seen = b ? sig(b) : 'off'; arm(); }, off(c) { if (c === cv) cv = null; } };
 })();
+// ART-M6, "Dots" in art-spec: when Analysis opens, LCD dots plot from right to left: nothing for 150 ms, then evenly for 1800 ms
+// (TrussSceneMotion.dots), counted from the scene's landing when a scene plays. The axes, the needed line and your bridge's mark are there from
+// the start. Only the picture waits: every dot can be pointed at, clicked and reached by key at once, and a key on the chart ends the plot.
+// Two paints, never one per frame: the chart without its dots (bare) and the whole chart; each frame shows more of the second, by whole cells.
+// cv.dataset.plotting is there while it runs (tests). Reduced motion, or round dots: nothing here runs.
+const chartPlot = (() => {
+  let t0 = 0, raf = 0, bare = null, run = null, landed = true;   // landed: the clock already counts from a scene's landing
+  const M = window.TrussSceneMotion, still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const copy = cv => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; };
+  const stop = () => { cancelAnimationFrame(raf); if (run) delete run.cv.dataset.plotting; run = bare = null; };
+  function open() {   // Analysis opens (setFsCore, 90-controls.js)
+    stop(); landed = false; t0 = M && chartLook().pixel && !still() ? performance.now() : 0; if (!t0) return;
+    // the last visit's dots would show until the first paint: take them off, and make sure that paint comes
+    ['tradeCanvas', 'c3Canvas'].forEach(id => { const cv = $(id); cv.width = cv.width; }); trackDrawn = '';
+  }
+  const over = cv => still() || kbOn(cv) || M.dots(performance.now() - t0) >= 1;
+  // before the whole chart is painted: paint(true) paints it without its dots
+  function before(cv, paint) { stop(); if (!t0) return; if (over(cv)) { t0 = 0; return; } paint(); bare = copy(cv); }
+  // after: left and width of the plot, in CSS px
+  function after(cv, left, width) {
+    if (!bare) return;
+    run = { cv, bare, full: copy(cv), left, width, k: cv.width / (cv.clientWidth || cv.width) || 1, cell: chartLook().cell, at: -1 }; cv.dataset.plotting = '1'; frame();
+  }
+  function frame() {
+    const r = run; if (!r) return;
+    if (!landed && document.querySelector('#stage .te-scene')) { landed = true; t0 = performance.now() + M.landing(1000); }   // a scene's layer comes a few frames after the chart's first paint
+    const end = over(r.cv), ctx = r.cv.getContext('2d'), W = r.full.width, H = r.full.height;
+    if (r.cv.width !== W || r.cv.height !== H) { stop(); return; }   // painted or sized by someone else meanwhile
+    const x = end ? 0 : Math.round(Math.ceil((r.left + (1 - M.dots(performance.now() - t0)) * r.width) / r.cell) * r.cell * r.k);
+    if (x !== r.at) {
+      r.at = x; ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.clearRect(0, 0, W, H);
+      if (x > 0) ctx.drawImage(r.bare, 0, 0, Math.min(x, W), H, 0, 0, Math.min(x, W), H);
+      if (x < W) ctx.drawImage(r.full, x, 0, W - x, H, x, 0, W - x, H);
+      ctx.restore();
+    }
+    if (end) { stop(); t0 = 0; return; }
+    raf = requestAnimationFrame(frame);
+  }
+  return { open, before, after };
+})();
 function paintTrade(cv, opts) {
   const o = opts || {}, small = !!o.small;
   const sv = shownSaved();
@@ -617,10 +680,12 @@ function paintTrade(cv, opts) {
   }
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
   const A = axes(ctx, w, h, xr, yr, xl, yl, small ? SMALL_P : undefined);
+  const L = chartLook(small), bare = !!o.bare;   // bare: the axes, the needed line and the note only, for the plot from right to left
   ctx.save(); ctx.beginPath(); ctx.rect(A.P.l, A.P.t, w - A.P.l - A.P.r, h - A.P.t - A.P.b); ctx.clip();
   if (classic) {
-    ctx.setLineDash([5, 4]); ctx.strokeStyle = cssv('--warn'); ctx.beginPath(); ctx.moveTo(A.P.l, A.Y(need)); ctx.lineTo(w - A.P.r, A.Y(need)); ctx.stroke(); ctx.setLineDash([]);
-    if (!small) { ctx.fillStyle = cssv('--warn'); ctx.textAlign = 'left'; ctx.fillText(`needed ${need.toFixed(1)} kg (books × FS)`, A.P.l + 4, A.Y(need) - 5); }
+    const c = L.ink || cssv('--warn'); ctx.setLineDash([5, 4]); ctx.strokeStyle = c; if (L.ink) ctx.lineWidth = 2;   // the screen's own ink reads on it, --warn doesn't (ART-W16)
+    ctx.beginPath(); ctx.moveTo(A.P.l, A.Y(need)); ctx.lineTo(w - A.P.r, A.Y(need)); ctx.stroke(); ctx.setLineDash([]);
+    if (!small) { ctx.fillStyle = c; ctx.textAlign = 'left'; ctx.fillText(`needed ${need.toFixed(1)} kg (books × FS)`, A.P.l + 4, A.Y(need) - 5); }
   }
   const drawn = [];
   const leg = [];
@@ -629,7 +694,7 @@ function paintTrade(cv, opts) {
   const tipOf = g => small ? '' : groupTip(g);   // the legend's tips are the main chart's (the small chart has no legend)
   const hiddenRows = new Set(); groups.forEach(g => { if (isHid(g.label)) g.rows.forEach(r => hiddenRows.add(r)); });
   const nrShown = [];
-  groups.forEach((g, gi) => {
+  if (!bare) groups.forEach((g, gi) => {
     const col = S.groupBy === 'none' ? C_ACC : gcolor(gi);
     if (isHid(g.label)) { leg.push({ color: S.groupBy === 'none' ? C_INK : col, label: g.label, g: g.label, off: true, tip: tipOf(g) }); return; }
     g.rows.forEach(q => {
@@ -638,7 +703,11 @@ function paintTrade(cv, opts) {
       if (q.noResult) { if (!nrHidden()) nrShown.push({ p: q, x, y }); return; }   // RMA-25: drawn on top below, its own mark
       drawn.push({ p: q, x, y });
       if (q.refined) return;   // drawn on top below
-      if (q.passes) { ctx.fillStyle = col; ctx.globalAlpha = 0.7 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
+      if (L.pixel) {
+        const ring = !q.passes && S.colorFails; ctx.globalAlpha = (q.passes ? 1 : ring ? 0.45 : 0.3) * fade; ctx.lineWidth = 1;   // a cell is on or off: a design that passes is full strength (ART-W16)
+        if (ring) ctx.strokeStyle = col; else ctx.fillStyle = q.passes ? col : C_ZERO;
+        cellDot(ctx, L, x, y, ring ? 'ring' : 'dot');
+      } else if (q.passes) { ctx.fillStyle = col; ctx.globalAlpha = 0.7 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
       else if (S.colorFails) { ctx.strokeStyle = col; ctx.globalAlpha = 0.45 * fade; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x, y, 2.4, 0, 7); ctx.stroke(); }
       else { ctx.fillStyle = C_ZERO; ctx.globalAlpha = 0.3 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
     });
@@ -648,16 +717,17 @@ function paintTrade(cv, opts) {
     leg.push({ color: S.groupBy === 'none' ? C_INK : col, label: g.label, g: g.label, tip: tipOf(g) });
   });
   // refined designs: small diamonds on top
-  pts.filter(q => q.refined && !q.noResult && !hiddenRows.has(q)).forEach(q => {
+  if (!bare) pts.filter(q => q.refined && !q.noResult && !hiddenRows.has(q)).forEach(q => {
     const x = A.X(fx(q)), y = A.Y(fy(q));
-    ctx.fillStyle = q.passes ? C_TENS : C_BAD; ctx.globalAlpha = 0.9 * fade;
+    ctx.fillStyle = q.passes ? C_TENS : C_BAD; ctx.globalAlpha = (L.pixel && q.passes ? 1 : 0.9) * fade;
+    if (L.pixel) { cellDot(ctx, L, x, y, 'refined'); return; }
     ctx.beginPath(); ctx.moveTo(x, y - 3.4); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 3.4); ctx.lineTo(x - 3.4, y); ctx.closePath(); ctx.fill();
   });
   // RMA-25 (ART-C7): the no-result marks, plain ink, on top of the dots
-  if (nrShown.length) { ctx.strokeStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { nrMark(ctx, q.x, q.y, 6); drawn.push(q); }); }
+  if (nrShown.length) { ctx.strokeStyle = ctx.fillStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { if (L.pixel) cellDot(ctx, L, q.x, q.y, 'none'); else nrMark(ctx, q.x, q.y, 6); drawn.push(q); }); }
   ctx.globalAlpha = 1;
-  if (classic) sv.forEach(s => { const col = gcolor(s.i + 3); line(ctx, s.trade.map(q => [A.X(q.wood), A.Y(q.capKg)]), col, 1.6, [6, 4]); leg.push({ color: col, label: `saved: ${s.name}`, dash: true }); });
-  if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); if (!small) { ctx.fillStyle = cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); } }
+  if (classic && !bare) sv.forEach(s => { const col = gcolor(s.i + 3); line(ctx, s.trade.map(q => [A.X(q.wood), A.Y(q.capKg)]), col, 1.6, [6, 4]); leg.push({ color: col, label: `saved: ${s.name}`, dash: true }); });
+  if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); if (!small) { ctx.fillStyle = L.ink || cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); } }
   const drag = small ? null : o.drag;
   if (drag) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1), Math.abs(drag.x1 - drag.x0), Math.abs(drag.y1 - drag.y0)); ctx.setLineDash([]); }
   ctx.restore();
@@ -668,7 +738,9 @@ function paintTrade(cv, opts) {
     const boxes = noteBoxes(cv);
     const lines = placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2, boxes ? noteTop(cv) : 0), each = f => lines.forEach(q => { ctx.font = q.font; f(q); });
     // BPD-71 (ART-C1): the words read over the dots: first the chart's ground around every line (2 px each side of the letters), then the words
-    ctx.strokeStyle = chartGround(cv); ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    // on a theme's own screen, words in --bad get the results card's pale patch behind them: the screen is too dark for that colour (ART-W16, ART-C1)
+    if (L.ink && !noLoad) { const f = ctx.fillStyle; ctx.fillStyle = CHART_PATCH; each(q => { const t = ctx.measureText(q.s).width / 2 + 5, z = parseFloat(/([\d.]+)px/.exec(q.font)[1]); ctx.fillRect(q.x - t, q.y - z - 1, 2 * t, z * 1.35 + 3); }); ctx.fillStyle = f; }
+    ctx.strokeStyle = L.ink && !noLoad ? CHART_PATCH : chartGround(cv); ctx.lineWidth = 4; ctx.lineJoin = 'round';
     each(q => ctx.strokeText(q.s, q.x, q.y)); each(q => ctx.fillText(q.s, q.x, q.y));
     ctx.restore(); noteWatch.on(cv, boxes);
   } else if (!small) noteWatch.off(cv);
@@ -678,7 +750,7 @@ function paintTrade(cv, opts) {
 function drawTrade() {
   const cv = $('tradeCanvas');
   const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
-  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.7 * fade).toFixed(3));
+  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+((chartLook().pixel ? 1 : 0.7) * fade).toFixed(3));
   if (kind === 'no-sweep') {
     const r = paintTrade(cv, { kind });
     cv.dataset.dots = String(r.dots); nrCount(cv, 0, 0);
@@ -686,7 +758,10 @@ function drawTrade() {
   }
   // new sweep results (or a switch between 2D and 3D results): drop the old zoom so the new cloud is all in view
   if (drawTrade.ref !== SweepState.rows() || drawTrade.len !== SweepState.rows().length) { if (drawTrade.ref !== undefined && !SweepState.rows().some(q => q.refined)) tradeView = null; drawTrade.ref = SweepState.rows(); drawTrade.len = SweepState.rows().length; }
-  const r = paintTrade(cv, { kind, view: tradeView, drag: dragBox, ring: true });
+  const how = { kind, view: tradeView, drag: dragBox, ring: true };
+  chartPlot.before(cv, () => paintTrade(cv, Object.assign({}, how, { bare: true, ring: false })));
+  const r = paintTrade(cv, how);
+  chartPlot.after(cv, r.A.P.l, r.w - r.A.P.l - r.A.P.r);
   tradePts = r.pts; cv.dataset.dots = String(r.dots);
   const { swp, A, groups, leg, nrShown, nrLeft, resAx, classic, sv } = r, pts = r.all;
   drawTrade.A = A; drawTrade.ranges = { xr: r.xr, yr: r.yr };
@@ -1088,12 +1163,13 @@ function paint3(cv, opts) {
   const ox = w / 2 + V.px, oy = mT + (h - mT - mB) / 2 + V.py;
   const proj = (X, Y, Z) => { const q = rot(X, Y, Z); return [ox + sc * q[0], oy - sc * q[1], q[2]]; };
   // box and axes
-  ctx.strokeStyle = cssv('--line'); ctx.lineWidth = 1;
+  const L = chartLook(small);
+  ctx.strokeStyle = L.grid; ctx.lineWidth = 1;
   const corners = [-1, 1];
   const edges = [];
   corners.forEach(a => corners.forEach(b => { edges.push([[-1, a, b], [1, a, b]]); edges.push([[a, -1, b], [a, 1, b]]); edges.push([[a, b, -1], [a, b, 1]]); }));
   edges.forEach(([p0, p1]) => { const q0 = proj(...p0), q1 = proj(...p1); ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); });
-  ctx.font = small ? '10px IBM Plex Mono, monospace' : '11px IBM Plex Mono, monospace'; ctx.fillStyle = cssv('--ink');
+  ctx.font = L.font || (small ? '10px IBM Plex Mono, monospace' : '11px IBM Plex Mono, monospace'); ctx.fillStyle = L.ink || cssv('--ink');
   const lab = (p, s, al) => { const q = proj(...p); ctx.textAlign = al || 'center'; ctx.fillText(s, q[0], q[1]); };
   const fmt = v => Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2);
   lab([0, -1.25, -1.1], axl(S.c3.x)); if (!small) { lab([-1, -1.12, -1.08], fmt(R[0][0])); lab([1, -1.12, -1.08], fmt(R[0][1])); }
@@ -1104,7 +1180,11 @@ function paint3(cv, opts) {
   groups.forEach((g, gi) => { if (!isHid(g.label)) { const col = S.groupBy === 'none' ? cssv('--accent') : gcolor(gi); g.rows.forEach(r => colOf.set(r, col)); } });
   const P = rows.filter(r => colOf.has(r) && !(r.noResult && nrHidden())).map(r => { const q = proj(norm(fx(r), R[0]), norm(fy(r), R[1]), norm(fz(r), R[2])); return { p: r, x: q[0], y: q[1], d: q[2] }; }).sort((a1, b1) => b1.d - a1.d);
   const C_INK = cssv('--ink'), C_ZERO = cssv('--zero');   // read once per paint, not once per dot (the same values)
-  P.forEach(q => {
+  if (!o.bare) P.forEach(q => {
+    if (L.pixel) {
+      const none = q.p.noResult; ctx.globalAlpha = (none || q.p.passes ? 1 : 0.35) * fade; ctx.fillStyle = none ? C_INK : q.p.passes ? colOf.get(q.p) : C_ZERO;
+      cellDot(ctx, L, q.x, q.y, none ? 'none' : q.p.refined ? 'refined' : 'dot'); return;
+    }
     if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = C_INK; nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
     ctx.globalAlpha = (q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = q.p.passes ? colOf.get(q.p) : C_ZERO; ctx.beginPath(); ctx.arc(q.x, q.y, q.p.refined ? 3.4 : 2.6, 0, 7); ctx.fill(); });
   ctx.globalAlpha = 1;
@@ -1113,9 +1193,10 @@ function paint3(cv, opts) {
 function draw3() {
   const cv = $('c3Canvas');
   const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
-  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
+  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+((chartLook().pixel ? 1 : 0.8) * fade).toFixed(3));
   if (kind === 'no-sweep') { paint3(cv, { kind }); cv.dataset.dots = '0'; nrCount(cv, 0, 0); c3v.pts = null; $('c3Legend').innerHTML = ''; return; }
   if (draw3.ref !== SweepState.rows()) { if (draw3.ref !== undefined) { c3v.px = 0; c3v.py = 0; c3v.zoom = 1; } draw3.ref = SweepState.rows(); }
+  chartPlot.before(cv, () => paint3(cv, { kind, view: c3v, bare: true }));
   const r = paint3(cv, { kind, view: c3v });
   if (!r.pts) { cv.dataset.dots = '0'; nrCount(cv, 0, r.nrLeft); c3v.pts = null; return; }
   const P = r.pts, rows = r.rows, groups = r.groups, nrLeft = r.nrLeft;
@@ -1123,6 +1204,7 @@ function draw3() {
   nrCount(cv, r.nrDrawn, nrLeft);
   c3v.pts = P; if (c3v.cube) c3v.cube();
   paintDotRing(cv, P);   // BPD-36 part 1b (UI-K3): the keyboard's dot
+  if (P.length) { const xs = P.map(q => q.x), x0 = minOf(xs); chartPlot.after(cv, x0 - 6, maxOf(xs) - x0 + 12); }
   $('c3Legend').innerHTML = legendHTML(groups.map((g, gi) => ({ color: S.groupBy === 'none' ? cssv('--accent') : gcolor(gi), label: g.label, g: g.label, off: isHid(g.label), tip: groupTip(g) }))) + (S.c3.fails ? '<span>Grey points fail a check</span>' : '<span>Passing designs only</span>') + `<span>${rows.length.toLocaleString()} designs</span>`
     + nrEntry(rows.filter(r => r.noResult).length) + nrLeftOut(nrLeft, [S.c3.x, S.c3.y, S.c3.z]);
 }
