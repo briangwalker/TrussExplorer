@@ -1401,15 +1401,23 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         over: ['inputs', 'view', 'pip', 'sweep'].filter(i => { const t = box(document.querySelector(`.tabE[data-tab="${i}"]`)); return d && t && d[0] < t[2] && t[0] < d[2] && d[1] < t[3] && t[1] < d[3]; }),
         key: bd.contains(a) ? a.textContent.trim() : '', ring: !!c && !!q && q[1] - c[1] >= 5.9 && c[3] - q[3] >= 5.9 };
     });
-    for (const [w, h, inp, view, sw] of [[390, 852, 'I', 'W', 'T'], [390, 868, 'I', 'W', 'T'], [390, 884, 'I', 'W', 'T'], [360, 560, 'I', 'T', 'T'], [700, 360, 'W', 'W', 'I'], [740, 360, 'W', 'W', 'I'], [800, 360, 'W', 'W', 'I']]) {
+    for (const [w, h, inp, view, sw] of [[390, 852, 'I', 'W', 'T'], [390, 868, 'I', 'W', 'T'], [390, 884, 'I', 'W', 'T'], [360, 560, 'I', 'T', 'T'], [700, 360, 'W', 'W', 'I'], [740, 360, 'W', 'W', 'I'], [800, 360, 'W', 'W', 'I'], [667, 375, 'W', 'T', 'I']]) {
       const tag = `#1143, #1151 ${w}x${h} ${look}, Inputs ${inp === 'W' ? 'in words' : 'as icons'}`;
       await u.setViewportSize({ width: w, height: h }); await u.mouse.move(2, h * 0.3); await u.keyboard.press('Escape');
       await u.evaluate(([t, inp, view, sw]) => { __shell.applyTheme(t); __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', sw], ['drawing', 'T'], ['view', view], ['inputs', inp]]) __shell.setState(i, s); }, [look, inp, view, sw]); await u.waitForTimeout(250);
       await u.focus('.tabE[data-tab="drawing"]'); await u.keyboard.press('Enter'); await u.waitForTimeout(300); const g = await see();
       check(`${tag}: Enter on the Chart key's tab opens it on the page, over no other window's tab, with room for a row of its keys and the focus in it`, g.focus && g.inside && !g.over.length && g.room >= 44, JSON.stringify(g));
+      await u.evaluate(() => dispatchEvent(new Event('resize'))); await u.waitForTimeout(200);   // the keys are drawn again: the answer stays the same
       let z = g; for (let i = 0; i < 8 && z.focus && z.key !== 'Hide all'; i++) { await u.keyboard.press('Tab'); z = await see(); }
       check(`${tag}: Tab to Hide all shows its whole ring`, z.key === 'Hide all' && z.ring, JSON.stringify(z));
+      if (g.peek) { await u.keyboard.press('Escape'); await u.waitForTimeout(200);
+        check(`${tag}: Esc gives its tab back, with the focus on it, also after a resize`, await u.evaluate(() => !document.getElementById('win-drawing').getClientRects().length && document.activeElement === document.querySelector('.tabE[data-tab="drawing"]'))); }
     }
+    // Truss on a phone, the small view open: there is no width left beside it, so the Drawing window's words lie over it, on the page and on a solid ground
+    await u.setViewportSize({ width: 360, height: 560 }); await u.keyboard.press('Escape');
+    await u.evaluate(() => { __shell.go('truss'); for (const [i, s] of [['pip', 'W'], ['sweep', 'T'], ['drawing', 'T'], ['inputs', 'I']]) __shell.setState(i, s); }); await u.waitForTimeout(250);
+    await u.focus('.tabE[data-tab="drawing"]'); await u.keyboard.press('Enter'); await u.waitForTimeout(300); const t = await see(), solid = await u.evaluate(() => document.getElementById('win-drawing').dataset.solid === '1');
+    check(`#1143, #1151 360x560 ${look}, Truss, the small view open: Enter on the Drawing tab opens its words on the page, over no other window's tab, on a solid ground`, t.focus && t.peek && t.inside && !t.over.length && t.room >= 44 && solid, JSON.stringify([t, solid]));
     check(`#1143, #1151 ${look}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 

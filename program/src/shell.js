@@ -1223,7 +1223,9 @@ if (!SH_CLASSIC) {
     // Sweep tab. Only the Sweep bar at rest counts, never its hovered peek. One place, written once: the observer below watches style.
     // #1143: Drawing's and the Chart key's stand left of View options' tab too, where that window is folded
     const pt = box(tabs.pip), flat = !!pt && tabs.pip.classList.contains('pip-low');
-    const x = Math.min(vw - M, ...[id === 'view' ? null : wins.view, id === 'drawing' ? tabs.view : null, pv, T, flat ? null : tabs.pip].map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const edge = list => Math.min(vw - M, ...list.map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
+    const keep = [id === 'drawing' ? tabs.view : null, T, flat ? null : tabs.pip]; let x = edge([id === 'view' ? null : wins.view, pv, ...keep]);
+    if (x - M < 144) x = edge(keep);   // no width left beside an open window (the small view on a phone): it lies over that window, on its solid ground, and still over no tab
     const w = Math.min(W, x - M), left = Math.round(Math.max(M, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8;
     const bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
@@ -1624,10 +1626,10 @@ if (!SH_CLASSIC) {
     let dFit = false;
     if (!dEmpty && st.drawing !== 'T') {
       const ph = D.querySelector('.s-ph'), k = ph.querySelector('[data-step="shrink"]'), c = getComputedStyle(ph);
-      // #1151, #1143 (UI-W15, UI-K4): its title row alone is no use either. It needs one row of its keys too, with 8 px above and below for a focus ring
-      // (scroll-padding in shell.css); with less it is its tab, and a press opens all of its words as a peek
-      const key = st.drawing === 'W' && [...D.querySelectorAll('button, input, select')].find(e => !ph.contains(e) && e.offsetHeight > 0);
-      const need = st.drawing === 'W' ? ph.offsetHeight + (key ? key.offsetHeight + 16 + D.offsetHeight - D.clientHeight : 0) : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+      // #1151, #1143 (UI-W15, UI-K4): its title row alone is no use either. It needs one row of its keys too: 28 px, 8 above and below for a focus ring
+      // (scroll-padding in shell.css) and 4 for the frame; with less it is its tab, and a press opens all of its words as a peek. A fixed number: a key
+      // that is being drawn again is lower for one layout, and a peek's frame is thicker than a window's, so a measured one could flip
+      const need = st.drawing === 'W' ? ph.offsetHeight + 48 : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
       dFit = parseFloat(dMax) < need;
     }
     D.dataset.fit = dFit ? 'T' : '';
