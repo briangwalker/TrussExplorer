@@ -325,7 +325,12 @@ new MutationObserver(() => {
   if (!$('saveModal').hidden || $('docModal').hidden || $('docModal').contains(document.activeElement)) return;
   (docLastBtn && docLastBtn.offsetParent ? docLastBtn : $('docH')).focus();
 }).observe($('saveModal'), { attributes: true, attributeFilter: ['hidden'] });
+// The LP output is hidden (Brian 10-29, TE-B-2379): its tab and its row in the menu show only when the link has exactly ?lp=1, as
+// ?gallery=1 opens the gallery. The files are made as before; the flag is never saved.
+const LP_ON = (() => { try { const v = new URLSearchParams(location.search).getAll('lp'); return v.length === 1 && v[0] === '1'; } catch (e) { return false; } })();
+if (LP_ON) document.querySelectorAll('#expTabs [data-x="lp"], #dockMenu [data-click="dlLp"]').forEach(b => { b.hidden = false; });
 function showExport(x) {
+  if (x === 'lp' && !LP_ON) x = 'bridge';   // a page left on the LP tab
   S.expTab = x; save(); $('s-export').open = true;
   document.querySelectorAll('#expTabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.x === x)));
   document.querySelectorAll('[data-xp]').forEach(p => { p.hidden = p.dataset.xp !== x; });

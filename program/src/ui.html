@@ -445,7 +445,7 @@ body.compact .controls .grp .in > .subh, body.compact .controls .grp .in > .swbl
 .dsec summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; } .dsec summary::-webkit-details-marker { display: none; }
 .dsec summary::after { content: '▸'; } .dsec[open] summary::after { content: '▾'; }
 .dsec { display: grid; gap: 6px; } .dsec[open] { padding-bottom: 4px; }
-.dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; } .dgrid .btn { width: 100%; padding-left: 6px; padding-right: 6px; }
+.dgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-top: 6px; } .dgrid .btn { width: 100%; padding-left: 6px; padding-right: 6px; } .dgrid .btn[hidden] + .btn { grid-column: 1 / -1; }
 .dockmenu { max-height: calc(100vh - 70px); overflow: auto; }
 .sumbtns { display: inline-flex; flex-wrap: wrap; gap: 6px; } .besthd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
 .btn.tgl[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
@@ -1046,7 +1046,7 @@ body.hidesame table .samecol { display: none; }
         <summary class="tabsum"><h2>Export</h2><div class="tabs" role="tablist" id="expTabs">
             <button type="button" role="tab" data-x="bridge" aria-selected="true">Bridge file</button>
             <button type="button" role="tab" data-x="fea" aria-selected="false">Course FEA script</button>
-            <button type="button" role="tab" data-x="lp" aria-selected="false">LP data</button>
+            <button type="button" role="tab" data-x="lp" aria-selected="false" hidden>LP data</button>
             <button type="button" role="tab" data-x="docs" aria-selected="false">Build documents</button>
           </div></summary>
         <div class="bd" style="display:grid;gap:10px">
@@ -1121,7 +1121,7 @@ body.hidesame table .samecol { display: none; }
         <button type="button" class="btn ghost sm" data-level="quiet" data-click="saveSweepFile">Save sweep file</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="loadSweepFile">Open sweep file…</button>
         <button type="button" class="btn ghost sm" data-level="quiet" data-click="saveSweepTsweep" style="grid-column:1/-1" title="The same sweep in the compact .tsweep format: much smaller, opens in balsaPixel releases">Save compact sweep (.tsweep)</button>
         <button type="button" class="btn ghost sm" data-level="quiet" data-click="dlPy" title="The course TrussFEA script for this design">FEA script (.py)</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="copyPy">Copy .py text</button>
-        <button type="button" class="btn ghost sm" data-level="quiet" data-click="dlLp" title="Joints, members, loads and limits as CSV files for a linear program">LP data (zip)</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="dlCsv">Member forces (CSV)</button>
+        <button type="button" class="btn ghost sm" data-level="quiet" data-click="dlLp" title="Joints, members, loads and limits as CSV files for a linear program" hidden>LP data (zip)</button><button type="button" class="btn ghost sm" data-level="quiet" data-click="dlCsv">Member forces (CSV)</button>
         <button type="button" class="btn acc sm" data-level="main" data-click="openDocs" style="grid-column:1/-1" title="Assembly drawing, part drawings, cut list, build steps and full-size templates">Build documents…</button>
       </div><span class="note" id="menuFileMsg"></span></details>
     <details class="dsec"><summary class="dlab">Mouse and keys</summary>

@@ -116,7 +116,8 @@ try {
   if (d1) { const fs = await import('fs'); const j = JSON.parse(fs.readFileSync(await d1.path(), 'utf8')); check('saved bridge file reopens as a bridge', j.format === 'se310-truss-bridge' && !!j.bridge); }
   await saveVia(p, '☰ FEA script (.py)', async () => { await openMenu(p); await p.click('#dockMenu [data-click="dlPy"]'); }, '.zip');
   await saveVia(p, '☰ member table CSV', async () => { await openMenu(p); await p.click('#dockMenu [data-click="dlCsv"]'); }, '.csv');
-  await saveVia(p, '☰ LP data', async () => { await openMenu(p); await p.click('#dockMenu [data-click="dlLp"]'); }, '.zip');
+  { const q = await openPage(b, srv.url + '&lp=1');   // the LP output shows only with ?lp=1 (UIE-64)
+    await saveVia(q, '☰ LP data (?lp=1)', async () => { await openMenu(q); await q.click('#dockMenu [data-click="dlLp"]'); }, '.zip'); await q.close(); }
   await saveVia(p, 'build documents', async () => { await openMenu(p); await p.click('#dockMenu [data-click="openDocs"]'); await p.waitForSelector('#docModal:not([hidden])'); await p.click('#docGo'); }, '.html');
   await p.evaluate(() => { const d = document.getElementById('docModal'); if (d) d.hidden = true; });
 
