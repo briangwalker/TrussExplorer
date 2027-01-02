@@ -1205,6 +1205,13 @@ await Promise.all(['wireframe', 'notebook-calc'].map(async look => {
       return { open: d.width > 0, peek: e.classList.contains('peek'), box: [d.left, d.top, d.right, d.bottom].map(Math.round), on, inputs: document.querySelector('.tabE[data-tab="inputs"]').getClientRects().length > 0 }; }, id);
     check(`#1109 ${look} ${w}x${h} ${pl}, Inputs folded: the words of ${id === 'view' ? 'View options' : pl === 'truss' ? 'Drawing' : 'the Chart key'}, opened with Enter, lie over no edge tab and inside the page`, o.open && o.peek && o.inputs && !o.on.length && o.box[0] >= 36 && o.box[2] <= w && o.box[3] <= h, JSON.stringify(o));
   }
+  // the UI Designer on #1159: View options' peek lies over the small view as soon as one of its controls would be cut off sideways beside it
+  for (const [w, h] of [[667, 375], [740, 360], [844, 390]]) for (const inp of ['I', 'T']) {
+    await p.keyboard.press('Escape'); await set(w, h, 'analysis', inp); await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await still('analysis');
+    const c = await p.evaluate(() => { const B = document.querySelector('#win-view .s-bd'), q = B.getBoundingClientRect(), all = [...B.querySelectorAll('button, input, select')].filter(e => e.getClientRects().length);
+      return { n: all.length, cut: all.filter(e => { const r = e.getBoundingClientRect(); return r.left < q.left - 1 || r.right > q.left + B.clientWidth + 1; }).map(e => e.id || e.textContent.slice(0, 20)), body: [B.clientWidth, B.scrollWidth] }; }), v = await vp();
+    check(`#1109 ${look} ${w}x${h}, Inputs ${inp === 'T' ? 'folded' : 'as icons'}: none of View options' controls is cut off sideways in its pressed peek, which lies over no tab`, v.peek && c.n > 3 && !c.cut.length && !v.tabs.length && (!v.over.length || v.solid), JSON.stringify([c, v]));
+  }
   check(`#1109 ${look}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }));
 

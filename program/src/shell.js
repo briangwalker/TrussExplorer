@@ -1216,6 +1216,12 @@ if (!SH_CLASSIC) {
       else if (W.dataset.solid) { W.dataset.solid = ''; if (!inHov && !inPeek) { W.style.backgroundColor = ''; W.style.opacity = ''; } }
     }
   }
+  // RMA-161 (#1109, the UI Designer on #1159): the narrowest View options can be with none of its controls cut off sideways, frame and scroll bar included. Asked of its
+  // body alone: placeFitPeek()'s observer watches the window's own style
+  function viewNeed() {
+    const V = wins.view, B = V.querySelector('.s-bd'), w = B.style.width, frame = V.offsetWidth - B.offsetWidth; B.style.width = 'min-content';
+    const n = 2 * B.offsetWidth - B.clientWidth; B.style.width = w; return Math.max(144, Math.ceil(n + frame));
+  }
   function placeFitPeek(id) {
     const D = wins[id], T = tabs[id], vw = innerWidth, W = id === 'view' ? Math.floor(Math.min(640, Math.max(vw * 0.4, 280), vw - 2 * M)) : Math.min(WIN.drawing.w, vw - 2 * M);
     if (!D.classList.contains('peek') || !(D.dataset.fit || T.classList.contains('tab-low'))) return;
@@ -1229,11 +1235,12 @@ if (!SH_CLASSIC) {
     const keep = [id === 'drawing' ? tabs.view : null, T, flat ? null : tabs.pip]; let x = edge([id === 'view' ? null : wins.view, pv, ...keep]);
     // RMA-161 (UI-W15, the Architecture Lead's MUST on #1159): and 8 px clear of folded Inputs' tab on the left edge
     const it = box(tabs.inputs), lo = it && it.left < vw / 2 ? Math.ceil(it.right) + 8 : M;
-    if (x - lo < 144) x = edge(keep);   // no width left beside an open window (the small view on a phone): it lies over that window, on its solid ground, and still over no tab
+    if (x - lo < (id === 'view' ? viewNeed() : 144)) x = edge(keep);   // no width left beside an open window (the small view on a phone): it lies over that window, on its solid ground, and still over no tab
     const w = Math.min(W, x - lo), left = Math.round(Math.max(lo, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8;
     const bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
     const put = o => Object.entries(o).forEach(([k, v]) => { if (D.style[k] !== v) D.style[k] = v; });
+    if (id === 'view') put({ maxWidth: w + 'px' });   // layout()'s 40 % of the page is for the window in its column; on a page under 700 px it would cut this peek narrower than its controls
     put({ width: w + 'px', maxHeight: Math.max(0, Math.floor(bot - top0)) + 'px', left: 'auto', right: (vw - left - w) + 'px', bottom: 'auto' });
     put({ top: Math.round(Math.max(top0, Math.min(T.getBoundingClientRect().top, bot - D.offsetHeight))) + 'px' });
   }
