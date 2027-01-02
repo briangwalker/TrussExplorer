@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.27 · 2026-12-31 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.42**
+**Version 1.28 · 2027-01-02 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.43**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -116,7 +116,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-D3 | Books are drawn as hardback books (cover colour, page edges, spine ban… | built | — | — | pile.js, 30-drawing.js |
 | ART-D4 | No label is drawn twice: when UI's ✎ tag names the load, `books.svg` c… | built | — | — |  |
 | ART-D5 | Value tags on the drawing are small balsa tags (current) or, when edit… | built | — | — |  |
-| ART-D6 | Pencil member lines (Notebook looks only): D ruled coloured pencil (default) or C pen + highlighter; zero grey `#848f99` on Notebook paper | not built | #221 | beta.3 | pencil member lines, beta.3 (PM, TE-B-1940, 2.5 days); new in art-spec 1.0.15 |
+| ART-D6 | Pencil member lines (Notebook looks only): D ruled coloured pencil (default) or C pen + highlighter; zero grey `#747f89` on Notebook paper | not built | #221 | beta.3 | pencil member lines, beta.3 (PM, TE-B-1940, 2.5 days); new in art-spec 1.0.15 |
 
 ## ART-H · Pictures and hooks
 
@@ -177,6 +177,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.28 · 2027-01-02** art-spec 1.0.43: ART-D6's grey in its row. No status, target or count changes (the build, #1190, isn't merged). Graphics Designer II.
 - **1.27 · 2026-12-31** For art-spec 1.0.42. ART-W7: partly → built, the count is in (#1112). The notes of ART-S5 and ART-K2 follow #1083 and #1111, and name what #1104 and #1113 (in review) bring. Count: 58 built, 25 partly. Graphics Designer II.
 - **1.26 · 2026-12-30** For art-spec 1.0.41. The notes of ART-S5, ART-W7 and ART-K2 follow #1073, #1078, #1079 and #1082; what is left of ART-W7 is the count (#1074). No status changes, so the count stands. Graphics Designer II.
 - **1.25 · 2026-12-30** For art-spec 1.0.40. ART-W7: built → partly, for the *Resume* key's sign; its target is the Project Manager's to set. The notes of ART-S5 and ART-K2 follow #1062 and #1069. Count: 57 built, 26 partly. Graphics Designer II.
