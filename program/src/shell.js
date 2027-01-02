@@ -1778,10 +1778,11 @@ if (!SH_CLASSIC) {
       if (!(c.left < a.right && a.left < c.right && c.top < a.bottom && a.top < c.bottom)) continue;
       if (x - c.width >= M) { PIP.style.right = (vw - x) + 'px'; continue; }
       // BPD-103 (#1133, UI-W17, UI-W9): no room left of the tab (a narrow page), and it lies on the title row: the peek starts lower, so its keys
-      // begin 4 px under the tab. It stands by its bottom, so only its height changes, and the picture keeps at least a title row's height
+      // begin 8 px under the tab, clear of a key's whole focus ring (it ends 6 px out, 7 in the Notebook looks; BPD-106, #1165, UI-K4).
+      // It stands by its bottom, so only its height changes, and the picture keeps at least a title row's height
       const ph = PIP.querySelector('.s-ph'), r = ph.getBoundingClientRect(), k = [...ph.querySelectorAll('button')].filter(e => e.getClientRects().length).map(e => e.getBoundingClientRect().top);
       if (!k.length || a.top >= r.bottom) continue;
-      const cut = Math.ceil(a.bottom + 4 - Math.min(...k)), h = parseFloat(PIP.style.height) - cut;
+      const cut = Math.ceil(a.bottom + 8 - Math.min(...k)), h = parseFloat(PIP.style.height) - cut;
       if (cut > 0 && h >= 2 * r.height) PIP.style.height = h + 'px';
     }
     // UIE-53 (UI-W17, ART-K2): where one of those two peeks lies over the Design history list it has a solid ground, as View options' has (below).
