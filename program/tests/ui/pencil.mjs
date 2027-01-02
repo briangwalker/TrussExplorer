@@ -31,6 +31,11 @@ for (const t of NOTEBOOK) {
   await look(t, 'pen'); await redraw(); i = await ink('#draw');
   check(`${t}: 'pen' is a band (.55, multiply) and a pen line`, i.style === 'pen' && i.own.length === 2 && i.own.every(l => l.n === i.mem) && i.own[0].opacity === .55 && i.own[0].blend === 'multiply' && i.own[1].opacity === 1 && !i.own[1].filter && i.found, JSON.stringify(i));
 }
+// a change of look redraws by itself, at once: nothing else has to ask for it (Black Hat on #1190)
+{
+  const late = await p.evaluate(async looks => { const bad = []; for (const t of looks) { __shell.previewTheme(t); await Promise.resolve(); if (!!document.querySelector('#draw .memink') !== t.startsWith('notebook')) bad.push(t); } return bad; }, ['wireframe', 'notebook-calc', 'blueprint', 'notebook-calc-gen', 'og', 'notebook-calc-calc', 'wireframe']);
+  check('a change of look changes the lines at once, both ways', late.length === 0, late.join(', ')); await p.waitForTimeout(700);
+}
 // ART-D6's sizes are the drawing's mm: a stroke lies where TrussPencil puts it at u = 1, and a small page draws the same
 {
   const at = () => p.evaluate(() => { TrussApp.redraw(); const d = document.getElementById('draw'), v = (l, n) => +l.getAttribute(n); let w = 0;

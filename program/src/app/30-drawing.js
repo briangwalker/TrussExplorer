@@ -784,6 +784,11 @@ function inkFor(svg, design) {
   if (!st || !INKLOOK.test(st.dataset.theme || '') || !window.TrussPencil || design.tr !== tr) return null;
   return { style: S.memberLine === 'pen' ? 'pen' : 'pencil', id: (svg.id || 'ink' + (++inkN)) + '-ink' };
 }
+// a change of look that puts the strokes on or takes them off draws the picture again: applyTheme() doesn't ask for that itself (Black Hat on #1190)
+new MutationObserver(() => {
+  const st = $('stage'), on = !!st && INKLOOK.test(st.dataset.theme || '');
+  if (tr && $('draw').querySelector('.mem') && on !== !!$('draw').querySelector('.memink')) renderDrawing();
+}).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
 // one filter per layer, in the drawing's mm. First the wobble (pencil only), then the paper showing through.
 // cut = [slope, offset] of the grain's alpha: where the noise is under (offset - 1) / slope the line is whole, so most of it is (UI-A17, ART-C2)
 function inkFilter(id, box, seed, style) {
