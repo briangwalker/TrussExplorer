@@ -166,9 +166,9 @@ try {
     check('#156: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
-  // ---------- every export says which release, model and rules made it, with the same bridge code
+  // ---------- every export says which release, model and rules made it, with the same bridge code (?lp=1: the LP output shows only then, UIE-64)
   {
-    const p = await openPage(b, srv.url); await waitRows(p);
+    const p = await openPage(b, srv.url + '&lp=1'); await waitRows(p);
     const grab = async (what, sel) => { const dl = p.waitForEvent('download'); await p.click('#dockBtn'); await p.click(`#dockMenu [data-click="${what}"]`);
       if (sel) { await p.waitForSelector(sel); await p.click(sel === '#docModal:not([hidden])' ? '#docGo' : sel); }
       await p.waitForSelector('#saveModal:not([hidden])'); await p.uncheck('#saveAsDesign'); await p.click('#saveGo'); const f = path.join(tmp, 'x-' + what); await (await dl).saveAs(f);
@@ -554,6 +554,36 @@ try {
     check('BPD-77: picked again after the run, the file opens with its own designs and rules', o.n === 12 && o.FS === 7 && !o.box, JSON.stringify(o));
     check('BPD-77: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close(); srvR.close();
+  }
+  // ---------- UIE-64 (TE-B-2379): the LP output is hidden; its tab and its menu row show only with exactly ?lp=1
+  {
+    const srvS = await serve(undefined, { shell: true });
+    const TAB = '#expTabs [data-x="lp"]', ROW = '#dockMenu [data-click="dlLp"]';
+    const look = async p => { await p.click('#dockBtn'); await p.waitForSelector('#dockMenu:not([hidden])');
+      const r = await p.evaluate(([t, r]) => ({ tab: !document.querySelector(t).hidden, row: document.querySelector(r).getClientRects().length > 0, picked: document.querySelector('#expTabs [aria-selected="true"]').dataset.x,
+        pages: [...document.querySelectorAll('[data-xp]')].filter(e => !e.hidden).map(e => e.dataset.xp).join(), saved: JSON.parse(localStorage.getItem('se310-truss-v5') || '{}').expTab }), [TAB, ROW]);
+      r.named = await p.getByRole('button', { name: /\bLP\b/ }).count() + await p.getByRole('tab', { name: /\bLP\b/ }).count(); return r; };
+    for (const [where, url] of [['window layout', srvS.url + '?'], ['classic layout', srv.url + '&']]) {
+      for (const q of ['', 'lp', 'lp=0', 'lp=true', 'lp=01', 'lp=1&lp=1']) {
+        const p = await openPage(b, url + q), r = await look(p);
+        check(`UIE-64: ${where}, link with '${q}': no LP tab, no LP row, and no key with that name`, !r.tab && !r.row && r.named === 0, JSON.stringify(r));
+        if (q === '') {   // Tab through the open menu's import and export rows, from the first to past the last
+          await p.focus('#dockMenu [data-click="saveBridge"]'); const seen = [];
+          for (let i = 0; i < 12; i++) { const c = await p.evaluate(() => (document.activeElement.dataset || {}).click || ''); if (c) seen.push(c); await p.keyboard.press('Tab'); }
+          check(`UIE-64: ${where}: Tab goes from Copy .py text to Member forces, never to the LP row`, !seen.includes('dlLp') && seen.indexOf('dlCsv') === seen.indexOf('copyPy') + 1 && seen.includes('copyPy') && seen.includes('openDocs'), seen.join(' '));
+        }
+        await p.close();
+      }
+      // a page that was left on the LP tab
+      const p = await openPage(b, url + 'lp=1'); await p.evaluate(t => document.querySelector(t).click(), TAB); await p.waitForTimeout(600);
+      await p.reload({ waitUntil: 'load' }); await p.waitForFunction(() => window.__dbg && __dbg.res); const on = await look(p);
+      check(`UIE-64: ${where}, ?lp=1: the LP tab and the LP row are there, and a saved LP tab comes back`, on.tab && on.row && on.picked === 'lp' && on.pages === 'lp' && on.saved === 'lp', JSON.stringify(on));
+      await p.goto(url, { waitUntil: 'load' }); await p.waitForFunction(() => window.__dbg && __dbg.res); const off = await look(p);
+      check(`UIE-64: ${where}, without the flag: a page left on the LP tab opens on Bridge file`, !off.tab && !off.row && off.picked === 'bridge' && off.pages === 'bridge', JSON.stringify(off));
+      check(`UIE-64: ${where}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
+      await p.close();
+    }
+    srvS.close();
   }
 } finally {
   await b.close(); srv.close(); fs.rmSync(tmp, { recursive: true, force: true });

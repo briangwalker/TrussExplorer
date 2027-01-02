@@ -12,11 +12,11 @@ const b = await browser();
 const check = checker();
 
 // the Key levels table (ui-spec 1.5.21), by the code's ids and hooks; keys whose words the table names but that have no id use their hook
-const MAIN = ['#runSweep', '#rcGo', '#logDesign', '#docGo', '#saveGo', '#saveFbCopy', '#abGo', '#bigGo', '#saveBridge', '#dlPy', '#dlLp', '#dockMenu [data-click="openDocs"]'];
+const MAIN = ['#runSweep', '#rcGo', '#logDesign', '#docGo', '#saveGo', '#saveFbCopy', '#abGo', '#bigGo', '#saveBridge', '#dlPy', '#dockMenu [data-click="openDocs"]'];
 const QUIET = ['#bigCancel', '#bigRestore', '#saveSweepFile', '#loadSweepFile', '#saveSweepTsweep', '#docX', '#docResetJ', '#docNo', '#saveNo', '#saveFbClose',
   '#fixNo', '#abNo', '#bigNo', '#toggleData', '#toggleData2', '#refineTgl', '#refClear', '#zoomReset', '#tradeCsv', '#sheetCsv', '#clearLog', '#c3Reset', '#resetMat',
   '#hideStats', '#loadBridge', '#copyPy', '#kbReset', '#sweepMore', '.fsbtn', '[data-pre]',
-  ...['saveBridge', 'loadBridge', 'saveSweepFile', 'loadSweepFile', 'saveSweepTsweep', 'dlPy', 'copyPy', 'dlLp', 'dlCsv'].map(k => `#dockMenu [data-click="${k}"]`)];
+  ...['saveBridge', 'loadBridge', 'saveSweepFile', 'loadSweepFile', 'saveSweepTsweep', 'dlPy', 'copyPy', 'dlCsv'].map(k => `#dockMenu [data-click="${k}"]`)];
 const NORMAL = ['#abOpen', '#bigSearch', '#docMini', '#docBendGo', '#saveFbRetry', '#abRun', '#logHere', '#saveSweep', '#findStableMenu'];
 const levels = (p, sels) => p.evaluate(sels => sels.map(q => { const all = [...document.querySelectorAll(q)]; return { q, n: all.length, lv: [...new Set(all.map(e => e.dataset.level || ''))].join('|') }; }), sels);
 const expectLevel = async (p, sels, want, where) => {
@@ -56,6 +56,13 @@ try {
   await expectLevel(p, ['#bugGo'], 'main', 'Report a bug'); await expectLevel(p, ['#bugCancel', '#bugX'], 'quiet', 'Report a bug');
   await expectLevel(p, ['#reportBugBtn'], '', 'Report a bug');
   await p.evaluate(() => { const x = document.getElementById('bugCancel'); if (x) x.click(); }); await p.keyboard.press('Escape');
+  // the LP output's two keys show only with ?lp=1 (UIE-64): the same levels, and no box that moves with them
+  { const q = await openPage(b, srv.url + '?lp=1', { width: 1366, height: 900 }); await place(q, 'menu');
+    await expectLevel(q, ['#dlLp'], 'main', '?lp=1'); await expectLevel(q, ['#dockMenu [data-click="dlLp"]'], 'quiet', '?lp=1');
+    const g = await groups(q), bx = await boxes(q);
+    check('(2) ?lp=1 menu: at most one main key in each group (UI-A22)', !g.length, JSON.stringify(g));
+    check('(4) ?lp=1 menu: the LP row is on screen and no key\'s box moves with its level (UI-T2)', await q.isVisible('#dockMenu [data-click="dlLp"]') && bx.n > 0 && !bx.diff.length, JSON.stringify(bx.diff));
+    await q.close(); }
   // keys made in JS for states a page load can't reach quickly (a pilot's end, a stopped search, an unstable bridge, the ✎ pop-up):
   // the attribute is in the template that makes them, as the row asks ("where they are made")
   const src = f => readFileSync(path.join(ROOT, 'src', 'app', f), 'utf8');
