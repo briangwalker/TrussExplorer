@@ -1129,6 +1129,31 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
       await u.mouse.move(100, 300); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(1300);
       await u.evaluate(({ q, on }) => { q.forEach(([x, s]) => __shell.setState(x, s)); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === on).click(); }, were); await u.waitForTimeout(300);
     }
+    // UIE-63 (TE-B-2363, #1171; UI-W17, WCAG 2.4.11): Enter or Space on a tab closes the hovered peek of every other window, the small view, Drawing and
+    // Inputs too, and one about to open (60 or 150 ms after the pointer came) stays shut. The next real move on that tab, however small, opens it
+    {
+      const all = ['inputs', 'view', 'drawing', 'sweep', 'pip'], tab = id => `.tabE[data-tab="${id}"]`, name = { inputs: 'Inputs', view: 'View options', drawing: 'Drawing / the Chart key', pip: 'the small view' };
+      const was = await u.evaluate(all => { const s = __shell.state, q = { place: s.place, look: document.getElementById('stage').dataset.theme, w: {} }; for (const x of ['truss', 'analysis']) q.w[x] = all.map(i => [i, s.w[x][i]]);
+        __shell.go('analysis'); const ts = [...document.querySelectorAll('#trackTabs [role="tab"]')]; q.on = ts.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; ts[0].click(); return q; }, all);   // a chart: Design history and Members have no Chart key
+      const fold = () => u.evaluate(all => { all.forEach(x => __shell.setState(x, 'T')); if (document.activeElement) document.activeElement.blur(); }, all);
+      const on = async id => { const r = await rect(u, tab(id)); if (!r || !r.w) throw new Error(`#1171: the tab of ${id} is not on screen`); return [(r.l + r.r) / 2, (r.t + r.b) / 2]; }, open = (id, ms) => u.waitForFunction(id => document.getElementById('win-' + id).classList.contains('peek'), id, { timeout: ms }).then(() => true, () => false);
+      for (const look of ['wireframe', 'notebook-calc']) for (const [w, h, pl, at, to, key, ms] of [[390, 844, 'truss', 'drawing', 'pip', 'Enter', 0], [390, 844, 'truss', 'inputs', 'pip', 'Space', 0], [1366, 768, 'truss', 'drawing', 'pip', 'Space', 0],
+        [844, 390, 'analysis', 'pip', 'view', 'Enter', 0], [844, 390, 'analysis', 'pip', 'drawing', 'Space', 0], [844, 390, 'analysis', 'view', 'drawing', 'Enter', 60], [844, 390, 'analysis', 'view', 'drawing', 'Space', 150]]) {
+        await u.mouse.move(w / 2, h / 2); await u.setViewportSize({ width: w, height: h }); await u.evaluate(([t, p]) => { __shell.applyTheme(t); __shell.go(p); }, [look, pl]); await fold(); await u.waitForTimeout(1300);
+        await u.mouse.move(...await on(at)); const had = ms ? (await u.waitForTimeout(ms), true) : await open(at, 5000);
+        await u.evaluate(q => document.querySelector(q).focus({ preventScroll: true }), tab(to)); await u.keyboard.press(key); await u.waitForTimeout(2000);
+        const c = await u.evaluate(to => { const W = document.getElementById('win-' + to), a = document.activeElement, r = a.getBoundingClientRect(); return { focus: W.contains(a), key: W.contains(document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2)), peeks: [...document.querySelectorAll('.s-pan.peek')].map(e => e.dataset.win).filter(x => x !== to).join() }; }, to);
+        const what = `#1171 ${w}x${h} ${pl}, ${look}: ${key} on the tab of ${name[to]}${ms ? `, ${ms} ms after the pointer came to` : ', the pointer resting on'} the tab of ${name[at]}`;
+        check(`${what}: 2 s later the new window has the focus and no hovered peek of another window is open`, had && c.focus && c.key && c.peeks === '', JSON.stringify({ had, c }));
+        const t = await on(at); await u.mouse.move(t[0] + 2, t[1] + 2); const again = await open(at, 3000);
+        check(`${what}: a small move there then opens its peek`, c.peeks === '' && again, JSON.stringify({ after: c.peeks, again }));
+      }
+      // a click by mouse doesn't stop the next hover
+      await u.mouse.move(600, 200); await fold(); await u.waitForTimeout(1300); await u.mouse.move(...await on('drawing')); await u.mouse.down(); await u.mouse.up(); await u.waitForTimeout(300); await u.mouse.move(...await on('pip')); const next = await open('pip', 3000);
+      check('#1171 844x390 analysis: after a click on the Chart key tab, one move to the small view tab opens its peek', next);
+      await u.mouse.move(600, 200); await u.setViewportSize({ width: 1366, height: 768 }); await u.waitForTimeout(1300);
+      await u.evaluate(q => { __shell.applyTheme(q.look); __shell.go('analysis'); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === q.on).click(); for (const x of ['truss', 'analysis']) { __shell.go(x); q.w[x].forEach(([i, v]) => __shell.setState(i, v)); } __shell.go(q.place); }, was); await u.waitForTimeout(300);
+    }
     // UIE-49 (TE-B-2274; UI-W17): on a very narrow page with Inputs in words there is no room beside the tab: View options' peek keeps its width
     await u.setViewportSize({ width: 390, height: 844 });
     for (const inp of ['W', 'I']) {

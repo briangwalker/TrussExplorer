@@ -429,11 +429,13 @@ const on = (el, ev, fn, o) => { el.addEventListener(ev, fn, o); return () => el.
 // A window and its edge tab. opts.onState(newState, id) is called after every change (the caller saves it).
 // opts.popOpen(): true while a pop-up that Esc closes is open somewhere else; Esc then closes that, and not a peek.
 // opts.held(): true while the caller keeps the peek open itself (shell.js's pressed peek); its closing and place are then the caller's.
-// Returns { get state, setState(st), destroy() }.
+// opts.still(): true while a tab that comes up under a pointer that hasn't moved is no arrival, so it opens no peek (after a press by key).
+// Returns { get state, setState(st), closePeek(), destroy() }. closePeek() closes the hovered peek at once, and one about to open stays shut; a peek
+// the caller holds (opts.held) or with the focus inside it stays.
 function mountWindow(win, tab, opts) {
   opts = opts || {};
   const id = win.dataset.win, title = win.getAttribute('aria-label') || id;
-  let peekT = 0;
+  let peekT = 0, closePeek = () => {};
   const off = [];
   // UI-W17: a peek sits 8 px from its own tab, lined up with the tab's top (left/right) or left edge (top/bottom),
   // kept inside the stage. The window's own inline position is put back when the peek ends.
@@ -477,7 +479,7 @@ function mountWindow(win, tab, opts) {
     // a peek stays while focus is in it (WCAG 2.4.3): else focus would fall to the page when the pointer moves off
     const unpeek = () => { clearTimeout(peekT); peekT = setTimeout(() => { if (!win.matches(':hover') && !tab.matches(':hover') && !focusIn()) { win.classList.remove('peek'); paint(); } }, opts.unpeekMs == null ? 400 : opts.unpeekMs); };
     off.push(on(tab, 'click', () => { setState('W'); const f = win.querySelector('.s-bd :is(button,input,select,[tabindex="0"])'); if (f) f.focus({ preventScroll: true }); }));
-    off.push(on(tab, 'mouseenter', () => { clearTimeout(peekT); peekT = setTimeout(() => { if (win.dataset.state === 'T') { win.classList.add('peek'); paint(); placePeek(); } }, opts.peekMs == null ? 220 : opts.peekMs); }));
+    off.push(on(tab, 'mouseenter', () => { if (opts.still && opts.still()) return; clearTimeout(peekT); peekT = setTimeout(() => { if (win.dataset.state === 'T') { win.classList.add('peek'); paint(); placePeek(); } }, opts.peekMs == null ? 220 : opts.peekMs); }));
     off.push(on(tab, 'mouseleave', unpeek));
     off.push(on(win, 'mouseleave', () => { if (win.classList.contains('peek')) unpeek(); }));
     off.push(on(win, 'mouseenter', () => clearTimeout(peekT)));
@@ -492,6 +494,7 @@ function mountWindow(win, tab, opts) {
     ['change', 'focusout'].forEach(e => off.push(on(win, e, ev => { typed = null; if (e === 'change') ev.target.inUse = null; })));
     let back = null, kept = false;
     const shut = () => { const had = focusIn(); clearTimeout(peekT); win.classList.remove('peek'); paint(); if (had) tab.focus({ preventScroll: true }); };
+    closePeek = () => { if ((opts.held && opts.held()) || focusIn()) return; if (peeking()) shut(); else clearTimeout(peekT); };
     off.push(on(document, 'keydown', ev => {
       back = null; kept = false; if (ev.key !== 'Escape' || ev.isComposing || ev.defaultPrevented || !peeking()) return;
       const a = document.activeElement;
@@ -511,7 +514,7 @@ function mountWindow(win, tab, opts) {
   const grip = win.hasAttribute('data-movable') ? win.querySelector('.s-ph .grip') : null;
   if (grip) { const mv = movable(win, grip, opts.move); off.push(mv.destroy); }
   paint();
-  return { get state() { return win.dataset.state; }, setState, destroy() { clearTimeout(peekT); off.forEach(f => f()); } };
+  return { get state() { return win.dataset.state; }, setState, closePeek: () => closePeek(), destroy() { clearTimeout(peekT); off.forEach(f => f()); } };
 }
 
 // The one move behaviour for a window that moves (UI-W20), the PIP's (shell.js) made shared: a pointer drag on the grip moves
