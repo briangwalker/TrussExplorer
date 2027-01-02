@@ -598,7 +598,7 @@ const noteWatch = (() => {
 // Two paints, never one per frame: the chart without its dots (bare) and the whole chart; each frame shows more of the second, by whole cells.
 // cv.dataset.plotting is there while it runs (tests). Reduced motion, or round dots: nothing here runs.
 const chartPlot = (() => {
-  let t0 = 0, raf = 0, bare = null, run = null, landed = true;   // landed: whether a scene plays has been looked at
+  let t0 = 0, raf = 0, bare = null, run = null, landed = true;   // landed: the clock already counts from a scene's landing
   const M = window.TrussSceneMotion, still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   const copy = cv => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); return c; };
   const stop = () => { cancelAnimationFrame(raf); if (run) delete run.cv.dataset.plotting; run = bare = null; };
@@ -613,12 +613,11 @@ const chartPlot = (() => {
   // after: left and width of the plot, in CSS px
   function after(cv, left, width) {
     if (!bare) return;
-    if (!landed && document.querySelector('#stage .te-scene')) t0 = performance.now() + M.landing(1000);
-    landed = true;
     run = { cv, bare, full: copy(cv), left, width, k: cv.width / (cv.clientWidth || cv.width) || 1, cell: chartLook().cell, at: -1 }; cv.dataset.plotting = '1'; frame();
   }
   function frame() {
     const r = run; if (!r) return;
+    if (!landed && document.querySelector('#stage .te-scene')) { landed = true; t0 = performance.now() + M.landing(1000); }   // a scene's layer comes a few frames after the chart's first paint
     const end = over(r.cv), ctx = r.cv.getContext('2d'), W = r.full.width, H = r.full.height;
     if (r.cv.width !== W || r.cv.height !== H) { stop(); return; }   // painted or sized by someone else meanwhile
     const x = end ? 0 : Math.round(Math.ceil((r.left + (1 - M.dots(performance.now() - t0)) * r.width) / r.cell) * r.cell * r.k);

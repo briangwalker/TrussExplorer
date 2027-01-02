@@ -61,6 +61,17 @@ try {
     check(`${dim}: no script errors`, p.errs.length === 0, p.errs.slice(0, 2).join(' | '));
     await p.close();
   }
+  {   // with Scene transitions on, the dots wait for the landing: none shows before it, and the plot ends about 2.4 s after the scene began
+    const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 90000 });
+    await look(p, LCD); await p.evaluate(() => { const s = document.getElementById('swScenes'); if (!s.checked) s.click(); });
+    const r = await p.evaluate(async () => {
+      const t = performance.now(), c = document.getElementById('tradeCanvas'); let a = 0, end = 0; document.querySelector('[data-sw="a:2"]').click();
+      while (performance.now() - t < 9000) { await new Promise(q => requestAnimationFrame(q)); const n = performance.now(); if (!a && document.querySelector('#stage .te-scene')) a = n; if (c.dataset.plotting === '1') end = n; else if (end) break; }
+      return { scene: a > 0, ms: end - a, wait: TrussSceneMotion.landing(1000) };
+    });
+    check('with a scene, the plot counts from its landing', r.scene && r.ms > r.wait + 1700 && r.ms < r.wait + 3500, JSON.stringify(r));
+    check('with a scene: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+  }
   // one dot, read on the pixels: a 2 x 2 square of 3 px cells on the chart's own 3 px grid
   const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p);
   const sq = await p.evaluate(v => {
