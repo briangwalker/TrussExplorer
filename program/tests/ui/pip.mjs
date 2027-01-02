@@ -1177,7 +1177,7 @@ await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'
   check(`${tag}: Esc closes it, focus on the tab`, !m.view && !m.peek && m.onTab, JSON.stringify(m));
   await p.click('.tabE[data-tab="view"]', { timeout: 3000 }).catch(() => {}); await p.mouse.move(3, h - 3); await p.waitForTimeout(700); m = await look();
   check(`${tag}: pressed open, it stays when the pointer leaves`, m.peek && !!m.view, JSON.stringify(m));
-  await p.focus('.tabE[data-tab="view"]'); await p.evaluate(s => { if (s === 'W') __shell.setState('pip', 'T'); }, small); if (small === 'T') await p.setViewportSize({ width: 1024, height: 768 }); await settle(p); m = await look();
+  await p.focus('.tabE[data-tab="view"]'); await p.evaluate(s => { if (s === 'W') __shell.setState('pip', 'T'); }, small); if (small === 'T' || w === 700) await p.setViewportSize({ width: 1024, height: 768 }); await settle(p); m = await look();   // 700 x 360: no room for a row of its keys there, the small view folded too (#1163)
   check(`${tag}: with room again the window is back, with the focus its tab had (UI-K2)`, !!m.view && !m.tab && !m.peek && m.inView && m.view.b - m.view.t > 40, JSON.stringify(m));
   await p.evaluate(() => __shell.setState('view', 'T')); await settle(p); m = await look();
   check(`${tag}: folded by the person, it stays its tab`, !m.view && !!m.tab && m.saved === 'T', JSON.stringify(m));
@@ -1314,6 +1314,39 @@ await Promise.all([[390, 844, 'T', 'T'], [360, 560, 'W', 'T'], [360, 560, 'I', '
   check(`#1085 ${w} x ${h}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }));
+
+// #1115 (UI-W17, UI-W15, ART-K2, WCAG 2.4.11): in Analysis on a small page the Chart key's words asked for by a press count as a window: the small view's
+// hovered peek lies above them, and they are still there when it closes. Over a window or that peek they have a solid ground; the open results list stays on top
+for (const [w, h] of [[390, 844], [360, 640], [740, 360]]) {
+  const p = await openPage(b, srv.url, { width: w, height: h }), at = `#1115 ${w}x${h}`;
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+  await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'T'], ['drawing', 'T'], ['view', 'W'], ['inputs', 'W']]) __shell.setState(i, s); });
+  await settle(p); await p.click('.tabE[data-tab="drawing"]'); await p.mouse.move(2, h * 0.3); await p.waitForTimeout(700);
+  const look = () => p.evaluate(() => {
+    const box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+    const on = (a, c) => !!a && !!c && a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b, D = document.getElementById('win-drawing'), P = document.getElementById('win-pip'), R = document.getElementById('win-results');
+    const solid = e => { const c = getComputedStyle(e); return c.opacity === '1' && !/rgba|\//.test(c.backgroundColor); }, d = box(D), q = box(P), z = e => +getComputedStyle(e).zIndex;
+    const keys = [...P.querySelectorAll('.s-ph button')].filter(box), hit = e => { const r = box(e); return e.contains(document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2)); };
+    return { words: D.classList.contains('peek') && !!d, at: JSON.stringify(d), crosses: ['inputs', 'view', 'sweep'].some(i => on(d, box(document.getElementById('win-' + i)))), solid: solid(D),
+      peek: P.classList.contains('peek') && !!q, over: on(d, q), keys: keys.length, covered: keys.filter(e => !hit(e)).map(e => e.title || e.textContent), res: z(R) > z(P) };
+  });
+  const was = await look();
+  // its tab may be partly under the words (360 x 640): point where it is free
+  const to = await p.evaluate(() => { const t = document.querySelector('.tabE[data-tab="pip"]'), r = t.getBoundingClientRect(); for (const f of [0.5, 0.8, 0.95]) { const x = r.left + r.width * f, y = (r.top + r.bottom) / 2; if (t.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; });
+  if (to) await p.mouse.move(...to);
+  await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const now = await look();
+  // at 740 x 360 View options has no room for a row of its keys, so it is its tab (#1163) and the words lie over no window: no ground there yet
+  check(`${at}: the Chart key's words ${h === 360 ? 'lie clear of every window' : 'lie over a window, on a solid ground'}`, was.words && was.crosses === (h !== 360) && was.solid === was.crosses, JSON.stringify(was));
+  check(`${at}: the small view's hovered peek crosses the words, and the middle of each of its keys is that key`, now.words && now.peek && now.over && now.keys > 0 && !now.covered.length, JSON.stringify([now.over, now.keys, now.covered]));
+  check(`${at}: ...the words keep their place and their solid ground, and the results list's layer stays above the peek`, now.at === was.at && now.solid && now.res, JSON.stringify([was.at, now.at, now.solid, now.res]));
+  await p.mouse.move(2, h * 0.3); await p.waitForFunction(() => !document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const end = await look(); check(`${at}: when the peek closes, the words are still there`, !end.peek && end.words && end.at === was.at, JSON.stringify(end));
+  await p.keyboard.press('Escape'); await settle(p);
+  const g = await p.evaluate(() => { const D = document.getElementById('win-drawing'); return [D.classList.contains('peek'), D.style.backgroundColor, D.style.opacity]; });
+  check(`${at}: Esc closes the words, and nothing of the solid ground is left`, !g[0] && !g[1] && !g[2], JSON.stringify(g));
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
 
 // UIE-56 (TE-B-2313, #1093; UI-W17, ART-K2, WCAG 2.4.11): the small view's hovered peek lies above every window it crosses, on a solid ground, and moves
 // none of them; it lies over no other window's tab, and the open results list stays above it (UI-W8)
