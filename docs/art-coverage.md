@@ -1,6 +1,6 @@
 # Truss Explorer Art Coverage Map (ART- rules: built, partly, not built)
 
-**Version 1.29 · 2027-01-02 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.44**
+**Version 1.30 · 2027-01-02 · owner: Graphics Designer · first pass on balsaPixel-1.0 at 8bb703f, updated on 5ee24ff, and on 2a04211 and 116cc14 for the rows 1.9 names · art-spec 1.0.45**
 
 One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which issue covers the rest, and when it is due. The UI rules have their own map from the UI Designer. Why there's a map at all (TE-B-1247, Brian 12-03 1a): a rule that was written into the spec but never built fails no check, because gate walks look only at what changed and the gallery shows only what exists.
 
@@ -34,7 +34,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | Rule | What | Status | Issue | Target | Note |
 |---|---|---|---|---|---|
 | ART-K1 | `page`, `grid` | built | — | — | shell.css #stage tokens; themes override |
-| ART-K2 | `panel`, `panel-peek` | partly | #221 | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek`, and `notebook-calc.css` also sets `opacity:.92` on it (116cc14). Seen on 4b10005 in five looks (OG not tried): at 390 px wide with Inputs in words, View options' peek lies over its own tab and the tab's words show through. View options' peek has a solid ground over the open Drawing window (#1069) and the Design history list (#1079), and so do the Sweep bar's and the small view's over that list (#1083). Left: the Sweep bar's over the small view (#1084; #1104, in review), and the small view's over Drawing once it lies on top (#1093; #1113, in review) |
+| ART-K2 | `panel`, `panel-peek` | partly | #221 | to set (PM) | the two tokens are built; the solid ground for a peek over words (1.0.24, UI-W17) isn't: every peek still uses `panel-peek`, and `notebook-calc.css` also sets `opacity:.92` on it (116cc14). Seen on 4b10005 in five looks (OG not tried): at 390 px wide with Inputs in words, View options' peek lies over its own tab and the tab's words show through. View options' peek has a solid ground over the open Drawing window (#1069) and the Design history list (#1079), and so do the Sweep bar's and the small view's over that list (#1083). The Sweep bar's over the small view (#1084) and the small view's over Drawing once it lies on top (#1093) are merged too (#1104, #1113). Not re-checked as a whole since |
 | ART-K3 | `surface`, `surface-2` | built | — | — |  |
 | ART-K4 | `line`, `line-soft` | built | — | — |  |
 | ART-K5 | `ink`, `muted` | built | — | — |  |
@@ -59,7 +59,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-C2 | Lines, icons, focus rings and control edges are at least 3 : 1. | built | #288 | — |  |
 | ART-C3 | Help text on wood uses `--te-ink` (never `--te-muted`) and at least 14… | partly | #221 | to set (PM) | the wood Inputs tray (#215) is not built yet |
 | ART-C4 | Dark mode (`prefers-color-scheme: dark`, or the app's dark setting) us… | partly | #221 | to set (PM) | generated wood is its own theme (notebook-calc-gen); dark mode does not switch to it on its own. Keep it visible in the gallery's "Not built yet" placeholders (FVL SHOULD 2, #649; TE-B-1310) |
-| ART-C5 | Group colours (isolation tools, #148) avoid the five meaning hues. | not built | #148 | beta.4 | group isolation not built |
+| ART-C5 | Group colours (isolation tools, #148) avoid the five meaning hues. | not built | #148 | to set (PM) | group isolation not built; after beta.4 (TE-B-2369), like UI-C2 and UI-C3. Was beta.4 |
 | ART-C6 | Control edges per theme | built | #288 | — |  |
 | ART-C7 | No-result mark (UI-I10): a design the limits refuse is drawn, on an in… | built | — | — | ⟂ in 70-charts.js (RMA-25) |
 
@@ -100,7 +100,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 | ART-W7 | Sweep window, icons state: a square ▶ key (36 px), the count, and the … | built | — | — | sweep bar icons state is built, and so are the *Resume* key and its ▮▶ sign (#1078), and the count beside ▶ (#1112) |
 | ART-W8 | Re-check sheet: a thick paper block; both choices on one torn scrap wi… | not built | #210 | to set (PM) | re-check sheet look exists only in the Motion Lab kit |
 | ART-W9 | Value tag editor: the calculator pop-up with a joystick and a move bar… | partly | #215 | to set (PM) | the ✎ value editor has the joystick and the move bar, but it is paper in every Notebook look, not the calculator pop-up; the theme's `.te-editor` look reaches nothing in the app (2a04211). beta.1 has passed |
-| ART-W10 | Walkthrough card (UI-K6) | not built | #220 | to set (PM) | tour not built |
+| ART-W10 | Walkthrough card (UI-K6) | not built | #220 | beta.4 | tour not built; beta.4 with UI-K6 (TE-B-2369) |
 | ART-W11 | ⓘ help button (UI-K6 says where it goes): the round end of a balsa dow… | built | — | — | dowel end in notebook-calc.css |
 | ART-W12 | Pop-up (value picker lists, the results card's full view, the ⓘ box; U… | built | — | — | paper pop-ups, and the range pop-up as a calculator pop-up (2a04211) |
 | ART-W13 | Tabs (UI-S6) | built | — | — | on the Calculator screen they are pixel keys (#854) |
@@ -178,6 +178,7 @@ One line per `ART-` rule in [art-spec.md](art-spec.md): is it in the app, which 
 
 ## Change log
 
+- **1.30 · 2027-01-02** Targets from the Project Manager's order of work (TE-B-2369, TE-B-2395): ART-W10 (the tour's card) beta.4; ART-C5 (group select) `to set (PM)`, after beta.4. ART-K2's note: #1104 and #1113 are merged. No status or count changes. Graphics Designer II.
 - **1.29 · 2027-01-02** art-spec 1.0.44: new row ART-W16, partly, beta.3 (TE-B-2369). 100 rules, 26 partly. Graphics Designer II.
 - **1.28 · 2027-01-02** art-spec 1.0.43: ART-D6's grey in its row. No status, target or count changes (the build, #1190, isn't merged). Graphics Designer II.
 - **1.27 · 2026-12-31** For art-spec 1.0.42. ART-W7: partly → built, the count is in (#1112). The notes of ART-S5 and ART-K2 follow #1083 and #1111, and name what #1104 and #1113 (in review) bring. Count: 58 built, 25 partly. Graphics Designer II.
