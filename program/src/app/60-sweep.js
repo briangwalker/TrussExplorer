@@ -340,7 +340,10 @@ function lastSigReady() { try { return lastSig !== undefined; } catch (e) { retu
 // sweeps that ran by themselves (the starter sweep, and restlessRerun's). sig: the inputs as the bridge's own changes have left them since.
 // theirs: the person has changed an input since such a sweep (97-restless.js says so); then all is as without the bridge.
 const bySelf = { rows: new WeakSet(), sig: null, setting: false, theirs: false };
-let lastSig = null, autoTimer = null;
+let lastSig = null, autoTimer = null, autoRun = false;
+// RMA-161 (#1109): is the automatic re-run about to start, or going on, or is this a run the page started by itself (the starter sweep)? The shell asks
+// (TrussApp.hooks): the small view doesn't step aside for a note that goes by itself
+HOOKS.autoComing = () => !!autoTimer || (sweepBusy && (autoRun || (!!liveRun && bySelf.rows.has(liveRun.rows()))));
 S.autoRerun = !!S.autoRerun; S.autoLimit = +S.autoLimit || 500;
 // Two settings can differ and still give the same sweep, row for row, and loading one of the sweep's own dots sets them. The signature is
 // kept in one normal form, so that isn't 'out of date' (UI-S5): a flat top has no end height (core.js takes the height), a swept curve
@@ -417,7 +420,7 @@ function checkStale() {
   if (sweepBusy || !S.autoRerun || lastSig === null || sweepSig() === lastSig) return;   // the automatic re-run follows the restless bridge's changes too
   const n = sweepProblems().length ? Infinity : sweepDims().total;
   if (n > S.autoLimit) return;
-  clearTimeout(autoTimer); autoTimer = setTimeout(() => { if (!sweepBusy) $('runSweep').click(); }, 700);
+  clearTimeout(autoTimer); autoTimer = setTimeout(() => { autoTimer = null; if (!sweepBusy) { $('runSweep').click(); autoRun = sweepBusy; } }, 700);
 }
 $('autoRerun').checked = S.autoRerun; $('autoLimit').value = S.autoLimit;
 $('autoRerun').addEventListener('change', () => { S.autoRerun = $('autoRerun').checked; save(); checkStale(); });
@@ -542,7 +545,7 @@ $('runSweep').addEventListener('click', () => {
     const noResN = why.noRes || 0;   // UI-I10: no result is its own count, never a fail (none: 0, and with the flag off the line is as before)
     $('sweepMsg').textContent = `${passing.length.toLocaleString()} of ${list.length.toLocaleString()} pass · ${(all.length - passing.length - noResN).toLocaleString()} fail a check · ${'noRes' in why ? `${noResN.toLocaleString()} ${noResWords(why)} · ` : ''}${unstable.toLocaleString()} unstable. ${passing.length ? `Showing the ${sweepRows.length} that use the least wood. The Wood vs load charts below now use these designs.` : 'No design passes every check.'}${whyText(why, all.length, warn)}`;
     lastSig = sigAtStart; sweepMode = 'sweep'; paintBigMode();
-    sweepBusy = false;   // before the drawing, as the full search does: a chart drawn while busy never says 'out of date' (#970)
+    sweepBusy = autoRun = false;   // before the drawing, as the full search does: a chart drawn while busy never says 'out of date' (#970)
     renderSweep(); drawTrackers(); $('runSweep').disabled = false; if (had) focusBack($('sweepCount'), $('runSweep')); checkStale();
   };
   $('sweepMsg').textContent = 'Running…'; $('sweepBar').style.width = '0';
@@ -587,7 +590,7 @@ function bigSay(t) { const el = $('bigLive'); if (!t) return; bigSayQ.push(Strin
 // run body(0..n-1) in slices of about 30 ms so the page stays usable
 function searchFailed(e, where) {
   console.error(e);
-  big.running = false; sweepBusy = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack(); rulesBack();
+  big.running = false; sweepBusy = autoRun = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack(); rulesBack();
   $('bigMsg').textContent = `The search stopped on an error ${where} (${e && e.message ? e.message : e}). Nothing is stuck now: run it again. If it happens again, tell Claude this message.`; bigSay($('bigMsg').textContent);
   toast('The search stopped on an error. It is reset, so you can run it again.', true);
 }
@@ -831,7 +834,7 @@ $('bigGo').addEventListener('click', () => { const r = document.querySelector('i
 $('bigCancel').addEventListener('click', () => {
   big.cancel = true;
   // if nothing has moved for a few seconds the search is not coming back: free everything now
-  setTimeout(() => { if (big.running && performance.now() - (big.lastTick || 0) > 3000) { big.tickGen = (big.tickGen || 0) + 1; big.running = false; sweepBusy = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack(); $('bigMsg').textContent = 'Search cancelled and reset.'; bigSay('Search cancelled and reset.'); rulesBack(); } }, 600);
+  setTimeout(() => { if (big.running && performance.now() - (big.lastTick || 0) > 3000) { big.tickGen = (big.tickGen || 0) + 1; big.running = false; sweepBusy = autoRun = false; big.cancel = false; liveRun = null; setBigButtons(); $('runSweep').disabled = false; pilotFocusBack(); $('bigMsg').textContent = 'Search cancelled and reset.'; bigSay('Search cancelled and reset.'); rulesBack(); } }, 600);
 });
 const GROUP_DIMS = [...CHOICES.map(ch => 'c_' + ch.key), 'tilt3', 'width3', 'ties3', 'brace3', 'overlap', 'curve', 'height', 'panels', 'pattern', 'supportOffset', 'sideAngle', 'ratio', 'claw', 'brace', 'loadShape', 'loadX', 'bookKg', 'topEnd', 'botEnd'];
 function frontPos(pos, woodA, yA) {

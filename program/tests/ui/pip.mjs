@@ -1158,6 +1158,89 @@ await Promise.all([[844, 390, 'notebook-calc'], [700, 360, 'notebook-calc'], [66
   }
   check(`#658 ${w}x${h} ${theme}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }));
+// ---------- RMA-161 (TE-B-2343, #1109; UI-W16, WCAG 2.4.11): on a phone held sideways the open small view stands left of the view control, clear of
+// the edge tabs and of Inputs, so each key of the view control can be clicked and is in sight with the focus ----------
+await Promise.all(['wireframe', 'notebook-calc'].map(async look => {
+  const p = await openPage(b, srv.url, { width: 740, height: 360 }); await waitRows(p, 120000); await p.evaluate(() => { __shell.state.pipFirst = 2; });
+  const see = pl => p.evaluate(pl => {
+    const on = e => !!e && e.getClientRects().length > 0, B = e => e.getBoundingClientRect(), hit = (a, c) => a.left < c.right - 0.5 && c.left < a.right - 0.5 && a.top < c.bottom - 0.5 && c.top < a.bottom - 0.5;
+    const P = document.getElementById('win-pip'), I = document.getElementById('win-inputs'), T = [...document.querySelectorAll('.tabE')].filter(on), pads = [...document.querySelectorAll('.navpad')].filter(on), keys = pads.flatMap(q => [...q.querySelectorAll('[data-d]')]);
+    const q = on(P) ? B(P) : null, title = q && B(P.querySelector('.s-ph')), h = __shell.pipHome;
+    return { pip: !!q, size: q && [Math.round(q.width), Math.round(q.height)], keys: keys.length, lost: keys.filter(k => { const r = B(k), e = document.elementFromPoint((r.left + r.right) / 2, (r.top + r.bottom) / 2); return !e || !k.contains(e); }).map(k => k.dataset.d),
+      pad: !!q && pads.some(k => hit(q, B(k))), tabs: q ? T.filter(t => hit(q, B(t))).map(t => t.dataset.tab) : [], title: q ? T.filter(t => hit(title, B(t))).map(t => t.dataset.tab) : [], inputs: I.dataset.state, over: !!q && on(I) && hit(q, B(I)), peek: I.classList.contains('peek'),
+      inTabs: on(I) ? T.filter(t => hit(B(I), B(t))).map(t => t.dataset.tab) : [], saved: __shell.state.w[pl].inputs + __shell.state.w[pl].pip, home: !!q && !!h && Math.abs(h.l - q.left) < 1.5 && Math.abs(h.r - q.right) < 1.5,
+      boxes: [...T, ...document.querySelectorAll('#stage .s-pan')].filter(on).map(e => { const r = B(e); return [e.dataset.tab || e.dataset.win || e.id, r.left, r.top, r.right, r.bottom].map(x => +x ? Math.round(x) : x).join(' '); }).join(', ') };
+  }, pl);
+  const still = async pl => { let g = await see(pl); for (let i = 0; i < 20; i++) { await p.waitForTimeout(150); const n = await see(pl); if (n.boxes === g.boxes) return n; g = n; } return { ...g, boxes: 'never came to rest' }; };
+  const set = async (w, h, pl, inp) => { await p.setViewportSize({ width: w, height: h }); await p.mouse.move(w / 2, 3);
+    await p.evaluate(([t, pl, inp]) => { __shell.applyTheme(t); __shell.go(pl); for (const [k, v] of [['inputs', inp], ['drawing', 'T'], ['view', 'T'], ['sweep', 'T'], ['pip', 'W']]) __shell.setState(k, v); }, [look, pl, inp]); return still(pl); };
+  for (const [w, h] of [[740, 360], [667, 375], [844, 390], [568, 320]]) for (const pl of ['truss', 'analysis']) for (const inp of w === 568 ? ['W'] : ['W', 'I']) {
+    const g = await set(w, h, pl, inp), tag = `#1109 ${look} ${w}x${h} ${pl}, Inputs ${inp === 'W' ? 'in words' : 'as icons'}, the small view open`;
+    check(`${tag}: each key of the view control gets its own click, and the small view lies over neither it nor Inputs; the saved states stay`, g.pip && g.keys === 7 && !g.lost.length && !g.pad && !g.over && !g.inTabs.length && g.saved === inp + 'W' && g.size[0] === 324, JSON.stringify(g));
+    check(`${tag}: no edge tab lies on ${w === 568 ? 'its title row' : 'it'}`, g.pip && !(w === 568 ? g.title : g.tabs).length, JSON.stringify(g));
+    if (inp === 'I') continue;
+    await p.evaluate(() => __shell.layout()); const g2 = await see(pl);
+    check(`${tag}: a second layout changes nothing, and Home's free area knows its new place`, g2.boxes === g.boxes && g2.home, JSON.stringify([g.boxes, g2.boxes, g2.home]));
+  }
+  // by keyboard: Zoom in and Zoom out are in sight with the focus; Inputs' words, asked for there, open clear of every tab and of the small view
+  await set(740, 360, 'analysis', 'W');
+  const foc = []; for (const d of ['in', 'out']) foc.push(await p.evaluate(d => { const k = [...document.querySelectorAll(`.navpad [data-d="${d}"]`)].find(e => e.getClientRects().length); k.focus(); const r = k.getBoundingClientRect(), m = [[2, 2], [r.width - 2, 2], [2, r.height - 2], [r.width - 2, r.height - 2], [r.width / 2, r.height / 2]]; return document.activeElement === k && m.every(([x, y]) => { const e = document.elementFromPoint(r.left + x, r.top + y); return !document.getElementById('win-pip').contains(e); }); }, d));
+  check(`#1109 ${look} 740x360: Zoom in and Zoom out are in sight when they have the focus`, foc.every(Boolean), JSON.stringify(foc));
+  await set(667, 375, 'analysis', 'W'); await p.focus('#win-inputs [data-step="grow"]'); await p.keyboard.press('Enter'); const w1 = await still('analysis'); await p.keyboard.press('Escape'); const w2 = await still('analysis');
+  check(`#1109 ${look} 667x375: › opens Inputs' words over no tab and beside the small view, and Esc gives the icons back`, w1.peek && w1.inputs === 'W' && !w1.over && !w1.inTabs.length && w2.inputs === 'I' && !w2.peek && w2.saved === 'WW', JSON.stringify([w1, w2]));
+  // a taller page gives the small view its corner and Inputs its words back
+  await p.setViewportSize({ width: 844, height: 700 }); const t = await still('analysis');
+  check(`#1109 ${look} 844x700: on a taller page Inputs is in words and the small view is in its corner again`, t.pip && t.inputs === 'W' && !t.peek && await p.evaluate(() => Math.round(innerWidth - document.getElementById('win-pip').getBoundingClientRect().right) === 36), JSON.stringify(t));
+  // the peeks of View options cross it now: on a solid ground, and over no tab (UI-W17, ART-K2)
+  await set(740, 360, 'analysis', 'I'); const vp = () => p.evaluate(() => { const V = document.getElementById('win-view'), B = e => e.getBoundingClientRect(), v = B(V), c = getComputedStyle(V), on = q => q.getClientRects().length > 0 && B(q).left < v.right && v.left < B(q).right && B(q).top < v.bottom && v.top < B(q).bottom;
+    return { peek: V.classList.contains('peek') && v.width > 0, over: [...document.querySelectorAll('#stage .s-pan')].filter(q => q !== V && on(q)).map(q => q.dataset.win || q.id), tabs: [...document.querySelectorAll('.tabE')].filter(on).map(q => q.dataset.tab), solid: c.opacity === '1' && !/rgba|\//.test(c.backgroundColor) }; });
+  await p.hover('.tabE[data-tab="view"]'); await p.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await still('analysis'); const v1 = await vp();
+  await p.mouse.move(370, 3); await p.waitForFunction(() => !document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await still('analysis'); const v2 = await vp();
+  check(`#1109 ${look} 740x360: View options' peek, pointed at and pressed, lies over no tab, and on a solid ground over the windows it crosses`, [v1, v2].every(v => v.peek && !v.tabs.length && (!v.over.length || v.solid)) && v1.over.length > 0, JSON.stringify([v1, v2]));
+  // the Architecture Lead's MUST on #1159 (UI-W15): with Inputs folded, words asked for by a press lie over no edge tab, Inputs' own included
+  for (const [w, h] of [[740, 360], [667, 375]]) for (const [pl, id] of [['truss', 'drawing'], ['analysis', 'drawing'], ['analysis', 'view']]) {
+    await p.keyboard.press('Escape'); await set(w, h, pl, 'T'); if (id === 'drawing') { await p.evaluate(() => __shell.setState('drawing', 'W')); await still(pl); }
+    await p.focus(`.tabE[data-tab="${id}"]`); await p.keyboard.press('Enter'); await still(pl);
+    const o = await p.evaluate(id => { const e = document.getElementById('win-' + id), d = e.getBoundingClientRect(), on = [...document.querySelectorAll('.tabE')].filter(t => { const r = t.getBoundingClientRect(); return t.getClientRects().length > 0 && r.width > 0 && d.left < r.right && r.left < d.right && d.top < r.bottom && r.top < d.bottom; }).map(t => t.dataset.tab);
+      return { open: d.width > 0, peek: e.classList.contains('peek'), box: [d.left, d.top, d.right, d.bottom].map(Math.round), on, inputs: document.querySelector('.tabE[data-tab="inputs"]').getClientRects().length > 0 }; }, id);
+    check(`#1109 ${look} ${w}x${h} ${pl}, Inputs folded: the words of ${id === 'view' ? 'View options' : pl === 'truss' ? 'Drawing' : 'the Chart key'}, opened with Enter, lie over no edge tab and inside the page`, o.open && o.peek && o.inputs && !o.on.length && o.box[0] >= 36 && o.box[2] <= w && o.box[3] <= h, JSON.stringify(o));
+  }
+  // the UI Designer on #1159: View options' peek lies over the small view as soon as one of its controls would be cut off sideways beside it
+  for (const [w, h] of [[667, 375], [740, 360], [844, 390]]) for (const inp of ['I', 'T']) {
+    await p.keyboard.press('Escape'); await set(w, h, 'analysis', inp); await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await still('analysis');
+    const c = await p.evaluate(() => { const B = document.querySelector('#win-view .s-bd'), q = B.getBoundingClientRect(), all = [...B.querySelectorAll('button, input, select')].filter(e => e.getClientRects().length);
+      return { n: all.length, cut: all.filter(e => { const r = e.getBoundingClientRect(); return r.left < q.left - 1 || r.right > q.left + B.clientWidth + 1; }).map(e => e.id || e.textContent.slice(0, 20)), body: [B.clientWidth, B.scrollWidth] }; }), v = await vp();
+    check(`#1109 ${look} ${w}x${h}, Inputs ${inp === 'T' ? 'folded' : 'as icons'}: none of View options' controls is cut off sideways in its pressed peek, which lies over no tab`, v.peek && c.n > 3 && !c.cut.length && !v.tabs.length && (!v.over.length || v.solid), JSON.stringify([c, v]));
+  }
+  check(`#1109 ${look}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}));
+
+// ---------- RMA-161 (#1109, the UI Designer on #1159; UI-S5, UI-W16, WCAG 2.4.11): where the chart's 'out of date' note finds no clear place beside the open small
+// view, the small view shows as its tab until the note goes; never while the sweep runs again by itself, or it would blink at every change ----------
+{
+  const p = await openPage(b, srv.url, { width: 600, height: 400 }); await waitRows(p, 120000); await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+  const idle = () => p.waitForFunction(() => __dbg.live.kind === 'none' && document.querySelector('.staleMsg').hidden && !document.querySelector('#fsFill .chartstate'), null, { timeout: 30000 }).catch(() => {});
+  await p.evaluate(() => { const a = document.getElementById('autoRerun'); if (a.checked) a.click(); __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [id, v] of [['swH0', 40], ['swH1', 60], ['swHs', 10], ['autoLimit', 5000]]) { const e = document.getElementById(id); e.value = v; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); }
+    for (const [i, v] of [['inputs', 'I'], ['drawing', 'T'], ['view', 'T'], ['sweep', 'T'], ['pip', 'W']]) __shell.setState(i, v); document.getElementById('runSweep').click(); }); await idle();
+  // every change of what shows, as it happens: the note's kind, the small view as its window or its tab, and whether it lies over the note's key
+  const rec = () => p.evaluate(() => { window.__L = []; clearInterval(window.__iv); let last = ''; const f = () => { const e = [...document.querySelectorAll('#fsFill .chartstate')].find(x => x.getClientRects().length), P = document.getElementById('win-pip'), on = P.getClientRects().length > 0, k = e && e.querySelector('.cs-run');
+    const over = !!k && on && (() => { const r = k.getBoundingClientRect(), z = P.getBoundingClientRect(); return r.left < z.right && z.left < r.right && r.top < z.bottom && z.top < r.bottom; })(), s = [e ? e.dataset.kind : 'none', on ? 'open' : 'tab', over ? 'over' : 'clear', k ? k.tabIndex : 0].join(' '); if (s !== last) { __L.push(s); last = s; } }; window.__iv = setInterval(f, 15); f(); });
+  const seen = () => p.evaluate(() => __L), bump = d => p.evaluate(d => { const i = document.getElementById('bookLen'); i.value = String(+i.value + d); ['input', 'change'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); }, d);
+  const auto = on => p.evaluate(on => { const a = document.getElementById('autoRerun'); if (a.checked !== on) a.click(); }, on), saved = () => p.evaluate(() => __shell.state.w.analysis.pip);
+  const turns = l => l.map(x => x.split(' ')[1]).filter((v, i, a) => v !== a[i - 1]).join(' ');
+  for (const [w, h, look] of [[600, 400, 'notebook-calc'], [667, 375, 'wireframe']]) {
+    const t = `#1109 ${look} ${w}x${h}, the 'out of date' note`; await p.setViewportSize({ width: w, height: h }); await p.evaluate(t => __shell.applyTheme(t), look); await p.waitForTimeout(700);
+    await auto(true); await idle(); await rec(); for (let i = 0; i < 5; i++) { await bump(2); await p.waitForTimeout(2000); } await idle(); const a = await seen();
+    check(`${t}: with automatic re-run on, five changes never fold the small view, and Tab skips the note's key while it is covered`, turns(a) === 'open' && a.some(x => x.startsWith('stale')) && a.every(x => !x.includes('over') || x.endsWith('-1')), JSON.stringify(a));
+    await auto(false); await rec(); for (let i = 0; i < 3; i++) { await bump(2); await p.waitForTimeout(700); } await p.evaluate(() => document.getElementById('runSweep').click()); await p.waitForTimeout(400); await idle(); await p.waitForTimeout(300); const o = await seen();
+    check(`${t}: with it off, the small view folds once, comes back once when the sweep has run, and never shows over the key; its saved state stays open`, turns(o) === 'open tab open' && o.every(x => !x.includes('over')) && await saved() === 'W', JSON.stringify(o));
+    await rec(); await bump(2); await p.waitForTimeout(700); await p.focus('.tabE[data-tab="pip"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(700); await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(500); const q = await seen();
+    await bump(-2); await p.waitForTimeout(700); const g = await seen(); await rec(); await bump(2); await p.waitForTimeout(700); const z = await seen(); await bump(-2); await p.waitForTimeout(700);
+    check(`${t}: a press on its tab opens it over the note and it stays; when the note has gone, the next one folds it again`, turns(q) === 'open tab open' && /^stale open over -1$/.test(q[q.length - 1]) && /^none open/.test(g[g.length - 1]) && turns(z) === 'open tab', JSON.stringify([q, g, z]));
+  }
+  check("#1109, the note: no page errors", p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 // ---------- #962 (UI-W16, UI-W15, UI-K2): with less height than its title row, View options shows as its tab in Analysis, and comes back with room ----------
 await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'], [932, 430, 'notebook-calc', 'W'], [956, 440, 'wireframe', 'W'], [500, 300, 'notebook-calc', 'T']].map(async ([w, h, theme, small]) => {
   const p = await openPage(b, srv.url, { width: w, height: h }), tag = `#962 ${w}x${h} ${theme}`;
@@ -1166,13 +1249,15 @@ await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'
     const T = document.querySelector('.tabE[data-tab="view"]'), t = box('.tabE[data-tab="view"]'), V = document.getElementById('win-view'), a = document.activeElement; let on = 0;
     if (t) for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (document.elementFromPoint(t.l + (t.r - t.l) * i / 10, t.t + (t.b - t.t) * j / 10) === T) on++;
     return { view: box('#win-view'), tab: t, on, words: !!t && T.scrollWidth <= T.clientWidth + 1, pip: box('#win-pip'), pipHead: box('#win-pip .s-ph'), pipTab: box('.tabE[data-tab="pip"]'), keyTab: box('.tabE[data-tab="drawing"]'), pad: box('#tradeCanvas ~ .navpad'), card: box('#resCard'), bar: box('#shellNav'),
-      saved: __shell.state.w.analysis.view, peek: V.classList.contains('peek'), inView: V.contains(a), onTab: a === T, vw: innerWidth, vh: innerHeight }; });
+      saved: __shell.state.w.analysis.view, peek: V.classList.contains('peek'), inView: V.contains(a), onTab: a === T, vw: innerWidth, vh: innerHeight,
+      solid: getComputedStyle(V).opacity === '1' && !/rgba|\//.test(getComputedStyle(V).backgroundColor), cut: (B => { const q = B.getBoundingClientRect(); return [...B.querySelectorAll('button, input, select')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < q.left - 1 || r.right > q.left + B.clientWidth + 1); }).length; })(V.querySelector('.s-bd')) }; });
   let m = await look();
   check(`${tag}: View options shows as its tab, whole and on top; its saved state stays (UI-W16)`, !m.view && !!m.tab && m.on === 81 && m.words && m.tab.l >= 0 && m.saved === 'W', JSON.stringify(m));
   check(`${tag}: that tab is clear of the small view's keys and tab, the Chart key's tab, the view control, the results and the top bar`, !!m.tab && [m.pipHead, m.pipTab, m.keyTab, m.card, m.bar].every(q => gap8(m.tab, q)) && !ov(m.tab, m.pad), JSON.stringify(m));
   await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await settle(p); m = await look();
-  check(`${tag}: Enter on it opens the window as a peek, inside the page, with the focus in it, clear of the small view, the view control, the results and the top bar (UI-W15)`,
-    m.peek && !!m.view && m.inView && m.view.b - m.view.t > 40 && m.view.l >= 0 && m.view.r <= m.vw && m.view.b <= m.vh && [m.pip, m.pipTab, m.pad, m.card, m.bar].every(q => !ov(m.view, q)), JSON.stringify(m));
+  check(`${tag}: Enter on it opens the window as a peek, inside the page, with the focus in it, clear of the view control, the results and the top bar, and ${w === 700 ? 'over the small view on a solid ground, as its controls do not fit beside it' : 'of the small view'} (UI-W15)`,
+    m.peek && !!m.view && m.inView && m.view.b - m.view.t > 40 && m.view.l >= 0 && m.view.r <= m.vw && m.view.b <= m.vh && [m.pipTab, m.pad, m.card, m.bar].every(q => !ov(m.view, q))
+      && !m.cut && (w === 700 ? ov(m.view, m.pip) && m.solid : !ov(m.view, m.pip)), JSON.stringify(m));
   await p.keyboard.press('Escape'); await settle(p); m = await look();
   check(`${tag}: Esc closes it, focus on the tab`, !m.view && !m.peek && m.onTab, JSON.stringify(m));
   await p.click('.tabE[data-tab="view"]', { timeout: 3000 }).catch(() => {}); await p.mouse.move(3, h - 3); await p.waitForTimeout(700); m = await look();
@@ -1314,6 +1399,38 @@ await Promise.all([[390, 844, 'T', 'T'], [360, 560, 'W', 'T'], [360, 560, 'I', '
   check(`#1085 ${w} x ${h}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
   await p.close();
 }));
+
+// #1115 (UI-W17, UI-W15, ART-K2, WCAG 2.4.11): in Analysis on a small page the Chart key's words asked for by a press count as a window: the small view's
+// hovered peek lies above them, and they are still there when it closes. Over a window or that peek they have a solid ground; the open results list stays on top
+for (const [w, h] of [[390, 844], [360, 640], [740, 360]]) {
+  const p = await openPage(b, srv.url, { width: w, height: h }), at = `#1115 ${w}x${h}`;
+  await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+  await p.evaluate(() => { __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', 'T'], ['drawing', 'T'], ['view', 'W'], ['inputs', 'W']]) __shell.setState(i, s); });
+  await settle(p); await p.click('.tabE[data-tab="drawing"]'); await p.mouse.move(2, h * 0.3); await p.waitForTimeout(700);
+  const look = () => p.evaluate(() => {
+    const box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { l: r.left, t: r.top, r: r.right, b: r.bottom } : null; };
+    const on = (a, c) => !!a && !!c && a.l < c.r && c.l < a.r && a.t < c.b && c.t < a.b, D = document.getElementById('win-drawing'), P = document.getElementById('win-pip'), R = document.getElementById('win-results');
+    const solid = e => { const c = getComputedStyle(e); return c.opacity === '1' && !/rgba|\//.test(c.backgroundColor); }, d = box(D), q = box(P), z = e => +getComputedStyle(e).zIndex;
+    const keys = [...P.querySelectorAll('.s-ph button')].filter(box), hit = e => { const r = box(e); return e.contains(document.elementFromPoint((r.l + r.r) / 2, (r.t + r.b) / 2)); };
+    return { words: D.classList.contains('peek') && !!d, at: JSON.stringify(d), crosses: ['inputs', 'view', 'sweep'].some(i => on(d, box(document.getElementById('win-' + i)))), solid: solid(D),
+      peek: P.classList.contains('peek') && !!q, over: on(d, q), keys: keys.length, covered: keys.filter(e => !hit(e)).map(e => e.title || e.textContent), res: z(R) > z(P) };
+  });
+  const was = await look();
+  // its tab may be partly under the words (360 x 640): point where it is free
+  const to = await p.evaluate(() => { const t = document.querySelector('.tabE[data-tab="pip"]'), r = t.getBoundingClientRect(); for (const f of [0.5, 0.8, 0.95]) { const x = r.left + r.width * f, y = (r.top + r.bottom) / 2; if (t.contains(document.elementFromPoint(x, y))) return [x, y]; } return null; });
+  if (to) await p.mouse.move(...to);
+  await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const now = await look();
+  check(`${at}: the Chart key's words lie over a window, on a solid ground`, was.words && was.crosses && was.solid, JSON.stringify(was));
+  check(`${at}: the small view's hovered peek crosses the words, and the middle of each of its keys is that key`, now.words && now.peek && now.over && now.keys > 0 && !now.covered.length, JSON.stringify([now.over, now.keys, now.covered]));
+  check(`${at}: ...the words keep their place and their solid ground, and the results list's layer stays above the peek`, now.at === was.at && now.solid && now.res, JSON.stringify([was.at, now.at, now.solid, now.res]));
+  await p.mouse.move(2, h * 0.3); await p.waitForFunction(() => !document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
+  const end = await look(); check(`${at}: when the peek closes, the words are still there`, !end.peek && end.words && end.at === was.at, JSON.stringify(end));
+  await p.keyboard.press('Escape'); await settle(p);
+  const g = await p.evaluate(() => { const D = document.getElementById('win-drawing'); return [D.classList.contains('peek'), D.style.backgroundColor, D.style.opacity]; });
+  check(`${at}: Esc closes the words, and nothing of the solid ground is left`, !g[0] && !g[1] && !g[2], JSON.stringify(g));
+  check(`${at}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
 
 // UIE-56 (TE-B-2313, #1093; UI-W17, ART-K2, WCAG 2.4.11): the small view's hovered peek lies above every window it crosses, on a solid ground, and moves
 // none of them; it lies over no other window's tab, and the open results list stays above it (UI-W8)
