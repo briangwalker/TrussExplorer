@@ -1551,6 +1551,42 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check('#1081: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- BPD-101 (#1100; UI-W1, UI-A3, WCAG 1.4.10, 2.4.3, 2.4.11): on a narrow page the whole top bar stays on the page ----------
+  {
+    const u = await openPage(b, srv.url, { width: 1000, height: 844 }); await waitRows(u);
+    await u.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
+    const look = () => u.evaluate(() => { const n = document.getElementById('shellNav'), ks = [...n.querySelectorAll('button')].filter(k => k.getClientRects().length).map(k => k.getBoundingClientRect()), a = document.activeElement, g = document.getElementById('navGrow');
+      return { saved: __shell.state.bar, words: n.querySelectorAll('.lab').length, grow: !!g.getClientRects().length, off: ks.filter(k => k.left < 0 || k.right > innerWidth).length, right: Math.round(n.getBoundingClientRect().right), keys: [...n.querySelectorAll('.nb.r')].filter(k => k.getClientRects().length).map(k => Math.round(k.getBoundingClientRect().width)).join(),
+        side: document.getElementById('stage').scrollLeft, on: a.id || a.dataset.sw || a.dataset.go || a.tagName, name: a.getAttribute('aria-label') }; });
+    const size = async (w, h) => { await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(250); };
+    const save = async (theme, st) => { await size(1000, 844); await u.evaluate(([theme, st]) => { __shell.applyTheme(theme); __shell.state.bar = st; __shell.go(__shell.state.place); }, [theme, st]); await u.waitForTimeout(200); };
+    for (const theme of ['wireframe', 'notebook-calc']) for (const st of ['W', 'I']) {
+      const got = []; let ok = true;
+      for (const [w, h] of [[320, 640], [390, 844], [480, 800]]) { await save(theme, st); await size(w, h);
+        await u.focus('#shellNav [data-sw="a:3"]'); await u.keyboard.press('Tab'); await u.waitForTimeout(100); const z = await look(); got.push(z);
+        if (z.off || z.right > w || z.grow || z.words || z.side || z.on !== 'navFold' || z.saved !== st || z.keys !== (theme === 'wireframe' ? '36,36,28' : '40,40,40')) ok = false; }
+      check(`#1100 ${theme}, ${st === 'W' ? 'words' : 'icons'} saved: at 320, 390 and 480 px every key ends inside the page at its own size, without ›; Tab onto ‹ scrolls nothing; the saved state stays`, ok, JSON.stringify(got)); }
+    // a reload on a phone keeps the saved words and still shows the icons
+    await save('wireframe', 'W'); await size(390, 844); await u.click('#dockBtn'); await u.keyboard.press('Escape'); await u.evaluate(() => document.querySelector('#shellNav [data-sw="a:2"]').click()); await u.waitForTimeout(400); await u.reload({ waitUntil: 'load' }); await u.waitForFunction(() => window.__dbg && window.__dbg.res, null, { timeout: 15000 }); await u.waitForTimeout(400);
+    { const z = await look(); check('#1100 390x844: after a reload with the words saved the bar shows its icons, inside the page, without ›', z.saved === 'W' && !z.words && !z.grow && !z.off, JSON.stringify(z)); }
+    await waitRows(u); await u.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 90000 });
+    // a wider page gives the words back; between the two the count goes first
+    await size(640, 844); { const z = await look(); check('#1100 640x844: a wider page gives the words back', z.words === 3 && !z.off && z.right <= 640, JSON.stringify(z)); }
+    await size(580, 844); { const z = await look(); check("#1100 580x844: the words fit without the sweep's count, so only the count goes", z.words === 3 && !z.off && z.right <= 580 && z.keys === '36,36,28', JSON.stringify(z)); }
+    // opening a tab leaves the bar's last word as it was: the width of the word on screen counts (Black Hat's find on #1122)
+    { const got = []; for (const t of ['hist', 'mem']) { await size(1000, 844); await u.evaluate(() => { __dbg.S.tab = 'trade'; __shell.go('analysis'); }); await u.evaluate(t => document.querySelector(`#trackTabs [data-t="${t}"]`).click(), t); await size(545, 844); await size(530, 844); const z = await look(); await size(500, 844); const y = await look(); got.push([t, z.right, y.right, !z.off && !y.off && z.right <= 530 && y.right <= 500]); }
+      check('#1100: with another tab opened since the bar was painted, it still ends inside the page at 530 and 500 px', got.every(g => g[3]), JSON.stringify(got)); await u.evaluate(() => { __dbg.S.tab = 'trade'; __shell.go('analysis'); }); }
+    // the focus goes with the bar to the matching key
+    const move = []; for (const [from, to] of [['#shellNav .lab[data-go="truss"]', /^t:/], ['#navLast', /^a:/], ['#navFold', /^navFold$/]]) { await size(640, 844); await u.focus(from); await size(390, 844); const z = await look(); move.push([from, z.on, to.test(z.on) && !z.words]); }
+    await save('wireframe', 'I'); await size(640, 844); await u.focus('#navGrow'); await size(390, 844); { const z = await look(); move.push(['#navGrow', z.on, z.on === 'navFold']); }
+    check('#1100: when a word or › goes for want of room, the focus goes to the matching key', move.every(m => m[2]), JSON.stringify(move));
+    // ‹ folds the icons on screen to the tab, the tab gives them back, and › gives the words where they fit
+    await save('wireframe', 'W'); await size(390, 844); await u.focus('#navFold'); const n0 = (await look()).name; await u.keyboard.press('Enter'); await u.waitForTimeout(200); const f = await look(); await u.keyboard.press('Enter'); await u.waitForTimeout(200); const g = await look();
+    check('#1100 390x844: ‹ folds the bar to its tab in one press, and the tab gives the icons back', n0 === 'Shrink the top bar to a tab' && f.saved === 'T' && f.on === 'navTab' && g.on === 'navFold' && !g.words && !g.grow && !g.off, JSON.stringify({ n0, f, g }));
+    await size(640, 844); await u.click('#navGrow', { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(200); { const z = await look(); check('#1100 640x844: › gives the words', z.saved === 'W' && z.words === 3 && !z.off, JSON.stringify(z)); }
+    check('#1100: no script errors', u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- ?layout=classic keeps the v61 page ----------
   const c = await openPage(b, srv.url + '?layout=classic');
   check('?layout=classic: the v61 page, no #stage', await c.evaluate(() => !document.getElementById('stage') && !window.SHELL_ON) && await visible(c, 'header.top'));
