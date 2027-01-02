@@ -1472,6 +1472,33 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`#1143, #1151 ${look}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- #1163 (UI-W15, UI-W16, UI-K4, WCAG 2.4.7): in Analysis, Enter on View options' tab never opens it as little more than its title row: a window with a whole
+  // row of its keys, or a peek with its words, over no other window's tab. Every key Tab reaches there shows its whole ring ----------
+  for (const look of ['wireframe', 'notebook-calc', 'notebook-calc-calc']) {
+    const u = await openPage(b, srv.url, { width: 740, height: 360 }); await waitRows(u); await u.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+    const see = () => u.evaluate(() => {
+      const box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10); };
+      const V = document.getElementById('win-view'), v = box(V), a = document.activeElement, bd = V.querySelector('.s-bd'), c = box(bd), q = box(a);
+      return { v, peek: V.classList.contains('peek'), room: bd.clientHeight, focus: V.contains(a), inside: !!v && v[0] >= 0 && v[1] >= 0 && v[2] <= innerWidth && v[3] <= innerHeight,
+        over: ['inputs', 'drawing', 'pip', 'sweep'].filter(i => { const t = box(document.querySelector(`.tabE[data-tab="${i}"]`)); return v && t && v[0] < t[2] && t[0] < v[2] && v[1] < t[3] && t[1] < v[3]; }),
+        whole: !!c && [...bd.querySelectorAll('button, select, input')].map(box).some(k => k && k[1] >= c[1] + 5.9 && k[3] <= c[3] - 5.9), body: bd.contains(a), ring: !bd.contains(a) || (q[1] - c[1] >= 5.9 && c[3] - q[3] >= 5.9) };
+    });
+    // the last two: the Sweep bar's icons leave it no room only after the rest is placed; the press must still open it, and a second layout must not move it
+    for (const [w, h, inp, sw] of [[568, 320, 'I', 'T'], [740, 360, 'I', 'T'], [667, 375, 'I', 'T'], [844, 390, 'I', 'T'], [667, 375, 'W', 'I'], [640, 360, 'I', 'I']]) {
+      const tag = `#1163 ${w}x${h} ${look}${sw === 'I' ? `, the Sweep bar as icons, Inputs ${inp === 'W' ? 'in words' : 'as icons'}` : ''}`; await u.setViewportSize({ width: w, height: h }); await u.mouse.move(2, h * 0.3); await u.keyboard.press('Escape');
+      await u.evaluate(([t, inp, sw]) => { __shell.applyTheme(t); __shell.go('analysis'); for (const [i, s] of [['pip', 'T'], ['sweep', sw], ['drawing', 'T'], ['view', 'T'], ['inputs', inp]]) __shell.setState(i, s); }, [look, inp, sw]); await u.waitForTimeout(250);
+      await u.focus('.tabE[data-tab="view"]'); await u.keyboard.press('Enter'); await u.waitForTimeout(300); const g = await see();
+      check(`${tag}: Enter on View options' tab opens it on the page, over no other window's tab, with a whole row of its keys in sight and the focus in it`, g.focus && g.inside && !g.over.length && g.room >= 44 && g.whole, JSON.stringify(g));
+      await u.evaluate(() => dispatchEvent(new Event('resize'))); await u.waitForTimeout(200); const again = await see();
+      check(`${tag}: a second layout changes nothing, and it is saved as words`, again.peek === g.peek && JSON.stringify(again.v) === JSON.stringify(g.v) && await st(u, 'view') === 'W', JSON.stringify([g, again]));
+      const cut = []; let n = 0, z = again; for (let i = 0; i < 40 && z.focus; i++) { if (z.body) { n++; if (!z.ring) cut.push(i); } await u.keyboard.press('Tab'); z = await see(); }
+      check(`${tag}: Tab through its keys shows every whole ring`, n > 3 && !cut.length, JSON.stringify([n, cut]));
+      if (g.peek) { await u.focus('#win-view .s-ph button:not([hidden])'); await u.keyboard.press('Escape'); await u.waitForTimeout(200);
+        check(`${tag}: Esc gives its tab back, with the focus on it`, await u.evaluate(() => !document.getElementById('win-view').getClientRects().length && document.activeElement === document.querySelector('.tabE[data-tab="view"]'))); }
+    }
+    check(`#1163 ${look}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
   {
     const u = await openPage(b, srv.url, { width: 640, height: 712 }), T = '.tabE[data-tab="inputs"]';

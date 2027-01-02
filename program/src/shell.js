@@ -1409,10 +1409,16 @@ if (!SH_CLASSIC) {
   // RMA-158 (TE-B-2334, #962): with no room for View options at all, a press on its tab opens its words as a peek. The small view steps aside only where
   // that peek would lie over it; beside it both stay in sight. A hovered peek moves nothing (UI-W17). cedeAsk: it stands aside for such a press
   let pipKept = '', cedeAsk = false;
+  // #1151, #1163 (UI-W16, UI-K4): the room one row of a window's keys takes under its title row: 28 px, 8 above and below for a focus ring (scroll-padding in
+  // shell.css) and 4 for the frame, or for a 32 px key where there is none; and the window's own padding, the Calculator screen's bezel. The 48 is a fixed
+  // number: a key that is being drawn again is lower for one layout, and a peek's border is thicker than a window's, so a measured one could flip
+  const rowRoom = W => { const c = getComputedStyle(W); return 48 + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom); };
+  // #1163: View options is its tab for want of that row only, its title row would fit: the small view steps aside for it as before (viewShort)
+  let vLow = false;
   const peekOver = () => { const a = wins.view.getBoundingClientRect(), b = PIP.getBoundingClientRect(); return viewPeek === place() && a.width > 0 && b.width > 0 && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
   const viewShort = () => {
     const V = wins.view, B = V.querySelector('.s-bd'); if (V.dataset.empty === '1' || !cedeKey()) return false;
-    if (V.dataset.fit === 'T') return peekOver();   // no room at all
+    if (V.dataset.fit === 'T') return vLow || peekOver();   // peekOver: no room at all
     const v = B.getBoundingClientRect(), up = B.scrollTop, rows = [];
     for (const q of [...B.querySelectorAll('button, input, select')].map(k => k.getBoundingClientRect()).filter(q => q.width > 0 && q.height > 0).sort((a, b) => a.top - b.top)) { const z = rows[rows.length - 1]; if (z && q.top < z.b - 2) z.b = Math.max(z.b, q.bottom); else rows.push({ b: q.bottom }); }
     return rows.length > 0 && rows[Math.min(1, rows.length - 1)].b + up > v.bottom + 0.5;
@@ -1576,12 +1582,13 @@ if (!SH_CLASSIC) {
     // measured in its own state first; vCap() below caps its height, and says when that leaves it no room. Only what is shown changes
     const vT = tabs.view, vEmpty = V.dataset.empty === '1', vFitWas = V.dataset.fit === 'T', vFit = noRoom === true, vFoc = vFit ? foc0 : document.activeElement, vTabOn = !!vT && !vEmpty && (vFit || st.view === 'T'), vPeek = vFitWas && V.classList.contains('peek');   // vPeek: a peek at it stays through both passes
     if (vFitWas && !vFit) { V.dataset.state = st.view; V.hidden = vEmpty || (st.view === 'T' && !V.classList.contains('peek')); if (st.view === 'I') paintIcons('view'); }
-    let vNeed = 0;
+    let vNeed = 0, vHead = 0; if (!vFit) vLow = false;
     if (anal && !vFit && !vEmpty && st.view !== 'T') {
       const ph = V.querySelector('.s-ph'), k = ph.querySelector('[data-step="shrink"]'), c = getComputedStyle(ph);
-      vNeed = st.view === 'W' ? ph.offsetHeight : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+      vHead = st.view === 'W' ? ph.offsetHeight : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+      vNeed = vHead + (st.view === 'W' ? rowRoom(V) : 0);   // #1163: and one row of its keys, asked once every window above the Sweep bar has its place
     }
-    const vCap = px => { V.style.maxHeight = Math.max(0, Math.floor(px)) + 'px'; return px < vNeed; };
+    const vCap = px => { V.style.maxHeight = Math.max(0, Math.floor(px)) + 'px'; vLow = px >= vHead && px < vNeed; return px < vHead; };   // vLow: its title row fits, a row of its keys doesn't
     V.dataset.fit = vFit ? 'T' : '';
     if (!vFit) { if (vFitWas) V.classList.remove('peek'); }
     else { V.dataset.state = 'T'; V.classList.toggle('peek', viewPeek === P || wasPeek); V.hidden = !V.classList.contains('peek'); }
@@ -1607,6 +1614,7 @@ if (!SH_CLASSIC) {
       if (!pipBox && !pipTab.hidden && !vFit && !V.classList.contains('peek') && V.getClientRects().length && V.getBoundingClientRect().bottom > tabTop - 8 && vCap(tabTop - 8 - vTop)) return layout(true, vPeek, vFoc);
       if (vShown() && !(st.view === 'T' && V.classList.contains('peek'))) vRB = Math.ceil(V.getBoundingClientRect().bottom);   // a hovered peek moves nothing: the Chart key and its tab stay (UIE-51, UI-W17)
       if (vT) {
+        vT.style.left = '0px';   // #1163: measured with the whole page's width: at the place of the layout before, its name could wrap
         vT.style.top = vTop + 'px'; vT.style.left = Math.max(M, vw - M - (vT.offsetWidth || 0)) + 'px'; vT.classList.remove('tab-low');
         if (vTabOn && vT.getClientRects().length) {
           // #962: with no room for the tab under the view control (and for the Chart key's tab, 28 px, under it), it stands left of the view
@@ -1634,10 +1642,9 @@ if (!SH_CLASSIC) {
     let dFit = false;
     if (!dEmpty && st.drawing !== 'T') {
       const ph = D.querySelector('.s-ph'), k = ph.querySelector('[data-step="shrink"]'), c = getComputedStyle(ph);
-      // #1151, #1143 (UI-W15, UI-K4): its title row alone is no use either. It needs one row of its keys too: 28 px, 8 above and below for a focus ring
-      // (scroll-padding in shell.css) and 4 for the frame; with less it is its tab, and a press opens all of its words as a peek. A fixed number: a key
-      // that is being drawn again is lower for one layout, and a peek's frame is thicker than a window's, so a measured one could flip
-      const need = st.drawing === 'W' ? ph.offsetHeight + 48 : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
+      // #1151, #1143 (UI-W15, UI-K4): its title row alone is no use either, it needs one row of its keys too (rowRoom); with less it is its tab, and a press
+      // opens all of its words as a peek
+      const need = st.drawing === 'W' ? ph.offsetHeight + rowRoom(D) : k.offsetHeight + parseFloat(c.paddingTop) + parseFloat(c.paddingBottom);
       dFit = parseFloat(dMax) < need;
     }
     D.dataset.fit = dFit ? 'T' : '';
@@ -1649,6 +1656,7 @@ if (!SH_CLASSIC) {
     // view, and View options ends higher when the two need it (its body scrolls)
     dT.classList.remove('tab-low');
     if (!dT.hidden) {
+      dT.style.top = '0px';   // #1163: measured with the whole page's height: low on the page, at the place of the layout before, its name wrapped and it seemed to fit
       const end = pipBox || pipUp ? tabTop - 8 : infoTop(vw - 28), h = dT.offsetHeight; let t = Math.max(dTop, vh * .35), dR = 0;
       if (t + h > end) {
         if (dTop + h <= end) t = end - h;
@@ -1675,12 +1683,13 @@ if (!SH_CLASSIC) {
       const kr = !dT.hidden && dT.getClientRects().length ? dT.getBoundingClientRect() : null, t = Math.max(kr ? kr.top : vTop, pipBox && pipOpen ? pipBox.t + PIP.querySelector('.s-ph').offsetHeight + 8 : 0);
       vT.style.top = Math.round(t) + 'px'; vT.style.left = Math.max(M, Math.floor((kr ? kr.left - 8 : vw - 36) - vT.offsetWidth)) + 'px';
     }
+    if (!vFit && vLow) return layout(true, vPeek, vFoc);   // #1163 (UI-W16): no room for a row of its keys: its tab
     // RMA-159 (#1098, UI-W16): the small view's tab stands on its side only because Inputs in words leaves no room on the bottom edge. Where it would then lie over
     // the view control, or push View options' tab over Inputs, Inputs shows as its icons; its saved state stays words
     if (pipUp && iShown && !inFit && lowKey() && ((ctlB && tabTop < ctlB + 8) || (vTabOn && vT.getClientRects().length && vT.getBoundingClientRect().left < leftUsed))) { inFit = fitKey(); return layout(); }
     if (vFit && ((V.hidden && V.contains(vFoc)) || (vFoc === vT && document.activeElement !== vT))) vT.focus({ preventScroll: true });
     else if (vFitWas && !vTabOn && vFoc === vT && !V.hidden) { const f = [...V.querySelectorAll('button, input, select')].find(e => e.offsetWidth > 0); if (f) f.focus({ preventScroll: true }); }
-    if (!vFit) viewPeek = '';
+    const vAsked = viewPeek; if (!vFit) viewPeek = '';   // vAsked: the Sweep bar can still leave it no room (below)
     if (vT && !vTabOn) vT.hidden = true;
     // focus follows it to its tab, and back to the window when there is room again: never <body> (UI-K2, WCAG 2.4.3)
     if (dFit && D.hidden && D.contains(dFoc)) dT.focus({ preventScroll: true });
@@ -1776,7 +1785,7 @@ if (!SH_CLASSIC) {
     // a column, at any stage height; it keeps its place and width and its body scrolls (the window piece's .s-bd), never the bar
     if (anal && vShown() && !swHov && !V.classList.contains('peek') && W.getClientRects().length) {   // RMA-160 (#1130, UI-W17): not for the bar's hovered peek, which lies over it
       const sr = W.getBoundingClientRect(), vr = V.getBoundingClientRect();
-      if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8 && vCap(sr.top - 8 - vTop)) return layout(true, vPeek, vFoc);
+      if (sr.left < vr.right && vr.left < sr.right && vr.bottom > sr.top - 8 && (vCap(sr.top - 8 - vTop) || vLow)) { viewPeek = vAsked; return layout(true, vPeek, vFoc); }   // #1163: what a press asked for still opens, as its peek
     }
     // BPD-49 update (QA's MUST on #728, WCAG 2.4.11): the Design history page (in #fsFill on an Analysis screen) starts 8 px under View
     // options (or its tab) on the right, so no control on it, the newest row's Load first, is ever under that window, and ends 8 px

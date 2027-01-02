@@ -1177,7 +1177,7 @@ await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'
   check(`${tag}: Esc closes it, focus on the tab`, !m.view && !m.peek && m.onTab, JSON.stringify(m));
   await p.click('.tabE[data-tab="view"]', { timeout: 3000 }).catch(() => {}); await p.mouse.move(3, h - 3); await p.waitForTimeout(700); m = await look();
   check(`${tag}: pressed open, it stays when the pointer leaves`, m.peek && !!m.view, JSON.stringify(m));
-  await p.focus('.tabE[data-tab="view"]'); await p.evaluate(s => { if (s === 'W') __shell.setState('pip', 'T'); }, small); if (small === 'T') await p.setViewportSize({ width: 1024, height: 768 }); await settle(p); m = await look();
+  await p.focus('.tabE[data-tab="view"]'); await p.evaluate(s => { if (s === 'W') __shell.setState('pip', 'T'); }, small); if (small === 'T' || w === 700) await p.setViewportSize({ width: 1024, height: 768 }); await settle(p); m = await look();   // 700 x 360: no room for a row of its keys there, the small view folded too (#1163)
   check(`${tag}: with room again the window is back, with the focus its tab had (UI-K2)`, !!m.view && !m.tab && !m.peek && m.inView && m.view.b - m.view.t > 40, JSON.stringify(m));
   await p.evaluate(() => __shell.setState('view', 'T')); await settle(p); m = await look();
   check(`${tag}: folded by the person, it stays its tab`, !m.view && !!m.tab && m.saved === 'T', JSON.stringify(m));
@@ -1336,7 +1336,8 @@ for (const [w, h] of [[390, 844], [360, 640], [740, 360]]) {
   if (to) await p.mouse.move(...to);
   await p.waitForFunction(() => document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);
   const now = await look();
-  check(`${at}: the Chart key's words lie over a window, on a solid ground`, was.words && was.crosses && was.solid, JSON.stringify(was));
+  // at 740 x 360 View options has no room for a row of its keys, so it is its tab (#1163) and the words lie over no window: no ground there yet
+  check(`${at}: the Chart key's words ${h === 360 ? 'lie clear of every window' : 'lie over a window, on a solid ground'}`, was.words && was.crosses === (h !== 360) && was.solid === was.crosses, JSON.stringify(was));
   check(`${at}: the small view's hovered peek crosses the words, and the middle of each of its keys is that key`, now.words && now.peek && now.over && now.keys > 0 && !now.covered.length, JSON.stringify([now.over, now.keys, now.covered]));
   check(`${at}: ...the words keep their place and their solid ground, and the results list's layer stays above the peek`, now.at === was.at && now.solid && now.res, JSON.stringify([was.at, now.at, now.solid, now.res]));
   await p.mouse.move(2, h * 0.3); await p.waitForFunction(() => !document.getElementById('win-pip').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await settle(p);

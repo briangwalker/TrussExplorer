@@ -154,8 +154,8 @@ body.shell .wrap,body.shell #dock>.dockbar,body.shell #backTab,body.shell #fsExi
 
 /* ---------- windows: three states ---------- */
 #stage .s-pan .s-bd{overflow:auto;min-height:0;flex:1 1 auto;overscroll-behavior:contain}
-/* RMA-152 (#1092, UI-K4, ART-S5): a control reached by Tab stops 8 px from Inputs' top or bottom edge, room for its ring; #1151: the Chart key's and Drawing's too */
-#stage :is(#win-inputs,#win-drawing)>.s-bd{scroll-padding-block:8px}
+/* RMA-152 (#1092, UI-K4, ART-S5): a control reached by Tab stops 8 px from Inputs' top or bottom edge, room for its ring; #1151, #1163: the Chart key's, Drawing's and View options' too */
+#stage :is(#win-inputs,#win-drawing,#win-view)>.s-bd{scroll-padding-block:8px}
 #stage .s-pan .s-icons{display:none;gap:6px;padding:6px;flex-wrap:wrap;align-content:flex-start}
 #stage .s-pan[data-state="I"]>.s-bd,#stage .s-pan[data-state="I"] .s-sum{display:none!important}
 #stage .s-pan[data-state="I"] .s-icons{display:flex}
