@@ -127,11 +127,11 @@ $('groupBy').value = S.groupBy || 'none';
 $('groupBy').addEventListener('change', ev => { S.groupBy = $('groupBy').value; if (ev.isTrusted) S.c3.groupPicked = 1; save(); drawTrackers(); });
 renderSaved();
 
-let tradePts = null, curvePts = null;
+let tradePts = null;
 // UIE-27 (TE-B-2108): while no chart, Members table or history has a place on screen (Truss, in the window layout), only the drawing is left out:
 // it held the way back to Truss still. What was left out is drawn in the frame that shows one again, before that frame is painted
 // (a ResizeObserver runs after layout and before paint), unless nothing it shows has changed since it was last drawn.
-const trackPics = () => [$('tradeCanvas'), $('c3Canvas'), $('curveCanvas'), $('memPanel'), document.querySelector('[data-panel="hist"]')].filter(Boolean);
+const trackPics = () => [$('tradeCanvas'), $('c3Canvas'), $('memPanel'), document.querySelector('[data-panel="hist"]')].filter(Boolean);
 const trackSig = () => { const st = document.getElementById('stage'); return JSON.stringify([SweepState.version, SweepState.live().kind === 'none' ? 0 : performance.now(), saved.map(q => [q.name, q.show]), Object.assign({}, S, { shell: 0 }), st && st.dataset.theme, document.documentElement.dataset.theme, innerWidth, innerHeight, trackPics().map(e => e.width)]); };
 let trackDrawn = '', trackLeft = false;
 const trackSeen = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
@@ -143,13 +143,13 @@ function drawTrackers() {
   paintTabs();
   if (!$('s-track').open) return;
   if (trackSeen && !trackPics().some(e => e.getClientRects().length)) { if (!trackLeft) { trackLeft = true; trackPics().forEach(e => trackSeen.observe(e)); } return; }
-  if (S.tab === 'trade') drawTrade(); else if (S.tab === 'curve') drawCurve(); else if (S.tab === 'c3') draw3(); else if (S.tab === 'mem') renderMembers(); else renderHistory();
+  if (S.tab === 'trade') drawTrade(); else if (S.tab === 'c3') draw3(); else if (S.tab === 'mem') renderMembers(); else renderHistory();
   paintAllHidden();
   trackDrawn = trackSig();   // after the drawing, which sets the canvas's size
 }
 // a clear notice on the chart when every group is switched off, so an empty chart is not mistaken for one still loading
 function paintAllHidden() {
-  [['tradeCanvas', 'tradeLegend'], ['c3Canvas', 'c3Legend'], ['curveCanvas', 'curveLegend']].forEach(([cid, lid]) => {
+  [['tradeCanvas', 'tradeLegend'], ['c3Canvas', 'c3Legend']].forEach(([cid, lid]) => {
     const box = $(cid).parentElement; let n = box.querySelector('.allhid');
     const gs = $(lid).querySelectorAll('[data-g]'), off = $(lid).querySelectorAll('[data-g].off');
     const all = gs.length > 0 && off.length === gs.length;
@@ -427,7 +427,7 @@ function legendHTML(items) {
 S.hideG = S.hideG || {};
 const hidKey = lab => (S.groupBy || 'none') + '|' + lab;
 const isHid = lab => !!S.hideG[hidKey(lab)];
-['tradeLegend', 'c3Legend', 'curveLegend'].forEach(id => $(id).addEventListener('click', ev => {
+['tradeLegend', 'c3Legend'].forEach(id => $(id).addEventListener('click', ev => {
   if (ev.target.closest('[data-nr]')) { if (S.hideG[NR_KEY]) delete S.hideG[NR_KEY]; else S.hideG[NR_KEY] = 1; save(); drawTrackers(); return; }   // RMA-25
   if (ev.target.closest('[data-hideall]')) { $(id).querySelectorAll('[data-g]').forEach(s => { S.hideG[hidKey(s.dataset.g)] = 1; }); save(); drawTrackers(); return; }
   if (ev.target.closest('[data-showall]')) { Object.keys(S.hideG).forEach(k => { if (k.startsWith((S.groupBy || 'none') + '|')) delete S.hideG[k]; }); save(); drawTrackers(); return; }

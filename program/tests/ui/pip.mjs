@@ -560,7 +560,7 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     check(`${tag} Truss: no ⛶ (UI-H8)`, t0.place === 'truss' && !t0.fullVis, JSON.stringify(t0));
     check(`${tag} Truss: the picture is one Tab stop named '<what it shows>: swap with the main view'`, t0.role === 'button' && t0.tabi === '0' && /^[^:]+: swap with the main view/.test(t0.name), t0.name);
     check(`${tag} Truss: the PIP shows the other screen by default (the chart), drawn as the chart (a <canvas>)`, t0.val === 'trade' && t0.pic === 'pipChart' && t0.title === 'Trade-off chart', JSON.stringify({ val: t0.val, pic: t0.pic, title: t0.title }));
-    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'inputs,trade,curve', JSON.stringify(t0.opts));
+    check(`${tag} ▾ lists only what the PIP can draw, never what the main view shows (no entry whose picture doesn't match its name)`, t0.pickVis && !!t0.opts && !t0.opts.some(o => o.v === 'truss') && t0.opts.filter(o => !o.off).map(o => o.v).join() === 'inputs,trade', JSON.stringify(t0.opts));
     check(`${tag} UI-H7: no PIP inside the PIP, and the PIP says so`, !t0.opts.some(o => /^pip$/i.test(o.v)) && t0.opts.some(o => o.off && o.t === 'Not in the small view'), JSON.stringify(t0.opts));
     check(`${tag} picking saves nothing (in memory only)`, (await st()).ls === t0.ls);
     // swap from Truss: Enter on the picture (the chart)
@@ -575,13 +575,13 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
     // Analysis on Design history: the ▾ offers Truss and the chart
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="hist"]').click()); await settle(p);
     const ah = await st();
-    check(`${tag} Analysis (Design history): ▾ offers Truss, Inputs, the chart and the curve`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,inputs,trade,curve', JSON.stringify(ah.opts));
+    check(`${tag} Analysis (Design history): ▾ offers Truss, Inputs and the chart`, ah.opts.filter(o => !o.off).map(o => o.v).join() === 'truss,inputs,trade', JSON.stringify(ah.opts));
     const hs = [];
-    for (const k of ['trade', 'curve', 'truss']) {
+    for (const k of ['trade', 'truss']) {
       await p.evaluate(k => { const s = document.querySelector('#win-pip .te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await settle(p);
       const s = await st(); hs.push([k, s.h, s.title, s.pic]);
     }
-    check(`${tag} UI-H8: each choice keeps the PIP's height, and the picture matches the name`, hs.every(x => x[1] === t0.h) && hs[0][3] === 'pipChart' && hs[1][3] === 'pipChart' && hs[2][3] === 'pipDraw', JSON.stringify({ h0: t0.h, hs }));
+    check(`${tag} UI-H8: each choice keeps the PIP's height, and the picture matches the name`, hs.every(x => x[1] === t0.h) && hs[0][3] === 'pipChart' && hs[1][3] === 'pipDraw', JSON.stringify({ h0: t0.h, hs }));
     await p.evaluate(() => document.querySelector('#trackTabs [data-t="trade"]').click()); await settle(p);
     await p.evaluate(() => document.querySelector('#win-pip .te-pip-full').click()); await settle(p);
     const t1 = await st();
@@ -659,67 +659,41 @@ for (const [w, h] of [[1366, 768], [1024, 600]]) {
   }
 }
 
-// ---------- UIE-24 part 2b (TE-B-1910, TE-B-1913; UI-H8, UI-H6, UI-W7): the Required-wood curve drawn small in the PIP through
-// TrussApp.chartInto(…, 'curve') (paintCurve, the curve's paint-only half); its dots preview in the main view as the chart's do ----------
-for (const [w, h] of [[1366, 768], [1024, 600]]) {
-  const p = await openPage(b, srv.url, { width: w, height: h });
-  await settle(p);
-  const tag = `${w}x${h} UIE-24 part 2b`;
-  // before any sweep: chartInto('curve') paints (the curve's own empty words), hits nothing; the door still refuses the app's own canvas
-  const pre = await p.evaluate(() => {
-    const t = document.createElement('canvas'); t.style.cssText = 'position:fixed;left:0;top:0;width:240px;height:150px'; document.body.appendChild(t);
-    let o = null, e1 = '', e2 = ''; try { o = TrussApp.chartInto(t, 'curve', { small: true }); } catch (e) { e1 = e.message; }
-    try { TrussApp.chartInto(document.getElementById('curveCanvas'), 'curve'); } catch (e) { e2 = e.message; }
-    let e3 = ''; try { TrussApp.chartInto(t, 'hist'); } catch (e) { e3 = e.message; }
-    t.remove(); return { drawn: o && o.drawn, tab: o && o.tab, hit: o ? o.hit(120, 75) : 'x', e1, e2, e3 };
-  });
-  check(`${tag}: before a sweep chartInto('curve') draws with no dot to hit; the app's own curve canvas and 'hist' throw`, pre.tab === 'curve' && pre.drawn === 0 && pre.hit === null && !pre.e1 && !!pre.e2 && !!pre.e3, JSON.stringify(pre));
-  await p.evaluate(() => { __shell.go('analysis'); });
-  await p.evaluate(() => document.getElementById('runSweep').click());
-  await p.waitForFunction(() => __dbg.rows.length > 0 && __dbg.live.kind === 'none', null, { timeout: 120000 });
-  // Analysis on the curve, then Truss: the PIP shows the other screen, the curve (UI-W7)
-  await p.evaluate(() => document.querySelector('#trackTabs [data-t="curve"]').click()); await settle(p);
-  await p.evaluate(() => { __shell.go('truss'); __shell.setState('pip', 'T'); }); await settle(p); await settle(p);
-  const mainCurve = await p.evaluate(() => document.getElementById('curveCanvas').toDataURL());
-  await p.evaluate(() => __shell.setState('pip', 'W')); await settle(p); await settle(p);
-  const info = await p.evaluate(() => { const c = document.getElementById('pipChart'), pk = document.querySelector('#win-pip .te-pip-pick'); return { vis: !c.hidden && c.getClientRects().length > 0, drawn: +c.dataset.drawn || 0, tab: c.dataset.tab, val: pk.value, title: document.querySelector('#win-pip .s-ph .wt').textContent, name: c.getAttribute('aria-label') }; });
-  check(`${tag}: on Truss with Analysis on the curve, the PIP shows the curve, drawn small with dots (${info.drawn}), named as such`, info.vis && info.tab === 'curve' && info.drawn > 0 && info.val === 'curve' && info.title === 'Required wood' && /swap with the main view/.test(info.name || ''), JSON.stringify(info));
-  check(`${tag}: drawing the curve small didn't touch the main curve canvas`, await p.evaluate(() => document.getElementById('curveCanvas').toDataURL()) === mainCurve);
-  // a curve dot through the door's own hit test, then the pointer previews it in the main view, a click loads it
-  const at = await p.evaluate(() => {
-    const c = document.getElementById('pipChart'), r = c.getBoundingClientRect();
-    const t = document.createElement('canvas'); t.style.cssText = `position:fixed;left:0;top:0;width:${r.width}px;height:${r.height}px`; document.body.appendChild(t);
-    const out = TrussApp.chartInto(t, 'curve', { small: true });
-    const solid = (x, y) => [[0, 0], [2, 0], [-2, 0], [0, 2], [0, -2]].every(([a, c]) => out.hit(x + a, y + c));
-    let hit = null; for (let y = 4; y < r.height - 4 && !hit; y += 1) for (let x = 4; x < r.width - 4 && !hit; x += 1) if (solid(x, y)) hit = { x, y };
-    t.remove(); return hit ? { x: Math.round(r.left + hit.x), y: Math.round(r.top + hit.y) } : null;
-  });
-  check(`${tag}: the PIP curve has a dot to point at`, !!at);
-  if (at) {
-    await p.waitForTimeout(800);
-    const before = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) }));
-    await p.mouse.move(at.x, at.y);
-    await p.waitForFunction(() => document.getElementById('pipOver').style.display !== 'none', null, { timeout: 5000 }).catch(() => {});
-    const ov = await p.evaluate(() => { const o = document.getElementById('pipOver'), t = document.getElementById('pipOverTape'); return { shown: o.style.display !== 'none', mem: o.querySelectorAll('.mem').length, tape: !t.hidden && t.textContent, from: (TrussPreview.current() || {}).from }; });
-    check(`${tag}: UI-H6: pointing at a PIP curve dot previews it in the main view (taped NOT LOADED, sender 'pip')`, ov.shown && ov.mem > 0 && ov.tape === 'NOT LOADED' && ov.from === 'pip', JSON.stringify(ov));
-    const mid = await p.evaluate(() => ({ S: JSON.stringify(__dbg.S), ls: JSON.stringify(Object.keys(localStorage).sort().map(k => [k, localStorage.getItem(k)])) }));
-    check(`${tag}: UI-A11: the curve preview changes nothing (S and storage byte-identical)`, mid.S === before.S && lsDiff(before.ls, mid.ls).length === 0, JSON.stringify({ S: mid.S === before.S, keysChanged: lsDiff(before.ls, mid.ls) }));
-    const tp2 = await p.evaluate(() => (() => { const t = document.getElementById('pipOverTape'), I = document.getElementById('win-inputs'), r = t.getBoundingClientRect(); t.style.pointerEvents = 'auto';
-        const top = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); t.style.pointerEvents = '';
-        return { top: top === t, at: t.dataset.at, inputs: !!I && !I.hidden && I.getClientRects().length > 0, under: top && top !== t ? (top.id || top.className || top.tagName) : '' }; })());
-    check(`${tag}: #751 UI-A11: the curve preview's NOT LOADED tape is the top element at its own centre (never under a window)`, tp2.top && tp2.at === 'free', JSON.stringify(tp2));
-    await p.mouse.move(2, 2); await p.waitForTimeout(150);
-    check(`${tag}: moving off the PIP curve clears the preview`, await p.evaluate(() => document.getElementById('pipOver').style.display === 'none' && !TrussPreview.current()));
-    await p.mouse.click(at.x, at.y); await settle(p);
-    const af = await p.evaluate(() => ({ place: __shell.state.place, S: JSON.stringify(__dbg.S), over: document.getElementById('pipOver').style.display }));
-    check(`${tag}: a click on a PIP curve dot loads it and stays in Truss`, af.place === 'truss' && af.S !== before.S && af.over === 'none', JSON.stringify({ place: af.place, over: af.over }));
-  }
-  // the swap from Truss: the main view shows the curve; the PIP shows Truss
-  await p.evaluate(() => document.getElementById('pipChart').focus()); await p.keyboard.press('Enter'); await settle(p);
-  const sw = await p.evaluate(() => ({ place: __shell.state.place, tab: __dbg.S.tab, val: document.querySelector('#win-pip .te-pip-pick').value, draw: !document.getElementById('pipDraw').hasAttribute('hidden') && getComputedStyle(document.getElementById('pipDraw')).display !== 'none' }));
-  check(`${tag}: Enter on the PIP curve swaps: Analysis on the curve, the PIP shows Truss`, sw.place === 'analysis' && sw.tab === 'curve' && sw.val === 'truss' && sw.draw, JSON.stringify(sw));
-  check(`${tag}: no page errors`, p.errs.length === 0, p.errs.join(' | '));
+// ---------- BPD-108 (TE-B-2378; UI-S6, UI-W7): the Required-wood chart is gone. No tab and no ▾ choice; a page that was left on it, or whose
+// small view showed it, opens on the trade-off chart, in the form it had (2D or 3D), with no message and no error ----------
+for (const [place, dim, want] of [['analysis', null, 'trade'], ['analysis', 'trade', 'trade'], ['analysis', 'c3', 'c3'], ['truss', null, 'trade'], ['truss', 'c3', 'c3']]) {
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }), tag = `BPD-108 a page saved on the Required-wood chart, left on ${place}, chart form ${dim || 'not saved'}`; await settle(p);
+  await p.evaluate(pl => { __shell.state.pipFirst = 2; __shell.go(pl); __shell.setState('pip', 'W'); }, place); await settle(p);
+  const was = await p.evaluate(d => { const k = 'se310-truss-v5', s = JSON.parse(localStorage.getItem(k) || JSON.stringify(__dbg.S)); s.tab = 'curve'; if (d) s.tradeDim = d; else delete s.tradeDim;
+    const txt = JSON.stringify(s), set = Storage.prototype.setItem; set.call(localStorage, k, txt); Storage.prototype.setItem = function (key, v) { if (key !== k) set.call(this, key, v); }; return s.tab; }, dim);   // nothing the old page does on its way out writes over it
+  await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(p); await settle(p);
+  const m = await p.evaluate(() => { const on = e => !!e && e.getClientRects().length > 0, c = document.getElementById('pipChart');
+    return { place: __shell.state.place, tab: __dbg.S.tab, sel: [...document.querySelectorAll('#trackTabs [aria-selected="true"]')].map(e => e.dataset.t).join(), c2: on(document.getElementById('tradeCanvas')), c3: on(document.getElementById('c3Canvas')),
+      pip: document.querySelector('#win-pip .s-ph .wt').textContent, val: document.querySelector('.te-pip-pick').value, small: on(c) ? c.dataset.tab : '', toast: document.getElementById('toast').textContent, pops: [...document.querySelectorAll('.modal:not([hidden])')].length }; });
+  const inA = place === 'analysis';
+  check(`${tag}: it opens on the trade-off chart, its tab chosen`, was === 'curve' && m.place === place && m.tab === want && m.sel === 'trade' && (!inA || (m.c2 === (want === 'trade') && m.c3 === (want === 'c3'))), JSON.stringify(m));
+  check(`${tag}: the small view shows ${inA ? 'the bridge' : 'that chart'}`, inA ? m.val === 'truss' : m.val === 'trade' && m.pip === 'Trade-off chart' && m.small === want, JSON.stringify(m));
+  check(`${tag}: no message, no error`, /^(Building a starter sweep.*)?$/.test(m.toast) && m.pops === 0 && p.errs.length === 0, JSON.stringify([m.toast, m.pops, p.errs]));
   await p.close();
+}
+{
+  const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await settle(p);
+  const m = await p.evaluate(() => {
+    const t = document.createElement('canvas'), no = k => { try { TrussApp.chartInto(t, k); return ''; } catch (e) { return e.message; } }, own = (() => { try { TrussApp.chartInto(document.getElementById('tradeCanvas'), 'trade'); return ''; } catch (e) { return e.message; } })();
+    __shell.go('analysis');
+    return { tabs: [...document.querySelectorAll('#trackTabs [role="tab"]')].map(e => e.dataset.t).join(), panels: [...document.querySelectorAll('#s-track [data-panel]')].map(e => e.dataset.panel).sort().join(),
+      words: /required[ -]wood|wood curve/i.test(document.body.innerHTML.replace(/<(script|style)[\s\S]*?<\/\1>/gi, '')), input: !!document.getElementById('curve') && !!document.getElementById('curveRow') && !!document.querySelector('#groupBy option[value="curve"]'),
+      no: ['curve', 'hist', 'mem'].map(no), own };
+  });
+  check('BPD-108 UI-S6: the tabs are the chart, Design history and Members', m.tabs === 'trade,hist,mem' && m.panels === 'c3,hist,mem,trade', JSON.stringify([m.tabs, m.panels]));
+  check('BPD-108: its words are nowhere on the page, and the bottom chord\'s curve (an input and a Group by) is still there', !m.words && m.input, JSON.stringify([m.words, m.input]));
+  check('BPD-108: chartInto refuses the curve, the lists and the app\'s own chart', m.no.every(Boolean) && !!m.own, JSON.stringify([m.no, m.own]));
+  await p.evaluate(() => __shell.setState('view', 'W')); await settle(p);
+  await p.focus('#trackTabs [data-t="trade"]'); const seen = [];   // the tabs are stops of their own (UI-K7's arrow keys aren't built here)
+  for (let i = 0; i < 2; i++) { await p.keyboard.press('Tab'); seen.push(await p.evaluate(() => document.activeElement.dataset.t)); }
+  await p.keyboard.press('Enter'); await settle(p); seen.push(await p.evaluate(() => __dbg.S.tab));
+  check('BPD-108: by keyboard the tabs follow each other, chart, Design history, Members, and Enter opens the last', seen.join() === 'hist,mem,mem', seen.join());
+  check('BPD-108: no page errors', p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }
 
 // ---------- UIE-25 (#768, TE-B-1957; UI-W7's title, UI-H8 by every route, UI-H9 the first times, UI-H10) ----------
@@ -758,10 +732,10 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   check(`${tag} UI-H9: after a few seconds it slides`, (await now25(p)).slide);
   await p.waitForTimeout(900); n = await now25(p);
   check(`${tag} UI-H9: ...to its corner, still without focus`, cornered(n) && !n.slide && !n.inPip, JSON.stringify(n));
-  // the first return to Truss, from the curve
-  await click25(p, '#trackTabs [data-t="curve"]'); await settle(p);
+  // the first return to Truss, from the chart
+  await click25(p, '#trackTabs [data-t="trade"]'); await settle(p);
   await p.click('#shellNav .lab[data-go="truss"]'); await settle(p); n = await now25(p);
-  check(`${tag} UI-H9 (3): the first return to Truss opens it near the centre with the Analysis screen just left`, centred(n) && n.title === 'Required wood' && n.first === 2 && !n.inPip, JSON.stringify(n));
+  check(`${tag} UI-H9 (3): the first return to Truss opens it near the centre with the Analysis screen just left`, centred(n) && n.title === 'Trade-off chart' && n.first === 2 && !n.inPip, JSON.stringify(n));
   await p.mouse.click(w / 2, 4); await p.waitForTimeout(60); n = await now25(p);
   check(`${tag} UI-H9: a pointer-down outside sends it to its corner at once, no slide`, cornered(n) && !n.slide, JSON.stringify(n));
   await click25(p, '#shellNav .lab[data-go="analysis"]'); await settle(p); n = await now25(p);
@@ -769,8 +743,8 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
   await p.reload(); await p.waitForFunction(() => window.__shell && window.__dbg && window.__dbg.res); await settle(p); n = await now25(p);
   check(`${tag} UI-H9: remembered after a reload`, n.first === 2 && cornered(n), JSON.stringify(n));
   // UI-W7: names, and no 'PIP' in any word, in each place, for each ▾ choice, folded and as icons
-  const NAMES = { truss: 'Your bridge 2D', inputs: 'Inputs', trade: 'Trade-off chart', curve: 'Required wood' }, bad = [], wrong = [];
-  for (const go of ['truss', 'trade', 'hist', 'curve', 'mem']) {
+  const NAMES = { truss: 'Your bridge 2D', inputs: 'Inputs', trade: 'Trade-off chart' }, bad = [], wrong = [];
+  for (const go of ['truss', 'trade', 'hist', 'mem']) {
     await p.evaluate(g => { __shell.go(g === 'truss' ? 'truss' : 'analysis'); if (g !== 'truss') document.querySelector(`#trackTabs [data-t="${g}"]`).click(); __shell.setState('pip', 'W'); }, go); await settle(p);
     for (const k of await p.evaluate(() => [...document.querySelector('.te-pip-pick').options].filter(o => !o.disabled).map(o => o.value))) {
       await p.evaluate(k => { const s = document.querySelector('.te-pip-pick'); s.value = k; s.dispatchEvent(new Event('change', { bubbles: true })); }, k); await p.waitForTimeout(80);
@@ -802,21 +776,21 @@ await Promise.all([[1440, 900], [1024, 600]].flatMap(([w, h]) => ['light', 'dark
     await click25(p, back); await settle(p); const c = await at();
     check(`UI-H8 by ${name}: to the chart, the PIP takes Truss; back, it takes the chart`, a.main === 'trade' && a.val === 'truss' && c.main === 'truss' && c.val === 'trade', JSON.stringify([a.main, a.val, c.main, c.val]));
   }
-  // one press that goes to a place and then a tab is one move: Analysis was on the curve, the chart is in the PIP, the switch goes to the chart
-  await p.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="curve"]').click(); }); await settle(p); await at();
+  // one press that goes to a place and then a tab is one move: Analysis was on Members, the chart is in the PIP, the switch goes to the chart
+  await p.evaluate(() => { __shell.go('analysis'); document.querySelector('#trackTabs [data-t="mem"]').click(); }); await settle(p); await at();
   await p.evaluate(() => __shell.go('truss')); await settle(p); await pick('trade');
   await click25(p, '#shellNav [data-sw="a:2"]'); await settle(p); let n = await at();
   check('UI-H8: the switch from Truss straight to the chart leaves Truss in the PIP, not the tab it passed', n.main === 'trade' && n.val === 'truss', JSON.stringify([n.main, n.val]));
   // going somewhere the PIP doesn't show leaves it as it is; going to what it shows takes the screen just left
   await click25(p, '#trackTabs [data-t="hist"]'); await settle(p); n = await at();
   check('UI-H8: going elsewhere leaves the PIP as it is', n.main === 'hist' && n.val === 'truss', JSON.stringify([n.main, n.val]));
-  await click25(p, '#trackTabs [data-t="trade"]'); await settle(p); await pick('curve');
-  await click25(p, '#trackTabs [data-t="curve"]'); await settle(p); n = await at();
-  check('UI-H8: a tab the PIP shows swaps too (the PIP takes the chart)', n.main === 'curve' && n.val === 'trade', JSON.stringify([n.main, n.val]));
+  await pick('trade');
+  await click25(p, '#trackTabs [data-t="trade"]'); await settle(p); n = await at();
+  check('UI-H8: a tab the PIP shows leaves the PIP too (it can\'t draw Design history, so it takes Truss)', n.main === 'trade' && n.val === 'truss', JSON.stringify([n.main, n.val]));
   check('UI-H8: the PIP never showed the main view\'s screen', same.length === 0, JSON.stringify(same));
   // UI-H10: the chart in the PIP follows the 2D / 3D switch, Group by and the theme at once
   await click25(p, '#runSweep'); await p.waitForFunction(() => __dbg.rows.length > 0 && __dbg.live.kind === 'none', null, { timeout: 120000 });
-  await pick('trade'); await p.waitForTimeout(1200);
+  await click25(p, '#trackTabs [data-t="hist"]'); await settle(p); await pick('trade'); await p.waitForTimeout(1200);   // the PIP offers the chart only where the main view shows something else
   const pic = () => p.evaluate(() => { const c = document.getElementById('pipChart'); return { tab: c.dataset.tab, px: c.toDataURL() }; });
   let q = await pic();
   const step = async (what, f, arg) => { await p.evaluate(f, arg); await p.waitForTimeout(700); const z = await pic(); check(`UI-H10: ${what} shows in the PIP at once`, z.px !== q.px, z.tab); q = z; await p.waitForTimeout(500); return z; };
@@ -959,7 +933,7 @@ await Promise.all([[1440, 900], [1024, 600]].map(async ([w, h]) => {
 
 // ---------- UIE-26 (TE-B-2028): #818, and the tab's name while the small view is near the centre (QA on #799) ----------
 await Promise.all([[1024, 600], [1440, 900]].map(async ([w, h]) => {
-  for (const t of ['trade', 'c3', 'curve', 'hist', 'mem']) {
+  for (const t of ['trade', 'c3', 'hist', 'mem']) {
     const p = await openPage(b, srv.url, { width: w, height: h }), tag = `${w}x${h} Analysis ${t}, the small view open`;
     await p.evaluate(t => { __shell.go('analysis'); __shell.setState('pip', 'T'); const e = document.querySelector(t === 'c3' ? '[data-sw="a:3"]' : `#trackTabs [data-t="${t}"]`); if (e) e.click(); }, t);
     await settle(p);
@@ -1001,7 +975,7 @@ await Promise.all([[1440, 900, 'light'], [1024, 600, 'dark']].map(async ([w, h, 
   await p.emulateMedia({ colorScheme: scheme });
   await p.evaluate(() => { __shell.setState('pip', 'W'); __shell.setState('inputs', 'W'); }); await settle(p);
   const list = () => p.evaluate(() => [...document.querySelectorAll('.te-pip-pick option:not([disabled])')].map(o => o.value).join());
-  check(`${tag}: the picker on Truss`, await list() === 'inputs,trade,curve', await list());
+  check(`${tag}: the picker on Truss`, await list() === 'inputs,trade', await list());
   const store = () => p.evaluate(() => localStorage.getItem('se310-truss-v5')), s0 = await store();
   await p.selectOption('.te-pip-pick', 'inputs'); await settle(p);
   check(`${tag}: picking saves nothing`, await store() === s0);
@@ -1041,7 +1015,7 @@ await Promise.all([[1440, 900, 'light'], [1024, 600, 'dark']].map(async ([w, h, 
   }
   // Analysis: ⛶ swaps, and the picture is a picture
   await p.evaluate(() => { __shell.go('analysis'); __shell.setState('pip', 'W'); }); await settle(p);
-  check(`${tag}: the picker in Analysis`, await list() === 'truss,inputs,curve', await list());
+  check(`${tag}: the picker in Analysis`, await list() === 'truss,inputs', await list());
   await p.selectOption('.te-pip-pick', 'inputs'); await settle(p);
   await p.click('#pipInputs'); await settle(p);
   check(`${tag}: in Analysis a click on the picture does nothing`, !(await p.evaluate(() => __shell.inputsPage)));
@@ -1100,7 +1074,7 @@ const gap8 = (a, c) => !a || !c || a.r <= c.l - 7.5 || c.r <= a.l - 7.5 || a.b <
 await Promise.all([[1024, 600, 'notebook-calc'], [1024, 600, 'notebook-calc-calc'], [1024, 600, 'og'], [1024, 600, 'wireframe'], [1180, 600, 'blueprint'], [1440, 900, 'notebook-calc']].map(async ([w, h, theme]) => {
   const p = await openPage(b, srv.url, { width: w, height: h }), short = h === 600;
   await p.evaluate(t => { __shell.applyTheme(t); __shell.go('analysis'); __shell.setState('pip', 'W'); }, theme); await settle(p);
-  for (const t of ['trade', 'c3', 'curve']) for (const saved of ['I', 'W', 'T']) {
+  for (const t of ['trade', 'c3']) for (const saved of ['I', 'W', 'T']) {
     const tag = `UIE-28 ${w}x${h} ${theme} ${t}, the key saved as ${saved}`;
     await p.evaluate(([t, s]) => { document.querySelector(t === 'c3' ? '[data-sw="a:3"]' : `#trackTabs [data-t="${t}"]`).click(); __shell.setState('drawing', s); }, [t, saved]); await settle(p);
     if (short && saved === 'W') { await p.mouse.click(300, 90); await settle(p); }   // asking for the words there opens the peek (checked below): a press outside ends it
