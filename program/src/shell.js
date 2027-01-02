@@ -1168,7 +1168,16 @@ if (!SH_CLASSIC) {
   // Beside the tab there is no room for that peek (that is why it is a tab), so it sits left of View options, the small view and the tab,
   // lined up with the tab's top as far as the stage allows, above the sweep bar where they share a column.
   // #962: View options' own peek the same way, left of the view control too.
-  function placeKeyPeek() { placeFitPeek('drawing'); }
+  function placeKeyPeek() { placeFitPeek('drawing'); groundKeyPeek(); }
+  // #1115 (UI-W17, ART-K2): where the peek of Drawing or the Chart key lies over another window, or over the Design history list, it has a solid
+  // ground, so nothing shows through. Its observer (below) calls this too, so it goes when the peek does; it writes only what changes
+  function groundKeyPeek() {
+    const D = wins.drawing, box = e => e && e.getClientRects().length ? e.getBoundingClientRect() : null, d = D.classList.contains('peek') && box(D);
+    const over = !!d && [...Object.values(wins).filter(w => w !== D), S.shell.place === 'analysis' && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]')]
+      .some(e => { const r = box(e); return r && d.left < r.right && r.left < d.right && d.top < r.bottom && r.top < d.bottom; });
+    if ((D.dataset.solid === '1') === over) return;
+    D.dataset.solid = over ? '1' : ''; D.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; D.style.opacity = over ? '1' : '';
+  }
   function placeViewPeek() { placeFitPeek('view'); }
   function placeFitPeek(id) {
     const D = wins[id], T = tabs[id], vw = innerWidth, W = id === 'view' ? Math.floor(Math.min(640, Math.max(vw * 0.4, 280), vw - 2 * M)) : Math.min(WIN.drawing.w, vw - 2 * M);
@@ -1742,7 +1751,9 @@ if (!SH_CLASSIC) {
     // tabs (77 up; its own tab too, UI-W7), peeks, pop-ups and the Inputs page stay above it. Back home it is at rest again
     // UIE-56 (#1093, UI-W17, WCAG 2.4.11): its hovered peek lies above every window it crosses (76), and under the open results list (79, below) and ☰
     const pipHov = pipSt === 'T' && PIP.classList.contains('peek') && !pipAway();
-    PIP.style.zIndex = inPage ? '' : pipHov ? '78' : pipAt ? '76' : '';
+    // #1115: a window's words asked for by a press (UI-W15; a peek too, 79) count as a window: over those it takes their layer, and comes after them in the page
+    const overAsked = pipHov && !!(keyPeek || viewPeek || sweepPeek || inPeek);
+    PIP.style.zIndex = inPage ? '' : overAsked ? '79' : pipHov ? '78' : pipAt ? '76' : '';
     if (pipAt) { PIP.classList.remove('pip-away'); pipHold.hidden = true;
       const w = PIP.offsetWidth, h = PIP.offsetHeight, y = Math.max(top0, Math.min(vh - h, pipAt.y));
       // folded Inputs' tab on the left edge (its top is set below): beside it, not under it, where it would cover the title row
@@ -1780,7 +1791,7 @@ if (!SH_CLASSIC) {
     // icons, on a much smaller stage), the small view has moved: once more, at most twice in a row, so it can't go to and fro
     if (histPip !== null && Math.abs(PIP.getBoundingClientRect().top - histPip) > 1 && histAgain < 2) { histAgain++; layoutSoon(); } else histAgain = 0;
     // the full results under the card
-    const RS = wins.results; RS.style.zIndex = pipHov ? '79' : '';   // UI-W8: an open pop-up stays above the peek (UIE-56)
+    const RS = wins.results; RS.style.zIndex = overAsked ? '80' : pipHov ? '79' : '';   // UI-W8: an open pop-up stays above the peek (UIE-56)
     Object.assign(RS.style, { left: Math.max(M, Math.min(cl, vw - WIN.results.w - M)) + 'px', top: (Math.max(cardB, badgeB_) + 6) + 'px', width: Math.min(WIN.results.w, vw - 2 * M) + 'px', maxHeight: (vh - Math.max(cardB, badgeB_) - 16) + 'px', bottom: 'auto', right: 'auto' });
     // edge tabs
     if (tabs.inputs) { tabs.inputs.style.top = Math.max(vB, vh * .35) + 'px'; }
