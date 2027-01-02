@@ -1523,8 +1523,8 @@ if (!SH_CLASSIC) {
     if (!vcB && P === 'analysis') for (const q of stage.querySelectorAll('.navpad')) if (!q.hidden && q.getClientRects().length) { const r = q.getBoundingClientRect(); if (r.width > 0 && r.height > 0 && r.right > vw / 2) { vcB = Math.max(vcB, Math.ceil(r.bottom)); vcL = vcL ? Math.min(vcL, r.left) : r.left; vcT = r.top; } }
     // RMA-161 (#1109, UI-W16, WCAG 2.4.11): where the open small view can't stand clear under the view control, it stands left of it, 8 px clear, at the same
     // size and height; 8 px left of an edge tab that would still lie on it (pipPush() below). pipR: how far its right edge is from the page's. Beside it
-    // the right edge's column belongs to the other tabs, so its own tab lies flat on the bottom edge, as when it is folded
-    const pipSide = pipHome && pipOpen && vcB > 0 && vh - pipPB - pipH < vcB + 8 && vcL - 8 - pipWw >= 52 + 2 * M;
+    // the right edge's column belongs to the other tabs, so its own tab lies flat on the bottom edge, as when it is folded. Before its first time it isn't on the page, so nothing makes room for it
+    const pipSide = pipHome && pipOpen && !pipGone() && vcB > 0 && vh - pipPB - pipH < vcB + 8 && vcL - 8 - pipWw >= 52 + 2 * M;
     let pipR = pipSide ? Math.ceil(vw - vcL + 8) : 36;
     if (pipSide && sw0 && !dock) { dock = true; pipDock(); }   // further left it shares a column with the Sweep bar: above it, as on a phone
     if (pipOpen) PIP.style.height = pipH + 'px';
