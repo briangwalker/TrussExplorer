@@ -1197,6 +1197,14 @@ await Promise.all(['wireframe', 'notebook-calc'].map(async look => {
   await p.hover('.tabE[data-tab="view"]'); await p.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await still('analysis'); const v1 = await vp();
   await p.mouse.move(370, 3); await p.waitForFunction(() => !document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await still('analysis'); const v2 = await vp();
   check(`#1109 ${look} 740x360: View options' peek, pointed at and pressed, lies over no tab, and on a solid ground over the windows it crosses`, [v1, v2].every(v => v.peek && !v.tabs.length && (!v.over.length || v.solid)) && v1.over.length > 0, JSON.stringify([v1, v2]));
+  // the Architecture Lead's MUST on #1159 (UI-W15): with Inputs folded, words asked for by a press lie over no edge tab, Inputs' own included
+  for (const [w, h] of [[740, 360], [667, 375]]) for (const [pl, id] of [['truss', 'drawing'], ['analysis', 'drawing'], ['analysis', 'view']]) {
+    await p.keyboard.press('Escape'); await set(w, h, pl, 'T'); if (id === 'drawing') { await p.evaluate(() => __shell.setState('drawing', 'W')); await still(pl); }
+    await p.focus(`.tabE[data-tab="${id}"]`); await p.keyboard.press('Enter'); await still(pl);
+    const o = await p.evaluate(id => { const e = document.getElementById('win-' + id), d = e.getBoundingClientRect(), on = [...document.querySelectorAll('.tabE')].filter(t => { const r = t.getBoundingClientRect(); return t.getClientRects().length > 0 && r.width > 0 && d.left < r.right && r.left < d.right && d.top < r.bottom && r.top < d.bottom; }).map(t => t.dataset.tab);
+      return { open: d.width > 0, peek: e.classList.contains('peek'), box: [d.left, d.top, d.right, d.bottom].map(Math.round), on, inputs: document.querySelector('.tabE[data-tab="inputs"]').getClientRects().length > 0 }; }, id);
+    check(`#1109 ${look} ${w}x${h} ${pl}, Inputs folded: the words of ${id === 'view' ? 'View options' : pl === 'truss' ? 'Drawing' : 'the Chart key'}, opened with Enter, lie over no edge tab and inside the page`, o.open && o.peek && o.inputs && !o.on.length && o.box[0] >= 36 && o.box[2] <= w && o.box[3] <= h, JSON.stringify(o));
+  }
   check(`#1109 ${look}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }));
 
