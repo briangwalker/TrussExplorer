@@ -25,6 +25,9 @@
 #stage[data-theme="blueprint"] .te-tbl .mv-bar:empty{background:transparent}
 /* UI-K4 (WCAG 1.4.11): the ring of a ✎ tag in Truss 2D is drawn on the desk, where the amber --te-focus is under 3 : 1; the theme's ink reads there */
 #stage[data-theme="blueprint"] #draw .dimlab:focus-visible .tagring{stroke:var(--te-ink)}
+/* ART-S5 (art-spec 1.0.42, #1111): the ring and a pressed key are the same amber, so beside a pressed key one side of the ring was lost in it.
+   The 3 px between a joined key (.seg) in Inputs and its ring are filled with the panel's blue. A shadow: no key moves or changes size (UI-T2); no key in Inputs has one of its own here */
+#stage[data-theme="blueprint"] #inputsPane .seg button:focus-visible{box-shadow:0 0 0 3px var(--te-panel)}
 /* ART-C1 (art-spec 1.0.34): the results Σ writes over the drawing: green and magenta don't read on navy, so the number takes the same light ground.
    Only a number with a pass or fail colour: with no result it is in the ink, which reads on navy. The edge is a shadow: no box changes size (UI-T2). */
 #stage[data-theme="blueprint"] .resov b:is([style*="--ok"],[style*="--bad"]){background:#f2f6ff;box-shadow:0 0 0 2px #f2f6ff;border-radius:1px}

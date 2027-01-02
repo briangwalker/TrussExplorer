@@ -739,13 +739,37 @@ function tagRing() {
   g.querySelector('.tagring').setAttribute('d', `M${x - p} ${y - p}h${w + 2 * p}v${h + 2 * p}h${-w - 2 * p}z`);
 }
 function tagOutside(g) { const r = g.getBoundingClientRect(), b = $('draw').getBoundingClientRect(); return r.left < b.left || r.right > b.right || r.top < b.top || r.bottom > b.bottom; }
-var tagStays = false;   // true while a redraw gives focus back to a tag the person had panned or zoomed away from: the picture stays where they put it (RMA-121)
+// #1127 (UI-K4, WCAG 2.4.11): what lies over the picture in the window layout, as boxes [l, t, r, b] on the page: the windows, their edge tabs, the
+// top bar, the results card, and on the picture itself the view control and the plan and section views of 3D (#1144). The classic layout has no windows: none
+function tagCovers() {
+  return [...document.querySelectorAll('#stage > :is(.s-pan, .tabE, #shellNav, #resCard), #stage :is(.navpad, .navcube, #d3Views > div)')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0).map(r => [r.left, r.top, r.right, r.bottom]);
+}
+const tagHit = (q, W, g) => W.some(w => q[0] - g < w[2] && w[0] < q[2] + g && q[1] - g < w[3] && w[1] < q[3] + g);
+const TAGRING = 6;   // the focus ring stands 3 px off the tag and is 3 px wide
+const tagBox = g => (g.querySelector('rect') || g).getBoundingClientRect();   // the tag itself: a 2D tag's own box takes its ring in while that shows
+function tagCovered(g) { const r = tagBox(g), p = TAGRING; return tagHit([r.left - p, r.top - p, r.right + p, r.bottom + p], tagCovers(), 0); }
+// How far [dx, dy] (screen px) the picture moves for the ✎ tag at r so that the tag and its ring are inside lim and 8 px clear of everything over the
+// picture (less where there is no such place): the least move, from the middle of the picture for a tag that is out of it. Pure geometry.
+function tagMove(r, lim, W, out) {
+  const p = TAGRING, w = r.right - r.left + 2 * p, h = r.bottom - r.top + 2 * p, x = r.left - p, y = r.top - p;
+  const x0 = out ? (lim[0] + lim[2] - w) / 2 : x, y0 = out ? (lim[1] + lim[3] - h) / 2 : y;
+  for (const g of [8, 4, 0]) {
+    const at = (v0, len, lo, hi, a, b) => [v0, lo, hi - len, ...W.flatMap(q => [q[a] - g - len, q[b] + g])].filter(v => v >= lo && v <= hi - len);
+    let best = null;
+    at(x0, w, lim[0], lim[2], 0, 2).forEach(X => at(y0, h, lim[1], lim[3], 1, 3).forEach(Y => { const d = Math.hypot(X - x0, Y - y0); if ((!best || d < best[2]) && !tagHit([X, Y, X + w, Y + h], W, g - 0.01)) best = [X - x, Y - y, d]; }));
+    if (best) return best;
+  }
+  return out ? [x0 - x, y0 - y] : [0, 0];
+}
+var tagStays = false;   // true while a redraw gives focus back to a tag the person had panned or zoomed away from, or had a window over: the picture stays where they put it (RMA-121)
 $('draw').addEventListener('focusin', ev => {
   const g = ev.target; if (!g.matches('.dimlab')) return;
-  // the keyboard reached a tag that zoom or pan has put outside the picture: bring it to the middle (WCAG 2.4.7)
-  const r = g.getBoundingClientRect(), b = $('draw').getBoundingClientRect(), m = $('draw').getScreenCTM();
-  if (!tagStays && g.matches(':focus-visible') && m && m.a > 0 && tagOutside(g)) {
-    v2.px += (b.left + b.right - r.left - r.right) / 2 / m.a; v2.py += (b.top + b.bottom - r.top - r.bottom) / 2 / m.a; applyV2();
+  // the keyboard reached a tag that zoom or pan has put outside the picture: bring it to the middle (WCAG 2.4.7); one that lies under a window
+  // comes out from under it, by the least move (#1127). A press moves nothing, and neither does a tag that is in sight
+  const m = $('draw').getScreenCTM(), out = tagOutside(g);
+  if (!tagStays && g.matches(':focus-visible') && m && m.a > 0 && (out || tagCovered(g))) {
+    const b = $('draw').getBoundingClientRect(), d = tagMove(tagBox(g), [b.left, b.top, b.right, b.bottom], tagCovers(), out);
+    v2.px += d[0] / m.a; v2.py += d[1] / m.a; applyV2();
   } else tagRing();
 });
 window.addEventListener('resize', () => requestAnimationFrame(tagRing));
@@ -777,7 +801,7 @@ function renderDrawing(target, design, opts) {
   let d = drawingSVG(design || currentDesign(), opts);
   if (!main) { svg.setAttribute('viewBox', d.base.join(' ')); svg.innerHTML = d.svg; return; }
   const had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.var : null;   // the ✎ tag with focus: it is drawn again
-  const away = !!had && tagOutside(document.activeElement);   // measured before the redraw: a tag that a new value pushes out is still brought back
+  const away = !!had && (tagOutside(document.activeElement) || tagCovered(document.activeElement));   // measured before the redraw: a tag that a new value pushes out is still brought back
   svg.innerHTML = d.svg;
   if (opts.fit && d.home) d = homeClear(svg, design || currentDesign(), opts, d);   // BPD-41: UI-D7, the PIP sits over the picture
   renderDrawing.base = d.base; renderDrawing.home = d.home || null; applyV2(); paintResOverlay();

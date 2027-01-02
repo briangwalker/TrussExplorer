@@ -385,6 +385,8 @@
 #stage[data-theme="notebook-calc-calc"] :where(#inputsPane) :is(input,select):not(.swchip input):focus-visible{ outline-color:#1d2a1e; }
 /* RMA-146 (ART-S5): the small bracing keys: 2 px out, not 4, so the ring doesn't land on the next key's edge */
 #stage[data-theme^="notebook-calc"] :is(#d3Top,#d3Bot,#d3Frames) button:focus-visible{ outline-offset:2px !important; }
+/* ART-S5 (art-spec 1.0.42, #1111): on the calculator screen every key in Inputs takes its ring 2 px out: at 4 one side lay on the next key's dark edge, in the same ink */
+#stage[data-theme="notebook-calc-calc"] #inputsPane button:focus-visible{ outline-offset:2px !important; }
 /* ---------- 1.0.11 (UI Designer TE-B-866 SHOULD 1, QA TE-B-867 (1); ART-S5, WCAG 1.4.11; alpha.9 gate item 16) ----------
    (4) the lit place pill (.vp.on: Truss or Analysis and its 2D / 3D switch). The pill is only 2 px taller than its keys, so the
        theme's offset-4 stain ring landed half on the stain and half on the page at about 2:1 (1.95 measured). Each key's ring now

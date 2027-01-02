@@ -131,7 +131,7 @@ try {
     await p.evaluate(() => document.querySelector('#shellNav [data-sw="t:3"]').click()); await p.waitForTimeout(1200);
     const set = (top, bot, frame) => p.evaluate(([t, o, f]) => { Object.assign(__dbg.S.d3, { topPat: t, botPat: o, framePat: f, sec: 0 }); document.getElementById('tilt3d').dispatchEvent(new Event('change')); }, [top, bot, frame]);
     await set(['S'], ['X'], ['D', 'N']); await p.waitForTimeout(400);
-    const row = sel => p.evaluate(s => { const g = document.querySelector(s); return { role: g.getAttribute('role'), name: g.getAttribute('aria-label'), keys: [...g.querySelectorAll('button')].map(e => ({ n: e.getAttribute('aria-label'), t: e.title, s: e.textContent })) }; }, sel);
+    const row = sel => p.evaluate(s => { const e = document.querySelector(s), g = e.closest('[role="group"]') || e; return { role: g.getAttribute('role'), name: g.getAttribute('aria-label'), keys: [...e.querySelectorAll('button')].map(k => ({ n: k.getAttribute('aria-label'), t: k.title, s: k.textContent })) }; }, sel);
     const ok = (r, name, first) => r.role === 'group' && r.name === name && r.keys.length > 0 && r.keys[0].n === first;
     const words = r => r.keys.length > 0 && r.keys.every((k, i) => k.n === k.t && k.n !== k.s && new RegExp(`^(Panel|Station) ${i + 1}: (none|single|both|one diagonal|K-brace)`).test(k.n));
     const top = await row('#d3Top'), bot = await row('#d3Bot'), fr = await row('#d3Frames');
@@ -139,6 +139,11 @@ try {
     check('#1076 Inputs: Bottom plane is a named group, its first key Panel 1: both', ok(bot, 'Bottom plane', 'Panel 1: both'), JSON.stringify(bot));
     check('#1076 Inputs: Cross-frames is a named group, and the picked station says it is shown in the end view', ok(fr, 'Cross-frames', 'Station 1: one diagonal, shown in the end view') && fr.keys.slice(1).every(k => !/end view/.test(k.n)), JSON.stringify(fr));
     check("#1076 Inputs: no key's name is only its symbol, and the tooltip says the same", [top, bot, fr].every(words));
+    // #1101 (WCAG 1.3.1, 2.4.6): the small keys under a row set the whole row, so they are in its group; their words stay as on screen
+    const small = await p.evaluate(() => [...document.querySelectorAll('.d3in [data-pre]')].map(e => { const g = e.closest('[role="group"]'); return `${g ? g.getAttribute('aria-label') : 'no group'}: ${e.getAttribute('aria-label') || e.textContent}`; }));
+    check("#1101 Inputs: each of the ten small keys is in its own row's group", small.join('|') === ['Top plane: all single', 'Top plane: all X', 'Top plane: none', 'Bottom plane: all single', 'Bottom plane: all X', 'Bottom plane: none', 'Cross-frames: ends only', 'Cross-frames: every station', 'Cross-frames: every station X', 'Cross-frames: none'].join('|'), small.join(' | '));
+    const groups = await p.evaluate(() => [...document.querySelectorAll('.d3in [role="group"]')].map(e => e.getAttribute('aria-label')).join('|'));
+    check('#1101 Inputs: each row is one group, said once', groups === 'Top plane|Bottom plane|Cross-frames', groups);
     // Enter goes round the five states: the name follows, the focus stays on the key
     const sel = '#d3Frames [data-chip="framePat:0"]', seen = []; await p.evaluate(s => { for (let d = document.querySelector(s).closest('details'); d; d = d.parentElement.closest('details')) d.open = true; document.querySelector(s).focus(); }, sel);
     for (let i = 0; i < 5; i++) { await p.keyboard.press('Enter'); await p.waitForTimeout(300); seen.push(await p.evaluate(s => document.activeElement === document.querySelector(s) ? document.activeElement.getAttribute('aria-label') : 'focus lost', sel)); }
