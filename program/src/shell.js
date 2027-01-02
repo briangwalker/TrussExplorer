@@ -497,7 +497,9 @@ if (!SH_CLASSIC) {
   // .pip-away takes it out of those sums (position: fixed) and this empty box holds its corner, so nothing moves when it goes home.
   const pipHold = el('div', 'te-pip-hold'); pipHold.id = 'pipHold'; pipHold.setAttribute('aria-hidden', 'true'); pipHold.hidden = true; stage.appendChild(pipHold);
   let pipCede = '';   // not '' while the open small view stands aside, as its tab, for View options (#1088); in memory only
-  const pipS = () => pipCede && place() === 'analysis' ? 'T' : S.shell.w[place()].pip;
+  // RMA-161 (#1109, UI-S5, UI-W16): and while the chart's note (out of date, quick look, sweeping) has no clear place beside it. noteAsk: the person opened it over the note
+  let noteCede = '', noteAsk = false;
+  const pipS = () => (pipCede || noteCede) && place() === 'analysis' ? 'T' : S.shell.w[place()].pip;
   const pipAway = () => pipMid || PIP.classList.contains('pip-slide');
   const pipGone = () => S.shell.pipFirst === 0;   // never opened yet
   const pipStill = () => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } };
@@ -681,13 +683,13 @@ if (!SH_CLASSIC) {
   // UI-D7: what the Home fit follows: W (words), I (icons), T (edge tab) or P (the Inputs page), for the Truss place only
   const inputsMode = () => inPage ? 'P' : S.shell.w.truss.inputs;
   let lastIn = null;
-  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } if (id === 'pip') { pipToCorner(false); if (pipGone()) S.shell.pipFirst = 2; } if (id === 'view') viewPeek = v === 'W' ? place() : ''; S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
+  function setState(id, v) { if (pieceWin[id]) { pieceWin[id].setState(v); return; } if (id === 'sweep' && v !== 'W') { sweepAsked = false; sweepPeek = 0; } if (id === 'pip') { if (v !== 'W') noteAsk = false; pipToCorner(false); if (pipGone()) S.shell.pipFirst = 2; } if (id === 'view') viewPeek = v === 'W' ? place() : ''; S.shell.w[place()][id] = v; save(); wins[id].classList.remove('peek'); paintWins(); }
   // opens the small view. Where only one of the two has room, View options folds to its tab, and that is saved too: the person's own change (#1088)
-  function pipOpen() { setState('pip', 'W'); if (pipCede) setState('view', 'T'); }
+  function pipOpen() { noteAsk = !!theNote(); noteCede = ''; setState('pip', 'W'); if (pipCede) setState('view', 'T'); }
   function step(id, dir) {
     const cur = S.shell.w[place()][id];
     if (id === 'results') { setState(id, dir > 0 ? 'W' : 'T'); return; }
-    if (id === 'pip' && pipCede) { if (dir > 0) pipOpen(); else setState(id, 'T'); return; }   // in its peek while it stands aside (#1088): Grow opens it, as its tab does; Shrink folds it
+    if (id === 'pip' && (pipCede || noteCede)) { if (dir > 0) pipOpen(); else setState(id, 'T'); return; }   // in its peek while it stands aside (#1088): Grow opens it, as its tab does; Shrink folds it
     if (id === 'sweep' && dir > 0) sweepAsked = true;   // the person asked for the words state (see the fit rule in layout)
     setState(id, order[Math.max(0, Math.min(2, order.indexOf(cur) + dir))]);
   }
@@ -1422,7 +1424,7 @@ if (!SH_CLASSIC) {
   };
   function pipRepaint() { PIP.dataset.state = pipS(); PIP.querySelector('[data-step="grow"]').hidden = pipS() === 'W'; namePip(); pipSoon(); }
   function stepAside(foc) {
-    if (pipCede || !viewShort() || pipKept === cedeKey()) return;
+    if (pipCede || noteCede || !viewShort() || pipKept === cedeKey()) return;
     layDeep++; try {
       layoutAll(); if (!viewShort()) { layoutSoon(); return; }   // the small view docks to where the Sweep bar was: once more, settled
       const had = PIP.contains(foc), asked = viewPeek; pipCede = cedeKey(); PIP.classList.remove('peek'); pipRepaint(); layoutAll(); layoutAll();
@@ -1431,6 +1433,27 @@ if (!SH_CLASSIC) {
       if (had) pipTab.focus({ preventScroll: true }); else if (foc && foc !== document.activeElement && foc.getClientRects && foc.getClientRects().length) foc.focus({ preventScroll: true });
     } finally { layDeep--; }
   }
+  // RMA-161 (#1109, the UI Designer on #1159; UI-S5, UI-W16, WCAG 2.4.11): where the chart's note finds no clear place beside the open small view, the small view
+  // shows as its tab until the note goes or the page changes (noteKey); its saved state stays open. The chart places the note itself (stateClear in
+  // 70-charts.js), so it is asked to, and then looked at. Not while the focus is in the small view, nor while the sweep runs again by itself, or it would
+  // blink at every change. While the small view lies over the note's key, Tab skips that key
+  const theNote = () => place() === 'analysis' ? [...document.querySelectorAll('#fsFill .chartstate')].find(e => e.dataset.kind !== 'no-sweep' && e.getClientRects().length) : null;
+  const noteKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && w.pip === 'W' && !pipAt && !inPage && !pipAway() && !pipGone() ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, S.tab, S.tradeDim, w.inputs, w.view, w.drawing, w.sweep].join() : ''; };
+  const underPip = e => { const a = e && e.getClientRects().length && e.getBoundingClientRect(), b = PIP.getClientRects().length && PIP.getBoundingClientRect(); return !!a && !!b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
+  function noteAside() {
+    const n = theNote(), k = n ? noteKey() : '', soon = !!A.hooks.autoComing && A.hooks.autoComing(); if (!n) noteAsk = false;
+    if (noteCede) { if (noteCede === k && !soon) return; noteCede = ''; pipRepaint(); layoutAll(); layoutAll(); }
+    if (k && !soon && !noteAsk && !pipCede && !PIP.contains(document.activeElement) && underPip(n)) {
+      A.redraw(); if (underPip(theNote())) { noteCede = k; PIP.classList.remove('peek'); pipRepaint(); layoutAll(); layoutAll(); }
+    }
+    const b = n && n.querySelector('.cs-run'); if (!b) return;
+    if (underPip(b)) b.tabIndex = -1; else if (b.tabIndex < 0) b.removeAttribute('tabindex');
+  }
+  function noteLook() { if (layDeep) return; layDeep++; try { noteAside(); } finally { layDeep--; } }
+  // it comes, goes and moves without a layout()
+  new MutationObserver(ms => { if (ms.some(m => m.type === 'attributes' ? m.target.classList.contains('chartstate') : [...m.addedNodes, ...m.removedNodes].some(e => e.classList && e.classList.contains('chartstate')))) { const was = noteCede; noteLook(); if (was && !noteCede) layoutSoon(); } })
+    .observe($('fsFill'), { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+  PIP.addEventListener('focusout', () => requestAnimationFrame(noteLook));
   function layout(noRoom, wasPeek, foc0) {
     const B = wins.view.querySelector('.s-bd'), P = place(), at = P === vAtPlace ? B.scrollTop : 0; vAtPlace = P;
     const f = document.activeElement, inB = f !== B && B.contains(f);
@@ -1444,7 +1467,7 @@ if (!SH_CLASSIC) {
     const asked = !layDeep && !!cedeKey() && (pipCede ? cedeAsk && pipCede !== cedeKey() : viewPeek === P);
     if (asked) viewPeek = P;
     layDeep++; try { layoutAll(noRoom, wasPeek, foc0); if (asked && !viewPeek) { viewPeek = P; layoutAll(); } } finally { layDeep--; }
-    if (!layDeep) stepAside(f);
+    if (!layDeep) { stepAside(f); noteLook(); }
     if (at && B.scrollTop !== at) B.scrollTop = at;
     if (!seen) return;
     const keep = () => { const d = off(); if (d) B.scrollTop += d; }; keep();

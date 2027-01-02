@@ -1215,6 +1215,32 @@ await Promise.all(['wireframe', 'notebook-calc'].map(async look => {
   check(`#1109 ${look}: no page errors`, p.errs.length === 0, p.errs.join(' | ')); await p.close();
 }));
 
+// ---------- RMA-161 (#1109, the UI Designer on #1159; UI-S5, UI-W16, WCAG 2.4.11): where the chart's 'out of date' note finds no clear place beside the open small
+// view, the small view shows as its tab until the note goes; never while the sweep runs again by itself, or it would blink at every change ----------
+{
+  const p = await openPage(b, srv.url, { width: 600, height: 400 }); await waitRows(p, 120000); await p.waitForFunction(() => !document.getElementById('runSweep').disabled, null, { timeout: 120000 });
+  const idle = () => p.waitForFunction(() => __dbg.live.kind === 'none' && document.querySelector('.staleMsg').hidden && !document.querySelector('#fsFill .chartstate'), null, { timeout: 30000 }).catch(() => {});
+  await p.evaluate(() => { const a = document.getElementById('autoRerun'); if (a.checked) a.click(); __shell.state.pipFirst = 2; __shell.go('analysis'); for (const [id, v] of [['swH0', 40], ['swH1', 60], ['swHs', 10], ['autoLimit', 5000]]) { const e = document.getElementById(id); e.value = v; ['input', 'change'].forEach(t => e.dispatchEvent(new Event(t, { bubbles: true }))); }
+    for (const [i, v] of [['inputs', 'I'], ['drawing', 'T'], ['view', 'T'], ['sweep', 'T'], ['pip', 'W']]) __shell.setState(i, v); document.getElementById('runSweep').click(); }); await idle();
+  // every change of what shows, as it happens: the note's kind, the small view as its window or its tab, and whether it lies over the note's key
+  const rec = () => p.evaluate(() => { window.__L = []; clearInterval(window.__iv); let last = ''; const f = () => { const e = [...document.querySelectorAll('#fsFill .chartstate')].find(x => x.getClientRects().length), P = document.getElementById('win-pip'), on = P.getClientRects().length > 0, k = e && e.querySelector('.cs-run');
+    const over = !!k && on && (() => { const r = k.getBoundingClientRect(), z = P.getBoundingClientRect(); return r.left < z.right && z.left < r.right && r.top < z.bottom && z.top < r.bottom; })(), s = [e ? e.dataset.kind : 'none', on ? 'open' : 'tab', over ? 'over' : 'clear', k ? k.tabIndex : 0].join(' '); if (s !== last) { __L.push(s); last = s; } }; window.__iv = setInterval(f, 15); f(); });
+  const seen = () => p.evaluate(() => __L), bump = d => p.evaluate(d => { const i = document.getElementById('bookLen'); i.value = String(+i.value + d); ['input', 'change'].forEach(t => i.dispatchEvent(new Event(t, { bubbles: true }))); }, d);
+  const auto = on => p.evaluate(on => { const a = document.getElementById('autoRerun'); if (a.checked !== on) a.click(); }, on), saved = () => p.evaluate(() => __shell.state.w.analysis.pip);
+  const turns = l => l.map(x => x.split(' ')[1]).filter((v, i, a) => v !== a[i - 1]).join(' ');
+  for (const [w, h, look] of [[600, 400, 'notebook-calc'], [667, 375, 'wireframe']]) {
+    const t = `#1109 ${look} ${w}x${h}, the 'out of date' note`; await p.setViewportSize({ width: w, height: h }); await p.evaluate(t => __shell.applyTheme(t), look); await p.waitForTimeout(700);
+    await auto(true); await idle(); await rec(); for (let i = 0; i < 5; i++) { await bump(2); await p.waitForTimeout(2000); } await idle(); const a = await seen();
+    check(`${t}: with automatic re-run on, five changes never fold the small view, and Tab skips the note's key while it is covered`, turns(a) === 'open' && a.some(x => x.startsWith('stale')) && a.every(x => !x.includes('over') || x.endsWith('-1')), JSON.stringify(a));
+    await auto(false); await rec(); for (let i = 0; i < 3; i++) { await bump(2); await p.waitForTimeout(700); } await p.evaluate(() => document.getElementById('runSweep').click()); await p.waitForTimeout(400); await idle(); await p.waitForTimeout(300); const o = await seen();
+    check(`${t}: with it off, the small view folds once, comes back once when the sweep has run, and never shows over the key; its saved state stays open`, turns(o) === 'open tab open' && o.every(x => !x.includes('over')) && await saved() === 'W', JSON.stringify(o));
+    await rec(); await bump(2); await p.waitForTimeout(700); await p.focus('.tabE[data-tab="pip"]'); await p.keyboard.press('Enter'); await p.waitForTimeout(700); await p.evaluate(() => document.activeElement.blur()); await p.waitForTimeout(500); const q = await seen();
+    await bump(-2); await p.waitForTimeout(700); const g = await seen(); await rec(); await bump(2); await p.waitForTimeout(700); const z = await seen(); await bump(-2); await p.waitForTimeout(700);
+    check(`${t}: a press on its tab opens it over the note and it stays; when the note has gone, the next one folds it again`, turns(q) === 'open tab open' && /^stale open over -1$/.test(q[q.length - 1]) && /^none open/.test(g[g.length - 1]) && turns(z) === 'open tab', JSON.stringify([q, g, z]));
+  }
+  check("#1109, the note: no page errors", p.errs.length === 0, p.errs.join(' | ')); await p.close();
+}
+
 // ---------- #962 (UI-W16, UI-W15, UI-K2): with less height than its title row, View options shows as its tab in Analysis, and comes back with room ----------
 await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'], [932, 430, 'notebook-calc', 'W'], [956, 440, 'wireframe', 'W'], [500, 300, 'notebook-calc', 'T']].map(async ([w, h, theme, small]) => {
   const p = await openPage(b, srv.url, { width: w, height: h }), tag = `#962 ${w}x${h} ${theme}`;
