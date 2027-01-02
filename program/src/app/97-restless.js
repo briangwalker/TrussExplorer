@@ -91,7 +91,7 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     const line = (el, k) => Object.assign(part(el, ends), { i: tr.elems[k].i, j: tr.elems[k].j });
     const p = { svg, y0, pts: nodesNow(), h: +S.height,
       lines: all('line.mem').map(l => line(l, +l.dataset.k)).concat(all('line[data-halo]').map(l => line(l, +l.dataset.halo))),
-      joints: all('circle[data-n]').map(c => Object.assign(part(c, ['cx', 'cy']), { n: +c.dataset.n })), books: null, top: null, tag: null, arrow: null };
+      ink: null, joints: all('circle[data-n]').map(c => Object.assign(part(c, ['cx', 'cy']), { n: +c.dataset.n })), books: null, top: null, tag: null, arrow: null };
     const at = (sel) => { const el = svg.querySelector(sel); return el ? part(el, ['transform']) : null; };
     p.books = at('[data-keep="books"]'); p.top = at('[data-book="book2"]');   // a theme's one-piece books picture has no top book to bob
     p.tag = anim && at(`.dimlab[data-var="${TAG[anim.key]}"]`);
@@ -101,12 +101,27 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     if (up) p.arrow = [...up.parentNode.children].filter(l => Math.abs(+l.getAttribute('y2') - (y0 - p.h)) < 1e-6).map(l => Object.assign(part(l, ['y1', 'y2']), { both: l !== up }));
     // the shape to spring from: the same joints before the change. A joint with no match (a new web) starts where it belongs
     if (anim && anim.old && anim.key !== 'panels') p.from = p.pts.map((q, i) => { const o = anim.old.at[tr.keys[i]]; return o && (anim.key === 'height' || Math.abs(o.x - q.x) < 1e-6) ? o : q; });
+    // the Notebook looks' strokes (ART-D6) follow the lines; their filters' region grows to hold the old shape too. Each end of a stroke keeps
+    // its place by its own joint: this far along the member and this far beside it. Asking pencil.js again on each frame would turn an upright
+    // member round whenever it sways past upright, and its strokes would jump to its other side
+    const ink = svg.querySelector('.memink');
+    if (ink) {
+      const lines = [...ink.querySelectorAll('line')].map(el => {
+        const q = part(el, ends), e = tr.elems[+el.dataset.m], [x1, y1, x2, y2] = q.was.map(w => +w[1]), at = n => [p.pts[n].x, y0 - p.pts[n].y], a = at(e.i), b = at(e.j);
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]), t = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], flip = Math.hypot(x1 - a[0], y1 - a[1]) > Math.hypot(x1 - b[0], y1 - b[1]);
+        const by = (x, y, o) => [(x - o[0]) * t[0] + (y - o[1]) * t[1], (y - o[1]) * t[0] - (x - o[0]) * t[1]];
+        return Object.assign(q, { i: e.i, j: e.j, flip, d1: by(x1, y1, flip ? b : a), d2: by(x2, y2, flip ? a : b) });
+      });
+      const box = inkBox(p.pts.concat(p.from || []).map(q => [q.x, y0 - q.y]), Math.max(...tr.elems.map(memW))), m = 12;   // m: a shake and a lift, in mm
+      p.ink = { lines, boxes: [...ink.querySelectorAll('filter')].map(f => part(f, ['x', 'y', 'width', 'height'])) };
+      p.ink.boxes.forEach(b => put(b, [box[0] - m, box[1] - m, box[2] + 2 * m, box[3] + 2 * m]));
+    }
     return p;
   }
   function put(q, vals) { q.was.forEach(([n], i) => q.el.setAttribute(n, vals[i])); }
   function restore() {   // the exact attributes it was drawn with (UI-M8: no offset left behind)
     if (!pic) return;
-    [...pic.lines, ...pic.joints, ...(pic.arrow || []), pic.books, pic.top, pic.tag].forEach(q => q && q.was.forEach(([n, v]) => v === null ? q.el.removeAttribute(n) : q.el.setAttribute(n, v)));
+    [...pic.lines, ...(pic.ink ? pic.ink.lines.concat(pic.ink.boxes) : []), ...pic.joints, ...(pic.arrow || []), pic.books, pic.top, pic.tag].forEach(q => q && q.was.forEach(([n, v]) => v === null ? q.el.removeAttribute(n) : q.el.setAttribute(n, v)));
   }
   function paint(at) {
     const f = anim.settleAt == null ? M.frame(at - anim.t0, anim.key, { shakeMs: SHAKE_MS }) : M.settle(anim.fr, at - anim.settleAt);
@@ -121,6 +136,11 @@ var restless = (() => {   // var: renderDrawing runs before this line does, and 
     const go = q => M.move(q, f, anim.key, { u, span: 200, sx: q.x, sy: Y(q.y), x0: 100, y0: pic.y0 });
     const to = pts.map(go);
     pic.lines.forEach(l => put(l, [r(to[l.i].x), r(to[l.i].y), r(to[l.j].x), r(to[l.j].y)]));
+    if (pic.ink) pic.ink.lines.forEach(l => {
+      const a = to[l.i], b = to[l.j], L = Math.hypot(b.x - a.x, b.y - a.y); if (!(L > 0)) return;
+      const tx = (b.x - a.x) / L, ty = (b.y - a.y) / L, e1 = l.flip ? b : a, e2 = l.flip ? a : b, at = (e, d) => [r(e.x + tx * d[0] - ty * d[1]), r(e.y + ty * d[0] + tx * d[1])];
+      put(l, [...at(e1, l.d1), ...at(e2, l.d2)]);
+    });
     pic.joints.forEach(c => put(c, [r(to[c.n].x), r(to[c.n].y)]));
     const h = pic.from ? anim.old.h + (pic.h - anim.old.h) * f.spring : pic.h;   // the deck, which the books and the arrow follow
     if (pic.books) put(pic.books, [`translate(0 ${r(pic.h - h - f.lift * u)})`]);

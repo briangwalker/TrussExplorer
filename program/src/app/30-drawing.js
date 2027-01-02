@@ -790,14 +790,60 @@ function nav2D(d) {
 //            showDef/defScale/showIds/showElems/showForces). currentDesign() is the one on screen.
 //   opts   = { hl: member to highlight (-1 none), ghosts: swept ranges, dims: clickable dimension labels }.
 //            ghosts and dims describe the sweep and the editor on screen, so they only make sense for the current design.
+//            stroke: inkFor()'s answer, the Notebook looks' pencil or pen (ART-D6). Left out: today's plain lines. Only renderDrawing() sets it.
 // renderDrawing(target, design, opts) draws it into an <svg>. With no arguments it is the main view, exactly as before:
 // #draw, pan and zoom (v2), the results overlay, the hover and click listeners and the dimension editor. Any other
 // target (the PIP, #210) gets its own fitted viewBox and nothing else, so it never moves the main view.
 function currentDesign() { return { tr, res, S }; }
+// ---------- pencil member lines (RMA-166; ART-D6, UI-T8, #221): in the three Notebook looks the loaded bridge's members are painted by hand.
+// src/pencil.js says where each stroke goes; the grain, the wobble and the streaks are the filters here. Today's lines (.mem) stay on top,
+// transparent, so hover, click, highlight() and the restless bridge find them where they always were. The sizes are in the drawing's mm, as in
+// the mock-up ART-D6 comes from (Graphics on #1190), so strokes() gets u = 1.
+const INKLOOK = /^notebook-calc(-gen|-calc)?$/, INKZERO = '#747f89';   // INKZERO: zero force on Notebook paper only (ART-D6): 3 : 1 on the paper as it is on screen
+let inkN = 0;
+// what drawingSVG's opts.stroke needs for this <svg>, or null for today's plain lines: another look, or a design that isn't the loaded one
+// (a preview stays plain and dashed, UI-T8). id keeps the filters of two pictures apart
+function inkFor(svg, design) {
+  const st = $('stage');
+  if (!st || !INKLOOK.test(st.dataset.theme || '') || !window.TrussPencil || design.tr !== tr) return null;
+  return { style: S.memberLine === 'pen' ? 'pen' : 'pencil', id: (svg.id || 'ink' + (++inkN)) + '-ink' };
+}
+// a change of look that puts the strokes on or takes them off draws the picture again: applyTheme() doesn't ask for that itself (Black Hat on #1190)
+new MutationObserver(() => {
+  const st = $('stage'), on = !!st && INKLOOK.test(st.dataset.theme || '');
+  if (tr && $('draw').querySelector('.mem') && on !== !!$('draw').querySelector('.memink')) renderDrawing();
+}).observe(document.documentElement, { subtree: true, attributes: true, attributeFilter: ['data-theme'] });
+// one filter per layer, in the drawing's mm. First the wobble (pencil only), then the paper showing through.
+// cut = [slope, offset] of the grain's alpha: where the noise is under (offset - 1) / slope the line is whole, so most of it is (UI-A17, ART-C2)
+function inkFilter(id, box, seed, style) {
+  const n = v => +v.toFixed(4), pencil = style === 'pencil';
+  const wob = pencil ? `<feTurbulence type="fractalNoise" baseFrequency=".02" numOctaves="1" seed="${seed}" result="w"/><feDisplacementMap in="SourceGraphic" in2="w" scale="1.1" xChannelSelector="R" yChannelSelector="G" result="d"/>` : '';
+  const freq = pencil ? [1.4, .55] : [.25, .02], cut = pencil ? [-3.4, 2.75] : [-.9, 1.25];
+  return `<filter id="${id}" filterUnits="userSpaceOnUse" x="${n(box[0])}" y="${n(box[1])}" width="${n(box[2])}" height="${n(box[3])}" color-interpolation-filters="sRGB">${wob}`
+    + `<feTurbulence type="fractalNoise" baseFrequency="${freq.join(' ')}" numOctaves="2" seed="${seed + 1}" result="g"/><feColorMatrix in="g" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${cut[0]} ${cut[1]}" result="a"/><feComposite in="${pencil ? 'd' : 'SourceGraphic'}" in2="a" operator="in"/></filter>`;
+}
+// the strokes of every member, layer by layer with the opacity on the layer's group, so a joint doesn't get darker where members cross.
+// mem = [{ k, x1, y1, x2, y2, w, col }] in the drawing's units; hl = the picked member, whose strokes are hidden (ART-D2)
+function inkSVG(ink, mem, hl) {
+  const layers = [], n = v => +v.toFixed(3);
+  mem.forEach(m => window.TrussPencil.strokes(m, ink.style, 1).forEach((l, i) => {
+    (layers[i] = layers[i] || { role: l.role, opacity: l.opacity, out: [] }).out.push(`<line data-m="${m.k}" x1="${n(l.x1)}" y1="${n(l.y1)}" x2="${n(l.x2)}" y2="${n(l.y2)}" stroke="${m.col === 'var(--zero)' ? INKZERO : m.col}" stroke-width="${n(l.w)}" stroke-linecap="${l.cap}"${m.k === hl ? ' display="none"' : ''}/>`);
+  }));
+  const box = inkBox(mem.flatMap(m => [[m.x1, m.y1], [m.x2, m.y2]]), Math.max(...mem.map(m => m.w)));
+  const defs = layers.map((L, i) => L.role === 'pen' ? '' : inkFilter(`${ink.id}${i}`, box, 21 + 16 * i, ink.style)).join('');
+  return `<g class="memink" data-ink="${ink.style}" fill="none" pointer-events="none" aria-hidden="true"><defs>${defs}</defs>`
+    + layers.map((L, i) => `<g data-layer="${i}" opacity="${L.opacity}"${L.role === 'pen' ? '' : ` filter="url(#${ink.id}${i})"`}${L.role === 'highlighter' ? ' style="mix-blend-mode:multiply"' : ''}>${L.out.join('')}</g>`).join('') + '</g>';
+}
+// the filters' region [x, y, w, h] round these points, with room on each side for the band of the widest member (w, mm) and its overshoot
+function inkBox(pts, w) {
+  const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), p = 6 + w, x = Math.min(...xs) - p, y = Math.min(...ys) - p;
+  return [x, y, Math.max(...xs) + p - x, Math.max(...ys) + p - y];
+}
 function renderDrawing(target, design, opts) {
   const main = !target || target === $('draw');
   const svg = target || $('draw');
   opts = Object.assign(main ? { hl: hlElem, ghosts: S.showGhosts !== false, dims: S.showDims !== false, results: true, fit: true } : { hl: -1, ghosts: false, dims: false, results: false, fit: false }, opts);
+  if (opts.stroke === undefined) opts.stroke = inkFor(svg, design || currentDesign());
   let d = drawingSVG(design || currentDesign(), opts);
   if (!main) { svg.setAttribute('viewBox', d.base.join(' ')); svg.innerHTML = d.svg; return; }
   const had = document.activeElement && svg.contains(document.activeElement) ? document.activeElement.dataset.var : null;   // the ✎ tag with focus: it is drawn again
@@ -877,13 +923,13 @@ function drawingSVG(design, opts) {
     const a = tr.nodes[m.i], b = tr.nodes[m.j];
     o.push(`<line x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" data-halo="${k}" stroke="var(--bad)" stroke-opacity=".28" stroke-width="9" stroke-linecap="round"/>`);
   });
+  const memCol = k => { const m = ok ? res.members[k] : null; return !m ? 'var(--ink)' : m.F < 0 ? 'var(--comp)' : m.F > 0 ? 'var(--tens)' : 'var(--zero)'; };
+  const ink = opts.stroke;
+  if (ink) o.push(inkSVG(ink, tr.elems.map((e, k) => ({ k, x1: tr.nodes[e.i][0], y1: Y(tr.nodes[e.i][1]), x2: tr.nodes[e.j][0], y2: Y(tr.nodes[e.j][1]), w: memWOf(S, e), col: memCol(k) })), opts.hl));
   tr.elems.forEach((e, k) => {
-    const a = tr.nodes[e.i], b = tr.nodes[e.j];
-    let col = 'var(--ink)';
-    const m = ok ? res.members[k] : null;
-    if (m) col = m.F < 0 ? 'var(--comp)' : m.F > 0 ? 'var(--tens)' : 'var(--zero)';
+    const a = tr.nodes[e.i], b = tr.nodes[e.j], col = memCol(k), m = ok ? res.members[k] : null;
     const tip = m ? `Member ${k} (${X.TYPE_LABEL[e.type]}): ${m.F.toFixed(2)} N ${m.TC}, L ${m.L.toFixed(1)} mm, Pcr ${m.Pcr.toFixed(1)} N, use ${(m.util * 100).toFixed(0)}%` : `Member ${k}`;
-    o.push(`<line data-k="${k}" class="mem" x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" stroke="${col}" stroke-width="${opts.hl === k ? 5.5 : memWOf(S, e)}" stroke-linecap="round" style="cursor:pointer"><title>${tip}${e.n > 1 ? ` · ${e.n} sticks` : ''}</title></line>`);
+    o.push(`<line data-k="${k}" class="mem" x1="${a[0]}" y1="${Y(a[1])}" x2="${b[0]}" y2="${Y(b[1])}" stroke="${col}" stroke-width="${opts.hl === k ? 5.5 : memWOf(S, e)}" stroke-linecap="round"${ink && opts.hl !== k ? ' stroke-opacity="0"' : ''} style="cursor:pointer"><title>${tip}${e.n > 1 ? ` · ${e.n} sticks` : ''}</title></line>`);
   });
   if (ok && S.showDef) {
     const sc = S.defScale;
@@ -1063,7 +1109,12 @@ function memW(e) { return memWOf(S, e); }
 function highlight(k) {
   if (hlElem === k) return;
   hlElem = k;
-  document.querySelectorAll('#draw .mem').forEach(l => l.setAttribute('stroke-width', +l.dataset.k === k ? 5.5 : memW(tr.elems[+l.dataset.k])));
+  const ink = document.querySelector('#draw .memink');   // ART-D6: the picked member is its solid line, as in every look; the others are their strokes
+  document.querySelectorAll('#draw .mem').forEach(l => {
+    const on = +l.dataset.k === k; l.setAttribute('stroke-width', on ? 5.5 : memW(tr.elems[+l.dataset.k]));
+    if (ink) { if (on) l.removeAttribute('stroke-opacity'); else l.setAttribute('stroke-opacity', 0); }
+  });
+  if (ink) ink.querySelectorAll('line').forEach(l => { if (+l.dataset.m === k) l.setAttribute('display', 'none'); else l.removeAttribute('display'); });
 }
 
 // ---------- wood helpers
