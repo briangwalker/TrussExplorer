@@ -72,6 +72,21 @@ try {
     check('with a scene, the plot counts from its landing', r.scene && r.ms > r.wait + 1700 && r.ms < r.wait + 3500, JSON.stringify(r));
     check('with a scene: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
   }
+  {   // ART-W16: on the screen the needed line, its words and 'current' are in the screen's ink, passing dots are full strength, and a chart in the small view stays as it was
+    const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p); await p.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 90000 }); await go(p, '[data-sw="a:2"]'); await p.waitForTimeout(600);
+    const small = () => p.evaluate(() => { const c = document.createElement('canvas'); c.style.cssText = 'position:fixed;left:0;top:0;width:320px;height:180px'; document.body.append(c); try { return ['trade', 'c3'].map(t => { TrussApp.chartInto(c, t); return c.toDataURL(); }); } finally { c.remove(); } });
+    const was = await small(); await look(p, LCD); await p.waitForTimeout(300);
+    const r = await p.evaluate(() => {
+      const P = CanvasRenderingContext2D.prototype, t = P.fillText, f = P.fillRect, got = { words: {}, a: new Set(), dot: 0 };
+      P.fillText = function (s, ...a) { if (this.canvas.id === 'tradeCanvas') got.words[String(s).split(' ')[0]] = this.fillStyle; return t.call(this, s, ...a); };
+      P.fillRect = function (...a) { if (this.canvas.id === 'tradeCanvas') got.a.add(+this.globalAlpha.toFixed(2)); return f.apply(this, a); };
+      try { __dbg.drawTrackers(); } finally { P.fillText = t; P.fillRect = f; } return { needed: got.words.needed, current: got.words.current, a: [...got.a].sort() };
+    });
+    check('the needed line\'s words and current are in the screen\'s ink', r.needed === '#1d2a1e' && r.current === '#1d2a1e', JSON.stringify(r));
+    check('a passing dot is full strength, a failing one 30 %', JSON.stringify(r.a) === '[0.3,1]', JSON.stringify(r.a));
+    check('a chart in the small view is the same as without the names, to the pixel', JSON.stringify(was) === JSON.stringify(await small()));
+    check('the screen\'s ink: no script errors', p.errs.length === 0, p.errs.slice(0, 2).join(' | ')); await p.close();
+  }
   // one dot, read on the pixels: a 2 x 2 square of 3 px cells on the chart's own 3 px grid
   const p = await openPage(b, srv.url, { width: 1366, height: 768 }); await waitRows(p);
   const sq = await p.evaluate(v => {

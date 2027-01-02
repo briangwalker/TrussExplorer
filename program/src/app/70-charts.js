@@ -31,12 +31,15 @@ function setupCanvas(cv) {
 // The chart's own look (ART-M6, #211), set by a theme on #stage; without these the chart is as it always was. --te-chart-grid, --te-chart-ink
 // (the numbers and words of the axes), --te-chart-font (a family, or a size and a family), --te-chart-dot: round | pixel. pixel = the dots are
 // LCD cells, and they plot from right to left when Analysis opens: --te-dot is a dot's size (2 to 12 px, 6), --lcd-pixel one cell's (2 to 8 px, 3).
-function chartLook() {
+// A chart in the small view (small) stays as it was, on its window's own ground (ART-W16).
+function chartLook(small) {
+  if (small) return { pixel: false, cell: 1, n: 1, grid: cssv('--line'), ink: '', font: '' };
   const num = (v, lo, hi, d) => { const n = parseFloat(cssv(v)); return n >= lo && n <= hi ? n : d; }, font = cssv('--te-chart-font');
   const cell = num('--lcd-pixel', 2, 8, 3), dpr = window.devicePixelRatio || 1;   // a cell is whole device pixels, so its edges are crisp
   return { pixel: cssv('--te-chart-dot') === 'pixel', cell: Math.max(1, Math.round(cell * dpr)) / dpr, n: Math.max(1, Math.round(num('--te-dot', 2, 12, 6) / cell)),
     grid: cssv('--te-chart-grid') || cssv('--line'), ink: cssv('--te-chart-ink'), font: !font ? '' : /^[\d.]+px\s/.test(font) ? font : '16px ' + font };
 }
+const CHART_PATCH = '#f6f8ec';   // as on the calculator's results card
 // one dot in LCD cells, on the screen's own grid of cells: n x n of them for a design, the outline of that square for a ring, a plus of five cells
 // for a refined design, and for no result (ART-C7) a base of three cells with an upright on its middle
 function cellDot(ctx, L, x, y, kind) {
@@ -51,7 +54,7 @@ function axes(ctx, w, h, xr, yr, xl, yl, pad) {
   const P = pad || { l: 58, r: 14, t: 12, b: 40 };
   const X = v => P.l + (v - xr[0]) / (xr[1] - xr[0]) * (w - P.l - P.r);
   const Y = v => h - P.b - (v - yr[0]) / (yr[1] - yr[0]) * (h - P.t - P.b);
-  const L = chartLook();
+  const L = chartLook(pad === SMALL_P);
   ctx.font = L.font || '11px IBM Plex Mono, monospace'; ctx.lineWidth = 1;
   ctx.strokeStyle = L.grid; ctx.fillStyle = L.ink || cssv('--muted');
   niceTicks(xr[0], xr[1], 6).forEach(v => { const x = X(v); ctx.beginPath(); ctx.moveTo(x, P.t); ctx.lineTo(x, h - P.b); ctx.stroke(); ctx.textAlign = 'center'; ctx.fillText(String(v), x, h - P.b + 14); });
@@ -677,11 +680,12 @@ function paintTrade(cv, opts) {
   }
   const { ctx, w, h } = setupCanvas(cv); ctx.clearRect(0, 0, w, h);
   const A = axes(ctx, w, h, xr, yr, xl, yl, small ? SMALL_P : undefined);
-  const L = chartLook(), bare = !!o.bare;   // bare: the axes, the needed line and the note only, for the plot from right to left
+  const L = chartLook(small), bare = !!o.bare;   // bare: the axes, the needed line and the note only, for the plot from right to left
   ctx.save(); ctx.beginPath(); ctx.rect(A.P.l, A.P.t, w - A.P.l - A.P.r, h - A.P.t - A.P.b); ctx.clip();
   if (classic) {
-    ctx.setLineDash([5, 4]); ctx.strokeStyle = cssv('--warn'); ctx.beginPath(); ctx.moveTo(A.P.l, A.Y(need)); ctx.lineTo(w - A.P.r, A.Y(need)); ctx.stroke(); ctx.setLineDash([]);
-    if (!small) { ctx.fillStyle = cssv('--warn'); ctx.textAlign = 'left'; ctx.fillText(`needed ${need.toFixed(1)} kg (books × FS)`, A.P.l + 4, A.Y(need) - 5); }
+    const c = L.ink || cssv('--warn'); ctx.setLineDash([5, 4]); ctx.strokeStyle = c; if (L.ink) ctx.lineWidth = 2;   // the screen's own ink reads on it, --warn doesn't (ART-W16)
+    ctx.beginPath(); ctx.moveTo(A.P.l, A.Y(need)); ctx.lineTo(w - A.P.r, A.Y(need)); ctx.stroke(); ctx.setLineDash([]);
+    if (!small) { ctx.fillStyle = c; ctx.textAlign = 'left'; ctx.fillText(`needed ${need.toFixed(1)} kg (books × FS)`, A.P.l + 4, A.Y(need) - 5); }
   }
   const drawn = [];
   const leg = [];
@@ -700,7 +704,7 @@ function paintTrade(cv, opts) {
       drawn.push({ p: q, x, y });
       if (q.refined) return;   // drawn on top below
       if (L.pixel) {
-        const ring = !q.passes && S.colorFails; ctx.globalAlpha = (q.passes ? 0.7 : ring ? 0.45 : 0.3) * fade; ctx.lineWidth = 1;
+        const ring = !q.passes && S.colorFails; ctx.globalAlpha = (q.passes ? 1 : ring ? 0.45 : 0.3) * fade; ctx.lineWidth = 1;   // a cell is on or off: a design that passes is full strength (ART-W16)
         if (ring) ctx.strokeStyle = col; else ctx.fillStyle = q.passes ? col : C_ZERO;
         cellDot(ctx, L, x, y, ring ? 'ring' : 'dot');
       } else if (q.passes) { ctx.fillStyle = col; ctx.globalAlpha = 0.7 * fade; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill(); }
@@ -715,7 +719,7 @@ function paintTrade(cv, opts) {
   // refined designs: small diamonds on top
   if (!bare) pts.filter(q => q.refined && !q.noResult && !hiddenRows.has(q)).forEach(q => {
     const x = A.X(fx(q)), y = A.Y(fy(q));
-    ctx.fillStyle = q.passes ? C_TENS : C_BAD; ctx.globalAlpha = 0.9 * fade;
+    ctx.fillStyle = q.passes ? C_TENS : C_BAD; ctx.globalAlpha = (L.pixel && q.passes ? 1 : 0.9) * fade;
     if (L.pixel) { cellDot(ctx, L, x, y, 'refined'); return; }
     ctx.beginPath(); ctx.moveTo(x, y - 3.4); ctx.lineTo(x + 3.4, y); ctx.lineTo(x, y + 3.4); ctx.lineTo(x - 3.4, y); ctx.closePath(); ctx.fill();
   });
@@ -723,7 +727,7 @@ function paintTrade(cv, opts) {
   if (nrShown.length) { ctx.strokeStyle = ctx.fillStyle = cssv('--ink'); ctx.globalAlpha = fade; nrShown.forEach(q => { if (L.pixel) cellDot(ctx, L, q.x, q.y, 'none'); else nrMark(ctx, q.x, q.y, 6); drawn.push(q); }); }
   ctx.globalAlpha = 1;
   if (classic && !bare) sv.forEach(s => { const col = gcolor(s.i + 3); line(ctx, s.trade.map(q => [A.X(q.wood), A.Y(q.capKg)]), col, 1.6, [6, 4]); leg.push({ color: col, label: `saved: ${s.name}`, dash: true }); });
-  if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); if (!small) { ctx.fillStyle = cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); } }
+  if (cur && Number.isFinite(fx(cur)) && Number.isFinite(fy(cur))) { const cx = A.X(fx(cur)), cy = A.Y(fy(cur)); ctx.strokeStyle = cssv('--tens'); ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(cx, cy, 6, 0, 7); ctx.stroke(); if (!small) { ctx.fillStyle = L.ink || cssv('--tens'); ctx.textAlign = 'left'; ctx.fillText('current', cx + 9, cy + 4); } }
   const drag = small ? null : o.drag;
   if (drag) { ctx.strokeStyle = cssv('--ink'); ctx.setLineDash([3, 3]); ctx.lineWidth = 1; ctx.strokeRect(Math.min(drag.x0, drag.x1), Math.min(drag.y0, drag.y1), Math.abs(drag.x1 - drag.x0), Math.abs(drag.y1 - drag.y0)); ctx.setLineDash([]); }
   ctx.restore();
@@ -734,7 +738,9 @@ function paintTrade(cv, opts) {
     const boxes = noteBoxes(cv);
     const lines = placeNote(ctx, parts, boxes, { l: A.P.l + 4, t: A.P.t, r: w - A.P.r - 4, b: h - A.P.b }, w / 2, boxes ? noteTop(cv) : 0), each = f => lines.forEach(q => { ctx.font = q.font; f(q); });
     // BPD-71 (ART-C1): the words read over the dots: first the chart's ground around every line (2 px each side of the letters), then the words
-    ctx.strokeStyle = chartGround(cv); ctx.lineWidth = 4; ctx.lineJoin = 'round';
+    // on a theme's own screen, words in --bad get the results card's pale patch behind them: the screen is too dark for that colour (ART-W16, ART-C1)
+    if (L.ink && !noLoad) { const f = ctx.fillStyle; ctx.fillStyle = CHART_PATCH; each(q => { const t = ctx.measureText(q.s).width / 2 + 5, z = parseFloat(/([\d.]+)px/.exec(q.font)[1]); ctx.fillRect(q.x - t, q.y - z - 1, 2 * t, z * 1.35 + 3); }); ctx.fillStyle = f; }
+    ctx.strokeStyle = L.ink && !noLoad ? CHART_PATCH : chartGround(cv); ctx.lineWidth = 4; ctx.lineJoin = 'round';
     each(q => ctx.strokeText(q.s, q.x, q.y)); each(q => ctx.fillText(q.s, q.x, q.y));
     ctx.restore(); noteWatch.on(cv, boxes);
   } else if (!small) noteWatch.off(cv);
@@ -744,7 +750,7 @@ function paintTrade(cv, opts) {
 function drawTrade() {
   const cv = $('tradeCanvas');
   const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
-  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.7 * fade).toFixed(3));
+  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+((chartLook().pixel ? 1 : 0.7) * fade).toFixed(3));
   if (kind === 'no-sweep') {
     const r = paintTrade(cv, { kind });
     cv.dataset.dots = String(r.dots); nrCount(cv, 0, 0);
@@ -1157,7 +1163,7 @@ function paint3(cv, opts) {
   const ox = w / 2 + V.px, oy = mT + (h - mT - mB) / 2 + V.py;
   const proj = (X, Y, Z) => { const q = rot(X, Y, Z); return [ox + sc * q[0], oy - sc * q[1], q[2]]; };
   // box and axes
-  const L = chartLook();
+  const L = chartLook(small);
   ctx.strokeStyle = L.grid; ctx.lineWidth = 1;
   const corners = [-1, 1];
   const edges = [];
@@ -1176,7 +1182,7 @@ function paint3(cv, opts) {
   const C_INK = cssv('--ink'), C_ZERO = cssv('--zero');   // read once per paint, not once per dot (the same values)
   if (!o.bare) P.forEach(q => {
     if (L.pixel) {
-      const none = q.p.noResult; ctx.globalAlpha = (none ? 1 : q.p.passes ? 0.8 : 0.35) * fade; ctx.fillStyle = none ? C_INK : q.p.passes ? colOf.get(q.p) : C_ZERO;
+      const none = q.p.noResult; ctx.globalAlpha = (none || q.p.passes ? 1 : 0.35) * fade; ctx.fillStyle = none ? C_INK : q.p.passes ? colOf.get(q.p) : C_ZERO;
       cellDot(ctx, L, q.x, q.y, none ? 'none' : q.p.refined ? 'refined' : 'dot'); return;
     }
     if (q.p.noResult) { ctx.globalAlpha = fade; ctx.strokeStyle = C_INK; nrMark(ctx, q.x, q.y, 6); return; }   // RMA-25 (ART-C7)
@@ -1187,7 +1193,7 @@ function paint3(cv, opts) {
 function draw3() {
   const cv = $('c3Canvas');
   const kind = chartStateOf(cv), fade = kind === 'stale' ? 0.35 : 1;
-  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+(0.8 * fade).toFixed(3));
+  paintChartState(cv, kind); cv.dataset.dotAlpha = String(+((chartLook().pixel ? 1 : 0.8) * fade).toFixed(3));
   if (kind === 'no-sweep') { paint3(cv, { kind }); cv.dataset.dots = '0'; nrCount(cv, 0, 0); c3v.pts = null; $('c3Legend').innerHTML = ''; return; }
   if (draw3.ref !== SweepState.rows()) { if (draw3.ref !== undefined) { c3v.px = 0; c3v.py = 0; c3v.zoom = 1; } draw3.ref = SweepState.rows(); }
   chartPlot.before(cv, () => paint3(cv, { kind, view: c3v, bare: true }));
