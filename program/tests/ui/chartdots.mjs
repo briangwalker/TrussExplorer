@@ -40,7 +40,7 @@ try {
     const r = await open(p, id, sel), part = r.out.filter(q => q.on), mid = part.filter(q => q.x1 >= 0);
     check(`${dim}: it plots when Analysis opens, for about 2 s`, part.length > 5 && r.ms > 1700 && r.ms < 4000, `${Math.round(r.ms)} ms, ${part.length} frames`);
     check(`${dim}: what is missing only shrinks, and its right edge moves left`, mid.length > 4 && mid.every((q, i) => !i || q.x1 <= mid[i - 1].x1) && mid[0].x1 > mid[mid.length - 1].x1 + 200, JSON.stringify([mid[0], mid[mid.length - 1]]));
-    check(`${dim}: no frame shows the last visit's dots before it starts`, r.out.every((q, i) => q.x1 >= 0 || i >= r.out.length - 2), JSON.stringify(r.out.slice(0, 3)));
+    check(`${dim}: no frame shows the last visit's dots before it starts`, r.out[0].x1 >= 0 && r.out.every((q, i) => !i || q.x1 < 0 || r.out[i - 1].x1 >= 0), JSON.stringify(r.out.slice(0, 3)));
     check(`${dim}: at the end the chart is the whole chart`, r.out[r.out.length - 1].x1 === -1, JSON.stringify(r.out[r.out.length - 1]));
     // every dot can be used while it plots; a key on the chart ends it
     await go(p, '[data-sw="t:2"]'); await p.waitForTimeout(400); await go(p, sel); await p.waitForTimeout(500);
