@@ -1078,9 +1078,15 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     {
       const were = await u.evaluate(() => { const w = __shell.state.w.analysis, q = ['inputs', 'view', 'drawing', 'sweep', 'pip'].map(x => [x, w[x]]); __shell.go('analysis'); const ts = [...document.querySelectorAll('#trackTabs [role="tab"]')], on = ts.find(e => e.getAttribute('aria-selected') === 'true').dataset.t; ts[0].click(); q.forEach(([x]) => __shell.setState(x, x === 'inputs' ? 'W' : 'T')); return { q, on }; });
       const mid = r => [(r.l + r.r) / 2, (r.t + r.b) / 2], peeks = () => u.evaluate(() => [...document.querySelectorAll('.s-pan.peek')].map(e => e.dataset.win).sort().join());
+      // at 360 x 560 the Chart key is a tab for want of room (#1151), and in Notebook + Calculator that tab stands upright, off the line: so in Wireframe,
+      // where it lies flat. Between two tries the pointer waits on the page's own ground, in no window, peek or tab, until no peek is left
+      const look58 = await u.evaluate(() => document.getElementById('stage').dataset.theme);
+      const away = async () => { const at = await u.evaluate(() => { for (let y = 60; y < innerHeight - 20; y += 20) for (let x = 20; x < innerWidth - 20; x += 20) if (!document.elementFromPoint(x, y)?.closest('.s-pan, .tabE, button, input, select, a, [role="tab"]')) return [x, y]; return [1, 1]; });
+        await u.mouse.move(...at); await u.waitForFunction(() => !document.querySelector('.s-pan.peek'), null, { timeout: 5000 }).catch(() => {}); };
       await u.evaluate(() => { window.__over = 0; document.querySelector('.tabE[data-tab="drawing"]').addEventListener('mouseenter', () => window.__over++); });
       for (const [w, h] of [[360, 560], [320, 640]]) {
-        const start = async () => { await u.mouse.move(100, 300); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300); const t = mid(await rect(u, '.tabE[data-tab="view"]')); await u.mouse.move(...t);
+        await u.evaluate(t => __shell.applyTheme(t), w === 360 ? 'wireframe' : look58);
+        const start = async () => { await away(); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300); const t = mid(await rect(u, '.tabE[data-tab="view"]')); await u.mouse.move(...t);
           await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150); await u.evaluate(() => { window.__over = 0; }); return t; };
         for (const ms of [300, 1000]) {
           const t = await start(), had = await peeks(), to = mid(await rect(u, '#win-view')), n = Math.round(ms / 20), t0 = Date.now();
@@ -1091,15 +1097,17 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         await start(); const had = await peeks(); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="drawing"]'))); await u.waitForTimeout(1300); const left = await peeks();
         check(`#1099 ${w}x${h} analysis: resting on the Chart key's tab leaves only its own peek`, had === 'view' && left === 'drawing', JSON.stringify({ had, left }));
       }
+      await u.evaluate(t => __shell.applyTheme(t), look58);
       // a press on the other tab closes the peek at once (QA's and the UI Designer's MUST on #1136): a quick click, before the 215 ms are over, and by
       // key. The window that opens has the focus, with nothing over it. A press on the peek's own tab still opens that window
       const clear = id => u.evaluate(id => { const W = document.getElementById('win-' + id), a = document.activeElement, r = W.getBoundingClientRect(), f = a.getBoundingClientRect(), on = (x, y) => W.contains(document.elementFromPoint(x, y)); let n = 0;
         for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (!on(r.left + r.width * i / 10, r.top + r.height * j / 10)) n++;
         return { state: W.dataset.state, focus: W.contains(a), key: on((f.left + f.right) / 2, (f.top + f.bottom) / 2), covered: n, peeks: [...document.querySelectorAll('.s-pan.peek')].map(e => e.dataset.win).join() }; }, id);
-      const isClear = c => c.state !== 'T' && c.focus && c.key && c.covered === 0 && c.peeks === '';
+      // the Chart key opens as a window, or, where a window would show too little of it (#1151), as its own peek with the focus in it: no other peek either way
+      const isClear = c => c.focus && c.key && c.covered === 0 && c.peeks === (c.state === 'T' ? 'drawing' : '');
       for (const [w, h] of [[360, 560], [320, 640]]) {
         const reset = () => u.evaluate(() => { ['view', 'drawing'].forEach(x => __shell.setState(x, 'T')); if (document.activeElement) document.activeElement.blur(); });
-        const start = async () => { await reset(); await u.mouse.move(100, 300); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="view"]')));
+        const start = async () => { await reset(); await away(); await u.setViewportSize({ width: w, height: h }); await u.waitForTimeout(1300); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="view"]')));
           await u.waitForFunction(() => document.getElementById('win-view').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {}); await u.waitForTimeout(150); return peeks(); };
         for (const ms of [60, 120]) {
           const had = await start(); await u.mouse.move(...mid(await rect(u, '.tabE[data-tab="drawing"]'))); await u.waitForTimeout(ms); await u.mouse.down(); await u.mouse.up(); await u.waitForTimeout(700); const c = await clear('drawing');
