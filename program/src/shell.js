@@ -738,12 +738,20 @@ if (!SH_CLASSIC) {
       const k = b && b.hidden && b.parentElement.querySelector('[data-step]:not([hidden])'); if (k) k.focus({ preventScroll: true });   // Grow hides in words: focus goes to Shrink, never <body> (UI-K2)
     }, true);
   });
-  // UIE-50 (#245, UI-W9): one hovered peek at a time: pointing at another tab closes the peek of these two at once, not after its wait. One that
-  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17)
-  Object.entries(tabs).forEach(([at, t]) => t.addEventListener('mouseenter', () => ['sweep', 'view'].forEach(id => {
+  // UIE-50 (#245, UI-W9): one hovered peek at a time: resting on another tab closes the peek of these two, not after its own wait. One that
+  // was asked for by a press stays (sweepPeek, viewPeek), and so does one with the focus inside it (UI-W17). UIE-58 (#1099, WCAG 1.4.13): not the
+  // moment the pointer enters that tab, which may only lie on the way to the peek, but just before its own peek opens (220 ms, here and in pieces.js).
+  // A press on that tab doesn't wait: the peek closes at once, so the window that opens is never under it (QA on #1136)
+  let crossT = 0;
+  const closeOthers = at => ['sweep', 'view'].forEach(id => {
     const W = wins[id]; if (id === at || !W.classList.contains('peek') || (id === 'sweep' ? sweepPeek : viewPeek) || W.contains(document.activeElement)) return;
     W.classList.remove('peek'); layout();
-  })));
+  });
+  Object.entries(tabs).forEach(([at, t]) => {
+    t.addEventListener('mouseenter', () => { clearTimeout(crossT); crossT = setTimeout(closeOthers, 215, at); });
+    t.addEventListener('mouseleave', () => clearTimeout(crossT));
+    t.addEventListener('click', () => { clearTimeout(crossT); closeOthers(at); });   // Enter and Space come here too
+  });
   // #245 (UI-W9, WCAG 1.4.13): Esc closes a hovered peek of these three as well (the small view's: #1086), without moving the pointer, by pieces.js's rules: from inside it or
   // its tab, focus goes to the tab; with focus anywhere else, what has it hears Esc first, an open pop-up takes the key, and the focus stays. A
   // number typed but not entered is never applied: the first Esc gives the one in use back, the next closes the peek
