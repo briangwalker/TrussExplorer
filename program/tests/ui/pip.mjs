@@ -1223,13 +1223,15 @@ await Promise.all([[844, 390, 'notebook-calc', 'W'], [700, 360, 'wireframe', 'W'
     const T = document.querySelector('.tabE[data-tab="view"]'), t = box('.tabE[data-tab="view"]'), V = document.getElementById('win-view'), a = document.activeElement; let on = 0;
     if (t) for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) if (document.elementFromPoint(t.l + (t.r - t.l) * i / 10, t.t + (t.b - t.t) * j / 10) === T) on++;
     return { view: box('#win-view'), tab: t, on, words: !!t && T.scrollWidth <= T.clientWidth + 1, pip: box('#win-pip'), pipHead: box('#win-pip .s-ph'), pipTab: box('.tabE[data-tab="pip"]'), keyTab: box('.tabE[data-tab="drawing"]'), pad: box('#tradeCanvas ~ .navpad'), card: box('#resCard'), bar: box('#shellNav'),
-      saved: __shell.state.w.analysis.view, peek: V.classList.contains('peek'), inView: V.contains(a), onTab: a === T, vw: innerWidth, vh: innerHeight }; });
+      saved: __shell.state.w.analysis.view, peek: V.classList.contains('peek'), inView: V.contains(a), onTab: a === T, vw: innerWidth, vh: innerHeight,
+      solid: getComputedStyle(V).opacity === '1' && !/rgba|\//.test(getComputedStyle(V).backgroundColor), cut: (B => { const q = B.getBoundingClientRect(); return [...B.querySelectorAll('button, input, select')].filter(e => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < q.left - 1 || r.right > q.left + B.clientWidth + 1); }).length; })(V.querySelector('.s-bd')) }; });
   let m = await look();
   check(`${tag}: View options shows as its tab, whole and on top; its saved state stays (UI-W16)`, !m.view && !!m.tab && m.on === 81 && m.words && m.tab.l >= 0 && m.saved === 'W', JSON.stringify(m));
   check(`${tag}: that tab is clear of the small view's keys and tab, the Chart key's tab, the view control, the results and the top bar`, !!m.tab && [m.pipHead, m.pipTab, m.keyTab, m.card, m.bar].every(q => gap8(m.tab, q)) && !ov(m.tab, m.pad), JSON.stringify(m));
   await p.focus('.tabE[data-tab="view"]'); await p.keyboard.press('Enter'); await settle(p); m = await look();
-  check(`${tag}: Enter on it opens the window as a peek, inside the page, with the focus in it, clear of the small view, the view control, the results and the top bar (UI-W15)`,
-    m.peek && !!m.view && m.inView && m.view.b - m.view.t > 40 && m.view.l >= 0 && m.view.r <= m.vw && m.view.b <= m.vh && [m.pip, m.pipTab, m.pad, m.card, m.bar].every(q => !ov(m.view, q)), JSON.stringify(m));
+  check(`${tag}: Enter on it opens the window as a peek, inside the page, with the focus in it, clear of the view control, the results and the top bar, and ${w === 700 ? 'over the small view on a solid ground, as its controls do not fit beside it' : 'of the small view'} (UI-W15)`,
+    m.peek && !!m.view && m.inView && m.view.b - m.view.t > 40 && m.view.l >= 0 && m.view.r <= m.vw && m.view.b <= m.vh && [m.pipTab, m.pad, m.card, m.bar].every(q => !ov(m.view, q))
+      && !m.cut && (w === 700 ? ov(m.view, m.pip) && m.solid : !ov(m.view, m.pip)), JSON.stringify(m));
   await p.keyboard.press('Escape'); await settle(p); m = await look();
   check(`${tag}: Esc closes it, focus on the tab`, !m.view && !m.peek && m.onTab, JSON.stringify(m));
   await p.click('.tabE[data-tab="view"]', { timeout: 3000 }).catch(() => {}); await p.mouse.move(3, h - 3); await p.waitForTimeout(700); m = await look();

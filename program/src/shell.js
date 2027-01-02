@@ -1937,8 +1937,8 @@ if (!SH_CLASSIC) {
     // UIE-51, UIE-52 (UI-W17, ART-K2): where it lies over the open Drawing or Chart key window, or the Design history list, it has a solid
     // ground, so their words don't show through
     // RMA-161 (#1109): and over the small view beside the view control or Inputs, pressed open as well: there is little room beside them
-    { const on = anal && (pipSide || (!vFit && st.view === 'T')) && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');
-      const over = on && [dShown && D, hp, pipSide && PIP, pipSide && I].some(e => { const d = e && e.getClientRects().length && e.getBoundingClientRect(); return d && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom; });
+    { const on = anal && (pipSide || !!viewPeek || (!vFit && st.view === 'T')) && V.classList.contains('peek'), p = on && V.getBoundingClientRect(), hp = on && S.tab === 'hist' && document.querySelector('#fsFill > [data-panel="hist"]');
+      const over = on && [dShown && D, hp, (pipSide || viewPeek) && PIP, (pipSide || viewPeek) && I].some(e => { const d = e && e.getClientRects().length && e.getBoundingClientRect(); return d && p.left < d.right && d.left < p.right && p.top < d.bottom && d.top < p.bottom; });
       V.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; V.style.opacity = over ? '1' : ''; }
     // BPD-99 (UI-W15, ART-K2): the Sweep bar's words over the small view on a low page have a solid ground
     if (sweepLow || W.dataset.low) { W.dataset.low = sweepLow ? '1' : ''; W.style.backgroundColor = sweepLow ? 'rgb(from var(--te-panel) r g b / 1)' : ''; W.style.opacity = sweepLow ? '1' : ''; }
