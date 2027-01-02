@@ -1086,8 +1086,10 @@ if (!SH_CLASSIC) {
   // BPD-105 (TE-B-2352, #1150, UI-W15, UI-W9): would a click on Inputs' folded tab give those icons? Asked of layoutAll() itself, as if the words were open
   // (lowTry 1): it stops where RMA-159 decides, and the layout that follows (2) places everything again. What the try can shut is put back
   let lowTry = 0, lowTop = 0;   // lowTop: where the windows start, from the last layout
-  // the peek of those icons ends 8 px above the Sweep tab, never over it (UI-W17); the piece places it with this (peekPad)
-  const lowPeek = () => inHov && inLow, lowEnd = () => Math.floor(tabs.sweep.getBoundingClientRect().top) - 8, lowMax = () => Math.max(40, lowEnd() - lowTop) + 'px';
+  // the peek of those icons ends 8 px above the Sweep tab, never over it (UI-W17); the piece places it with this (peekPad). BPD-107 (TE-B-2362, #1166): so does
+  // the hovered peek of the words, wherever the Sweep bar is folded to its tab. The words asked for by a press (saved 'W') and the full-screen page keep their place
+  const wordsPeek = () => !inHov && !inPage && S.shell.w[place()].inputs === 'T' && wins.inputs.classList.contains('peek') && !!tabs.sweep && tabs.sweep.getClientRects().length > 0;
+  const lowPeek = () => (inHov && inLow) || wordsPeek(), lowEnd = () => Math.floor(tabs.sweep.getBoundingClientRect().top) - 8, lowMax = () => Math.max(40, Math.floor(lowEnd() - lowTop)) + 'px';
   function lowTab(...pass) {
     const keep = [wins.drawing, wins.view, tabs.drawing, tabs.view].filter(Boolean).map(e => [e, e.className, e.hidden, e.dataset.state, e.dataset.fit]), asked = [keyPeek, viewPeek];
     lowTry = 1; inLow = false;
@@ -1114,7 +1116,7 @@ if (!SH_CLASSIC) {
   tabs.inputs.addEventListener('blur', () => { tabLost = inHov && tabs.inputs.hidden; });
   function hovInputs() {
     const I = wins.inputs, st = S.shell.w[place()].inputs, on = (inWould || inLow) && !inPage && st === 'T' && I.classList.contains('peek');
-    if (!on && !inHov) return;
+    if (!on && !inHov) { if (wordsPeek()) I.style.maxHeight = lowMax(); return; }   // BPD-107: from the moment it opens, before any layout
     const first = on && !inHov, had = !on && st === 'T' && (tabLost || I.contains(document.activeElement)), empty = I.dataset.empty === '1';
     inHov = on; tabLost = false; if (!inPage) I.dataset.state = on ? 'I' : st;
     I.style.backgroundColor = on ? 'rgb(from var(--te-panel) r g b / 1)' : ''; I.style.opacity = on ? '1' : '';   // over the list's words, as the pressed peek

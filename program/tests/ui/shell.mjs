@@ -1224,6 +1224,24 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
         await u.click('.tabE[data-tab="inputs"]'); const c = await still(pl), cw = await wide();
         check(`${tag}: Esc gives the tab back, and a click on the tab keeps the same icons, with the focus in Inputs`, !e.peek && e.inputs === 'T' && e.boxes === g.boxes && c.inputs === 'I' && !c.peek && cw === 52 && c.saved === 'W' && c.foc === 'inputs', JSON.stringify({ e, c, cw }));
       }
+      // BPD-107 (TE-B-2362, #1166; UI-W17): where the words open as the peek of the folded Inputs tab, it ends 8 px above the folded Sweep bar's tab, over no tab; nothing
+      // moves, also after a resize event; its last control can be scrolled into sight, and a click on the tab opens the words as before
+      for (const look of ['wireframe', 'notebook-calc']) for (const pl of ['truss', 'analysis']) for (const [w, h] of [[1366, 768], [1024, 600], [390, 844]]) {
+        await u.setViewportSize({ width: w, height: h }); await u.mouse.move(w / 2, 90);
+        await u.evaluate(([t, pl]) => { __shell.applyTheme(t); __shell.go(pl); for (const [k, v] of [['inputs', 'W'], ['drawing', 'T'], ['sweep', 'T'], ['pip', 'T'], ['view', 'T'], ['inputs', 'T']]) __shell.setState(k, v); }, [look, pl]); await u.waitForTimeout(250);
+        const again = async () => { await u.evaluate(() => dispatchEvent(new Event('resize'))); await u.waitForTimeout(200); return still(pl); }, rest = x => x.boxes.split(', ').filter(e => !/^inputs 3\d /.test(e)).join(', ');
+        const ends = () => u.evaluate(() => { const r = document.getElementById('win-inputs').getBoundingClientRect(); return { l: Math.round(r.left), w: Math.round(r.width), end: Math.round(r.bottom), gap: document.querySelector('.tabE[data-tab="sweep"]').getBoundingClientRect().top - r.bottom }; });
+        const g = await again(), tag = `#1166 ${look} ${w}x${h} ${pl}`;   // a layout first: on the first visit to Analysis the View options tab takes two to find its place
+        await u.hover('.tabE[data-tab="inputs"]'); await u.waitForFunction(() => document.getElementById('win-inputs').classList.contains('peek'), null, { timeout: 5000 }).catch(() => {});
+        const p = await still(pl), pe = await ends(), p2 = await again(), pe2 = await ends();
+        check(`${tag}: the hovered peek of Inputs in words ends 8 px above the Sweep tab, over no tab, and moves nothing`, p.peek && p.inputs === 'T' && pe.w > 100 && !p.over.length && pe.gap >= 7.5 && rest(p) === rest(g), JSON.stringify({ g, p, pe }));
+        check(`${tag}: a resize event changes nothing`, p2.boxes === p.boxes && !p2.over.length && pe2.gap >= 7.5, JSON.stringify([p.boxes, p2.boxes, pe2]));
+        const last = await u.evaluate(() => { const I = document.getElementById('win-inputs'), k = [...I.querySelectorAll('button, input, select, summary')].filter(e => e.getClientRects().length).pop(); k.scrollIntoView({ block: 'nearest' });
+          const r = k.getBoundingClientRect(), v = I.getBoundingClientRect(); return { key: k.id || k.textContent.trim(), t: r.top, b: r.bottom, from: v.top, to: v.bottom, peek: I.classList.contains('peek') }; });
+        check(`${tag}: the last control in that peek can be scrolled into sight`, last.peek && last.t >= last.from && last.b <= last.to, JSON.stringify(last));
+        await u.click('.tabE[data-tab="inputs"]'); const c = await still(pl), ce = await ends();
+        check(`${tag}: a click on the tab opens the words, down to 12 px from the page's edge`, c.inputs === 'W' && !c.peek && c.saved === 'W' && ce.l === 12 && ce.w === pe.w && Math.abs(ce.end - (h - 12)) <= 1, JSON.stringify({ c, ce }));
+      }
       await u.evaluate(x => { __shell.go('truss'); for (const k of ['inputs', 'drawing', 'sweep', 'pip']) __shell.setState(k, x[k]); __shell.go('analysis'); }, truss0);
       await u.mouse.move(200, 500); await u.evaluate(x => { __shell.applyTheme(x.theme); for (const k of ['inputs', 'drawing', 'sweep', 'pip', 'view']) __shell.setState(k, x.w[k]); [...document.querySelectorAll('#trackTabs [role="tab"]')].find(e => e.dataset.t === x.on).click(); }, was); await u.waitForTimeout(500); }
     // QA on #1059 (UI-W15, WCAG 2.4.7): no key in the hovered Sweep peek is cut off, so Tab stops only on keys in sight: the words at their whole
