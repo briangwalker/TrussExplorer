@@ -1246,6 +1246,29 @@ try {
     await q.close();
   }
 
+  // ---------- UIE-57 (#1124, UI-W8, WCAG 2.4.11): on a low page a pop-up of the full-screen Inputs page with no room under or over its
+  // row still opens wholly inside the page, and the control it gives the focus to is in sight. Its row stands at the bottom edge ----------
+  for (const [w, h, theme] of [[844, 390, 'notebook-calc'], [700, 360, 'notebook-calc'], [700, 360, 'notebook-calc-calc']]) {
+    const L = `UIE-57 ${w}x${h} ${theme}: `, q = await openPage(b, srv.url, { width: w, height: h }); await q.waitForTimeout(300);
+    await q.evaluate(t => { __shell.applyTheme(t); __shell.setState('inputs', 'W'); document.getElementById('inputsPageBtn').click(); }, theme); await q.waitForTimeout(400);
+    for (const id of ['swOnP', 'swOnQ']) { await q.evaluate(id => { const c = document.getElementById(id); if (!c.checked) c.click(); }, id); await q.waitForTimeout(60); if (await q.$('.pgpop')) await q.keyboard.press('Escape'); await q.waitForTimeout(60); }   // ticking ⇄ opens its range
+    for (const [name, row, key] of [["Diagonals' sweep range", 'pattern', '.pgchip'], ["Δp's sweep range", 'botEnd', '.pgchip'], ['Lateral bracing', 'd3Top', '.pgpick']]) for (const how of ['mouse', 'keyboard']) {
+      const sel = `#inputsPane .pgrow[data-for="${row}"] ${key}`;
+      const at = await q.evaluate(s => { const o = document.querySelector(s), box = document.getElementById('inputsPane').parentElement; box.scrollTop += o.closest('.pgrow').getBoundingClientRect().bottom - box.getBoundingClientRect().bottom + 1; const r = o.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, sel);
+      if (how === 'mouse') await q.mouse.click(...at); else { await q.evaluate(s => document.querySelector(s).focus({ preventScroll: true }), sel); await q.keyboard.press('Enter'); }
+      await q.waitForTimeout(80);
+      const o = await q.evaluate(() => {
+        const p = document.querySelector('.pgpop'); if (!p) return null;
+        const v = document.getElementById('inputsPane').parentElement.getBoundingClientRect(), r = p.getBoundingClientRect(), a = document.activeElement, f = a.getBoundingClientRect(), end = Math.min(v.bottom, innerHeight);
+        return { above: Math.round(v.top - r.top), below: Math.round(r.bottom - end), all: p.scrollHeight <= p.clientHeight || getComputedStyle(p).overflowY === 'auto', inside: p.contains(a), focus: f.top >= Math.max(v.top, r.top) && f.bottom <= Math.min(end, r.bottom) };
+      });
+      check(L + `${name}, opened by ${how} at the bottom edge, is wholly inside the page, and so is its focused control`, !!o && o.above <= 0 && o.below <= 0 && o.all && o.inside && o.focus, JSON.stringify(o));
+      await q.keyboard.press('Escape'); await q.waitForTimeout(60);
+    }
+    check(L + 'no page errors', q.errs.length === 0, q.errs.slice(0, 3).join(' | '));
+    await q.close();
+  }
+
   // ---------- BPD-59 (#792, #793, UI-S3; TE-B-2031): a card opened full size keeps every row on the page: its picture gives way first,
   // never under 72 px, and nothing scrolls. By mouse and by keyboard; closing gives back the eight cards as they were, focus on the
   // card's title. 'Book length (mm)' says its unit, as Book width and Book thickness do ----------
