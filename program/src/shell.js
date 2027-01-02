@@ -1227,9 +1227,9 @@ if (!SH_CLASSIC) {
     const pt = box(tabs.pip), flat = !!pt && tabs.pip.classList.contains('pip-low');
     const edge = list => Math.min(vw - M, ...list.map(box).concat(id === 'view' && padLeft ? { left: padLeft, right: vw } : null).filter(r => r && r.right > vw / 2).map(r => r.left - 8));
     const keep = [id === 'drawing' ? tabs.view : null, T, flat ? null : tabs.pip]; let x = edge([id === 'view' ? null : wins.view, pv, ...keep]);
-    if (x - M < 144) x = edge(keep);   // no width left beside an open window (the small view on a phone): it lies over that window, on its solid ground, and still over no tab
     // RMA-161 (UI-W15, the Architecture Lead's MUST on #1159): and 8 px clear of folded Inputs' tab on the left edge
-    const it = box(tabs.inputs), lo = it && it.left < vw / 2 ? Math.ceil(it.right) + 8 : M; if (x - lo < 144) x = edge(keep);
+    const it = box(tabs.inputs), lo = it && it.left < vw / 2 ? Math.ceil(it.right) + 8 : M;
+    if (x - lo < 144) x = edge(keep);   // no width left beside an open window (the small view on a phone): it lies over that window, on its solid ground, and still over no tab
     const w = Math.min(W, x - lo), left = Math.round(Math.max(lo, x - w)), top0 = Math.ceil(Math.max(44, ...[S.shell.bar === 'T' ? barTabBox : nav, card].map(e => e.getBoundingClientRect().bottom)) + 8);
     const sr = S.shell.w[place()].sweep === 'T' && !sweepPeek ? null : box(wins.sweep), over = q => !!q && q.left < left + w + 8 && q.right > left - 8;
     const bot = Math.min(sr && sr.left < left + w && sr.right > left ? sr.top - 8 : innerHeight - M, ...[flat ? pt : null, box(tabs.sweep)].filter(over).map(q => q.top - 8));
