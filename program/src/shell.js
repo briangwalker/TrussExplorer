@@ -1436,14 +1436,14 @@ if (!SH_CLASSIC) {
   // RMA-161 (#1109, the UI Designer on #1159; UI-S5, UI-W16, WCAG 2.4.11): where the chart's note finds no clear place beside the open small view, the small view
   // shows as its tab until the note goes or the page changes (noteKey); its saved state stays open. The chart places the note itself (stateClear in
   // 70-charts.js), so it is asked to, and then looked at. Not while the focus is in the small view, nor while the sweep runs again by itself, or it would
-  // blink at every change. While the small view lies over the note's key, Tab skips that key
+  // blink at every change, nor for a peek, which closes again. While the small view lies over the note's key, Tab skips that key
   const theNote = () => place() === 'analysis' ? [...document.querySelectorAll('#fsFill .chartstate')].find(e => e.dataset.kind !== 'no-sweep' && e.getClientRects().length) : null;
   const noteKey = () => { const w = S.shell.w[place()]; return place() === 'analysis' && w.pip === 'W' && !pipAt && !inPage && !pipAway() && !pipGone() ? [innerWidth, innerHeight, S.shell.bar, stage.dataset.theme, S.tab, S.tradeDim, w.inputs, w.view, w.drawing, w.sweep].join() : ''; };
   const underPip = e => { const a = e && e.getClientRects().length && e.getBoundingClientRect(), b = PIP.getClientRects().length && PIP.getBoundingClientRect(); return !!a && !!b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; };
   function noteAside() {
     const n = theNote(), k = n ? noteKey() : '', soon = !!A.hooks.autoComing && A.hooks.autoComing(); if (!n) noteAsk = false;
     if (noteCede) { if (noteCede === k && !soon) return; noteCede = ''; pipRepaint(); layoutAll(); layoutAll(); }
-    if (k && !soon && !noteAsk && !pipCede && !PIP.contains(document.activeElement) && underPip(n)) {
+    if (k && !soon && !noteAsk && !pipCede && !stage.querySelector('.s-pan.peek') && !PIP.contains(document.activeElement) && underPip(n)) {
       A.redraw(); if (underPip(theNote())) { noteCede = k; PIP.classList.remove('peek'); pipRepaint(); layoutAll(); layoutAll(); }
     }
     const b = n && n.querySelector('.cs-run'); if (!b) return;

@@ -341,8 +341,9 @@ function lastSigReady() { try { return lastSig !== undefined; } catch (e) { retu
 // theirs: the person has changed an input since such a sweep (97-restless.js says so); then all is as without the bridge.
 const bySelf = { rows: new WeakSet(), sig: null, setting: false, theirs: false };
 let lastSig = null, autoTimer = null, autoRun = false;
-// RMA-161 (#1109): is the automatic re-run about to start, or going on? The shell asks (TrussApp.hooks): the small view doesn't step aside for a note that goes by itself
-HOOKS.autoComing = () => !!autoTimer || (autoRun && sweepBusy);
+// RMA-161 (#1109): is the automatic re-run about to start, or going on, or is this a run the page started by itself (the starter sweep)? The shell asks
+// (TrussApp.hooks): the small view doesn't step aside for a note that goes by itself
+HOOKS.autoComing = () => !!autoTimer || (sweepBusy && (autoRun || (!!liveRun && bySelf.rows.has(liveRun.rows()))));
 S.autoRerun = !!S.autoRerun; S.autoLimit = +S.autoLimit || 500;
 // Two settings can differ and still give the same sweep, row for row, and loading one of the sweep's own dots sets them. The signature is
 // kept in one normal form, so that isn't 'out of date' (UI-S5): a flat top has no end height (core.js takes the height), a swept curve
