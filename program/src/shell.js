@@ -1192,7 +1192,9 @@ if (!SH_CLASSIC) {
   // Beside the tab there is no room for that peek (that is why it is a tab), so it sits left of View options, the small view and the tab,
   // lined up with the tab's top as far as the stage allows, above the sweep bar where they share a column.
   // #962: View options' own peek the same way, left of the view control too.
-  function placeKeyPeek() { placeFitPeek('drawing'); groundKeyPeek(); }
+  // RMA-164 (#1160): a key the page has just drawn again (Hide all) gets its shell class, and with it its height, a frame later: given here first, or the peek
+  // was placed for a lower window and then stood 5 px too near the Sweep bar
+  function placeKeyPeek() { if (wins.drawing.classList.contains('peek')) tagIn(wins.drawing); placeFitPeek('drawing'); groundKeyPeek(); }
   // #1115 (UI-W17, ART-K2): where the peek of Drawing or the Chart key lies over another window, or over the Design history list, it has a solid
   // ground, so nothing shows through. Its observer (below) calls this too, so it goes when the peek does; it writes only what changes
   function groundKeyPeek() {
@@ -1201,6 +1203,23 @@ if (!SH_CLASSIC) {
       .some(e => { const r = box(e); return r && d.left < r.right && r.left < d.right && d.top < r.bottom && r.top < d.bottom; });
     if ((D.dataset.solid === '1') === over) return;
     D.dataset.solid = over ? '1' : ''; D.style.backgroundColor = over ? 'rgb(from var(--te-panel) r g b / 1)' : ''; D.style.opacity = over ? '1' : '';
+  }
+  // RMA-164 (#1160, UI-W15, UI-W16): where the Drawing or Chart key window must end for the Sweep bar: 8 px above the bar's icons where they reach right of x,
+  // from their left edge l; else Infinity. Always the icons: in words the bar keeps clear of that window by itself, and where it can't it turns into them, in this
+  // same layout, so its box of now may be the wrong one. A bar in words that could reach is measured as its icons and put back. Its words asked for
+  // by a press count as the icons they came from, and the hovered peek of the folded bar doesn't count (UI-W17)
+  let sweepIc = null;   // the icons' size, last measured
+  function sweepIconTop(l, x) {
+    const W = wins.sweep, s = S.shell.w[place()];
+    if (s.sweep === 'T' || s.drawing === 'T' || !W.getClientRects().length) return Infinity;
+    if (!(sweepPeek && sweepIc)) {
+      const words = W.dataset.state !== 'I', w0 = W.style.width;
+      if (words && l + W.offsetWidth <= x) return Infinity;
+      if (words) { W.dataset.state = 'I'; W.style.width = 'auto'; paintIcons('sweep'); }
+      sweepIc = { w: W.offsetWidth, h: W.offsetHeight };
+      if (words) { W.dataset.state = 'W'; W.style.width = w0; }
+    }
+    return l + sweepIc.w > x ? innerHeight - M - sweepIc.h - 8 : Infinity;
   }
   function placeViewPeek() { placeFitPeek('view'); }
   // UIE-59 (#1134, UI-W17, ART-K2, WCAG 2.4.11): a window's words asked for by a press count as a window, so while they show, a hovered peek of another
@@ -1626,7 +1645,8 @@ if (!SH_CLASSIC) {
     const stackB = Math.max(padB, cubeB, vRB); let dTop = stackB ? Math.max(top0, stackB + 8) : top0;
     // WCAG 2.4.11 (QA MUST on #550): with the 2D drawing on screen, the Drawing window also stops 8 px above 'How to use the drawing'
     // (#infoBtn, bottom right of the drawing) when the two share the right edge, so a short stage never hides it; the window scrolls.
-    const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
+    // RMA-164 (#1160, UI-W16): and 8 px above the Sweep bar at rest where the two share a column
+    const dBot = Math.min(padB ? infoTop(vw - M - dW) : vh - M, pipTop - 8, sweepIconTop(leftUsed || M, vw - M - dW - 8)), dMax = Math.max(0, Math.min(vh - M, dBot) - dTop) + 'px';
     // a peeking Drawing window is placed by the window piece, beside its tab (UI-W17); its home is put back when the peek ends
     if (!D.classList.contains('peek')) Object.assign(D.style, { right: M + 'px', left: 'auto', top: dTop + 'px', width: dW + 'px', maxHeight: dMax, bottom: 'auto' });
     else Object.assign(D.style, { width: dW + 'px', maxHeight: dMax });

@@ -1472,6 +1472,35 @@ check('no script errors', p.errs.length === 0, p.errs.slice(0, 3).join(' | '));
     check(`#1143, #1151 ${look}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
   }
 
+  // ---------- #1160 (UI-W15, UI-W16): on a small page the words of Drawing and the Chart key, asked for from their tab, end 8 px above the Sweep bar's icons, the bar saved as
+  // icons or as words (too wide there, so it shows its icons once the window opens): a shorter window, or a peek where less than a row of keys fits ----------
+  for (const look of ['wireframe', 'notebook-calc']) {
+    const u = await openPage(b, srv.url, { width: 740, height: 360 }); await waitRows(u); await u.waitForFunction(() => __dbg.live.kind === 'none', null, { timeout: 60000 });
+    const see = () => u.evaluate(() => {
+      const box = e => { if (!e || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(v => Math.round(v * 10) / 10); };
+      const D = document.getElementById('win-drawing'), W = document.getElementById('win-sweep'), d = box(D), s = box(W), places = {};
+      for (const i of ['inputs', 'view', 'pip', 'sweep', 'drawing']) places[i] = [box(document.getElementById('win-' + i)), box(document.querySelector(`.tabE[data-tab="${i}"]`))];
+      const share = !!d && !!s && d[0] < s[2] && s[0] < d[2];
+      return { d, s, icons: W.dataset.state === 'I', clear: !!d && !!s && (!share || s[1] - d[3] >= 7.5), share, peek: D.classList.contains('peek'), room: D.querySelector('.s-bd').clientHeight, focus: D.contains(document.activeElement), places: JSON.stringify(places) };
+    });
+    for (const [pl, w, h] of [['truss', 740, 360], ['analysis', 844, 390], ['analysis', 360, 520]]) for (const sw of ['I', 'W']) {
+      const tag = `#1160 ${pl} ${w}x${h} ${look}, the Sweep bar ${sw === 'I' ? 'as icons' : 'saved as words'}`, tab = '.tabE[data-tab="drawing"]';
+      await u.keyboard.press('Escape'); await u.setViewportSize({ width: w, height: h }); await u.mouse.move(2, h * 0.3);
+      await u.evaluate(([t, pl, sw]) => { __shell.applyTheme(t); __shell.go(pl); for (const [i, s] of [['pip', 'T'], ['sweep', sw], ['drawing', 'T'], ['view', 'T'], ['inputs', 'W']]) __shell.setState(i, s); }, [look, pl, sw]); await u.waitForTimeout(250);
+      await u.focus(tab); await u.keyboard.press('Enter'); await u.waitForTimeout(300); const g = await see();
+      check(`${tag}: Enter on the tab opens the words 8 px clear of the bar's icons, with room for a row of keys and the focus in them`, g.icons && g.clear && g.room >= 44 && g.focus, JSON.stringify(g));
+      await u.evaluate(() => dispatchEvent(new Event('resize'))); await u.waitForTimeout(250); const z = await see();
+      check(`${tag}: a second layout moves no window and no tab`, z.places === g.places && z.focus, `${g.places} -> ${z.places}`);
+      if (g.peek) { await u.keyboard.press('Escape'); await u.waitForTimeout(200);
+        check(`${tag}: Esc gives the tab back, with the focus on it`, await u.evaluate(t => !document.getElementById('win-drawing').getClientRects().length && document.activeElement === document.querySelector(t), tab)); }
+    }
+    // where there is height enough it stays a window, only shorter (the UI Designer on #1160)
+    await u.keyboard.press('Escape'); await u.setViewportSize({ width: 360, height: 640 });
+    await u.evaluate(() => { __shell.go('truss'); for (const [i, s] of [['pip', 'T'], ['sweep', 'I'], ['drawing', 'W'], ['inputs', 'I']]) __shell.setState(i, s); }); await u.waitForTimeout(250); const at = await see();
+    check(`#1160 360x640 ${look}, Truss: the open Drawing window ends 8 px above the bar's icons`, at.share && at.clear && !at.peek, JSON.stringify(at));
+    check(`#1160 ${look}: no script errors`, u.errs.length === 0, u.errs.join(' | ')); await u.close();
+  }
+
   // ---------- the peek of Inputs after the page is widened (Black Hat on #923), with focus in it, and Esc (QA on #923; UI-W9, UI-W17) ----------
   {
     const u = await openPage(b, srv.url, { width: 640, height: 712 }), T = '.tabE[data-tab="inputs"]';
